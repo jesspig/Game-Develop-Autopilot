@@ -28,25 +28,20 @@ struct InvocationPlan {
   RefLocator ref;
   MemberSpec member;
   model::JsonValue value;
+  std::string type_hint;
   std::vector<std::string> flags;
+  bool confirm = false;
 };
 
-const char* const kVerbNames[] = {
-  "get", "set", "list", "call", "signal", "tree",
-  "resource", "file", "exec", "txn", "watch"
-};
-constexpr std::size_t kVerbCount = 11;
-
-const char* const kRefDimensions[] = {
-  "scene", "resource", "object-id", "memory", "class",
-  "singleton", "monitor", "group", "logs", "debugger",
-  "docs", "process"
-};
-constexpr std::size_t kRefDimensionCount = 12;
+extern const char* const kVerbNames[];
+extern const std::size_t kVerbCount;
+extern const char* const kRefDimensions[];
+extern const std::size_t kRefDimensionCount;
 
 std::string verb_name(Verb verb);
 bool parse_verb(const std::string& text, Verb& out);
 bool plan_to_json(const InvocationPlan& plan, std::string& out, std::string& error);
+bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& error);
 
 }  // namespace spec
 }  // namespace cli
