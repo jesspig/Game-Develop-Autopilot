@@ -29,10 +29,10 @@ struct BackendSpec {
   CapabilitySet capabilities;
 };
 
-constexpr std::string_view kDefaultBackend = "godot";
-constexpr std::string_view kBackendEnv = "GDA_BACKEND";
-const char* const kBackendNames[] = {"godot"};
-constexpr std::size_t kBackendCount = 1;
+extern const std::string_view kDefaultBackend;
+extern const std::string_view kBackendEnv;
+extern const char* const kBackendNames[];
+extern const std::size_t kBackendCount;
 
 const BackendSpec* find_backend(std::string_view name);
 bool supports(const BackendSpec& backend, std::string_view primitive, std::string_view ref_dimension);

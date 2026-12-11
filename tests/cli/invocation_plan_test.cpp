@@ -15,3 +15,41 @@ TEST(InvocationPlan, ParseVerbAcceptsFrozenSet) {
   EXPECT_EQ(verb, gda::cli::spec::Verb::kSet);
   EXPECT_FALSE(gda::cli::spec::parse_verb("nope", verb));
 }
+
+TEST(InvocationPlan, JsonRoundTripPreservesIdentity) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.backend = "godot";
+  plan.verb = gda::cli::spec::Verb::kCall;
+  plan.ref.dimension = "scene";
+  plan.ref.value = "Level/Player";
+  plan.member.kind = "method";
+  plan.member.name = "find_children";
+  plan.value = gda::cli::model::JsonValue::array();
+  plan.value.push(gda::cli::model::JsonValue::string("Enemy*"));
+  plan.type_hint = "Array";
+  plan.confirm = true;
+  plan.flags.push_back("--timeout=5");
+
+  std::string text;
+  std::string error;
+  ASSERT_TRUE(gda::cli::spec::plan_to_json(plan, text, error)) << error;
+
+  gda::cli::spec::InvocationPlan parsed;
+  ASSERT_TRUE(gda::cli::spec::plan_from_json(text, parsed, error)) << error;
+  EXPECT_EQ(parsed.backend, plan.backend);
+  EXPECT_EQ(parsed.verb, plan.verb);
+  EXPECT_EQ(parsed.ref.dimension, plan.ref.dimension);
+  EXPECT_EQ(parsed.ref.value, plan.ref.value);
+  EXPECT_EQ(parsed.member.name, plan.member.name);
+  EXPECT_EQ(parsed.value.size(), 1u);
+  EXPECT_TRUE(parsed.confirm);
+  ASSERT_EQ(parsed.flags.size(), 1u);
+  EXPECT_EQ(parsed.flags[0], "--timeout=5");
+}
+
+TEST(InvocationPlan, RejectsInvalidJson) {
+  gda::cli::spec::InvocationPlan plan;
+  std::string error;
+  EXPECT_FALSE(gda::cli::spec::plan_from_json("[]", plan, error));
+  EXPECT_FALSE(error.empty());
+}
