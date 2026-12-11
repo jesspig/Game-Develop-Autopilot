@@ -31,6 +31,9 @@ set(GDA_CLI_FOUNDATION_SOURCES
     src/cli/spec/global_flags.cpp
     src/cli/spec/help.cpp
     src/cli/spec/parse_options.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/invocation_plan.cpp
+${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
+${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     src/cli/app/catalog.cpp
     src/cli/app/native.cpp
     src/cli/app/output.cpp
