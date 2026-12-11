@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-#include "spec/command_spec.hpp"
+#include "spec/flag_types.hpp"
 
 namespace gda {
 namespace cli {

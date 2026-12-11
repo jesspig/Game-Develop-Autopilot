@@ -1,8 +1,8 @@
 #include "spec/global_flags.hpp"
 
-#include "spec/command_spec.hpp"
+#include "spec/flag_types.hpp"
 
-#include "spec/command_tables.hpp"
+#include "spec/flag_types.hpp"
 
 #include <cstddef>
 #include <string>
@@ -33,6 +33,7 @@ constexpr FlagTypeEntry kGlobalFlagTypes[] = {
     {"--all-projects", FlagType::kBoolean},
     {"--args", FlagType::kString},
     {"--args-file", FlagType::kString},
+    {"--backend", FlagType::kString},
     {"--artifact", FlagType::kString},
     {"--auth-timeout", FlagType::kString},
     {"--call-wait", FlagType::kBoolean},
@@ -118,6 +119,7 @@ constexpr OptionKeyEntry kOptionKeys[] = {
     {"--source", "sourceText"},
     {"--args", "argsJson"},
     {"--args-file", "argsFile"},
+    {"--backend", "backend"},
     {"--save-images", "saveImages"},
     {"--godot", "godot"},
     {"--wait", "waitText"},
