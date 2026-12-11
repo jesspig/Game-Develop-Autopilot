@@ -34,6 +34,8 @@ set(GDA_CLI_FOUNDATION_SOURCES
 ${CMAKE_SOURCE_DIR}/src/cli/spec/invocation_plan.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/spec/composed_tokens.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/spec/parse_global_options_ext.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/composed_exec.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/driver.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     src/cli/app/catalog.cpp
