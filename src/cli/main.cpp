@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -6,160 +5,28 @@
 
 #include <version.hpp>
 
-#include "app/commands/context.hpp"
 #include "app/commands/composed_exec.hpp"
+#include "app/commands/context.hpp"
 #include "app/commands/driver.hpp"
-#include "spec/composed_tokens.hpp"
-#include "spec/parse_global_options_ext.hpp"
-#include "app/commands/dispatch.hpp"
+#include "app/output.hpp"
+#include "backends/backend.hpp"
 #include "model/envelope.hpp"
 #include "model/exit_codes.hpp"
-#include "model/json_parse.hpp"
-#include "model/json_value.hpp"
 #include "model/version_output.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "platform/stdio.hpp"
-#include "spec/command_spec.hpp"
-#include "spec/command_tokens.hpp"
-#include "spec/help.hpp"
 #include "services/store/registry.hpp"
-#include "services/update/apply.hpp"
 #include "services/target/plugin_index.hpp"
+#include "services/update/apply.hpp"
+#include "spec/composed_tokens.hpp"
+#include "spec/parse_global_options_ext.hpp"
 #include "spec/parse_options.hpp"
 
 namespace {
 
 using gda::cli::model::EnvelopeMeta;
 using gda::cli::model::ExitCode;
-using gda::cli::model::JsonValue;
-
-constexpr char kNotImplementedPrefix[] = "[gda] gda-cpp is under construction; ";
-
-bool contains_token(const std::vector<std::string>& args, std::string_view token) {
-  for (const std::string& entry : args) {
-    if (entry == token) return true;
-  }
-  return false;
-}
-
-bool precheck_format(const std::vector<std::string>& args, std::string& error) {
-  std::string value;
-  bool has_format = false;
-  for (std::size_t index = 0; index < args.size(); ++index) {
-    const std::string& token = args[index];
-    if (token == "--format") {
-      if (index + 1 < args.size()) value = args[index + 1];
-      has_format = true;
-      break;
-    }
-    if (token.rfind("--format=", 0) == 0) {
-      value = token.substr(9);
-      has_format = true;
-      break;
-    }
-  }
-  if (!has_format) {
-    for (const std::string& token : args) {
-      if (token == "--json") {
-        value = "json";
-        has_format = true;
-        break;
-      }
-    }
-  }
-  if (!has_format || value == "json") return true;
-  error = "--format must be json, got: " + value + ". Use --export-format for trace exports.";
-  return false;
-}
-
-int report_failure(std::string_view command, ExitCode code, const std::string& message,
-                   const std::string& suggestion, bool pretty, const EnvelopeMeta& meta) {
-  const JsonValue envelope =
-      gda::cli::model::failure_envelope(command, code, message, false, suggestion, nullptr, meta);
-  std::string text = gda::cli::model::render_json(envelope, pretty);
-  text.push_back('\n');
-  gda::cli::platform::write_stdout(text);
-  std::string line = "[gda] ";
-  line += message;
-  line.push_back('\n');
-  gda::cli::platform::write_stderr(line);
-  return gda::cli::model::exit_value(code);
-}
-
-int report_usage_with_help(const std::string& message) {
-  const int code = report_failure("", ExitCode::kUsage, message, std::string(), false, EnvelopeMeta());
-  std::string help = gda::cli::spec::root_help_text();
-  help.push_back('\n');
-  gda::cli::platform::write_stderr(help);
-  return code;
-}
-
-std::string join_tokens(const std::vector<std::string>& tokens) {
-  std::string joined;
-  for (std::size_t index = 0; index < tokens.size(); ++index) {
-    if (index > 0) joined.push_back('.');
-    joined += tokens[index];
-  }
-  return joined;
-}
-
-int report_group_usage(const std::vector<std::string>& tokens, const gda::cli::spec::ParseFailure& failure) {
-  const int code = report_failure(join_tokens(tokens), ExitCode::kUsage, failure.message, failure.suggestion,
-                                  false, EnvelopeMeta());
-  if (!failure.suggestion.empty()) {
-    std::string line = "[gda] suggestion: ";
-    line += failure.suggestion;
-    line.push_back('\n');
-    gda::cli::platform::write_stderr(line);
-  }
-  std::vector<std::string> prefix;
-  for (std::size_t index = 0; index < tokens.size() && index < 2; ++index) prefix.push_back(tokens[index]);
-  bool found = false;
-  const std::string help = gda::cli::spec::help_text_for_tokens(prefix, found);
-  if (found) {
-    std::string text = help;
-    text.push_back('\n');
-    gda::cli::platform::write_stderr(text);
-  }
-  return code;
-}
-
-int run_commands(const std::vector<std::string>& rest) {
-  gda::cli::spec::OptionsView options;
-  gda::cli::spec::ParseFailure failure;
-  if (!gda::cli::spec::parse_global_options(rest, options, failure)) {
-    return report_usage_with_help(failure.message);
-  }
-  if (options.boolean("--help")) {
-    std::string help = gda::cli::spec::commands_help_text();
-    help.push_back('\n');
-    gda::cli::platform::write_stdout(help);
-    return 0;
-  }
-  const bool pretty = options.boolean("--pretty");
-  JsonValue manifest;
-  std::string error;
-  if (!gda::cli::model::parse_json(gda::cli::spec::manifest_json(), manifest, error)) {
-    return report_failure("commands", ExitCode::kToolFailure, "cannot render the command manifest: " + error,
-                          std::string(), pretty, EnvelopeMeta());
-  }
-  JsonValue envelope = gda::cli::model::success_envelope("commands", std::move(manifest), EnvelopeMeta(),
-                                                         JsonValue::array());
-  std::string text = gda::cli::model::render_json(envelope, pretty);
-  text.push_back('\n');
-  gda::cli::platform::write_stdout(text);
-  return 0;
-}
-
-int not_implemented(const std::string& name) {
-  std::string line = kNotImplementedPrefix;
-  line += "\"";
-  line += name;
-  line += "\" is not implemented yet\n";
-  gda::cli::platform::write_stderr(line);
-  return 3;
-}
 
 std::string current_directory() {
   std::string cwd;
@@ -204,115 +71,26 @@ std::string cli_home_path(const std::string& plugin_root) {
   return gda::cli::platform::path_join(plugin_root, "cli");
 }
 
-int run_group(const std::vector<std::string>& tokens, const std::vector<std::string>& rest) {
-  std::string group = tokens[0];
-  std::string sub = tokens.size() > 1 ? tokens[1] : std::string(gda::cli::spec::default_subcommand(group));
-  std::size_t alias_words = 0;
-  const gda::cli::spec::CommandSpec* alias = nullptr;
-  if (!gda::cli::spec::is_group_name(group)) {
-    alias = tokens.size() > 1 ? gda::cli::spec::find_alias(group + " " + sub, alias_words) : nullptr;
-    if (alias == nullptr) alias = gda::cli::spec::find_alias(group, alias_words);
-  }
-  if (alias != nullptr) {
-    group = std::string(alias->group);
-    sub = std::string(alias->subcommand);
-  }
-  const std::string key = group + "." + sub;
-  const gda::cli::spec::CommandSpec* command = gda::cli::spec::find_command(key);
-  if (command == nullptr) {
-    const std::string fallback = group + "." + std::string(gda::cli::spec::default_subcommand(group));
-    command = gda::cli::spec::find_command(fallback);
-  }
-  if (command == nullptr) {
-    gda::cli::spec::ParseFailure failure;
-    failure.message = "no command spec for " + key;
-    return report_group_usage(tokens, failure);
-  }
-  gda::cli::spec::OptionsView options;
-  gda::cli::spec::ParseFailure failure;
-  if (!gda::cli::spec::parse_options(*command, rest, options, failure)) {
-    return report_group_usage(tokens, failure);
-  }
-  if (gda::cli::app::dispatch_supported(group)) {
-    gda::cli::app::CommandContext context;
-    context.options = &options;
-    context.cwd = current_directory();
-    context.plugin_root = gda::cli::services::target::plugin_index_root();
-    context.cli_home = cli_home_path(context.plugin_root);
-    context.targets = build_target_context(context.cli_home);
-    context.pretty = options.boolean("--pretty");
-    return gda::cli::app::dispatch_group(group, sub, options.positionals(), context);
-  }
-  return not_implemented(key);
+gda::cli::app::CommandContext make_context(const std::string& cli_home,
+                                             const gda::cli::spec::OptionsView& options) {
+  gda::cli::app::CommandContext context;
+  context.options = &options;
+  context.cwd = current_directory();
+  context.plugin_root = gda::cli::services::target::plugin_index_root();
+  context.cli_home = cli_home;
+  context.targets = build_target_context(cli_home);
+  context.pretty = options.boolean("--pretty");
+  return context;
 }
 
-int run_legacy(const std::vector<std::string>& args) {
-  gda::cli::spec::OptionsView options;
-  gda::cli::spec::ParseFailure failure;
-  if (!gda::cli::spec::parse_global_options(args, options, failure)) {
-    return report_usage_with_help(failure.message);
-  }
-  const bool pretty = options.boolean("--pretty");
-  if (options.boolean("--help")) {
-    std::string help = gda::cli::spec::root_help_text();
-    help.push_back('\n');
-    gda::cli::platform::write_stdout(help);
-    return 0;
-  }
-  if (options.boolean("--version")) {
-    return gda::cli::platform::write_stdout(gda::cli::model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
-  }
-  if (options.positionals().empty()) return report_usage_with_help("missing command");
-  const std::string name = options.positionals()[0];
-  if (!gda::cli::spec::is_legacy_command(name)) {
-    return report_usage_with_help("unknown command: " + name);
-  }
-  if (gda::cli::app::legacy_supported(name)) {
-    gda::cli::app::CommandContext context;
-    context.options = &options;
-    context.cwd = current_directory();
-    context.plugin_root = gda::cli::services::target::plugin_index_root();
-    context.cli_home = cli_home_path(context.plugin_root);
-    context.targets = build_target_context(context.cli_home);
-    context.pretty = pretty;
-    std::vector<std::string> positional(options.positionals().begin() + 1, options.positionals().end());
-    return gda::cli::app::dispatch_legacy(name, positional, context);
-  }
-  {
-    std::vector<std::string> positional(options.positionals().begin() + 1, options.positionals().end());
-    std::string alias_text = name;
-    std::size_t alias_words = 0;
-    const gda::cli::spec::CommandSpec* alias = nullptr;
-    if (!positional.empty()) {
-      std::size_t two_words = 0;
-      alias = gda::cli::spec::find_alias(name + " " + positional[0], two_words);
-      if (alias != nullptr) {
-        alias_text = name + " " + positional[0];
-        alias_words = two_words;
-      }
-    }
-    if (alias == nullptr) {
-      std::size_t one_word = 0;
-      alias = gda::cli::spec::find_alias(alias_text, one_word);
-      if (alias != nullptr) alias_words = one_word;
-    }
-    if (alias != nullptr) {
-      gda::cli::spec::OptionsView alias_options = options;
-      alias_options.remove_leading_positionals(alias_words);
-      gda::cli::app::CommandContext context;
-      context.options = &alias_options;
-      context.cwd = current_directory();
-      context.plugin_root = gda::cli::services::target::plugin_index_root();
-      context.cli_home = cli_home_path(context.plugin_root);
-      context.targets = build_target_context(context.cli_home);
-      context.pretty = pretty;
-      std::vector<std::string> rest(positional.begin() + static_cast<std::ptrdiff_t>(alias_words - 1),
-                                    positional.end());
-      return gda::cli::app::dispatch_group(std::string(alias->group), std::string(alias->subcommand), rest,
-                                           context);
-    }
-  }
-  return not_implemented(name);
+int usage_error(const std::string& message, const std::string& suggestion) {
+  const gda::cli::model::JsonValue envelope = gda::cli::model::failure_envelope(
+      "", gda::cli::model::ExitCode::kUsage, message, false, suggestion, nullptr, EnvelopeMeta());
+  std::string text = gda::cli::model::render_json(envelope, false);
+  text.push_back('\n');
+  gda::cli::platform::write_stdout(text);
+  gda::cli::platform::write_stderr("[gda] " + message + "\n");
+  return gda::cli::model::exit_value(gda::cli::model::ExitCode::kUsage);
 }
 
 }  // namespace
@@ -344,11 +122,6 @@ int main(int argc, char** argv) {
     }
   }
 
-  std::string format_error_text;
-  if (!precheck_format(args, format_error_text)) {
-    return report_failure("", ExitCode::kUsage, format_error_text, std::string(), false, EnvelopeMeta());
-  }
-
   std::string env_backend;
   if (gda::cli::spec::backend_from_environment(env_backend)) {
     bool backend_arg = false;
@@ -356,90 +129,38 @@ int main(int argc, char** argv) {
       if (arg == "--backend" || arg.rfind("--backend=", 0) == 0) { backend_arg = true; break; }
     }
     if (!backend_arg) {
-      std::vector<std::string> env_args;
-      env_args.reserve(args.size() + 2);
-      env_args.push_back("--backend");
-      env_args.push_back(env_backend);
+      std::vector<std::string> env_args = {"--backend", env_backend};
       for (const std::string& arg : args) env_args.push_back(arg);
       args = std::move(env_args);
     }
   }
 
-  {
-    const gda::cli::spec::ComposedParseResult parsed = gda::cli::spec::parse_composed(args);
-    if (parsed.ok) {
-      gda::cli::app::CommandContext context;
-      gda::cli::spec::OptionsView unused_options;
-      gda::cli::spec::ParseFailure unused_failure;
-      gda::cli::spec::parse_global_options(args, unused_options, unused_failure);
-      context.options = &unused_options;
-      context.cwd = current_directory();
-      context.plugin_root = gda::cli::services::target::plugin_index_root();
-      context.cli_home = cli_home_path(context.plugin_root);
-      context.targets = build_target_context(context.cli_home);
-      context.pretty = unused_options.boolean("--pretty");
-      return gda::cli::app::execute_composed(context, parsed.plan);
-    }
-    bool composed_intent = false;
-    for (const std::string& arg : args) {
-      if (arg == "--backend" || arg.rfind("--backend=", 0) == 0) { composed_intent = true; break; }
-    }
-    gda::cli::spec::Verb parsed_verb = gda::cli::spec::Verb::kGet;
-    if (!args.empty() && gda::cli::spec::parse_verb(args[0], parsed_verb)) composed_intent = true;
-    if (composed_intent) return report_failure(parsed.error.empty() ? std::string("composed") : std::string("composed"), ExitCode::kUsage, parsed.error, parsed.suggestion, false, EnvelopeMeta());
+  gda::cli::spec::OptionsView options;
+  gda::cli::spec::ParseFailure failure;
+  if (!gda::cli::spec::parse_global_options(args, options, failure)) return usage_error(failure.message, failure.suggestion);
+
+  if (options.boolean("--version")) {
+    return gda::cli::platform::write_stdout(gda::cli::model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
   }
+
+  const std::string plugin_root = gda::cli::services::target::plugin_index_root();
+  const std::string cli_home = cli_home_path(plugin_root);
 
   if (!args.empty() && args[0] == "driver") {
-    gda::cli::spec::OptionsView options;
-    gda::cli::spec::ParseFailure failure;
-    if (!gda::cli::spec::parse_global_options(args, options, failure)) return report_usage_with_help(failure.message);
-    gda::cli::app::CommandContext context;
-    context.options = &options;
-    context.cwd = current_directory();
-    context.plugin_root = gda::cli::services::target::plugin_index_root();
-    context.cli_home = cli_home_path(context.plugin_root);
-    context.targets = build_target_context(context.cli_home);
-    context.pretty = options.boolean("--pretty");
-    std::vector<std::string> positional(options.positionals().begin() + 1, options.positionals().end());
-    const std::string sub = options.positionals().size() < 2 ? std::string("status") : options.positionals()[1];
-    return gda::cli::app::driver_command(context, sub, positional);
-  }
-  const gda::cli::spec::CommandTokens tokens = gda::cli::spec::extract_command_tokens(args);
-  std::vector<std::string> rest;
-  rest.reserve(args.size());
-  for (std::size_t index = 0; index < args.size(); ++index) {
-    bool is_token = false;
-    for (const std::size_t position : tokens.indexes) {
-      if (position == index) {
-        is_token = true;
-        break;
-      }
-    }
-    if (!is_token) rest.push_back(args[index]);
+    std::vector<std::string> positional(options.positionals().begin(), options.positionals().end());
+    if (!positional.empty()) positional.erase(positional.begin());
+    const std::string sub = positional.empty() ? std::string("status") : positional[0];
+    if (!positional.empty()) positional.erase(positional.begin());
+    return gda::cli::app::driver_command(make_context(cli_home, options), sub, positional);
   }
 
-  if (!tokens.tokens.empty() && tokens.tokens[0] == "commands") return run_commands(rest);
+  gda::cli::spec::ComposedParseResult parsed = gda::cli::spec::parse_composed(args);
+  if (!parsed.ok) return usage_error(parsed.error, parsed.suggestion);
 
-  if (contains_token(args, "--help")) {
-    bool found = false;
-    std::string help = gda::cli::spec::help_text_for_tokens(tokens.tokens, found);
-    if (!found) help = gda::cli::spec::root_help_text();
-    help.push_back('\n');
-    gda::cli::platform::write_stdout(help);
-    return 0;
-  }
+  std::string backend = parsed.plan.backend;
+  if (backend.empty()) backend = gda::cli::app::default_backend(cli_home);
+  if (gda::cli::backends::find_backend(backend) == nullptr) return usage_error("unknown backend: " + backend, "run gda driver list");
+  parsed.plan.backend = backend;
 
-  if (tokens.tokens.empty()) return run_legacy(args);
-  if (gda::cli::spec::is_group_runner(tokens.tokens[0])) return run_group(tokens.tokens, rest);
-  if (gda::cli::spec::is_group_name(tokens.tokens[0])) {
-    const gda::cli::spec::CommandSpec* command = gda::cli::spec::resolve_command(tokens.tokens);
-    if (command != nullptr) {
-      gda::cli::spec::OptionsView options;
-      gda::cli::spec::ParseFailure failure;
-      if (!gda::cli::spec::parse_options(*command, rest, options, failure)) {
-        return report_group_usage(tokens.tokens, failure);
-      }
-    }
-  }
-  return run_legacy(args);
+  return gda::cli::app::execute_composed(make_context(cli_home, options), parsed.plan);
 }

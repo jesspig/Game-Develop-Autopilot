@@ -5,11 +5,13 @@
 #include <string_view>
 #include <vector>
 
-#include "spec/command_spec.hpp"
+#include "spec/flag_types.hpp"
 
 namespace gda {
 namespace cli {
 namespace spec {
+
+class CommandSpec;
 
 struct OptionValue {
   std::string name;

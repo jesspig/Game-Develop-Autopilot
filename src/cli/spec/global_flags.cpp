@@ -1,8 +1,8 @@
 #include "spec/global_flags.hpp"
 
-#include "spec/command_spec.hpp"
+#include "spec/flag_types.hpp"
 
-#include "spec/command_tables.hpp"
+#include "spec/flag_types.hpp"
 
 #include <cstddef>
 #include <string>

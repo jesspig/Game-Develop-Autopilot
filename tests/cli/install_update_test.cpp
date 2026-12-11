@@ -7,8 +7,6 @@
 #include <vector>
 
 #include "app/commands/context.hpp"
-#include "app/commands/install.hpp"
-#include "app/commands/update.hpp"
 #include "model/json_value.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
@@ -17,7 +15,6 @@
 #include "services/crypto/sha256.hpp"
 #include "services/skills/install.hpp"
 #include "services/store/cache.hpp"
-#include "spec/parse_options.hpp"
 
 namespace {
 
