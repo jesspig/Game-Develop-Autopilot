@@ -7,6 +7,10 @@
 #include <version.hpp>
 
 #include "app/commands/context.hpp"
+#include "app/commands/composed_exec.hpp"
+#include "app/commands/driver.hpp"
+#include "spec/composed_tokens.hpp"
+#include "spec/parse_global_options_ext.hpp"
 #include "app/commands/dispatch.hpp"
 #include "model/envelope.hpp"
 #include "model/exit_codes.hpp"
@@ -345,6 +349,61 @@ int main(int argc, char** argv) {
     return report_failure("", ExitCode::kUsage, format_error_text, std::string(), false, EnvelopeMeta());
   }
 
+  std::string env_backend;
+  if (gda::cli::spec::backend_from_environment(env_backend)) {
+    bool backend_arg = false;
+    for (const std::string& arg : args) {
+      if (arg == "--backend" || arg.rfind("--backend=", 0) == 0) { backend_arg = true; break; }
+    }
+    if (!backend_arg) {
+      std::vector<std::string> env_args;
+      env_args.reserve(args.size() + 2);
+      env_args.push_back("--backend");
+      env_args.push_back(env_backend);
+      for (const std::string& arg : args) env_args.push_back(arg);
+      args = std::move(env_args);
+    }
+  }
+
+  {
+    const gda::cli::spec::ComposedParseResult parsed = gda::cli::spec::parse_composed(args);
+    if (parsed.ok) {
+      gda::cli::app::CommandContext context;
+      gda::cli::spec::OptionsView unused_options;
+      gda::cli::spec::ParseFailure unused_failure;
+      gda::cli::spec::parse_global_options(args, unused_options, unused_failure);
+      context.options = &unused_options;
+      context.cwd = current_directory();
+      context.plugin_root = gda::cli::services::target::plugin_index_root();
+      context.cli_home = cli_home_path(context.plugin_root);
+      context.targets = build_target_context(context.cli_home);
+      context.pretty = unused_options.boolean("--pretty");
+      return gda::cli::app::execute_composed(context, parsed.plan);
+    }
+    bool composed_intent = false;
+    for (const std::string& arg : args) {
+      if (arg == "--backend" || arg.rfind("--backend=", 0) == 0) { composed_intent = true; break; }
+    }
+    gda::cli::spec::Verb parsed_verb = gda::cli::spec::Verb::kGet;
+    if (!args.empty() && gda::cli::spec::parse_verb(args[0], parsed_verb)) composed_intent = true;
+    if (composed_intent) return report_failure(parsed.error.empty() ? std::string("composed") : std::string("composed"), ExitCode::kUsage, parsed.error, parsed.suggestion, false, EnvelopeMeta());
+  }
+
+  if (!args.empty() && args[0] == "driver") {
+    gda::cli::spec::OptionsView options;
+    gda::cli::spec::ParseFailure failure;
+    if (!gda::cli::spec::parse_global_options(args, options, failure)) return report_usage_with_help(failure.message);
+    gda::cli::app::CommandContext context;
+    context.options = &options;
+    context.cwd = current_directory();
+    context.plugin_root = gda::cli::services::target::plugin_index_root();
+    context.cli_home = cli_home_path(context.plugin_root);
+    context.targets = build_target_context(context.cli_home);
+    context.pretty = options.boolean("--pretty");
+    std::vector<std::string> positional(options.positionals().begin() + 1, options.positionals().end());
+    const std::string sub = options.positionals().size() < 2 ? std::string("status") : options.positionals()[1];
+    return gda::cli::app::driver_command(context, sub, positional);
+  }
   const gda::cli::spec::CommandTokens tokens = gda::cli::spec::extract_command_tokens(args);
   std::vector<std::string> rest;
   rest.reserve(args.size());
