@@ -59,6 +59,7 @@ set(GDA_CORE_SOURCES
     src/tools/domains/display/display_window_ops.cpp
     src/tools/domains/editor/editor_ops.cpp
     src/tools/domains/editor/editor_csharp_ops.cpp
+    src/tools/domains/api/api_ops.cpp
     src/tools/domains/group/group_ops.cpp
     src/tools/domains/input/input_ops.cpp
     src/tools/domains/input/input_click_ops.cpp

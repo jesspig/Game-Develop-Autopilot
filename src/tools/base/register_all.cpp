@@ -15,6 +15,7 @@
 #include "tools/domains/editor/editor_ops.hpp"
 #include "tools/domains/os/os_ops.hpp"
 #include "tools/domains/group/group_tools.hpp"
+#include "tools/domains/api/api_tools.hpp"
 #include "tools/domains/capture/capture_tools.hpp"
 #include "tools/domains/spriteframes/spriteframes_tools.hpp"
 #include "tools/domains/config/config_tools.hpp"
@@ -667,6 +668,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
         }
     };
 
+    add_domain_tools(api_tools::make_tools);
     add_domain_tools(group_tools::make_tools);
     add_domain_tools(capture_tools::make_tools);
     add_domain_tools(spriteframes_tools::make_tools);
