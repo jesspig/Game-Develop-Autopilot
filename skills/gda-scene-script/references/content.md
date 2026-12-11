@@ -3,9 +3,9 @@
 ## 前置检查
 
 ```bash
-gda tool search "tilemap"
-gda tool describe <tool>
-gda resource inspect --path <path>
+gda list --class --query "tilemap"
+gda list --class <tool> --what methods
+gda list --resource --what properties --path <path>
 ```
 
 Content work means TileMap, animation, audio and UI theming. Discover the exact
@@ -15,9 +15,9 @@ editing it; do not rely on a remembered tool name.
 ## 操作：发现并调用内容工具
 
 ```bash
-gda tool search "animation"
-gda tool describe <tool>
-gda tool call <tool> --args '<json>'
+gda list --class --query "animation"
+gda list --class <tool> --what methods
+gda call --method <method> --args '<json>'
 ```
 
 Search by the concrete object ("tile set", "animation track", "sprite frames",
@@ -32,8 +32,8 @@ file flag.
 ## 操作：保存与截取
 
 ```bash
-gda resource save --path <path> --dest <dir>
-gda game capture --target game --save --dir <dir>
+gda list --docs --what manifest --path <path> --dest <dir>
+gda get --logs --source game --save <dir>
 ```
 
 Save edited resources to an explicit destination and capture the running game
@@ -43,8 +43,8 @@ confirmation.
 ## 观察
 
 ```bash
-gda resource inspect --path <path>
-gda game capture --target game --save --dir <dir>
+gda list --resource --what properties --path <path>
+gda get --logs --source game --save <dir>
 ```
 
 Read the resource back and look at the capture rather than assuming the edit

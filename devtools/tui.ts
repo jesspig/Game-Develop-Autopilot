@@ -69,7 +69,7 @@ function statusRows(projects: readonly string[]): Array<[string, string, string]
   const libraryName = PLATFORM_LIBS[hostPlatform()] ?? null;
   return projects.map((projectDir): [string, string, string] => {
     const targetAddonDir = addonDir(projectDir);
-    const gdextension = path.join(targetAddonDir, "godot-autopilot.gdextension");
+    const gdextension = path.join(targetAddonDir, "game-develop-autopilot.gdextension");
     const library = libraryName === null ? null : path.join(targetAddonDir, libraryName);
     return [
       path.basename(projectDir),
@@ -156,7 +156,7 @@ async function actionDeploy(): Promise<void> {
     presetName === "Release" &&
     !unwrap(
       await promptConfirm({
-        message: `Release 部署会替换 ${path.basename(projectDir)} 的 addons/godot-autopilot，旧版本保留为备份，继续？`,
+        message: `Release 部署会替换 ${path.basename(projectDir)} 的 addons/game-develop-autopilot，旧版本保留为备份，继续？`,
         initialValue: false,
       }),
     )
@@ -278,7 +278,7 @@ export async function runTui(): Promise<number> {
     console.error("tui 需要交互式终端，请在终端中运行；无终端环境请改用 bun run gda-dev-tools <子命令>。");
     return 2;
   }
-  intro("Godot-Autopilot 构建控制台");
+  intro("Game-Develop-Autopilot 构建控制台");
   for (;;) {
     let action: MenuAction;
     try {

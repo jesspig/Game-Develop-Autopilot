@@ -3,7 +3,7 @@
 ## 前置检查
 
 ```bash
-gda tool describe <tool>
+gda list --class <tool> --what methods
 ```
 
 Read side effects and required arguments before any high-risk call. The
@@ -13,7 +13,7 @@ high-risk classes are `destructive`, `process`, `code_execute` and
 ## 确认门禁
 
 ```bash
-gda tool call <tool> --args '<json>' --confirm
+gda call --method <method> --args '<json>' --confirm
 ```
 
 A high-risk command does not execute without confirmation. It returns this
@@ -39,11 +39,11 @@ command. Never bypass the gate by switching to another tool or an alias.
 ## 覆盖与破坏性动作
 
 ```bash
-gda resource rename --path <from> --to <dest> --confirm
-gda resource move --path <from> --to <dir> --confirm
-gda script delete <path> --confirm
-gda game stop --confirm
-gda job cancel <id> --confirm
+gda list --docs --what manifest --path <from> --to <dest> --confirm
+gda list --docs --what manifest --path <from> --to <dir> --confirm
+gda exec --script --path <path> --confirm
+gda watch --stop --confirm
+gda txn --rollback --confirm
 ```
 
 Rename, move, delete, stopping the game and cancelling a job are high risk and
@@ -57,10 +57,10 @@ call.
 ## 观察
 
 ```bash
-gda scene save --path <path>
-gda resource save --path <path> --dest <dir>
-gda scene tree
-gda resource inspect --path <path>
+gda list --docs --what manifest --path <path>
+gda list --docs --what manifest --path <path> --dest <dir>
+gda get --scene --what properties
+gda list --resource --what properties --path <path>
 ```
 
 ## 验证

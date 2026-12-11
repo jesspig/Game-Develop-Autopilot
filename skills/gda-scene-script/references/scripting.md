@@ -3,8 +3,8 @@
 ## 前置检查
 
 ```bash
-gda script list
-gda script read <path>
+gda list --docs --what manifest
+gda get --resource --property source_code <path>
 ```
 
 Inspect the project script set and read the target before editing. Never write
@@ -14,10 +14,10 @@ then confirm property names, method signatures and enum values.
 ## 操作：创建与修改
 
 ```bash
-gda script create <path> --extends Node --source '<gdscript>'
-gda script patch --path <path> --args-file <path>
-gda script patch --path <path> --dry-run
-gda script compile --path <path> --args-file <path>
+gda list --docs --what manifest <path> --extends Node --source '<gdscript>'
+gda set --scripts --patch --path <path> --args-file <path>
+gda set --scripts --patch --path <path> --dry-run
+gda list --docs --what manifest --path <path> --args-file <path>
 ```
 
 Create with an explicit base class, or patch from a JSON argument file. Use the
@@ -31,9 +31,9 @@ attaching.
 ## 操作：挂载与执行
 
 ```bash
-gda script attach --node <node> --script <path>
-gda script exec --source '<gdscript>' --confirm
-gda script reload --path <path>
+gda list --docs --what manifest --node <node> --script <path>
+gda exec --source '<gdscript>' --confirm
+gda call --method reload_script --args '[{"path":"<path>"}]'
 ```
 
 Attach the compiled script to a scene node. In-editor execution is high risk and
@@ -43,8 +43,8 @@ disk to pick up external edits.
 ## 操作：测试与删除
 
 ```bash
-gda script test --directory <dir>
-gda script delete <path> --confirm
+gda list --docs --what manifest --directory <dir>
+gda exec --script --path <path> --confirm
 ```
 
 Run inline or file-based GDScript tests. Deleting a script is high risk and
@@ -53,8 +53,8 @@ requires confirmation.
 ## 观察
 
 ```bash
-gda script read <path>
-gda logs game --tail <n>
+gda get --resource --property source_code <path>
+gda get --logs game --tail <n>
 ```
 
 Read the script back after a patch and watch for parse errors in the logs.

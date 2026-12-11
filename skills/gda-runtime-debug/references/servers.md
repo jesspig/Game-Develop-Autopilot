@@ -3,9 +3,9 @@
 ## 前置检查
 
 ```bash
-gda tool search "physics"
-gda tool describe <tool>
-gda debug status
+gda list --class --query "physics"
+gda list --class <tool> --what methods
+gda get --debugger status
 ```
 
 Server work means RIDs, physics, navigation and rendering. Discover the exact
@@ -16,9 +16,9 @@ failure.
 ## 操作：发现并调用服务器工具
 
 ```bash
-gda tool search "navigation"
-gda tool describe <tool>
-gda tool call <tool> --args '<json>'
+gda list --class --query "navigation"
+gda list --class <tool> --what methods
+gda call --method <method> --args '<json>'
 ```
 
 Search by the server concept ("physics query", "navigation", "rendering
@@ -32,9 +32,9 @@ then call the tool. Short arguments go inline; long JSON goes in the file flag.
 ## 操作：检查与执行
 
 ```bash
-gda debug inspect --action object --path <path>
-gda script exec --source '<gdscript>' --confirm
-gda game capture --target game --save
+gda get --debugger inspect --action object --path <path>
+gda exec --source '<gdscript>' --confirm
+gda get --logs --source game
 ```
 
 Inspect a live object, run GDScript on the main thread when a server API needs
@@ -44,8 +44,8 @@ the confirmation gate.
 ## 观察
 
 ```bash
-gda debug status
-gda game capture --target game --save
+gda get --debugger status
+gda get --logs --source game
 ```
 
 Read engine state and the capture after a server call rather than trusting a

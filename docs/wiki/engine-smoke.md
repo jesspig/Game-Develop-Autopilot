@@ -21,7 +21,7 @@ resource:
 
 - 建立固定 Godot 版本（`4.7.2.stable.mono.official.ed1daf0bf`）的真实加载与行为门禁，证明 CLI / GCP / GDExtension 在引擎中可用，而非只有 C++/TS 单测通过。
 - 夹具位于 `tests/engine/`：最小 Godot 4.x 工程（`project.godot` / `main.tscn` / `probe.gd` / `assertions.json`）、`smoke.ts` orchestrator、`failure-injection.md`、`engine-report.template.json`。
-- addon 路径按仓库既有约定为 `addons/godot-autopilot/`，描述文件 `godot-autopilot.gdextension` 的内容与 [gdextension.ts](../../devtools/lib/gdextension.ts) 的生成物一致，`compatibility_minimum = "4.7"`。
+- addon 路径按仓库既有约定为 `addons/game-develop-autopilot/`，描述文件 `game-develop-autopilot.gdextension` 的内容与 [gdextension.ts](../../devtools/lib/gdextension.ts) 的生成物一致，`compatibility_minimum = "4.7"`。
 - 不修改 `src/`、`cli/`、`tests/unit/`、`tests/guard/`、CMake、`skills/` 与 `VERSION`；不写 `.handoff/`。
 
 ## orchestrator 步骤

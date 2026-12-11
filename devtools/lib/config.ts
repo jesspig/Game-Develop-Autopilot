@@ -63,18 +63,18 @@ export function resolveProjects(paths: readonly string[]): string[] {
 }
 
 export function addonDir(projectDir: string): string {
-  return path.join(projectDir, "addons", "godot-autopilot");
+  return path.join(projectDir, "addons", "game-develop-autopilot");
 }
 
 export const OWNED_FILES_MANIFEST = ".gda-owned-files.json";
 
 export const PLATFORM_LIBS: Readonly<Record<string, string>> = {
-  windows: "godot-autopilot.dll",
-  linux: "libgodot-autopilot.so",
-  darwin: "libgodot-autopilot.dylib",
+  windows: "game-develop-autopilot.dll",
+  linux: "libgame-develop-autopilot.so",
+  darwin: "libgame-develop-autopilot.dylib",
 };
 
-export const PLATFORM_PDB = "godot-autopilot.pdb";
+export const PLATFORM_PDB = "game-develop-autopilot.pdb";
 
 export const BRIDGE_DIR = path.join(PROJECT_ROOT, "csharp_bridge");
 

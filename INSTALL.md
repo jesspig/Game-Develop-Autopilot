@@ -1,10 +1,10 @@
-# Install Godot Autopilot
+# Install Game Develop Autopilot
 
 > **For AI agents:** read the raw file, not the rendered GitHub page:
-> `https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/INSTALL.md`.
+> `https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/INSTALL.md`.
 > Follow the agent flow below before running any command.
 
-Godot Autopilot (GDA) has two installable parts:
+Game Develop Autopilot (GDA) has two installable parts:
 
 - **Editor plugin** — a GDExtension that runs inside the Godot editor and makes the project reachable from the CLI. It is installed per Godot project.
 - **`gda` CLI** — discovers the plugin's local instance, runs every operation as a command that prints a JSON envelope, installs the plugin and skill books, and starts or stops editors. It is installed once per machine.
@@ -94,7 +94,7 @@ Run the verification commands in [Verify the installation](#verify-the-installat
 - Do not pass `--confirm` to high-risk tools during installation (`destructive`, `process`, `code_execute`, `game_runtime`).
 - Do not hand-write HTTP requests; use the CLI commands over the local IPC endpoint instead.
 - Do not use `--headless` for installation verification. The plugin disables the UI and IPC registration when the editor has no drawable window.
-- Modify only `addons/godot-autopilot` and the selected skill directory. Do not rewrite project files.
+- Modify only `addons/game-develop-autopilot` and the selected skill directory. Do not rewrite project files.
 - If a step fails, report the command, exit code, and the relevant output. Do not silently skip a failed check.
 - If the user asked for a specific release, pin `--version <version>`; otherwise use the latest release.
 
@@ -119,7 +119,7 @@ Include:
 Run from the Godot project root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
   | bash -s -- --project "$PWD" --skills
 ```
 
@@ -128,7 +128,7 @@ Use `--skills-project` instead of `--skills` for project-only skill books.
 ### Windows PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.ps1))) `
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
   -Project (Get-Location).Path -Skills
 ```
 
@@ -138,7 +138,7 @@ If you prefer to review the script before running it:
 
 ```powershell
 $script = Join-Path $env:TEMP "gda-install.ps1"
-irm https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.ps1 -OutFile $script
+irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1 -OutFile $script
 notepad $script
 & $script -Project (Get-Location).Path -Skills
 ```
@@ -148,9 +148,9 @@ notepad $script
 1. Resolves the latest GitHub Release, or uses `--version` when supplied.
 2. Downloads the `gda` binary for the current OS and CPU.
 3. Verifies it against the release's `sha256sums.txt`.
-4. Installs it to `~/.godot-autopilot/bin` and adds that directory to the user `PATH` unless `--no-path` is set.
+4. Installs it to `~/.game-develop-autopilot/bin` and adds that directory to the user `PATH` unless `--no-path` is set.
 5. Detects a Godot project from `--project`, `GDA_PROJECT`, the current directory, or the nearest parent directory.
-6. Installs the plugin into `<project>/addons/godot-autopilot` when a project was found and `--no-plugin` was not set.
+6. Installs the plugin into `<project>/addons/game-develop-autopilot` when a project was found and `--no-plugin` was not set.
 7. Installs skill books globally or per project when requested.
 
 The plugin step is project-scoped. If no project is found, the script installs only the CLI and prints an instruction to re-run with `--project`.
@@ -160,7 +160,7 @@ The plugin step is project-scoped. If no project is found, the script installs o
 | Flag | Meaning |
 |---|---|
 | `--version <version>` | Install a specific release; accepts `0.3.3` or `v0.3.3` |
-| `--prefix <dir>` | CLI install directory; default `~/.godot-autopilot/bin` |
+| `--prefix <dir>` | CLI install directory; default `~/.game-develop-autopilot/bin` |
 | `--archive <path>` | Use a local release asset or a directory containing it |
 | `--project <dir>` | Godot project directory; must contain `project.godot` |
 | `--skills` | Install skill books globally to `~/.agents/skills` |
@@ -188,7 +188,7 @@ Use this path when the one-click script is unavailable, when you need a specific
 
 Open the latest release:
 
-`https://github.com/jesspig/Godot-Autopilot/releases/latest`
+`https://github.com/jesspig/Game-Develop-Autopilot/releases/latest`
 
 Download the asset for this machine:
 
@@ -228,25 +228,25 @@ Extract and install:
 # macOS / Linux
 tar -xzf gda-<version>-<platform>.tar.gz
 chmod +x gda
-mkdir -p ~/.godot-autopilot/bin
-mv gda ~/.godot-autopilot/bin/gda
-export PATH="$HOME/.godot-autopilot/bin:$PATH"
+mkdir -p ~/.game-develop-autopilot/bin
+mv gda ~/.game-develop-autopilot/bin/gda
+export PATH="$HOME/.game-develop-autopilot/bin:$PATH"
 gda --version
 ```
 
 ```powershell
 # Windows PowerShell
 Expand-Archive -Path gda-<version>-windows-x64.zip -DestinationPath $env:TEMP\gda-cli -Force
-New-Item -ItemType Directory -Force -Path "$HOME\.godot-autopilot\bin" | Out-Null
-Move-Item -Force "$env:TEMP\gda-cli\gda.exe" "$HOME\.godot-autopilot\bin\gda.exe"
-$env:Path = "$HOME\.godot-autopilot\bin;$env:Path"
+New-Item -ItemType Directory -Force -Path "$HOME\.game-develop-autopilot\bin" | Out-Null
+Move-Item -Force "$env:TEMP\gda-cli\gda.exe" "$HOME\.game-develop-autopilot\bin\gda.exe"
+$env:Path = "$HOME\.game-develop-autopilot\bin;$env:Path"
 gda --version
 ```
 
 macOS: clear the quarantine attribute only after the checksum matches:
 
 ```bash
-xattr -d com.apple.quarantine ~/.godot-autopilot/bin/gda
+xattr -d com.apple.quarantine ~/.game-develop-autopilot/bin/gda
 ```
 
 Windows: if SmartScreen marked the downloaded ZIP, right-click the ZIP, choose Properties, and unblock it before extracting.
@@ -259,22 +259,22 @@ Recommended, using the CLI:
 gda install plugin --project "<project>"
 ```
 
-This writes `<project>/addons/godot-autopilot`, stops a running editor for that project, and restarts it when one was running.
+This writes `<project>/addons/game-develop-autopilot`, stops a running editor for that project, and restarts it when one was running.
 
 Do not install the plugin manually unless the CLI is unavailable. If you must, download `addons.zip` and `sha256sums.txt` from the same 0.3.3+ release and verify the archive before extracting:
 
 ```bash
 # macOS / Linux
-curl -fL -o addons.zip https://github.com/jesspig/Godot-Autopilot/releases/latest/download/addons.zip
-curl -fL -o sha256sums.txt https://github.com/jesspig/Godot-Autopilot/releases/latest/download/sha256sums.txt
+curl -fL -o addons.zip https://github.com/jesspig/Game-Develop-Autopilot/releases/latest/download/addons.zip
+curl -fL -o sha256sums.txt https://github.com/jesspig/Game-Develop-Autopilot/releases/latest/download/sha256sums.txt
 grep '  addons.zip$' sha256sums.txt | sha256sum -c -
 unzip -o addons.zip -d "<project>"
 ```
 
 ```powershell
 # Windows PowerShell
-Invoke-WebRequest -Uri "https://github.com/jesspig/Godot-Autopilot/releases/latest/download/addons.zip" -OutFile addons.zip -UseBasicParsing
-Invoke-WebRequest -Uri "https://github.com/jesspig/Godot-Autopilot/releases/latest/download/sha256sums.txt" -OutFile sha256sums.txt -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com/jesspig/Game-Develop-Autopilot/releases/latest/download/addons.zip" -OutFile addons.zip -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com/jesspig/Game-Develop-Autopilot/releases/latest/download/sha256sums.txt" -OutFile sha256sums.txt -UseBasicParsing
 $line = (Select-String -Path sha256sums.txt -Pattern '  addons\.zip$' | Select-Object -First 1)
 if (-not $line) { throw 'addons.zip is not listed in sha256sums.txt' }
 $expected = $line.Line.Split()[0]
@@ -283,19 +283,19 @@ if ($expected -ne $actual) { throw 'checksum mismatch: addons.zip' }
 Expand-Archive -Path addons.zip -DestinationPath "<project>" -Force
 ```
 
-A missing `sha256sums.txt` entry or a checksum mismatch must fail the install; do not bypass it. The ZIP roots at `addons/godot-autopilot`, so extract it at the project root. Verify:
+A missing `sha256sums.txt` entry or a checksum mismatch must fail the install; do not bypass it. The ZIP roots at `addons/game-develop-autopilot`, so extract it at the project root. Verify:
 
 ```text
-<project>/addons/godot-autopilot/godot-autopilot.gdextension
-<project>/addons/godot-autopilot/godot-autopilot.dll       # Windows
-<project>/addons/godot-autopilot/libgodot-autopilot.so     # Linux
-<project>/addons/godot-autopilot/libgodot-autopilot.dylib  # macOS
+<project>/addons/game-develop-autopilot/game-develop-autopilot.gdextension
+<project>/addons/game-develop-autopilot/game-develop-autopilot.dll       # Windows
+<project>/addons/game-develop-autopilot/libgame-develop-autopilot.so     # Linux
+<project>/addons/game-develop-autopilot/libgame-develop-autopilot.dylib  # macOS
 ```
 
 macOS may quarantine the downloaded ZIP or library. If Godot cannot load the plugin, clear it after verifying:
 
 ```bash
-xattr -dr com.apple.quarantine "<project>/addons/godot-autopilot"
+xattr -dr com.apple.quarantine "<project>/addons/game-develop-autopilot"
 ```
 
 ### B3 — Install skill books
@@ -330,8 +330,8 @@ Use this path for contributing, custom builds, or when release binaries are unav
 ### C2 — Clone and build
 
 ```bash
-git clone --recurse-submodules https://github.com/jesspig/Godot-Autopilot.git
-cd Godot-Autopilot
+git clone --recurse-submodules https://github.com/jesspig/Game-Develop-Autopilot.git
+cd Game-Develop-Autopilot
 bun install
 bun run gda-dev-tools build --release
 bun run gda-dev-tools package --preset release
@@ -343,14 +343,14 @@ If the repository was cloned without submodules:
 git submodule update --init --recursive
 ```
 
-The package step produces `dist/godot-autopilot-<version>.zip` for the host platform. Extract it into the target project:
+The package step produces `dist/game-develop-autopilot-<version>.zip` for the host platform. Extract it into the target project:
 
 ```bash
-unzip -o dist/godot-autopilot-<version>.zip -d "<project>"
+unzip -o dist/game-develop-autopilot-<version>.zip -d "<project>"
 ```
 
 ```powershell
-Expand-Archive -Path dist\godot-autopilot-<version>.zip -DestinationPath "<project>" -Force
+Expand-Archive -Path dist\game-develop-autopilot-<version>.zip -DestinationPath "<project>" -Force
 ```
 
 Alternatively, deploy the built addon directly into an existing Godot project:
@@ -368,13 +368,13 @@ The CLI is a single C++ binary; build the `gda_cli` target and put it on `PATH`:
 ```bash
 cmake --preset release -DGDA_ENABLE_TESTS=OFF
 cmake --build --preset release --target gda_cli
-mkdir -p ~/.godot-autopilot/bin
-cp build/release/gda-cpp ~/.godot-autopilot/bin/gda
-chmod +x ~/.godot-autopilot/bin/gda
+mkdir -p ~/.game-develop-autopilot/bin
+cp build/release/gda-cpp ~/.game-develop-autopilot/bin/gda
+chmod +x ~/.game-develop-autopilot/bin/gda
 gda --version
 ```
 
-On Windows the binary is `build\release\gda-cpp.exe`; copy it to `%USERPROFILE%\.godot-autopilot\bin\gda.exe` and run `gda.exe --version`.
+On Windows the binary is `build\release\gda-cpp.exe`; copy it to `%USERPROFILE%\.game-develop-autopilot\bin\gda.exe` and run `gda.exe --version`.
 
 Self-update uses the same binary: `gda update cli` hands off to `--apply-update`, which replaces the running executable after the parent exits and verifies the new `--version`.
 
@@ -452,12 +452,12 @@ If `gda status --format json` fails, start the graphical editor first and retry.
 The installer is idempotent. Re-run the same one-click command to replace the CLI and plugin:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
   | bash -s -- --project "$PWD" --skills
 ```
 
-- The CLI binary is replaced in `~/.godot-autopilot/bin`.
-- The plugin is replaced in `<project>/addons/godot-autopilot`; the installer keeps a timestamped backup.
+- The CLI binary is replaced in `~/.game-develop-autopilot/bin`.
+- The plugin is replaced in `<project>/addons/game-develop-autopilot`; the installer keeps a timestamped backup.
 - Skill books are overwritten because the script passes `--force`; the installed set contains 24 Markdown files.
 - Re-read the connection record after the upgrade. The IPC endpoint is authoritative only after the editor restarts.
 
@@ -470,19 +470,19 @@ For manual upgrades, replace the CLI binary and re-run `gda install plugin --pro
 1. Stop the editor for the project.
 2. Remove the plugin:
    ```text
-   <project>/addons/godot-autopilot
+   <project>/addons/game-develop-autopilot
    ```
 3. Remove the CLI and its cache:
    ```text
-   ~/.godot-autopilot
+   ~/.game-develop-autopilot
    ```
 4. Remove skill books for the scope you installed:
    ```text
-   ~/.agents/skills/godot-autopilot*
-   <project>/.agents/skills/godot-autopilot*
+   ~/.agents/skills/game-develop-autopilot*
+   <project>/.agents/skills/game-develop-autopilot*
    ```
 5. Remove any scripts or notes that hardcode a legacy port or IPC endpoint.
-6. Remove `~/.godot-autopilot/bin` from the user `PATH` if you added it.
+6. Remove `~/.game-develop-autopilot/bin` from the user `PATH` if you added it.
 
 ---
 
@@ -490,15 +490,15 @@ For manual upgrades, replace the CLI binary and re-run `gda install plugin --pro
 
 | Symptom | Check | Fix |
 |---|---|---|
-| `gda: command not found` | `gda --version` | Use the full path `~/.godot-autopilot/bin/gda`, or add that directory to `PATH` and open a new shell. |
+| `gda: command not found` | `gda --version` | Use the full path `~/.game-develop-autopilot/bin/gda`, or add that directory to `PATH` and open a new shell. |
 | Download fails with 404 | Release tag and asset name | Use the one-click script or `releases/latest`; the script tries both `v<version>` and `<version>` tags. |
 | `checksum mismatch` | Downloaded archive and `sha256sums.txt` | Delete the cached archive and retry. Do not bypass the mismatch. |
 | `addons.zip is not listed in sha256sums.txt` | Release version | Releases 0.3.2 and older are not supported for plugin install; upgrade to 0.3.3+ or build from source. |
-| `no running Godot Autopilot instance` | Editor is open and graphical | Open the project in a graphical editor, or run `gda start --project "<project>"` without `--headless`. |
-| Plugin missing | `addons/godot-autopilot/godot-autopilot.gdextension` | Re-run `gda install plugin --project "<project>"`, or extract `addons.zip` manually. |
+| `no running Game Develop Autopilot instance` | Editor is open and graphical | Open the project in a graphical editor, or run `gda start --project "<project>"` without `--headless`. |
+| Plugin missing | `addons/game-develop-autopilot/game-develop-autopilot.gdextension` | Re-run `gda install plugin --project "<project>"`, or extract `addons.zip` manually. |
 | GDExtension load error | Godot output panel and the library file name | Confirm the library matches the OS/CPU, clear the macOS quarantine attribute, and re-extract `addons.zip`. |
 | `godot: command not found` | `godot --version` | Pass the editor path with `gda start --godot <path> --project "<project>"`. |
-| macOS refuses to run `gda` | Quarantine attribute | Verify the checksum first, then `xattr -d com.apple.quarantine ~/.godot-autopilot/bin/gda`. |
+| macOS refuses to run `gda` | Quarantine attribute | Verify the checksum first, then `xattr -d com.apple.quarantine ~/.game-develop-autopilot/bin/gda`. |
 | Windows SmartScreen warning | Zone identifier on the ZIP | Unblock the ZIP before extracting. |
 | Stale endpoint or legacy port field | `gda status --format json` | Re-read the IPC connection record; do not hardcode a port. |
 | Skills install fails because files exist | Existing skill books | Re-run with `--force`, or choose a different `--path`. |
@@ -514,4 +514,4 @@ For manual upgrades, replace the CLI binary and re-run `gda install plugin --pro
 - Verify downloaded archives against `sha256sums.txt` before installing.
 - Prefer the official GitHub Releases. If you use a mirror, set `GDA_GITHUB_BASE` only to a source you trust.
 - The CLI and plugin are installed in user directories; do not run the installers as root or administrator.
-- The plugin does not install Godot or modify project files other than `addons/godot-autopilot`.
+- The plugin does not install Godot or modify project files other than `addons/game-develop-autopilot`.

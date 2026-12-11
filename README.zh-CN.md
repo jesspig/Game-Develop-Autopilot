@@ -1,9 +1,9 @@
-# Godot Autopilot
+# Game Develop Autopilot
 
 [![许可证](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![最新版本](https://img.shields.io/github/v/release/jesspig/Godot-Autopilot)](https://github.com/jesspig/Godot-Autopilot/releases)
-[![构建状态](https://github.com/jesspig/Godot-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions)
-[![发布工作流](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml)
+[![最新版本](https://img.shields.io/github/v/release/jesspig/Game-Develop-Autopilot)](https://github.com/jesspig/Game-Develop-Autopilot/releases)
+[![构建状态](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions)
+[![发布工作流](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml)
 ![Godot版本](https://img.shields.io/badge/Godot-4.7%2B-478CBF?logo=godotengine&logoColor=white)
 ![支持平台](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-原生-blue)](docs/wiki/modules/cli.md)
@@ -12,7 +12,7 @@
 
 [English](README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-Godot Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 插件**，通过单一本地 `gda` CLI 把实时工程暴露给 AI 代理。代理直接在引擎层操作——场景与节点、属性、脚本、资源、物理、渲染、音频、导航以及运行中的游戏——而不是只靠模拟点击界面。无需配置协议或端点：插件在本地登记工程，图形界面编辑器打开期间 CLI 即可发现。没有桥接进程、没有 HTTP 服务，也不用把报错复制到聊天框。
+Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 插件**，通过单一本地 `gda` CLI 把实时工程暴露给 AI 代理。代理直接在引擎层操作——场景与节点、属性、脚本、资源、物理、渲染、音频、导航以及运行中的游戏——而不是只靠模拟点击界面。无需配置协议或端点：插件在本地登记工程，图形界面编辑器打开期间 CLI 即可发现。没有桥接进程、没有 HTTP 服务，也不用把报错复制到聊天框。
 
 ![Demo 001](assets/demo-001.gif)
 
@@ -32,14 +32,14 @@ Godot Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 插件*
    - macOS/Linux：
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.sh \
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
        | bash -s -- --project "$PWD" --skills
      ```
 
    - Windows PowerShell：
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.ps1))) `
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
        -Project (Get-Location).Path -Skills
      ```
 

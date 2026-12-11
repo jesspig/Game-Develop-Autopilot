@@ -8,15 +8,15 @@ You have recorded the command you intend to detach and its expected result field
 
 ## 3. Copyable CLI commands
 ```bash
-gda test run --label smoke --detach
-gda job list
-gda job status <id>
-gda job wait <id> --timeout 600 --progress
-gda job logs <id> --cursor 0 --limit 50
-gda job cancel <id> --confirm --reason superseded
-gda debug repro --path res://scenes/main.tscn --confirm --detach
-gda script test --directory tests --timeout 120
-gda test status <id>
+gda get --class Test run --label smoke --detach
+gda list --monitor --what builtin
+gda get --monitor <id>
+gda watch --monitor <id> --timeout 600
+gda get --logs --tail 50
+gda txn --rollback --confirm
+gda get --debugger repro --path res://scenes/main.tscn --confirm --detach
+gda list --docs --what manifest --directory tests --timeout 120
+gda get --class Test status <id>
 ```
 
 ## 4. Fields to observe at each step

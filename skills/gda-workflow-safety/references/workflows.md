@@ -5,7 +5,7 @@ Long-running work is tracked through jobs. There are no saved workflows; use too
 ## 前置检查
 
 ```bash
-gda job list
+gda list --monitor --what builtin
 ```
 
 List active jobs before starting new work. Confirm no duplicate long task is already running.
@@ -13,7 +13,7 @@ List active jobs before starting new work. Confirm no duplicate long task is alr
 ## 操作：长任务与外壳
 
 ```bash
-gda test run --detach
+gda get --class Test run --detach
 echo '{"type":"argv","id":"wf-1","argv":["godot","--version"]}' | gda shell --protocol ndjson --confirm --timeout <sec>
 ```
 
@@ -24,11 +24,11 @@ item individually rather than bulk-confirming.
 ## 操作：任务管理
 
 ```bash
-gda job list
-gda job status <id>
-gda job wait <id> --timeout <sec>
-gda job cancel <id> --confirm
-gda job logs <id> --cursor <n>
+gda list --monitor --what builtin
+gda get --monitor <id>
+gda watch --monitor <id> --timeout <sec>
+gda txn --rollback --confirm
+gda get --logs --tail <n>
 ```
 
 List and inspect jobs, wait for one with reconnect, and resume its events from a
@@ -37,7 +37,7 @@ cursor. Cancelling is high risk and requires explicit confirmation.
 ## 观察
 
 ```bash
-gda job status <id>
+gda get --monitor <id>
 ```
 
 Read the stage, binding generation and terminal state; a job that reconnects

@@ -8,14 +8,14 @@ The project is open and the resource or asset path exists. You have described th
 
 ## 3. Copyable CLI commands
 ```bash
-gda resource list
-gda resource inspect --path res://data/enemy.tres
-gda resource get --path res://data/enemy.tres --property health
-gda resource set --path res://data/enemy.tres --property health --value 20
-gda resource save --path res://data/enemy.tres --dest res://data/enemy.tres
-gda resource import --path res://art/hero.png --args-file -
-gda resource references --path res://data/enemy.tres
-gda tool call resource_property --args-file - --confirm
+gda list --docs --what manifest
+gda list --resource --what properties --path res://data/enemy.tres
+gda list --docs --what manifest --path res://data/enemy.tres --property health
+gda list --docs --what manifest --path res://data/enemy.tres --property health --value 20
+gda list --docs --what manifest --path res://data/enemy.tres --dest res://data/enemy.tres
+gda list --docs --what manifest --path res://art/hero.png --args-file -
+gda list --docs --what manifest --path res://data/enemy.tres
+gda call --method set --args-file - --confirm
 ```
 The argument payload for the generic call:
 ```json

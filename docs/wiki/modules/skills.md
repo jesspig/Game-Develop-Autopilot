@@ -21,7 +21,7 @@ resource:
 
 ## 目录结构
 
-当前 `skills/` 含 5 册：`godot-autopilot` 入口卡 + 4 册领域技能（`gda-workflow-safety` / `gda-scene-script` / `gda-tooling-cli` / `gda-runtime-debug`）；每册 = `<name>/SKILL.md` + 该册的 `references/**/*.md`，合计 28 个 `.md`（5 份 `SKILL.md` + 23 篇 references，其中 8 篇为 recipe）。
+当前 `skills/` 含 5 册：`game-develop-autopilot` 入口卡 + 4 册领域技能（`gda-workflow-safety` / `gda-scene-script` / `gda-tooling-cli` / `gda-runtime-debug`）；每册 = `<name>/SKILL.md` + 该册的 `references/**/*.md`，合计 28 个 `.md`（5 份 `SKILL.md` + 23 篇 references，其中 8 篇为 recipe）。
 
 - `SKILL.md` frontmatter 只允许 `name` 与 `description`；`references/` 不带 frontmatter，首行为 `#` 标题。
 - 守卫拒绝除 `SKILL.md` 与 `references/*.md`（含 `references/recipes/*.md`）之外的任何路径。
@@ -30,7 +30,7 @@ resource:
 
 ## 入口卡 CLI-only 契约
 
-入口卡 `godot-autopilot/SKILL.md` 必须同时满足：
+入口卡 `game-develop-autopilot/SKILL.md` 必须同时满足：
 
 - CLI-only 词表（守卫 token 表见 `tests/guard/skills_guard.ts`）：不出现旧协议词、旧端点配置 token 与旧协议方法名、旧任务字段名，以及 `--direct`、`--transport`、`--no-fallback`、`--input`、`--async` 等退役 flag；工具名与命令一律以现役 CLI 契约为准。
 - CLI-only 健康探测：`gda ping`（或 `gda tool ping`），只描述为健康探测；底层为 GCP 原生 `hello` 请求。

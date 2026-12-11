@@ -103,21 +103,21 @@ resource: src/
 
 ## 已交付：CLI 载体落地（10-18）
 
-- **新增 `cli/`**（Bun + TS 源码直跑，零运行时依赖、无构建步骤）+ 根 `package.json` / `bun.lock`；命令族 `gda`（调用族 6 + 生命周期 4），寻址链五级（`GODOT_AUTOPILOT_PORT` → cwd 登记 → trace → config → 9527），登记表 `instances.json` + 锁 + 死 pid 清理，生命周期 `start`（Godot 链 / 端口 9530–9599 / 导入预步 / 就绪探测 / Windows 蹦床脱父）/ `stop`（优雅优先，`--force` 强杀）。
+- **新增 `cli/`**（Bun + TS 源码直跑，零运行时依赖、无构建步骤）+ 根 `package.json` / `bun.lock`；命令族 `gda`（调用族 6 + 生命周期 4），寻址链五级（`GDA_PORT` → cwd 登记 → trace → config → 9527），登记表 `instances.json` + 锁 + 死 pid 清理，生命周期 `start`（Godot 链 / 端口 9530–9599 / 导入预步 / 就绪探测 / Windows 蹦床脱父）/ `stop`（优雅优先，`--force` 强杀）。
 - **协议握手升级**：CLI 改为标准握手流程（依赖 SDK 0.3.7 起严格要求完整握手）。
 - **新增 `version_sync_guard` 守卫**，ctest 注册点 476→478。
 - 详见 [changelog/2026-10-18-log.md](../changelog/2026-10-18-log.md)。
 
 ## 已交付：协议版本协商 + 独立二进制分发 + CI 三平台修复（10-19）
 
-- **四条子分支合并**（基线 `d9b72c0`，HEAD `1285d8d`）：① SDK 0.3.7→0.3.8 + OpenSSL 三态开关取显式 `OFF`（必须带 `FORCE`）；② MCP 协议版本协商对齐（客户端声明 `2025-03-26`→`2025-11-25`，握手状态按目标 URL 键控，新增 `initialize` 响应版本学习）；③ CLI 跨平台（`GODOT_AUTOPILOT_USERDATA` 覆写、优雅停止用例去 Windows 专属语义）；④ MSVC `std::exception` 不拷贝消息导致的 `what()` 野悬根因定位与修复（`src/util/owned_exception.hpp`）。
+- **四条子分支合并**（基线 `d9b72c0`，HEAD `1285d8d`）：① SDK 0.3.7→0.3.8 + OpenSSL 三态开关取显式 `OFF`（必须带 `FORCE`）；② MCP 协议版本协商对齐（客户端声明 `2025-03-26`→`2025-11-25`，握手状态按目标 URL 键控，新增 `initialize` 响应版本学习）；③ CLI 跨平台（`GDA_USERDATA` 覆写、优雅停止用例去 Windows 专属语义）；④ MSVC `std::exception` 不拷贝消息导致的 `what()` 野悬根因定位与修复（`src/util/owned_exception.hpp`）。
 - **独立二进制分发**：`release.yml` 新增 `cli` 作业，产出 5 个平台目标（`windows-x64` / `linux-x64` / `linux-x64-musl` / `macos-arm64` / `macos-x64`）+ `sha256sums.txt`；技能书调用阶梯扩为五级（新增「独立二进制」与「插件已装但未配 MCP client」触发条件），`skills/` 35→36 文件。
 - **CLI 引擎定位收窄**：`gda start` 不再读 `GODOT_PATH` 与 `<project>/.env`，可执行文件链收敛为 `--godot` > PATH。
 - 详见 [changelog/2026-10-19-log.md](../changelog/2026-10-19-log.md)。
 
 ## 已交付：执行预算与契约治理（10-20）
 
-- **执行预算与超时治理**：`kLongBlocking` 由「无限等待」改为长阻塞预算档（常量 `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS = GDA_DISPATCH_WAIT_MAX_MS` = 29000，env `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS` 可下调至 `[1000, 29000]`）；`code_execute` 的 `timeout_ms` 上界取 `min(27000, 生效长阻塞派发预算)`（`code_exec_ops::max_timeout_ms()` 单一来源，schema `maximum` 与提示词同源）；`CommandQueue::execute_sync` 已于 0.3.3 删除，动态工具 / 游戏通道的等待全部改走带预算的 `submit_tracked_bounded`；新增 `code_execute` 协作式执行期超时（`code="exec_timeout"`）与游戏侧 eval 超时 / 取消（`eval_timeout` / `eval_cancelled`）；无编辑器队列时返回 `queue_unavailable` 结构化错误。
+- **执行预算与超时治理**：`kLongBlocking` 由「无限等待」改为长阻塞预算档（常量 `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS = GDA_DISPATCH_WAIT_MAX_MS` = 29000，env `GDA_LONG_BLOCKING_TIMEOUT_MS` 可下调至 `[1000, 29000]`）；`code_execute` 的 `timeout_ms` 上界取 `min(27000, 生效长阻塞派发预算)`（`code_exec_ops::max_timeout_ms()` 单一来源，schema `maximum` 与提示词同源）；`CommandQueue::execute_sync` 已于 0.3.3 删除，动态工具 / 游戏通道的等待全部改走带预算的 `submit_tracked_bounded`；新增 `code_execute` 协作式执行期超时（`code="exec_timeout"`）与游戏侧 eval 超时 / 取消（`eval_timeout` / `eval_cancelled`）；无编辑器队列时返回 `queue_unavailable` 结构化错误。
 - **工具契约强制**：`code_execute` 与 `batch_execute` 的 `side_effect` 由 `None` 改为 `CodeExecute`——**`batch_execute` 由此受 `code_execute` 能力门保护，属对外行为变更**；能力门判定去掉工具名特判，只按 `side_effect` 统一判定；`side_effect_name(None)` 由空串改为 `"none"`，任何工具的 `side_effect` 都非空（单元测试 + L2 双层断言锁定）。
 - **主线程契约守卫**：新增 `tests/guard/main_thread_guard.py`（后改 `.ts`）并注册 ctest 用例；trace 截图落盘与轨迹写盘统一到主线程持锁通道；`ExportGuard` 改实例级标志并补齐异常安全复位，导出期拒绝覆盖工具调用入口。
 - **发布产物完整性**：新增 `scripts/test_package_integrity.py`（三平台库 / C# 桥源码 / gdextension 条目 / 无 `.pdb`）并接入 CI 构建后与发布前；`addons.zip` 纳入 C# 桥源码并统一两条打包路径口径。

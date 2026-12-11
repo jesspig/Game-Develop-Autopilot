@@ -8,16 +8,16 @@ The editor is running and the scene to play is known. You accept that starting a
 
 ## 3. Copyable CLI commands
 ```bash
-gda game status
-gda game play --path res://scenes/main.tscn --confirm
-gda game input --type action --mode api --event '{"action": "jump"}' --confirm
-gda game capture --target game --save --dir captures
-gda debug status
-gda debug errors --limit 50 --level warning
-gda debug repro --path res://scenes/main.tscn --confirm
-gda game stop --confirm
-gda logs game --tail 100 --level error
-gda debug report --label smoke --report-file reports/smoke.json
+gda list --docs --what manifest
+gda list --docs --what manifest --path res://scenes/main.tscn --confirm
+gda list --docs --what manifest --type action --mode api --event '{"action": "jump"}' --confirm
+gda get --logs --source game --dir captures
+gda get --debugger status
+gda get --debugger errors --limit 50 --level warning
+gda get --debugger repro --path res://scenes/main.tscn --confirm
+gda watch --stop --confirm
+gda get --logs game --tail 100 --level error
+gda get --debugger report --label smoke --report-file reports/smoke.json
 ```
 
 ## 4. Fields to observe at each step

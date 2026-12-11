@@ -1,76 +1,31 @@
-# Tools
+# Tools and capability primitives
 
-## 前置检查
-
-```bash
-gda commands --json
-gda status --format json
-```
-
-The command manifest is authoritative for groups, commands, flags and exit
-codes. Use it to confirm a command before writing it; the tool catalog itself is
-discovered separately.
-
-## 发现：列出与分类
+## 发现
 
 ```bash
-gda tool list
-gda tool list --category <cat> --tags <tags>
-gda tool categories
+gda list --class Node2D --what methods,properties,signals
+gda list --what docs
+gda list --monitor --what builtin
+gda list --scene Level/Player --what properties
 ```
 
-The catalog changes with the CLI. Never hard-code a name or a count, and never
-assume a tool exists from memory. List the current canonical catalog, then
-narrow by category or tags when the result is broad.
+能力来自 Godot 反射，不来自固定工具目录。`api_call` 与 `api_list` 是插件侧薄桥，CLI 的组合动词通过它们调用任意对象的 `callv`、`get_property_list`、`get_method_list` 与 `get_signal_list`。
 
-## 发现：搜索与描述
+## 通用调用
 
 ```bash
-gda tool search <query>
-gda tool describe <tool>
+gda call --singleton Engine --method get_version_info
+gda call --singleton Performance --method get_monitor --args '[0]'
+gda get --scene Level/Player --property position
+gda set --scene Level/Player --property visible --value false --confirm
 ```
 
-Search by object first ("tile cell", "animation track", "import sidecar") and
-add a verb only when results are too broad. Try synonyms before concluding a
-tool is missing: tile/cell, sprite/texture, log/output, delete/remove/erase,
-create/add/new. Describe the chosen tool before the first call: read its
-schema, required `action` or `mode` values, and its side-effect annotation.
-Never infer a parameter name.
+## 能力来源分层
 
-Many tools group related operations behind one required `action` enum. Read the
-enum from the description rather than remembering separate one-operation names.
-
-## 调用：单次与批量
-
-```bash
-gda call <tool> --args '<json>'
-gda call <tool> --args-file <path>
-
-```
-
-Short arguments go in the inline flag; use the file flag for long JSON, and a
-single `-` as the path to read from stdin. High-risk calls require the confirmation
-gate described in the safety reference.
-
-```json
-{"node_path": "Level", "type": "Sprite2D", "parent": "."}
-```
-
-## 别名规则
-
-Old tool names are legacy aliases. A name you recall may or may not still
-resolve, so confirm it with the search and describe commands above, and prefer
-the canonical tool with its explicit action. There is no fixed migration
-table to rely on, and no version-based promise about when an alias disappears:
-discover the current relationship with the CLI each time.
+1. Godot API 直接可达的能力：由组合命令经反射调用。
+2. Godot 提供机制但无查询接口的日志/错误历史：由薄 Logger 适配。
+3. GDA 自有业务（日志、轨迹、IPC、注册表、文档缓存）：仅这些保留自研。
 
 ## 验证
 
-After a call, check `ok`, `error.code` and the observed result. A successful
-envelope only means the call went through, not that the intended change landed.
-
-## 失败分支
-
-- Unknown tool: re-run discovery with synonyms; do not guess a name.
-- Missing required `action`: read the description enum and supply it.
-- Confirmation gate: review the summary and re-run with `--confirm`.
+读回验证结果；`ok=true` 只表示调用成功，不表示意图已达成。

@@ -1,9 +1,9 @@
-# Godot Autopilot
+# Game Develop Autopilot
 
 [![라이선스](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![최신 릴리스](https://img.shields.io/github/v/release/jesspig/Godot-Autopilot)](https://github.com/jesspig/Godot-Autopilot/releases)
-[![빌드](https://github.com/jesspig/Godot-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions)
-[![릴리스 워크플로](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml)
+[![최신 릴리스](https://img.shields.io/github/v/release/jesspig/Game-Develop-Autopilot)](https://github.com/jesspig/Game-Develop-Autopilot/releases)
+[![빌드](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions)
+[![릴리스 워크플로](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml)
 ![Godot](https://img.shields.io/badge/Godot-4.7%2B-478CBF?logo=godotengine&logoColor=white)
 ![플랫폼](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-네이티브-blue)](docs/wiki/modules/cli.md)
@@ -14,7 +14,7 @@
 
 > 이 번역은 영문 [README.md](README.md)를 기준으로 합니다.
 
-Godot Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExtension 플러그인**이며, 단일 로컬 `gda` CLI를 통해 실행 중인 프로젝트를 AI 에이전트에 노출합니다. 에이전트는 UI 클릭에만 의존하지 않고 엔진 수준에서 작업합니다. 씬과 노드, 속성, 스크립트, 리소스, 물리, 렌더링, 오디오, 내비게이션, 실행 중인 게임이 대상입니다. 프로토콜이나 엔드포인트를 설정할 필요가 없습니다. 플러그인이 프로젝트를 로컬에 등록하고, 그래픽 에디터를 열어 둔 동안 CLI가 이를 발견합니다. 브리지 프로세스도, HTTP 서버도 없으며 오류를 채팅창에 복사해 붙여넣을 필요도 없습니다.
+Game Develop Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExtension 플러그인**이며, 단일 로컬 `gda` CLI를 통해 실행 중인 프로젝트를 AI 에이전트에 노출합니다. 에이전트는 UI 클릭에만 의존하지 않고 엔진 수준에서 작업합니다. 씬과 노드, 속성, 스크립트, 리소스, 물리, 렌더링, 오디오, 내비게이션, 실행 중인 게임이 대상입니다. 프로토콜이나 엔드포인트를 설정할 필요가 없습니다. 플러그인이 프로젝트를 로컬에 등록하고, 그래픽 에디터를 열어 둔 동안 CLI가 이를 발견합니다. 브리지 프로세스도, HTTP 서버도 없으며 오류를 채팅창에 복사해 붙여넣을 필요도 없습니다.
 
 ![Demo 001](assets/demo-001.gif)
 
@@ -34,14 +34,14 @@ Godot Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExtension 
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.sh \
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
        | bash -s -- --project "$PWD" --skills
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.ps1))) `
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
        -Project (Get-Location).Path -Skills
      ```
 

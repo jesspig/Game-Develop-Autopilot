@@ -3,8 +3,8 @@
 ## 前置检查
 
 ```bash
-gda game status
-gda monitor status
+gda list --docs --what manifest
+gda get --monitor status
 ```
 
 Observe the run state before injecting input or changing the game. Starting,
@@ -14,10 +14,10 @@ confirmation gate.
 ## 操作：启动与停止
 
 ```bash
-gda game start --headless
-gda game play --path <scene> --confirm
-gda game status
-gda game stop --confirm
+gda exec --process --cmd godot --args '--headless'
+gda exec --script --path <scene> --confirm
+gda list --docs --what manifest
+gda watch --stop --confirm
 ```
 
 Start a headless run, or play a specific scene after opening it. Confirm the
@@ -26,8 +26,8 @@ game runtime change on play and stop; a missing confirmation sends nothing.
 ## 操作：输入与截图
 
 ```bash
-gda game input --type key --mode event --event '<json>' --confirm
-gda game capture --target game --after-frames <n> --save --dir <dir>
+gda exec --method queue_game_input --args '<json>' --confirm
+gda watch --monitor TIME_FPS --after-frames <n>
 ```
 
 Queue one input event with an explicit type and mode. Capture after a fixed
@@ -40,8 +40,8 @@ number of rendered frames when timing matters, and save the PNG to a directory.
 ## 操作：运行脚本与时间线
 
 ```bash
-gda game eval --source '<gdscript>' --confirm
-gda game scenario --args-file <path> --confirm
+gda list --docs --what manifest --source '<gdscript>' --confirm
+gda list --docs --what manifest --args-file <path> --confirm
 ```
 
 Evaluation runs GDScript inside the running game; a scenario fires an input
@@ -50,8 +50,8 @@ timeline. Both are high risk and need confirmation.
 ## 观察
 
 ```bash
-gda logs game --tail <n>
-gda debug errors --level error
+gda get --logs game --tail <n>
+gda get --debugger errors --level error
 ```
 
 After input, read the game log and debugger errors rather than assuming the

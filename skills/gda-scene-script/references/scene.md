@@ -3,8 +3,8 @@
 ## 前置检查
 
 ```bash
-gda scene list
-gda scene tree --pattern <glob>
+gda list --docs --what manifest
+gda get --scene --what properties --pattern <glob>
 ```
 
 Observe the edited scene tree before changing it. Filter descendants by path
@@ -14,9 +14,9 @@ filtered nodes you intend to edit.
 ## 操作：打开与建节点
 
 ```bash
-gda scene open <path>
-gda scene node --type <type> --name <name> --parent <path> --props '<json>'
-gda scene node --args-file <path>
+gda list --docs --what manifest <path>
+gda call --scene --method create_scene_node --type <type> --name <name> --parent <path> --props '<json>'
+gda call --scene --method create_scene_node --args-file <path>
 ```
 
 Create a node under an explicit parent path. Short property dictionaries go in
@@ -30,8 +30,8 @@ type and property names against engine documentation before writing them.
 ## 操作：属性与信号
 
 ```bash
-gda scene property --path <node> --property <prop> --value '<json>'
-gda scene signal --from <a> --signal <sig> --to <b> --method <m>
+gda list --docs --what manifest --path <node> --property <prop> --value '<json>'
+gda list --docs --what manifest --from <a> --signal <sig> --to <b> --method <m>
 ```
 
 Set one property at a time with a JSON value that matches the property's Variant
@@ -41,9 +41,9 @@ a write landed just because it returned successfully.
 ## 操作：保存与校验
 
 ```bash
-gda scene save --path <path>
-gda scene verify
-gda scene diff --args-file <path>
+gda list --docs --what manifest --path <path>
+gda list --docs --what manifest
+gda list --docs --what manifest --args-file <path>
 ```
 
 Save to an explicit path; overwriting an existing target needs explicit
@@ -53,7 +53,7 @@ reports tree differences with path hashes.
 ## 观察
 
 ```bash
-gda scene tree --pattern <glob>
+gda get --scene --what properties --pattern <glob>
 ```
 
 Read back the node, its property and its parent after each write.

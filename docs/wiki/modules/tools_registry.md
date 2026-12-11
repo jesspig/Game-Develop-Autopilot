@@ -45,7 +45,7 @@ flowchart TD
 - **schema 单一源**：`SpecTool` 构造时 `schema_ = raw_schema.IsObject() ? raw_schema : schema::build_schema(params)`；域工具与 `system_status` 均从参数表派生，3 个元工具中 `search_tools` / `code_execute` 因嵌套结构手写 JSON 存入 `raw_schema`，`get_tool_detail` 经 `build_schema`。
 - **取参**：`Args`（`tool_args.hpp/cpp`）提供 `opt_*` / `require_*` / `get_*` 与 `reject_unknown()`，新增 `validate_declared()`（按参数表逐项校验必填与类型）；`null` 视为缺失，`integer` 接受整数值 double、拒绝小数与越界，`boolean` 严格。错误消息 `missing required parameter: X` / `invalid parameter: X must be a ...` 由 handler 抛出后经 dispatch 统一包装。域 handler 仍以 `args.Find(...)` 为主；但 `kDynamic` 工具已在 `SpecTool::execute()` 入口经 `spec_detail::validate_dynamic_args()` 用 `Args` 校验（必填/类型 + 拒绝未声明参数，`confirm` 例外），详见 [ToolSpec 数据层与执行管线](../tool_base_design.md)。新增域工具跟随所在域的既有写法。
 - **生命周期**：`g_active_registry` 为 mutex 保护的 `shared_ptr<ToolRegistry>`；`register_all_tools` / `refresh_dynamic_tools` 每次先构建局部 registry，再经 `refresh_derived` 批量替换 catalog/index/dispatch。dispatch handler 捕获 registry 并在调用时 `find` 取工具，旧请求持有的 registry 由共享所有权延长生命周期。
-- **动态工具**：`AutopilotTools`（`autopilot_tools.cpp`）把用户工具 spec 存入 `dynamic_spec_store.hpp` 的 store()（互斥保护），注册/注销后调 `refresh_dynamic_tools()` 全量重建；工具带 `kDynamic`，重名或与内置工具碰撞拒绝。目录批量注册入口 `rescan(directory)`（默认 `res://addons/godot-autopilot-tools`；前缀校验、256 文件、深度 8、逐文件错误隔离，返回 `scanned` / `registered` / `failed` / `errors`）。
+- **动态工具**：`AutopilotTools`（`autopilot_tools.cpp`）把用户工具 spec 存入 `dynamic_spec_store.hpp` 的 store()（互斥保护），注册/注销后调 `refresh_dynamic_tools()` 全量重建；工具带 `kDynamic`，重名或与内置工具碰撞拒绝。目录批量注册入口 `rescan(directory)`（默认 `res://addons/game-develop-autopilot-tools`；前缀校验、256 文件、深度 8、逐文件错误隔离，返回 `scanned` / `registered` / `failed` / `errors`）。
 
 ## 三层结构
 
@@ -107,7 +107,7 @@ CLI 与插件之间只有 GCP 原生 IPC：长度前缀 JSON 帧（4 字节大�
 ## 分发与错误路径（dispatch.cpp）
 
 - `call_handler`：编辑器队列缺失/关闭/已满时返回结构化 `queue_unavailable`（`retryable=true`，不进入等待）；在主线程直接 `call_handler_impl`；非主线程经 `run_on_main_thread_with_budget`（内部 `submit_tracked` + 按 flags 决策的等待预算）排队执行。handler map 在锁内替换、复制后锁外执行。
-- 主线程等待预算按工具 flags 决策：`kLongBlocking`（`code_execute`）用 29000ms（env `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS`，钳制 `[1000, 29000]`）、`kHealthProbe`（`system_status` / `ping`）用 5000ms（env `GODOT_AUTOPILOT_HEALTH_TIMEOUT_MS`）、其余默认 27000ms（env `GODOT_AUTOPILOT_DISPATCH_TIMEOUT_MS`）。
+- 主线程等待预算按工具 flags 决策：`kLongBlocking`（`code_execute`）用 29000ms（env `GDA_LONG_BLOCKING_TIMEOUT_MS`，钳制 `[1000, 29000]`）、`kHealthProbe`（`system_status` / `ping`）用 5000ms（env `GDA_HEALTH_TIMEOUT_MS`）、其余默认 27000ms（env `GDA_DISPATCH_TIMEOUT_MS`）。
 - 等待超时先 `CommandQueue::cancel(id)` 取消未执行任务，返回结构化 `main_thread_timeout`（`retryable=false`，含 `tool` / `waited_ms` / `queue_depth` / `oldest_pending_ms` / `last_drain_age_ms` / `cancelled` / `cancelled_before_execution`），并直写一条 `dispatch_timeout` trace 与 Transport Warning。`code_execute` 的 `timeout_ms` 上界取 `min(27000, 生效长阻塞预算)`。
 - 查找顺序：`g_handlers`（247 项）→ 命中即执行；异常分两路——`std::exception` 透出 `ex.what()`，其余按 `unexpected C++ exception` 兜底；两条路径均记 `error_code="internal"` 的 TraceEvent 与 Tools 日志；未命中再查 `g_meta_handlers`（3 元）；否则返回 `domain tool 'X' not found — use search_tools to discover available tools`。
 - 导出保护：全部 3 个元工具与直连工具回调前置 `ExportGuard::is_exporting()` 检查，命中返回 `export_blocked_result()`。

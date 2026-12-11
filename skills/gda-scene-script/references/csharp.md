@@ -3,8 +3,8 @@
 ## 前置检查
 
 ```bash
-gda install plugin --with-csharp-runtime
-gda doctor run --ci
+gda get --process plugin --with-csharp-runtime
+gda list --docs --what manifest
 ```
 
 C# projects need the runtime autoload installed with the plugin. Probe the
@@ -13,9 +13,9 @@ environment before a build so a missing SDK or build tool is reported early.
 ## 操作：发现运行时工具
 
 ```bash
-gda tool search "dotnet"
-gda tool describe <tool>
-gda tool call <tool> --args '<json>'
+gda list --class --query "dotnet"
+gda list --class <tool> --what methods
+gda call --method <method> --args '<json>'
 ```
 
 Discover the exact tool for the .NET environment and build bridge; names change
@@ -29,8 +29,8 @@ Do not assume a reflection bridge exists from memory.
 ## 操作：构建环
 
 ```bash
-gda debug errors --level error
-gda logs plugin --level error
+gda get --debugger errors --level error
+gda get --logs plugin --level error
 ```
 
 Build through the discovered tool, then read debugger errors and plugin logs.
@@ -40,8 +40,8 @@ type as instantiable.
 ## 观察
 
 ```bash
-gda debug errors --level error
-gda doctor run --ci
+gda get --debugger errors --level error
+gda list --docs --what manifest
 ```
 
 Read the build diagnostics and the environment checks together.

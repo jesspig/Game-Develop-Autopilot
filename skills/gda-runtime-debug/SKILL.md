@@ -9,10 +9,10 @@ This skill owns in-editor verification and diagnosis. Starting, stopping, input 
 
 ## Core loop
 
-1. Observe: `gda game status`, `gda debug status`, `gda test list` to avoid duplicate starts and suites you have not enumerated.
-2. Drive: `gda game play/input/capture`, align input to rendered frames, and collect the scene with `gda debug output/stack/inspect/trace` and `gda debug repro`.
+1. Observe: `gda list --docs --what manifest`, `gda get --debugger status`, `gda get --class Test list` to avoid duplicate starts and suites you have not enumerated.
+2. Drive: `gda list --docs --what manifest/input/capture`, align input to rendered frames, and collect the scene with `gda get --debugger output/stack/inspect/trace` and `gda get --debugger repro`.
 3. Read back: check the game log and debugger errors; success means the error watermark returned to zero and no new errors appeared.
-4. Long jobs: detached calls return a job id; track it with `gda job list/status/wait/logs/cancel` instead of relaunching the work.
+4. Long jobs: detached calls return a job id; track it with `gda list --monitor --what builtin/status/wait/logs/cancel` instead of relaunching the work.
 
 ## References
 

@@ -8,16 +8,16 @@ The CLI is on PATH and the local control plane is reachable. If you intend to ta
 
 ## 3. Copyable CLI commands
 ```bash
-gda ping
-gda status --format json
-gda doctor run --offline
-gda tool list
-gda tool search scene
-gda tool describe get_scene_tree
-gda project list
-gda editor list --all-projects
-gda skills list
-gda docs status
+gda list --monitor
+gda driver status --format json
+gda list --docs --offline
+gda list --class
+gda list --class --query scene
+gda list --docs --what manifest get_scene_tree
+gda get --scene Level list
+gda get --singleton EditorInterface list --all-projects
+gda get --docs list
+gda get --docs status
 ```
 Pass complex arguments from a file or stdin instead of guessing a tool name:
 ```json

@@ -8,15 +8,15 @@ You have not resent the failing call. You know whether the CLI failure was a bus
 
 ## 3. Copyable CLI commands
 ```bash
-gda doctor run --offline
-gda doctor diagnose --ci
-gda status
-gda logs cli --tail 100 --level error
-gda logs plugin --limit 50 --level error
-gda trace failures --limit 20
-gda trace summary
-gda job list
-gda tool call resource_property --args-file - --confirm
+gda list --docs --offline
+gda list --docs --ci
+gda driver status
+gda get --logs cli --tail 100 --level error
+gda get --logs plugin --limit 50 --level error
+gda get --logs failures --limit 20
+gda get --logs summary
+gda list --monitor --what builtin
+gda call --method set --args-file - --confirm
 ```
 The argument payload for the confirmed generic call:
 ```json

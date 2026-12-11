@@ -3,8 +3,8 @@
 ## 前置检查
 
 ```bash
-gda debug status
-gda debug errors --limit <n> --level error
+gda get --debugger status
+gda get --debugger errors --limit <n> --level error
 ```
 
 Assemble one incident snapshot: editor state, game state, trace context and
@@ -13,10 +13,10 @@ debugger errors. Read the error watermark before changing anything.
 ## 操作：读取调试流
 
 ```bash
-gda debug output --limit <n>
-gda debug stack
-gda debug inspect --action object --path <path>
-gda debug trace
+gda get --debugger output --limit <n>
+gda get --debugger stack
+gda get --debugger inspect --action object --path <path>
+gda get --debugger trace
 ```
 
 Read captured standard output and the debug stack, inspect a live object or
@@ -26,9 +26,9 @@ carries its errors and prints; without one, the log actions read editor output.
 ## 操作：复现与报告
 
 ```bash
-gda debug repro --path <scene> --confirm --detach
-gda job wait <id>
-gda debug report --label <label> --report-file <path>
+gda get --debugger repro --path <scene> --confirm --detach
+gda watch --monitor <id>
+gda get --debugger report --label <label> --report-file <path>
 ```
 
 Repro orchestrates play, input, sampling, capture and error collection. It is a
@@ -42,12 +42,12 @@ before reading the report.
 ## 观察
 
 ```bash
-gda logs editor --level error --tail <n>
-gda logs plugin --level error
-gda logs cli --source <s>
-gda trace summary
-gda trace slow --slow <ms>
-gda monitor report <id>
+gda get --logs editor --level error --tail <n>
+gda get --logs plugin --level error
+gda get --logs cli --source <s>
+gda get --logs summary
+gda get --logs slow --slow <ms>
+gda get --monitor report <id>
 ```
 
 Cross-check the debugger stream against the on-disk game log. Use plugin and CLI
