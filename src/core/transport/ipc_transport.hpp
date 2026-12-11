@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_IPC_TRANSPORT_HPP
-#define GODOT_AUTOPILOT_IPC_TRANSPORT_HPP
+#ifndef GDA_IPC_TRANSPORT_HPP
+#define GDA_IPC_TRANSPORT_HPP
 
 #include <atomic>
 #include <chrono>

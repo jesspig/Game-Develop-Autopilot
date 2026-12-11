@@ -40,7 +40,7 @@ bun tests/cli/golden_compare.ts --filter "^cmd\.editor\.status\." --report .hand
 
 ## 隔离环境
 
-采集与对比都在一次性临时根目录内执行，`cwd` 为空目录、`PATH` 只指向该根目录下的空 `bin`、`HOME`/`APPDATA`/`TEMP` 与三个 `GODOT_AUTOPILOT_*` 覆盖变量全部落在根目录内。因此命令看到的“系统”是固定的：无 Godot、无实例、无缓存。
+采集与对比都在一次性临时根目录内执行，`cwd` 为空目录、`PATH` 只指向该根目录下的空 `bin`、`HOME`/`APPDATA`/`TEMP` 与三个 `GDA_*` 覆盖变量全部落在根目录内。因此命令看到的“系统”是固定的：无 Godot、无实例、无缓存。
 
 ## 归一化规则
 

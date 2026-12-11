@@ -13,7 +13,7 @@ namespace godot_autopilot {
 
 namespace {
 
-constexpr const char *kHomeOverrideEnv = "GODOT_AUTOPILOT_HOME";
+constexpr const char *kHomeOverrideEnv = "GDA_HOME";
 constexpr const char *kHomeEnv = "HOME";
 constexpr const char *kUserProfileEnv = "USERPROFILE";
 constexpr const char *kAppDataEnv = "APPDATA";

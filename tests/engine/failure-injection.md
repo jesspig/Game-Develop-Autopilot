@@ -6,7 +6,7 @@
 
 ## 1. 损坏库
 
-操作：先把可用的平台库复制到安全位置，再用随机字节覆盖 `tests/engine/project/addons/godot-autopilot/` 下的平台库（`godot-autopilot.dll` / `libgodot-autopilot.so`）。
+操作：先把可用的平台库复制到安全位置，再用随机字节覆盖 `tests/engine/project/addons/game-develop-autopilot/` 下的平台库（`game-develop-autopilot.dll` / `libgame-develop-autopilot.so`）。
 
 ```bash
 bun tests/engine/smoke.ts --godot "$GODOT" --cli "$CLI" --project tests/engine/project \

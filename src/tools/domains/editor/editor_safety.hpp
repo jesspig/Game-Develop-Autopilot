@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EDITOR_SAFETY_HPP
-#define GODOT_AUTOPILOT_EDITOR_SAFETY_HPP
+#ifndef GDA_EDITOR_SAFETY_HPP
+#define GDA_EDITOR_SAFETY_HPP
 
 namespace godot_autopilot {
 namespace editor_safety {

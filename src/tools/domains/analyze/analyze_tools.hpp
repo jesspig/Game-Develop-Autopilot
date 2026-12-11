@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_ANALYZE_TOOLS_HPP
-#define GODOT_AUTOPILOT_ANALYZE_TOOLS_HPP
+#ifndef GDA_ANALYZE_TOOLS_HPP
+#define GDA_ANALYZE_TOOLS_HPP
 
 #include "util/json_value.hpp"
 #include <memory>

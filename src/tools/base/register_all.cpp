@@ -876,7 +876,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
 }
 
 ToolSurfaceMode resolve_tool_surface() {
-    const char *raw = std::getenv("GODOT_AUTOPILOT_TOOL_SURFACE");
+    const char *raw = std::getenv("GDA_TOOL_SURFACE");
     if (raw == nullptr || *raw == '\0') {
         return ToolSurfaceMode::Meta;
     }
@@ -887,7 +887,7 @@ ToolSurfaceMode resolve_tool_surface() {
     if (value != "meta") {
         LogSystem::instance().log(
             LogLevel::Warning, LogCategory::Tools,
-            "unknown GODOT_AUTOPILOT_TOOL_SURFACE '" + value +
+            "unknown GDA_TOOL_SURFACE '" + value +
                 "'; falling back to meta");
     }
     return ToolSurfaceMode::Meta;

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_INPUT_GUARDS_HPP
-#define GODOT_AUTOPILOT_INPUT_GUARDS_HPP
+#ifndef GDA_INPUT_GUARDS_HPP
+#define GDA_INPUT_GUARDS_HPP
 
 #include "util/json_value.hpp"
 

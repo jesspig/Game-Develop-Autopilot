@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_MODE_DETECTOR_HPP
-#define GODOT_AUTOPILOT_MODE_DETECTOR_HPP
+#ifndef GDA_MODE_DETECTOR_HPP
+#define GDA_MODE_DETECTOR_HPP
 
 #include <godot_cpp/godot.hpp>
 

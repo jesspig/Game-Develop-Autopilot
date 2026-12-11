@@ -72,7 +72,7 @@ class IntegrationHarnessWithAllow : public IntegrationHarness {
   }
 
  private:
-  static constexpr const char *kEnvAllow = "GODOT_AUTOPILOT_ALLOW";
+  static constexpr const char *kEnvAllow = "GDA_ALLOW";
   const char *allow_value_;
   bool had_previous_ = false;
   std::string previous_;

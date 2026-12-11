@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_RUNTIME_ADAPTER_HPP
-#define GODOT_AUTOPILOT_TOOL_RUNTIME_ADAPTER_HPP
+#ifndef GDA_TOOL_RUNTIME_ADAPTER_HPP
+#define GDA_TOOL_RUNTIME_ADAPTER_HPP
 
 #include "core/command_queue.hpp"
 #include "core/control/tool_interfaces.hpp"

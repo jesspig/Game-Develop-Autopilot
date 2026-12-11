@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_CSHARP_PROJECT_PROBE_HPP
-#define GODOT_AUTOPILOT_CSHARP_PROJECT_PROBE_HPP
+#ifndef GDA_CSHARP_PROJECT_PROBE_HPP
+#define GDA_CSHARP_PROJECT_PROBE_HPP
 
 #include <cctype>
 #include <string>
@@ -108,7 +108,7 @@ inline Result probe() {
         settings->has_setting(godot::String("dotnet/project/assembly_name"));
   out.project_is_csharp = !out.project_file.empty() || has_assembly_setting;
   out.addon_file_present = godot::FileAccess::file_exists(godot::String(
-      "res://addons/godot-autopilot/GdaCSharpRuntime.cs"));
+      "res://addons/game-develop-autopilot/GdaCSharpRuntime.cs"));
   out.csproj_covers_addon =
       csproj_covers(out.project_file, "GdaCSharpRuntime.cs");
   if (settings != nullptr)

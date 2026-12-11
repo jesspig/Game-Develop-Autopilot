@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RISK_DESCRIPTOR_HPP
-#define GODOT_AUTOPILOT_RISK_DESCRIPTOR_HPP
+#ifndef GDA_RISK_DESCRIPTOR_HPP
+#define GDA_RISK_DESCRIPTOR_HPP
 
 #include <initializer_list>
 #include <string>

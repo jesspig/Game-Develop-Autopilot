@@ -34,12 +34,6 @@ godot::Object *resolve_object(const util::JsonValue &args, util::JsonValue &erro
     if (object == nullptr) { error["error"] = util::JsonValue("singleton not found: " + name); return nullptr; }
     return object;
   }
-  if (locator.rfind("resource:", 0) == 0) {
-    const std::string path = locator.substr(9);
-    godot::Ref<godot::Resource> resource = godot::ResourceLoader::get_singleton()->load(path.c_str());
-    if (!resource.is_valid()) { error["error"] = util::JsonValue("resource not found: " + path); return nullptr; }
-    return resource.ptr();
-  }
   error["error"] = util::JsonValue("unsupported locator: " + locator);
   return nullptr;
 }

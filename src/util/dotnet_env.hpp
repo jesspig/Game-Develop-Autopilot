@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DOTNET_ENV_HPP
-#define GODOT_AUTOPILOT_DOTNET_ENV_HPP
+#ifndef GDA_DOTNET_ENV_HPP
+#define GDA_DOTNET_ENV_HPP
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_JOB_WAIT_HPP
-#define GODOT_AUTOPILOT_JOB_WAIT_HPP
+#ifndef GDA_JOB_WAIT_HPP
+#define GDA_JOB_WAIT_HPP
 
 #include <algorithm>
 #include <atomic>

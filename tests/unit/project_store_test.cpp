@@ -85,8 +85,8 @@ TEST(ProjectStoreTest, DirectoryNameEndsWithPathHash) {
 }
 
 TEST(ProjectStoreTest, RootLayoutFollowsHomeOverride) {
-  set_store_env("GODOT_AUTOPILOT_HOME", "C:/gda/home");
-  const std::string root = "C:/gda/home/.godot-autopilot";
+  set_store_env("GDA_HOME", "C:/gda/home");
+  const std::string root = "C:/gda/home/.game-develop-autopilot";
   const std::string project =
       root + "/projects/" +
       ProjectStore::project_dir_name("", "C:/projects/Demo");
@@ -99,7 +99,7 @@ TEST(ProjectStoreTest, RootLayoutFollowsHomeOverride) {
             project + "/instances");
   EXPECT_EQ(ProjectStore::project_config_path("C:/projects/Demo"),
             project + "/config.json");
-  unset_store_env("GODOT_AUTOPILOT_HOME");
+  unset_store_env("GDA_HOME");
 }
 
 TEST(ProjectStoreTest, InstanceFilePathsEnumerateOnlyJsonFiles) {
@@ -109,7 +109,7 @@ TEST(ProjectStoreTest, InstanceFilePathsEnumerateOnlyJsonFiles) {
   std::filesystem::remove_all(base, ec);
   std::filesystem::create_directories(base, ec);
   ASSERT_FALSE(ec);
-  set_store_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_store_env("GDA_HOME", base.u8string().c_str());
   const std::filesystem::path store_root = godot_autopilot::to_fs_path(ProjectStore::root_dir());
   const std::filesystem::path first = store_root / "projects" / "alpha" / "instances";
   const std::filesystem::path second = store_root / "projects" / "beta" / "instances";
@@ -122,6 +122,6 @@ TEST(ProjectStoreTest, InstanceFilePathsEnumerateOnlyJsonFiles) {
   const std::vector<std::string> paths = ProjectStore::instance_file_paths();
   EXPECT_EQ(paths.size(), 2u);
 
-  unset_store_env("GODOT_AUTOPILOT_HOME");
+  unset_store_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }

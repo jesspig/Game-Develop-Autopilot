@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RUNTIME_OPS_HPP
-#define GODOT_AUTOPILOT_RUNTIME_OPS_HPP
+#ifndef GDA_RUNTIME_OPS_HPP
+#define GDA_RUNTIME_OPS_HPP
 
 #include <cstddef>
 #include <cstdint>

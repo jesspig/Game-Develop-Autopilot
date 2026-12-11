@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RESOURCE_OPS_HPP
-#define GODOT_AUTOPILOT_RESOURCE_OPS_HPP
+#ifndef GDA_RESOURCE_OPS_HPP
+#define GDA_RESOURCE_OPS_HPP
 
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>

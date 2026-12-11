@@ -29,7 +29,7 @@ std::string repo_skills_root() {
   for (int level = 0; level < 5; ++level) {
     const std::string candidate = gda::cli::platform::path_join(directory, "skills");
     if (gda::cli::platform::fs_exists(
-            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "godot-autopilot"), "SKILL.md"))) {
+            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "game-develop-autopilot"), "SKILL.md"))) {
       return candidate;
     }
     directory = gda::cli::platform::path_parent(directory);
@@ -135,7 +135,7 @@ TEST_F(SkillsTest, PrunesRetiredBooksOnlyWhenAsked) {
   std::string error;
   ASSERT_TRUE(load_skill_asset(skills_root, asset, error)) << error;
   const std::string target = gda::cli::platform::path_join(root_, "installed");
-  const std::string retired = gda::cli::platform::path_join(target, "godot-autopilot-tools");
+  const std::string retired = gda::cli::platform::path_join(target, "game-develop-autopilot-tools");
   ASSERT_TRUE(gda::cli::platform::fs_make_directories(retired, error)) << error;
   ASSERT_TRUE(gda::cli::platform::fs_write_file(gda::cli::platform::path_join(retired, "SKILL.md"), "old", error))
       << error;
@@ -153,5 +153,5 @@ TEST_F(SkillsTest, PrunesRetiredBooksOnlyWhenAsked) {
   ASSERT_TRUE(apply_install(pruned, asset, pruned_result)) << pruned_result.error;
   EXPECT_FALSE(gda::cli::platform::fs_exists(retired));
   ASSERT_EQ(pruned_result.retired_removed.size(), 1u);
-  EXPECT_EQ(pruned_result.retired_removed[0], "godot-autopilot-tools");
+  EXPECT_EQ(pruned_result.retired_removed[0], "game-develop-autopilot-tools");
 }

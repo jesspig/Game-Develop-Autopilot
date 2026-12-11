@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_API_TOOLS_HPP
-#define GODOT_AUTOPILOT_API_TOOLS_HPP
+#ifndef GDA_API_TOOLS_HPP
+#define GDA_API_TOOLS_HPP
 
 #include <memory>
 #include <vector>
@@ -22,7 +22,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   result.push_back(make_spec_tool(ToolSpec::builder()
       .name("api_call")
       .desc("Call any method on any locatable Godot object through reflection.")
-      .category("API Bridge")
+      .category("Meta")
       .tags({"api", "call", "reflection"})
       .side_effect(SideEffect::None)
       .flags(tool_flags::kNone)
@@ -32,7 +32,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   result.push_back(make_spec_tool(ToolSpec::builder()
       .name("api_list")
       .desc("List properties, methods or signals of any locatable Godot object.")
-      .category("API Bridge")
+      .category("Meta")
       .tags({"api", "list", "reflection"})
       .side_effect(SideEffect::None)
       .flags(tool_flags::kNone)

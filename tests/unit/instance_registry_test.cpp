@@ -54,7 +54,7 @@ InstanceRecord sample_record() {
   record.endpoints.ipc.framing = "length-prefixed-json";
   record.endpoints.ipc.auth = "token";
   record.endpoints.ipc.version = 1;
-  record.gda_home = "C:/gda/home/.godot-autopilot";
+  record.gda_home = "C:/gda/home/.game-develop-autopilot";
   record.started_at = 1700000000;
   record.version = "0.1.0";
   return record;
@@ -104,7 +104,7 @@ TEST(InstanceRegistryTest, LegacyRecordWithPortAndMcpFieldsIsReadable) {
       "api": {"host": "127.0.0.1", "port": 9527, "path": "/api", "protocol": "http", "auth": "bearer"},
       "ipc": {"kind": "unix", "path": "C:/gda/run/legacy.sock", "protocol": "gcp-native"}
     },
-    "gda_home": "C:/gda/home/.godot-autopilot",
+    "gda_home": "C:/gda/home/.game-develop-autopilot",
     "started_at": 1700000000,
     "version": "0.1.0"
   })json";
@@ -222,7 +222,7 @@ TEST(InstanceRegistryTest, WriteListRemoveRoundTrip) {
   ASSERT_TRUE(std::filesystem::create_directories(base, ec));
   ASSERT_FALSE(ec);
 
-  set_registry_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_registry_env("GDA_HOME", base.u8string().c_str());
 
   InstanceRecord record = sample_record();
   record.instance_id = "instance-round-trip";
@@ -236,7 +236,7 @@ TEST(InstanceRegistryTest, WriteListRemoveRoundTrip) {
   EXPECT_TRUE(InstanceRegistry::remove(record.instance_id));
   EXPECT_TRUE(InstanceRegistry::list_all().empty());
 
-  unset_registry_env("GODOT_AUTOPILOT_HOME");
+  unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }
 
@@ -249,7 +249,7 @@ TEST(InstanceRegistryTest, WrittenRegistryFileIsOwnerOnly) {
   ASSERT_TRUE(std::filesystem::create_directories(base, ec));
   ASSERT_FALSE(ec);
 
-  set_registry_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord record = sample_record();
   record.instance_id = "instance-perm-test";
   ASSERT_TRUE(InstanceRegistry::write(record));
@@ -270,7 +270,7 @@ TEST(InstanceRegistryTest, WrittenRegistryFileIsOwnerOnly) {
   ASSERT_EQ(::stat(instance_file.c_str(), &info), 0);
   EXPECT_EQ(info.st_mode & 0777, 0600);
 
-  unset_registry_env("GODOT_AUTOPILOT_HOME");
+  unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }
 #endif
@@ -283,13 +283,13 @@ TEST(InstanceRegistryTest, AtomicWriteLeavesNoTempFiles) {
   ASSERT_TRUE(std::filesystem::create_directories(base, ec));
   ASSERT_FALSE(ec);
 
-  set_registry_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord record = sample_record();
   record.instance_id = "instance-atomic";
   ASSERT_TRUE(InstanceRegistry::write(record));
 
   const std::filesystem::path index =
-      base / ".godot-autopilot" / "instances.json";
+      base / ".game-develop-autopilot" / "instances.json";
   EXPECT_FALSE(std::filesystem::exists(index));
 
   int temp_count = 0;
@@ -301,7 +301,7 @@ TEST(InstanceRegistryTest, AtomicWriteLeavesNoTempFiles) {
   }
   EXPECT_EQ(temp_count, 0);
 
-  unset_registry_env("GODOT_AUTOPILOT_HOME");
+  unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }
 
@@ -313,7 +313,7 @@ TEST(InstanceRegistryTest, InstanceFilesAreTheOnlyTruth) {
   ASSERT_TRUE(std::filesystem::create_directories(base, ec));
   ASSERT_FALSE(ec);
 
-  set_registry_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord first = sample_record();
   first.instance_id = "index-first";
   ASSERT_TRUE(InstanceRegistry::write(first));
@@ -325,11 +325,11 @@ TEST(InstanceRegistryTest, InstanceFilesAreTheOnlyTruth) {
   ASSERT_EQ(listed.size(), 2u);
 
   const std::filesystem::path index =
-      base / ".godot-autopilot" / "instances.json";
+      base / ".game-develop-autopilot" / "instances.json";
   EXPECT_FALSE(std::filesystem::exists(index));
   EXPECT_EQ(godot_autopilot::ProjectStore::instance_file_paths().size(), 2u);
 
-  unset_registry_env("GODOT_AUTOPILOT_HOME");
+  unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }
 
@@ -341,19 +341,19 @@ TEST(InstanceRegistryTest, RemoveDeletesInstanceFileOnly) {
   ASSERT_TRUE(std::filesystem::create_directories(base, ec));
   ASSERT_FALSE(ec);
 
-  set_registry_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord record = sample_record();
   record.instance_id = "remove-me";
   ASSERT_TRUE(InstanceRegistry::write(record));
   ASSERT_TRUE(InstanceRegistry::remove("remove-me"));
 
   const std::filesystem::path index =
-      base / ".godot-autopilot" / "instances.json";
+      base / ".game-develop-autopilot" / "instances.json";
   EXPECT_FALSE(std::filesystem::exists(index));
   EXPECT_TRUE(InstanceRegistry::list_all().empty());
   EXPECT_FALSE(std::filesystem::exists(index.string() + ".tmp"));
 
-  unset_registry_env("GODOT_AUTOPILOT_HOME");
+  unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }
 
@@ -364,7 +364,7 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
   std::filesystem::remove_all(base, ec);
   ASSERT_TRUE(std::filesystem::create_directories(base, ec));
   ASSERT_FALSE(ec);
-  set_registry_env("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  set_registry_env("GDA_HOME", base.u8string().c_str());
 
   constexpr int kWriters = 8;
   std::vector<bool> results(kWriters, false);
@@ -384,10 +384,10 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
   }
 
   EXPECT_EQ(InstanceRegistry::list_all().size(), static_cast<std::size_t>(kWriters));
-  EXPECT_FALSE(std::filesystem::exists(base / ".godot-autopilot" / "instances.json"));
+  EXPECT_FALSE(std::filesystem::exists(base / ".game-develop-autopilot" / "instances.json"));
   EXPECT_EQ(godot_autopilot::ProjectStore::instance_file_paths().size(),
             static_cast<std::size_t>(kWriters));
 
-  unset_registry_env("GODOT_AUTOPILOT_HOME");
+  unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
 }

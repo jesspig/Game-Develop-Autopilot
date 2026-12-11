@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_SURFACE_HPP
-#define GODOT_AUTOPILOT_TOOL_SURFACE_HPP
+#ifndef GDA_TOOL_SURFACE_HPP
+#define GDA_TOOL_SURFACE_HPP
 
 #include "core/control/catalog_service.hpp"
 #include "tools/base/dispatch.hpp"

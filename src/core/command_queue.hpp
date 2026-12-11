@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_COMMAND_QUEUE_HPP
-#define GODOT_AUTOPILOT_COMMAND_QUEUE_HPP
+#ifndef GDA_COMMAND_QUEUE_HPP
+#define GDA_COMMAND_QUEUE_HPP
 
 #include <atomic>
 #include <chrono>

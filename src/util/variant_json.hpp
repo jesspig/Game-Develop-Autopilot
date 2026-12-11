@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_VARIANT_JSON_HPP
-#define GODOT_AUTOPILOT_VARIANT_JSON_HPP
+#ifndef GDA_VARIANT_JSON_HPP
+#define GDA_VARIANT_JSON_HPP
 
 #include <godot_cpp/variant/variant.hpp>
 #include "util/json_value.hpp"

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EDITOR_COORDS_HPP
-#define GODOT_AUTOPILOT_EDITOR_COORDS_HPP
+#ifndef GDA_EDITOR_COORDS_HPP
+#define GDA_EDITOR_COORDS_HPP
 
 #include <cstdint>
 #include <godot_cpp/variant/rect2.hpp>

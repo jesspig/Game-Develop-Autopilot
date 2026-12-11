@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EXPORT_GUARD_HPP
-#define GODOT_AUTOPILOT_EXPORT_GUARD_HPP
+#ifndef GDA_EXPORT_GUARD_HPP
+#define GDA_EXPORT_GUARD_HPP
 
 #include <cstddef>
 #include <cstdint>

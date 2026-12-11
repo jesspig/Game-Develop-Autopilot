@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_CONFIG_HPP
-#define GODOT_AUTOPILOT_CONFIG_HPP
+#ifndef GDA_CONFIG_HPP
+#define GDA_CONFIG_HPP
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@ constexpr int GDA_DEFAULT_PORT = 9527;
 constexpr int GDA_PORT_CANDIDATE_BASE = 20000;
 constexpr int GDA_PORT_CANDIDATE_LIMIT = 29999;
 constexpr int GDA_PORT_PROBE_LIMIT = 256;
-constexpr const char *GDA_HOME_DIR_NAME = ".godot-autopilot";
+constexpr const char *GDA_HOME_DIR_NAME = ".game-develop-autopilot";
 constexpr int GDA_PROJECT_HASH_LENGTH = 8;
 static_assert(GDA_PORT_CANDIDATE_BASE <= GDA_PORT_CANDIDATE_LIMIT,
               "the auto assigned port candidate floor must not exceed the "

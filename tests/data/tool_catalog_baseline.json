@@ -4,8 +4,8 @@
     "domains": "src/tools/domains/*/*_tools.hpp",
     "register_all": "src/tools/base/register_all.cpp"
   },
-  "catalog_total": 251,
-  "domain_total": 247,
+  "catalog_total": 253,
+  "domain_total": 249,
   "meta_total": 3,
   "system_total": 1,
   "domain_count": 36,
@@ -64,7 +64,6 @@
     "Group": 1,
     "Resources": 18,
     "Input": 10,
-    "System": 3,
     "Monitor": 1,
     "Navigation": 14,
     "OS": 11,
@@ -76,7 +75,7 @@
     "Testing": 1,
     "Text": 3,
     "Theme": 3,
-    "Meta": 2
+    "Meta": 4
   },
   "domain_by_category": {
     "Analysis": 1,
@@ -95,7 +94,6 @@
     "Group": 1,
     "Resources": 18,
     "Input": 10,
-    "System": 1,
     "Monitor": 1,
     "Navigation": 14,
     "OS": 11,
@@ -2088,7 +2086,7 @@
       "action": "write"
     }
   ],
-  "schema_non_empty": 234,
+  "schema_non_empty": 236,
   "schema_empty": 17,
   "tool_names": [
     "analyze_project",
@@ -5706,6 +5704,24 @@
       "has_action_schema": true,
       "source": "src/tools/domains/tween/tween_tools.hpp",
       "line": 139
+    },
+    {
+      "name": "api_call",
+      "category": "Meta",
+      "side_effect": "None",
+      "param_count": 3,
+      "has_action_schema": false,
+      "flags": [],
+      "domain": "API"
+    },
+    {
+      "name": "api_list",
+      "category": "Meta",
+      "side_effect": "None",
+      "param_count": 2,
+      "has_action_schema": false,
+      "flags": [],
+      "domain": "API"
     }
   ],
   "meta_tools": [

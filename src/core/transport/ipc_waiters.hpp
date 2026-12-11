@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_IPC_WAITERS_HPP
-#define GODOT_AUTOPILOT_IPC_WAITERS_HPP
+#ifndef GDA_IPC_WAITERS_HPP
+#define GDA_IPC_WAITERS_HPP
 
 #include <atomic>
 #include <cstddef>

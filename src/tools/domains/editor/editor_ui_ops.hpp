@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EDITOR_UI_OPS_HPP
-#define GODOT_AUTOPILOT_EDITOR_UI_OPS_HPP
+#ifndef GDA_EDITOR_UI_OPS_HPP
+#define GDA_EDITOR_UI_OPS_HPP
 
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/image.hpp>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TWEEN_TOOLS_HPP
-#define GODOT_AUTOPILOT_TWEEN_TOOLS_HPP
+#ifndef GDA_TWEEN_TOOLS_HPP
+#define GDA_TWEEN_TOOLS_HPP
 
 #include "util/json_value.hpp"
 #include <memory>
@@ -97,7 +97,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   v.reserve(3);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("game_tween")
-      .desc("Create and control tween steps in the running game process over the runtime debug channel; requires a game launched from the editor whose project loads the godot-autopilot extension and confirm=true (GameRuntime). action='create' animates property from node_path to target_value over duration seconds (optional trans 0-10, ease 0-3, loops >= 0 where 0 is infinite, speed_scale); action='callback' calls callback_method on node_path (optional callback_args bound as literals); action='method' interpolates from_value to target_value over duration and passes each value to method_name on node_path; action='interval' inserts a wait of duration seconds; every step accepts parallel to run alongside the previous step and returns the game-side tween handle; action='control' plays, pauses, stops or kills that handle (tween_id + tween_action). Callback and method steps only accept method names that must exist on the node — no source code is evaluated. Read the active tweens with get_game_tween_list.")
+      .desc("Create and control tween steps in the running game process over the runtime debug channel; requires a game launched from the editor whose project loads the game-develop-autopilot extension and confirm=true (GameRuntime). action='create' animates property from node_path to target_value over duration seconds (optional trans 0-10, ease 0-3, loops >= 0 where 0 is infinite, speed_scale); action='callback' calls callback_method on node_path (optional callback_args bound as literals); action='method' interpolates from_value to target_value over duration and passes each value to method_name on node_path; action='interval' inserts a wait of duration seconds; every step accepts parallel to run alongside the previous step and returns the game-side tween handle; action='control' plays, pauses, stops or kills that handle (tween_id + tween_action). Callback and method steps only accept method names that must exist on the node — no source code is evaluated. Read the active tweens with get_game_tween_list.")
       .category("Game")
       .tags({"game", "runtime", "tween", "create", "control", "callback",
                "method", "interval", "parallel", "create_game_tween",
@@ -128,7 +128,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_game_tween_list")
-      .desc("List the active tweens in the running game process over the runtime debug channel, read-only: each entry carries the tween handle plus running and validity state for triage before game_tween action=control. Requires a game launched from the editor whose project loads the godot-autopilot extension.")
+      .desc("List the active tweens in the running game process over the runtime debug channel, read-only: each entry carries the tween handle plus running and validity state for triage before game_tween action=control. Requires a game launched from the editor whose project loads the game-develop-autopilot extension.")
       .category("Game")
       .tags({"game", "runtime", "tween", "list"})
       .side_effect(SideEffect::None)

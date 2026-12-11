@@ -210,7 +210,7 @@ TEST_F(TargetTest, ReportsMissingInstanceWithChainAndSource) {
   const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
-  EXPECT_EQ(result.failure.message, "no running Godot Autopilot instance for " + project_);
+  EXPECT_EQ(result.failure.message, "no running Game Develop Autopilot instance for " + project_);
   EXPECT_EQ(result.failure.chain, "plugin-index,cli-registry");
   EXPECT_EQ(result.failure.source, "project");
 }
@@ -227,21 +227,21 @@ TEST_F(TargetTest, RejectsMultipleSelectors) {
 
 TEST_F(TargetTest, RejectsLegacyTransportEnvironment) {
   std::string original;
-  const bool had = gda::cli::platform::env_get("GODOT_AUTOPILOT_PORT", original);
-  ASSERT_TRUE(gda::cli::platform::env_set("GODOT_AUTOPILOT_PORT", "6505"));
+  const bool had = gda::cli::platform::env_get("GDA_PORT", original);
+  ASSERT_TRUE(gda::cli::platform::env_set("GDA_PORT", "6505"));
   TargetSelector selector;
   selector.project = project_;
   const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
   if (had) {
-    gda::cli::platform::env_set("GODOT_AUTOPILOT_PORT", original);
+    gda::cli::platform::env_set("GDA_PORT", original);
   } else {
-    gda::cli::platform::env_set("GODOT_AUTOPILOT_PORT", "");
+    gda::cli::platform::env_set("GDA_PORT", "");
   }
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 3);
   EXPECT_EQ(result.failure.detail_code, "transport_env_refused");
   ASSERT_EQ(result.failure.variables.size(), 1u);
-  EXPECT_EQ(result.failure.variables[0], "GODOT_AUTOPILOT_PORT");
+  EXPECT_EQ(result.failure.variables[0], "GDA_PORT");
 }
 
 TEST_F(TargetTest, ReportsUnknownInstance) {

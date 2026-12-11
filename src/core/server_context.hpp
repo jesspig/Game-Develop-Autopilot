@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SERVER_CONTEXT_HPP
-#define GODOT_AUTOPILOT_SERVER_CONTEXT_HPP
+#ifndef GDA_SERVER_CONTEXT_HPP
+#define GDA_SERVER_CONTEXT_HPP
 
 #include <cstdint>
 #include <string>

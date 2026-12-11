@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_REMOVE_RESULT_HPP
-#define GODOT_AUTOPILOT_REMOVE_RESULT_HPP
+#ifndef GDA_REMOVE_RESULT_HPP
+#define GDA_REMOVE_RESULT_HPP
 
 #include "util/json_value.hpp"
 

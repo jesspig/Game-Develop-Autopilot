@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SHA256_HPP
-#define GODOT_AUTOPILOT_SHA256_HPP
+#ifndef GDA_SHA256_HPP
+#define GDA_SHA256_HPP
 
 #include <array>
 #include <cstddef>

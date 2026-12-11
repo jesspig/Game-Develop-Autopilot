@@ -27,7 +27,7 @@ namespace godot_autopilot {
 
 namespace {
 
-constexpr const char *kMultiInstanceEnvName = "GODOT_AUTOPILOT_ALLOW_MULTI_INSTANCE";
+constexpr const char *kMultiInstanceEnvName = "GDA_ALLOW_MULTI_INSTANCE";
 constexpr const char *kMultiInstanceEnabledValues[] = {"1", "true", "on", "yes"};
 
 enum class PortProbe { kFree, kOccupied, kUnknown };
@@ -350,7 +350,7 @@ InstanceConflict InstanceGuard::detect(const std::string &current_project_path,
 }
 
 std::string InstanceGuard::conflict_message(const InstanceConflict &conflict) {
-  return "another Godot Autopilot instance is already running for this project (pid " +
+  return "another Game Develop Autopilot instance is already running for this project (pid " +
          std::to_string(conflict.candidate.pid) +
          "); its native IPC endpoint is reachable, so a second instance on the "
          "same project is refused because Godot loads the plugin through a "

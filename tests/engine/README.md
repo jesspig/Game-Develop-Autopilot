@@ -10,11 +10,11 @@
 - `failure-injection.md`：四类失败注入及预期信号。
 - `engine-report.template.json`：报告结构模板，观测值留空、`ok=null`。
 
-注意：仓库的 addon 目录是 `addons/godot-autopilot/`（连字符），gdextension 文件名为 `godot-autopilot.gdextension`，与 `devtools/lib/gdextension.ts` 的生成物一致。
+注意：仓库的 addon 目录是 `addons/game-develop-autopilot/`（连字符），gdextension 文件名为 `game-develop-autopilot.gdextension`，与 `devtools/lib/gdextension.ts` 的生成物一致。
 
 ## 准备
 
-1. 构建本机 GDExtension 产物：`cmake --preset debug && cmake --build --preset debug`（产物如 `build/godot-autopilot.dll` / `build/libgodot-autopilot.so`）。
+1. 构建本机 GDExtension 产物：`cmake --preset debug && cmake --build --preset debug`（产物如 `build/game-develop-autopilot.dll` / `build/libgame-develop-autopilot.so`）。
 2. 准备 CLI：用 CMake 构建独立二进制（`cmake --build --preset debug --target gda_cli`，产物 `build/debug/gda-cpp`）。
 3. Godot 固定版本：`4.7.2.stable.mono.official.ed1daf0bf`。版本不符直接失败，不自动升级。
 
@@ -25,7 +25,7 @@ bun tests/engine/smoke.ts \
   --godot /path/to/Godot.exe \
   --cli /path/to/gda \
   --project tests/engine/project \
-  --lib /path/to/build/godot-autopilot.dll \
+  --lib /path/to/build/game-develop-autopilot.dll \
   --mode headless \
   --report tests/engine/out/engine-report.json
 ```

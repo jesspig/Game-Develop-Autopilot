@@ -12,7 +12,7 @@ import {
   walkFiles,
 } from "./guard_support";
 
-const REF_PATTERN = /github:jesspig\/Godot-Autopilot#([^\s"')]+)/g;
+const REF_PATTERN = /github:jesspig\/Game-Develop-Autopilot#([^\s"')]+)/g;
 const VERSION_SHAPE = /^0\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const PLUGIN_HEADER_PATTERN = /#define\s+GDA_VERSION\s+"([^"]+)"/;
 const ALLOWED_NON_VERSION_REFS = new Set(["develop", "<VERSION>"]);
@@ -205,35 +205,35 @@ function runSelfTests(): number {
     {
       name: "clean",
       version: "0.3.7-dev",
-      readme: "pin: github:jesspig/Godot-Autopilot#0.3.7-dev\n",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
       expectErrors: [],
       expectMismatch: false,
     },
     {
       name: "mismatched pin",
       version: "0.3.7-dev",
-      readme: "pin: github:jesspig/Godot-Autopilot#0.2.7\nvalid: github:jesspig/Godot-Autopilot#0.3.7-dev\n",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.2.7\nvalid: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
       expectErrors: [],
       expectMismatch: true,
     },
     {
       name: "malformed pin",
       version: "0.3.7-dev",
-      readme: "pin: github:jesspig/Godot-Autopilot#not-a-version\nvalid: github:jesspig/Godot-Autopilot#0.3.7-dev\n",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#not-a-version\nvalid: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
       expectErrors: ["README.md:1: unknown ref kind: not-a-version"],
       expectMismatch: false,
     },
     {
       name: "malformed version",
       version: "1.2.3",
-      readme: "pin: github:jesspig/Godot-Autopilot#1.2.3\nvalid: github:jesspig/Godot-Autopilot#1.2.3\n",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#1.2.3\nvalid: github:jesspig/Game-Develop-Autopilot#1.2.3\n",
       expectErrors: ["VERSION: malformed version value: 1.2.3"],
       expectMismatch: false,
     },
     {
       name: "mismatched plugin header version",
       version: "0.3.7-dev",
-      readme: "pin: github:jesspig/Godot-Autopilot#0.3.7-dev\n",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
       headerVersion: "0.3.6-dev",
       expectErrors: [],
       expectMismatch: true,
@@ -248,7 +248,7 @@ function runSelfTests(): number {
     {
       name: "missing plugin header",
       version: "0.3.7-dev",
-      readme: "pin: github:jesspig/Godot-Autopilot#0.3.7-dev\nvalid: github:jesspig/Godot-Autopilot#0.3.7-dev\n",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\nvalid: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
       omitHeader: true,
       expectErrors: ["build/debug/generated/version.hpp: missing generated version header"],
       expectMismatch: false,

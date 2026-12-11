@@ -10,7 +10,7 @@ const REQUEST = "src/cli/services/gcp/request.cpp";
 const NET = "src/cli/platform/net_posix.cpp";
 const CACHE = "src/cli/services/store/cache.cpp";
 const CACHE_HPP = "src/cli/services/store/cache.hpp";
-const PLUGIN_INSTALL = "src/cli/app/commands/plugin_install.cpp";
+const DRIVER = "src/cli/app/commands/driver.cpp";
 
 function readText(root: string, relative: string): string {
   return decodeUtf8Strict(readBytes(path.join(root, ...relative.split("/"))));
@@ -28,7 +28,7 @@ function check(root: string): Diagnostics {
   const net = readText(root, NET);
   const cache = readText(root, CACHE);
   const cacheHeader = readText(root, CACHE_HPP);
-  const install = readText(root, PLUGIN_INSTALL);
+  const driver = readText(root, DRIVER);
   if (/mt19937|random_device/.test(request)) errors.push(REQUEST + ": traceparent still uses a non-cryptographic engine");
   if (!/crypto_random_bytes/.test(request)) errors.push(REQUEST + ": no cryptographic random source");
   if (!/runtime_error/.test(request)) errors.push(REQUEST + ": random source failure is not surfaced");
@@ -39,7 +39,7 @@ function check(root: string): Diagnostics {
   if (!/result.error/.test(cache) || !/std::string error;/.test(cacheHeader)) errors.push(CACHE + ": lock failure has no diagnostic result");
   if (/error == 0 && response.error_message.empty/.test(request)) errors.push(REQUEST + ": response failure still depends on non-contract fields");
   if (!/status == "ok" || response.status == "pending"/.test(request)) errors.push(REQUEST + ": response status is not classified by contract");
-  if (!/offline cannot be combined/.test(install)) errors.push(PLUGIN_INSTALL + ": offline/online conflict is silently accepted");
+  if (!/unknown backend/.test(driver)) errors.push(DRIVER + ": unknown backend is silently accepted");
   return errors;
 }
 
@@ -68,7 +68,7 @@ function sample(root: string): string {
     `lock_release(lock_path);`
   ].join(String.fromCharCode(10)));
   writeText(root, CACHE_HPP, `std::string error;`);
-  writeText(root, PLUGIN_INSTALL, `return report_failure(context, "--offline cannot be combined with --source online");`);
+  writeText(root, DRIVER, `return report_failure(context, "unknown backend: " + name);`);
   return root;
 }
 
@@ -86,7 +86,7 @@ function selfTest(): number {
       ["recv", NET, `if (code == EINTR) continue;`, "non-blocking reads"],
       ["bytes", CACHE, `bytes += static_cast<double>(text.size());`, "binary file size"],
       ["status", REQUEST, `if (response.error == 0 && response.error_message.empty()) return false;`, "contract"],
-      ["offline", PLUGIN_INSTALL, `if (offline) source = "cache";`, "silently accepted"],
+      ["backend", DRIVER, `if (find_backend(name) == nullptr) return true;`, "unknown backend"],
     ];
     for (const [name, file, text, marker] of cases) {
       const dir = sample(path.join(temp, name));

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_BASE_HPP
-#define GODOT_AUTOPILOT_TOOL_BASE_HPP
+#ifndef GDA_TOOL_BASE_HPP
+#define GDA_TOOL_BASE_HPP
 
 #include <cstdint>
 #include <initializer_list>

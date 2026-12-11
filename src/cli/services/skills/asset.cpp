@@ -109,9 +109,9 @@ std::string resolve_skills_root(const std::string& cwd) {
 }
 
 std::vector<std::string> retired_skills() {
-  return {"godot-autopilot-content", "godot-autopilot-csharp", "godot-autopilot-resources",
-          "godot-autopilot-runtime", "godot-autopilot-scene-system", "godot-autopilot-scripting",
-          "godot-autopilot-servers", "godot-autopilot-setup", "godot-autopilot-tools"};
+  return {"game-develop-autopilot-content", "game-develop-autopilot-csharp", "game-develop-autopilot-resources",
+          "game-develop-autopilot-runtime", "game-develop-autopilot-scene-system", "game-develop-autopilot-scripting",
+          "game-develop-autopilot-servers", "game-develop-autopilot-setup", "game-develop-autopilot-tools"};
 }
 
 bool collect_skill_files(const std::string& root, std::vector<SkillFile>& out, std::string& error) {

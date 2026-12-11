@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_BM25_INDEX_HPP
-#define GODOT_AUTOPILOT_BM25_INDEX_HPP
+#ifndef GDA_BM25_INDEX_HPP
+#define GDA_BM25_INDEX_HPP
 
 #include <cmath>
 #include <cstddef>

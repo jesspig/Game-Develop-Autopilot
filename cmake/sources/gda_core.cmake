@@ -1,5 +1,5 @@
 # ====================================================================
-# godot-autopilot 插件核心源文件清单（add_library 目标 godot-autopilot）
+# game-develop-autopilot 插件核心源文件清单（add_library 目标 game-develop-autopilot）
 #
 # 由根 CMakeLists.txt include 后展开为 ${GDA_CORE_SOURCES}。
 # 路径相对仓库根（add_library 在根目录调用，相对路径按根解析）。

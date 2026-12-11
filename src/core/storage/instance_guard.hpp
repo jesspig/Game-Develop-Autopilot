@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_INSTANCE_GUARD_HPP
-#define GODOT_AUTOPILOT_INSTANCE_GUARD_HPP
+#ifndef GDA_INSTANCE_GUARD_HPP
+#define GDA_INSTANCE_GUARD_HPP
 
 #include <string>
 #include <vector>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SCHEMA_BUILDER_HPP
-#define GODOT_AUTOPILOT_SCHEMA_BUILDER_HPP
+#ifndef GDA_SCHEMA_BUILDER_HPP
+#define GDA_SCHEMA_BUILDER_HPP
 
 #include <initializer_list>
 #include "util/json_value.hpp"

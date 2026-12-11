@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_IMAGE_TOOLS_HPP
-#define GODOT_AUTOPILOT_IMAGE_TOOLS_HPP
+#ifndef GDA_IMAGE_TOOLS_HPP
+#define GDA_IMAGE_TOOLS_HPP
 
 #include "util/json_value.hpp"
 #include <memory>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_PROJECT_STORE_HPP
-#define GODOT_AUTOPILOT_PROJECT_STORE_HPP
+#ifndef GDA_PROJECT_STORE_HPP
+#define GDA_PROJECT_STORE_HPP
 
 #include <cstdint>
 #include <string>

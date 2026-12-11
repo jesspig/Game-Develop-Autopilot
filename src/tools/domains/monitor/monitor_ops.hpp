@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_MONITOR_OPS_HPP
-#define GODOT_AUTOPILOT_MONITOR_OPS_HPP
+#ifndef GDA_MONITOR_OPS_HPP
+#define GDA_MONITOR_OPS_HPP
 
 #include "util/json_value.hpp"
 

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_OWNED_EXCEPTION_HPP
-#define GODOT_AUTOPILOT_OWNED_EXCEPTION_HPP
+#ifndef GDA_OWNED_EXCEPTION_HPP
+#define GDA_OWNED_EXCEPTION_HPP
 
 #include <stdexcept>
 #include <string>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_MONITOR_HPP
-#define GODOT_AUTOPILOT_MONITOR_HPP
+#ifndef GDA_MONITOR_HPP
+#define GDA_MONITOR_HPP
 
 #include <cstddef>
 #include <cstdint>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RESOURCE_REGISTRY_HPP
-#define GODOT_AUTOPILOT_RESOURCE_REGISTRY_HPP
+#ifndef GDA_RESOURCE_REGISTRY_HPP
+#define GDA_RESOURCE_REGISTRY_HPP
 
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/core/object.hpp>

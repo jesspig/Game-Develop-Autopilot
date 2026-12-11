@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_THEME_OPS_HPP
-#define GODOT_AUTOPILOT_THEME_OPS_HPP
+#ifndef GDA_THEME_OPS_HPP
+#define GDA_THEME_OPS_HPP
 
 #include "util/json_value.hpp"
 

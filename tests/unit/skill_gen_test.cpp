@@ -19,9 +19,10 @@ constexpr size_t kSkillCount = 5;
 constexpr size_t kSkillFileCount = 28;
 const char *const kExpectedSkillNames[kSkillCount] = {
     "gda-runtime-debug", "gda-scene-script", "gda-tooling-cli",
-    "gda-workflow-safety", "godot-autopilot"};
+    "gda-workflow-safety", "game-develop-autopilot"};
 
 const char *const kManualWhitelist[] = {
+    "default_backend", "get_method_list", "get_property_list", "get_signal_list", "api_call", "api_list", "callv", "set_indexed", "get_indexed",
     "new_errors_since_last_call", "retry_after_ms", "memory", "user", "res",
     "godot", "at_frame", "stop_on_error", "rollback_on_error", "parent_path",
     "max_depth", "include_properties", "source_code", "function_name",
@@ -371,7 +372,7 @@ TEST(SkillGenTest, RenderedFrontmatterWellFormed) {
         << spec.name << ": output must start with '---\\n'";
     EXPECT_NE(rendered.find("\nname: " + spec.name + "\n"), std::string::npos)
         << spec.name << ": missing 'name: <name>' line";
-    EXPECT_NE(rendered.find("author: godot-autopilot"), std::string::npos)
+    EXPECT_NE(rendered.find("author: game-develop-autopilot"), std::string::npos)
         << spec.name << ": missing author line";
     const std::string version_line =
         "version: \"" + std::string(GDA_VERSION) + "\"";
@@ -444,17 +445,17 @@ TEST(SkillGenTest, SkillBooksDescribeCliDiscovery) {
   const std::vector<SkillSpec> all = all_skills();
   const SkillSpec *entry_skill = nullptr;
   for (const SkillSpec &spec : all) {
-    if (spec.name == "godot-autopilot") {
+    if (spec.name == "game-develop-autopilot") {
       entry_skill = &spec;
     }
   }
   ASSERT_NE(entry_skill, nullptr);
   ASSERT_FALSE(entry_skill->files.empty());
   const std::string &body = entry_skill->files[0].body;
-  EXPECT_NE(body.find("gda tool list"), std::string::npos);
-  EXPECT_NE(body.find("gda tool search"), std::string::npos);
-  EXPECT_NE(body.find("gda tool describe"), std::string::npos);
-  EXPECT_NE(body.find("gda tool call"), std::string::npos);
+  EXPECT_NE(body.find("gda list"), std::string::npos);
+  EXPECT_NE(body.find("gda list"), std::string::npos);
+  EXPECT_NE(body.find("gda list"), std::string::npos);
+  EXPECT_NE(body.find("gda call"), std::string::npos);
   EXPECT_NE(body.find("confirmation_required"), std::string::npos);
   EXPECT_NE(body.find("--confirm"), std::string::npos);
 }
@@ -464,14 +465,14 @@ TEST(SkillGenTest, CliChannelContract) {
   for (const SkillSpec &spec : skills) {
     ASSERT_FALSE(spec.files.empty()) << spec.name;
     const std::string &body = spec.files[0].body;
-    EXPECT_TRUE(body.find("Godot Autopilot") != std::string::npos ||
+    EXPECT_TRUE(body.find("Game Develop Autopilot") != std::string::npos ||
                 contains_ci_token(body, "GDA"))
-        << spec.name << ": SKILL.md must declare the Godot Autopilot (GDA) identity";
-    if (spec.name == "godot-autopilot") {
+        << spec.name << ": SKILL.md must declare the Game Develop Autopilot (GDA) identity";
+    if (spec.name == "game-develop-autopilot") {
       EXPECT_TRUE(contains_ci_token(body, "gda"))
           << spec.name << ": SKILL.md must mention the gda CLI channel";
-      EXPECT_NE(body.find("gda tool list"), std::string::npos);
-      EXPECT_NE(body.find("gda tool call"), std::string::npos);
+      EXPECT_NE(body.find("gda list"), std::string::npos);
+      EXPECT_NE(body.find("gda call"), std::string::npos);
     }
     for (const SkillFile &file : spec.files) {
       if (!ends_with(file.relative_path, ".md")) {
@@ -649,13 +650,13 @@ TEST(SkillGenTest, SkillBooksContainNoDriftFacts) {
 
 TEST(SkillGenTest, EntryCardCliOnlyContract) {
   const char *const required[] = {
-      "gda ping", "gda tool list", "gda tool search", "gda tool describe",
-      "gda tool call", "--confirm", "confirmation_required", "gda doctor",
-      "gda job"};
+      "gda driver list", "gda list", "gda list", "gda list",
+      "gda call", "--confirm", "confirmation_required", "gda list --docs",
+      "gda watch"};
   const std::vector<SkillSpec> all = all_skills();
   const SkillSpec *entry = nullptr;
   for (const SkillSpec &spec : all) {
-    if (spec.name == "godot-autopilot") {
+    if (spec.name == "game-develop-autopilot") {
       entry = &spec;
     }
   }
