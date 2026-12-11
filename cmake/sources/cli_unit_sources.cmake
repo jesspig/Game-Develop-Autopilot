@@ -14,6 +14,7 @@ set(GDA_CLI_UNIT_BUSINESS_SOURCES
 ${CMAKE_SOURCE_DIR}/src/cli/spec/invocation_plan.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/spec/composed_tokens.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/spec/parse_global_options_ext.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/composed_exec.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/app/catalog.cpp
@@ -89,6 +90,7 @@ set(GDA_CLI_UNIT_TEST_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/cli/command_spec_test.cpp
 ${CMAKE_SOURCE_DIR}/tests/cli/composed_spec_test.cpp
 ${CMAKE_SOURCE_DIR}/tests/cli/composed_tokens_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/composed_exec_test.cpp
 ${CMAKE_SOURCE_DIR}/tests/cli/invocation_plan_test.cpp
 ${CMAKE_SOURCE_DIR}/tests/cli/backend_registry_test.cpp
 ${CMAKE_SOURCE_DIR}/tests/cli/variant_bridge_test.cpp
