@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_PROJECT_PATH_HPP
-#define GODOT_AUTOPILOT_PROJECT_PATH_HPP
+#ifndef GDA_PROJECT_PATH_HPP
+#define GDA_PROJECT_PATH_HPP
 
 #include <godot_cpp/classes/project_settings.hpp>
 #include "error_util.hpp"

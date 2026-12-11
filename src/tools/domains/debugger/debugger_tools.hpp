@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DEBUGGER_TOOLS_HPP
-#define GODOT_AUTOPILOT_DEBUGGER_TOOLS_HPP
+#ifndef GDA_DEBUGGER_TOOLS_HPP
+#define GDA_DEBUGGER_TOOLS_HPP
 
 #include "util/json_value.hpp"
 #include <memory>
@@ -70,7 +70,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   v.reserve(4);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("get_debugger_stream")
-      .desc("Read one debugger stream in one tool. action selects the stream: 'log' reads a log stream, 'output' reads stdout/stderr of the running game, 'errors' reads script errors of the running game, 'session' reports the debug session state. source selects where action=log reads from: 'editor' (default) is the editor-process engine log buffer captured by the OS logger — it always has data and needs no running game; 'plugin' is the plugin's own LogSystem buffer with internal diagnostics (authorization denials, timeouts) and supports level/category/filter/since_index; 'game' reads the running game over the runtime channel. action=output and action=errors only accept source='game' and require a game launched from the editor (play_editor_current_scene) whose project loads the godot-autopilot extension; without an active session they return an empty result plus a note. action=session returns a text summary with active, breaked, running and session count and ignores source. The on-disk game log is a different source: use get_game_log_entries. Optional limit caps returned entries; action=errors also accepts group and since_seq. Example: {\"action\": \"log\"} or {\"action\": \"errors\", \"since_seq\": 0} or {\"action\": \"log\", \"source\": \"plugin\", \"level\": \"warning\"}.")
+      .desc("Read one debugger stream in one tool. action selects the stream: 'log' reads a log stream, 'output' reads stdout/stderr of the running game, 'errors' reads script errors of the running game, 'session' reports the debug session state. source selects where action=log reads from: 'editor' (default) is the editor-process engine log buffer captured by the OS logger — it always has data and needs no running game; 'plugin' is the plugin's own LogSystem buffer with internal diagnostics (authorization denials, timeouts) and supports level/category/filter/since_index; 'game' reads the running game over the runtime channel. action=output and action=errors only accept source='game' and require a game launched from the editor (play_editor_current_scene) whose project loads the game-develop-autopilot extension; without an active session they return an empty result plus a note. action=session returns a text summary with active, breaked, running and session count and ignores source. The on-disk game log is a different source: use get_game_log_entries. Optional limit caps returned entries; action=errors also accepts group and since_seq. Example: {\"action\": \"log\"} or {\"action\": \"errors\", \"since_seq\": 0} or {\"action\": \"log\", \"source\": \"plugin\", \"level\": \"warning\"}.")
       .category("Debugger")
       .tags({"debugger", "log", "output", "errors", "session", "stream", "stdout"})
       .side_effect(SideEffect::None)
@@ -142,7 +142,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_debugger_scene_tree")
-      .desc("Read the scene tree of the running game process (node names and types) over the runtime channel. Requires a game launched from the editor (play_editor_current_scene) whose project loads the godot-autopilot extension; without an active debug session it returns an empty result plus a note — no editor-side fallback. Returns a formatted text tree; takes no parameters.")
+      .desc("Read the scene tree of the running game process (node names and types) over the runtime channel. Requires a game launched from the editor (play_editor_current_scene) whose project loads the game-develop-autopilot extension; without an active debug session it returns an empty result plus a note — no editor-side fallback. Returns a formatted text tree; takes no parameters.")
       .category("Debugger")
       .tags({"debugger", "scene", "tree", "game"})
       .side_effect(SideEffect::None)

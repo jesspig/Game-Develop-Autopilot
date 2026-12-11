@@ -86,11 +86,11 @@ class SpecTool : public ToolBase, public ISideEffect {
 
 `SpecTool::execute()` 在非主线程被调用时经 `dispatch::call_handler` → `run_on_main_thread_with_budget` 路由到 Godot 主线程（`call.start` 调用的域工具与元工具共用入口）。等待预算由 `dispatch::main_thread_wait_budget_ms(flags, default_ms, health_ms, long_blocking_ms)` 决策（4 参，含 `long_blocking_ms`）：
 
-- `kLongBlocking`（`code_execute` 及 game/nav/mesh 长任务工具）→ 长阻塞预算，常量 `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS = 29000ms`（= `GDA_DISPATCH_WAIT_MAX_MS`，env `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS`），经 `env_int_clamped` 钳制在 `[1000, 29000]`（`dispatch.cpp:148-165`）——未设 env 时 29000ms，设置后可下调；不再返回 0（无限等待）；参数非正回退默认预算（`dispatch.cpp:291-292`）；
-- `kHealthProbe`（`ping`/`system_status`）→ 健康预算，默认 `GDA_DISPATCH_WAIT_HEALTH_MS = 5000ms`（env `GODOT_AUTOPILOT_HEALTH_TIMEOUT_MS`）；
-- 其余工具 → 默认预算 `GDA_DISPATCH_WAIT_DEFAULT_MS = 27000ms`（env `GODOT_AUTOPILOT_DISPATCH_TIMEOUT_MS`，`static_assert` 低于 `GDA_TRANSPORT_TIMEOUT_MS = 30000`，保证超时错误能送达客户端）。
+- `kLongBlocking`（`code_execute` 及 game/nav/mesh 长任务工具）→ 长阻塞预算，常量 `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS = 29000ms`（= `GDA_DISPATCH_WAIT_MAX_MS`，env `GDA_LONG_BLOCKING_TIMEOUT_MS`），经 `env_int_clamped` 钳制在 `[1000, 29000]`（`dispatch.cpp:148-165`）——未设 env 时 29000ms，设置后可下调；不再返回 0（无限等待）；参数非正回退默认预算（`dispatch.cpp:291-292`）；
+- `kHealthProbe`（`ping`/`system_status`）→ 健康预算，默认 `GDA_DISPATCH_WAIT_HEALTH_MS = 5000ms`（env `GDA_HEALTH_TIMEOUT_MS`）；
+- 其余工具 → 默认预算 `GDA_DISPATCH_WAIT_DEFAULT_MS = 27000ms`（env `GDA_DISPATCH_TIMEOUT_MS`，`static_assert` 低于 `GDA_TRANSPORT_TIMEOUT_MS = 30000`，保证超时错误能送达客户端）。
 
-**`code_execute` 的 `timeout_ms` 上界与派发预算同源（10-20 起）**：上界由 `code_exec_ops::max_timeout_ms()`（`src/tools/base/code_exec_ops.cpp:464-470`）运行期算出，取 `min(GDA_CODE_EXEC_MAX_TIMEOUT_MS = 27000, 生效长阻塞派发预算)`；生效派发预算默认 29000ms（`src/tools/base/dispatch.cpp:280-286`），故默认上界为 **27000ms**，若 `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS` 下调预算则随之下调。派发侧余量 2000ms（`GDA_CODE_EXEC_BUDGET_MARGIN_MS`，`src/core/config.hpp:46`）保证脚本 deadline 先于派发预算到期，传输侧余量 2000ms（`GDA_CODE_EXEC_TRANSPORT_MARGIN_MS`，`src/core/config.hpp:47`）保证结构化超时结果在传输硬超时前回到客户端。该值三处消费且同源：handler 参数校验（`code_exec_ops.cpp:963-973`）、schema 的 `maximum`（`register_all.cpp:568-577`）、提示词「最大 …ms」拼串（`prompt_tool_usage.cpp:504`）。
+**`code_execute` 的 `timeout_ms` 上界与派发预算同源（10-20 起）**：上界由 `code_exec_ops::max_timeout_ms()`（`src/tools/base/code_exec_ops.cpp:464-470`）运行期算出，取 `min(GDA_CODE_EXEC_MAX_TIMEOUT_MS = 27000, 生效长阻塞派发预算)`；生效派发预算默认 29000ms（`src/tools/base/dispatch.cpp:280-286`），故默认上界为 **27000ms**，若 `GDA_LONG_BLOCKING_TIMEOUT_MS` 下调预算则随之下调。派发侧余量 2000ms（`GDA_CODE_EXEC_BUDGET_MARGIN_MS`，`src/core/config.hpp:46`）保证脚本 deadline 先于派发预算到期，传输侧余量 2000ms（`GDA_CODE_EXEC_TRANSPORT_MARGIN_MS`，`src/core/config.hpp:47`）保证结构化超时结果在传输硬超时前回到客户端。该值三处消费且同源：handler 参数校验（`code_exec_ops.cpp:963-973`）、schema 的 `maximum`（`register_all.cpp:568-577`）、提示词「最大 …ms」拼串（`prompt_tool_usage.cpp:504`）。
 
 等待超时：先 `CommandQueue::cancel(id)`（命中＝任务尚未执行、不会执行；未命中＝已被主线程取走），再返回结构化错误——`error`（含 waited_ms/队列诊断与"retry、健康预算"提示）、`code="main_thread_timeout"`、**`retryable=false`**（10-21 变更：调用已取消，但副作用可能仍在主线程落地，不可盲目重试）、`tool`、`waited_ms`、`queue_depth`、`oldest_pending_ms`、`last_drain_age_ms`、`cancelled`、`cancelled_before_execution`；并直写一条 `type=dispatch_timeout` trace（`LogPersist::write_trace_now`）与 Transport Warning。队列满/关闭返回 `queue_unavailable`（`code="queue_unavailable"`、`retryable=true`，属通道侧暂时不可用，重试安全；不进入等待）。
 
@@ -155,7 +155,7 @@ class SpecTool : public ToolBase, public ISideEffect {
 
 ### 目录扫描 rescan
 
-`AutopilotTools::rescan(directory)`（默认 `res://addons/godot-autopilot-tools`）批量注册目录内用户工具，流程固定：`dynamic_specs::enabled()` 开关检查 → 非主线程经队列 marshal 回主线程 → 仅接受 `res://`/`user://` 前缀 → 递归收集 `.gd` 文件（上限 256 个、深度 8、跳过隐藏条目）→ 逐文件 `ResourceLoader` 加载 + `new` 实例化 + 以单例为参数调用 `register_autopilot_tools(api)`，单文件异常记入 `errors` 不中断扫描 → 返回 `{scanned, registered, failed, errors}`（`failed` 为整型标量）。
+`AutopilotTools::rescan(directory)`（默认 `res://addons/game-develop-autopilot-tools`）批量注册目录内用户工具，流程固定：`dynamic_specs::enabled()` 开关检查 → 非主线程经队列 marshal 回主线程 → 仅接受 `res://`/`user://` 前缀 → 递归收集 `.gd` 文件（上限 256 个、深度 8、跳过隐藏条目）→ 逐文件 `ResourceLoader` 加载 + `new` 实例化 + 以单例为参数调用 `register_autopilot_tools(api)`，单文件异常记入 `errors` 不中断扫描 → 返回 `{scanned, registered, failed, errors}`（`failed` 为整型标量）。
 
 - **脚本约定**：实例须提供实例方法 `register_autopilot_tools(api)`，方法内调 `api.register_tool(definition, Callable(...))`；缺该方法的文件记 error 跳过；同名（含与内置工具碰撞）注册被拒绝，故二次 rescan 同一目录无新增 `registered`（幂等）。
 - **实例处置**：调用完成后无父节点的 `Node` 型实例会被释放（`memdelete`），非 `Node` 非 `RefCounted` 同样释放——仅 `RefCounted` 派生宿主安全（示例均用 `RefCounted`）。

@@ -8,16 +8,16 @@ You know whether the local skills should come from the embedded archive or a ref
 
 ## 3. Copyable CLI commands
 ```bash
-gda skills list
-gda skills show godot-autopilot
-gda skills show godot-autopilot --skill-file references/recipes/bootstrap.md
-gda doctor run --offline --ci
-gda install skills
-gda install skills --path .agents/skills --prune
-gda doctor run --offline
-gda docs sync
-gda docs search CharacterBody2D
-gda docs class Node2D --section Methods
+gda get --docs list
+gda get --docs show game-develop-autopilot
+gda get --docs show game-develop-autopilot --skill-file references/recipes/bootstrap.md
+gda list --docs --what manifest
+gda get --process skills
+gda get --process skills --path .agents/skills --prune
+gda list --docs --offline
+gda get --docs sync
+gda get --docs search CharacterBody2D
+gda get --docs class Node2D --section Methods
 ```
 
 ## 4. Fields to observe at each step

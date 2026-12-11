@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_NAV_TOOLS_HPP
-#define GODOT_AUTOPILOT_NAV_TOOLS_HPP
+#ifndef GDA_NAV_TOOLS_HPP
+#define GDA_NAV_TOOLS_HPP
 
 #include <initializer_list>
 #include "util/json_value.hpp"

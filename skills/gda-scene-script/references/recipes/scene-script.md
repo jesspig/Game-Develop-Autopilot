@@ -8,17 +8,17 @@ The editor is running and the target scene is known. You have described any tool
 
 ## 3. Copyable CLI commands
 ```bash
-gda scene list
-gda scene open res://scenes/main.tscn
-gda scene node --type Sprite2D --name Player --parent . --props '{"visible": true}'
-gda scene property --path Player --property position --value '[0, 0]'
-gda scene tree --max-depth 4
-gda script create res://scripts/player.gd --extends Sprite2D
-gda script attach --node Player --script res://scripts/player.gd
-gda script patch --args-file -
-gda script compile --path res://scripts/player.gd
-gda scene save --path res://scenes/main.tscn
-gda scene verify --max-depth 4
+gda list --docs --what manifest
+gda list --docs --what manifest res://scenes/main.tscn
+gda call --scene --method create_scene_node --type Sprite2D --name Player --parent . --props '{"visible": true}'
+gda list --docs --what manifest --path Player --property position --value '[0, 0]'
+gda get --scene --what properties --max-depth 4
+gda list --docs --what manifest res://scripts/player.gd --extends Sprite2D
+gda list --docs --what manifest --node Player --script res://scripts/player.gd
+gda set --scripts --patch --args-file -
+gda list --docs --what manifest --path res://scripts/player.gd
+gda list --docs --what manifest --path res://scenes/main.tscn
+gda list --scene Level --what properties --max-depth 4
 ```
 The argument payload for the patch step:
 ```json

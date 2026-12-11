@@ -7,6 +7,7 @@
 
 #include "app/commands/composed_exec.hpp"
 #include "app/commands/context.hpp"
+#include "app/composed_manifest.hpp"
 #include "app/commands/driver.hpp"
 #include "app/output.hpp"
 #include "backends/backend.hpp"
@@ -65,7 +66,7 @@ gda::cli::services::target::TargetContext build_target_context(const std::string
 
 std::string cli_home_path(const std::string& plugin_root) {
   std::string home;
-  if (gda::cli::platform::env_get_non_empty("GODOT_AUTOPILOT_CLI_HOME", home)) {
+  if (gda::cli::platform::env_get_non_empty("GDA_CLI_HOME", home)) {
     return gda::cli::platform::path_absolute(home);
   }
   return gda::cli::platform::path_join(plugin_root, "cli");
@@ -145,6 +146,14 @@ int main(int argc, char** argv) {
 
   const std::string plugin_root = gda::cli::services::target::plugin_index_root();
   const std::string cli_home = cli_home_path(plugin_root);
+
+  if (!args.empty() && args[0] == "commands") {
+    const gda::cli::model::JsonValue payload = gda::cli::model::success_envelope("commands", gda::cli::app::composed_manifest(), EnvelopeMeta(), gda::cli::model::JsonValue::array());
+    std::string text = gda::cli::model::render_json(payload, options.boolean("--pretty"));
+    text.push_back('\n');
+    gda::cli::platform::write_stdout(text);
+    return 0;
+  }
 
   if (!args.empty() && args[0] == "driver") {
     std::vector<std::string> positional(options.positionals().begin(), options.positionals().end());

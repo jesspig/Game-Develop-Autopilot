@@ -18,9 +18,9 @@ resource: src/
 
 - **命名空间**：`godot_autopilot`（工具子命名空间 `<模块>_ops`，如 `godot_autopilot::scene_ops`）
 - **前缀**：核心常量 `GDA_*`（如 `GDA_DEFAULT_PORT`）；运行时协议 `gda:*`；导出宏 `GDA_EXPORT`
-- **产物与目录**：CMake 目标 `godot-autopilot`，部署到目标 Godot 工程的 `addons/godot-autopilot/`（`--project` 指定，口径见 [构建与部署](build.md)）
+- **产物与目录**：CMake 目标 `game-develop-autopilot`，部署到目标 Godot 工程的 `addons/game-develop-autopilot/`（`--project` 指定，口径见 [构建与部署](build.md)）
 - **工具命名**：工具名一律 snake_case；以动词置首为主导（`create_scene_node` / `set_input_map_action_deadzone` / `intersect_physics_2d_ray`），并保留历史形成的域/名词前置形态（`editor_*`、`resource_*`、`signal_*`、`property_*`、`os_*`、`audio_*`、`game_*`、`physics_*`、`image_*`、`mesh_*`、`multimesh_*`、`script_*`、`csharp_*`、`dotnet_*`、`animation_*`、`nav_*`、`astar_*`、`tween_*`、`font_*`、`text_*`、`texture_*`、`shaped_*`、`node_*`、`scene_*`、`display_*`、`print_*`、`debugger_*`、`review_*`、`build_*`、`pack_*`、`click_*`、`bake_*`、`render_*`、`system_*`、`code_*`、`search_*`）；段数随粒度自然变化（1-8 段，如 `font`）。`register_all_test` 的 `ToolNamingConventionTest` 遍历真实注册表强制这条规范与保留清单，新增工具名须同步更新允许集合与本页面
-- **头文件 include guard**：`GODOT_AUTOPILOT_<MODULE>_HPP`
+- **头文件 include guard**：`GDA_<MODULE>_HPP`
 
 ## 日志
 
@@ -29,7 +29,7 @@ resource: src/
 - `LogSystem` 单例：环形缓冲上限 10000 条，缓冲本体仅内存（`GdaLogDock` 轮询消费）；磁盘落盘经 `LogPersist` 增量拉取到工程级目录（`<集中根>/projects/<项目名>-<路径哈希前 8 位>/logs/gda-<stamp>.log`（人类可读，含 `log_detailed` 的 detail）与 `traces/trace-<stamp>.jsonl`（结构化事件），两目录各保留最近 20 文件 / 50MB
 - `log_detailed(level, category, summary, detail, trace_id = {}, span_id = {})` 用于带诊断上下文的日志（detail 上限 8192 字符，超出截断）；09-21 起扩展为 6 参重载（`trace_id`/`span_id` 关联字段，旧 4 参委托），`LogEntry` 追加 `trace_id`/`span_id`；`query` 的 `filter_text` 同时匹配 message、detail、`trace_id` 与 `span_id`
 - 日志/轨迹分离与关联（09-21 起）：人类日志（`logs/gda-*.log`）与结构化事件（`traces/trace-*.jsonl`）分离落盘，统一经 `src/core/monitor.{hpp,cpp}` 门面写入（`tool_call`/`lifecycle`/`data_flow`/`perf`/`persist_health`/`security` 等便捷函数）；trace 事件以 `kind`（`enum class TraceKind`）区分类型，并用 `request_id`/`correlation_id`/`parent_span` 串起「IPC 请求 → call.start → 域工具」链路，`RequestRegistry` 维护 `request_id → trace/span` 关联（上限 4096、FIFO 淘汰）；jsonl 为追加式 schema v2（原键序后追加 `kind`/`request_id` 等新键，旧键保留）
-- 禁止记录密钥与 PII；参数/trace 数据默认经 `sanitize_policy` 脱敏（`GODOT_AUTOPILOT_DESENSITIZE` > 配置 `desensitize` > 默认 true），关闭后原始参数与截图会落盘 `user://`；脱敏键为大小写不敏感的通用集合（`token`/`secret`/`password`/`key`/`api_key`/`authorization`/`cookie`/`session_token` 及 `*_token`/`_key`/`_secret`/`_password` 后缀等）
+- 禁止记录密钥与 PII；参数/trace 数据默认经 `sanitize_policy` 脱敏（`GDA_DESENSITIZE` > 配置 `desensitize` > 默认 true），关闭后原始参数与截图会落盘 `user://`；脱敏键为大小写不敏感的通用集合（`token`/`secret`/`password`/`key`/`api_key`/`authorization`/`cookie`/`session_token` 及 `*_token`/`_key`/`_secret`/`_password` 后缀等）
 
 ## 错误模式
 

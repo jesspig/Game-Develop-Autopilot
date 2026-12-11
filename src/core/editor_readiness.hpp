@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EDITOR_READINESS_HPP
-#define GODOT_AUTOPILOT_EDITOR_READINESS_HPP
+#ifndef GDA_EDITOR_READINESS_HPP
+#define GDA_EDITOR_READINESS_HPP
 
 #include <cstdint>
 #include "util/json_value.hpp"

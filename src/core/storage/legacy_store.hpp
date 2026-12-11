@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_LEGACY_STORE_HPP
-#define GODOT_AUTOPILOT_LEGACY_STORE_HPP
+#ifndef GDA_LEGACY_STORE_HPP
+#define GDA_LEGACY_STORE_HPP
 
 #include "util/json_value.hpp"
 

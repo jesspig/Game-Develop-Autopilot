@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_CONFIG_TOOLS_HPP
-#define GODOT_AUTOPILOT_CONFIG_TOOLS_HPP
+#ifndef GDA_CONFIG_TOOLS_HPP
+#define GDA_CONFIG_TOOLS_HPP
 
 #include <functional>
 #include <initializer_list>

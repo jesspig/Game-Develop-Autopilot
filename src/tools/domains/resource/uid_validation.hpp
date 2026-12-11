@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_UID_VALIDATION_HPP
-#define GODOT_AUTOPILOT_UID_VALIDATION_HPP
+#ifndef GDA_UID_VALIDATION_HPP
+#define GDA_UID_VALIDATION_HPP
 
 #include <cstdint>
 #include <string>

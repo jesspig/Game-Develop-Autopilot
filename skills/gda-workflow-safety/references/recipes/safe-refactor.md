@@ -8,14 +8,14 @@ The project is open and you have looked up every reference to the item before ch
 
 ## 3. Copyable CLI commands
 ```bash
-gda resource references --path res://scripts/player.gd
-gda script patch --dry-run --args-file -
-gda resource rename --path res://scripts/old.gd --to res://scripts/new.gd --confirm
-gda script compile --path res://scripts/new.gd
-gda script reload --path res://scripts/new.gd
-gda scene tree --max-depth 4
-gda scene verify --max-depth 4
-gda test run --label refactor --junit reports/refactor.xml
+gda list --docs --what manifest --path res://scripts/player.gd
+gda set --scripts --patch --dry-run --args-file -
+gda list --docs --what manifest --path res://scripts/old.gd --to res://scripts/new.gd --confirm
+gda list --docs --what manifest --path res://scripts/new.gd
+gda call --method reload_script --args '[{"path":"res://scripts/new.gd"}]'
+gda get --scene --what properties --max-depth 4
+gda list --scene Level --what properties --max-depth 4
+gda get --class Test run --label refactor --junit reports/refactor.xml
 ```
 The argument payload for the dry-run patch:
 ```json

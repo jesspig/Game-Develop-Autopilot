@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_HASH_UTIL_HPP
-#define GODOT_AUTOPILOT_HASH_UTIL_HPP
+#ifndef GDA_HASH_UTIL_HPP
+#define GDA_HASH_UTIL_HPP
 
 #include <cstdint>
 #include <string>

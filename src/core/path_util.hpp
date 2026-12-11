@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_PATH_UTIL_HPP
-#define GODOT_AUTOPILOT_PATH_UTIL_HPP
+#ifndef GDA_PATH_UTIL_HPP
+#define GDA_PATH_UTIL_HPP
 
 #include <atomic>
 #include <cctype>

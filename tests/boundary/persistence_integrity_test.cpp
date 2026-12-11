@@ -32,9 +32,9 @@ TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedWithoutGlobalIndex) {
   std::filesystem::remove_all(base, ec);
   std::filesystem::create_directories(base, ec);
 #ifdef _WIN32
-  _putenv_s("GODOT_AUTOPILOT_HOME", base.u8string().c_str());
+  _putenv_s("GDA_HOME", base.u8string().c_str());
 #else
-  setenv("GODOT_AUTOPILOT_HOME", base.u8string().c_str(), 1);
+  setenv("GDA_HOME", base.u8string().c_str(), 1);
 #endif
 
   godot_autopilot::InstanceRecord record;
@@ -44,20 +44,20 @@ TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedWithoutGlobalIndex) {
   record.endpoints.ipc.present = true;
   record.endpoints.ipc.kind = "unix";
   record.endpoints.ipc.path = "C:/gda/run/persisted.sock";
-  record.gda_home = "C:/gda/home/.godot-autopilot";
+  record.gda_home = "C:/gda/home/.game-develop-autopilot";
   record.started_at = 1700000000;
   record.version = "0.1.0";
   ASSERT_TRUE(godot_autopilot::InstanceRegistry::write(record));
 
-  const std::filesystem::path root = base / ".godot-autopilot";
+  const std::filesystem::path root = base / ".game-develop-autopilot";
   const bool written = !godot_autopilot::ProjectStore::instance_file_paths().empty();
   EXPECT_EQ(persistence_state(true, written), PersistenceState::kPersisted);
   EXPECT_FALSE(std::filesystem::exists(root / "instances.json"));
 
 #ifdef _WIN32
-  _putenv_s("GODOT_AUTOPILOT_HOME", "");
+  _putenv_s("GDA_HOME", "");
 #else
-  unsetenv("GODOT_AUTOPILOT_HOME");
+  unsetenv("GDA_HOME");
 #endif
   std::filesystem::remove_all(base, ec);
 }

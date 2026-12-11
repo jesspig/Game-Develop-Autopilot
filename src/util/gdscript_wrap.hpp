@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_GDSCRIPT_WRAP_HPP
-#define GODOT_AUTOPILOT_GDSCRIPT_WRAP_HPP
+#ifndef GDA_GDSCRIPT_WRAP_HPP
+#define GDA_GDSCRIPT_WRAP_HPP
 
 #include <cctype>
 #include <cstddef>

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_CODE_EXEC_OPS_HPP
-#define GODOT_AUTOPILOT_CODE_EXEC_OPS_HPP
+#ifndef GDA_CODE_EXEC_OPS_HPP
+#define GDA_CODE_EXEC_OPS_HPP
 
 #include <cstdint>
 #include <string>

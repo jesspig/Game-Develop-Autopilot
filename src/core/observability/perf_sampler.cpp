@@ -51,13 +51,13 @@ void reset() {
 
 int64_t interval_ms() {
   static const int64_t value =
-      env_int("GODOT_AUTOPILOT_PERF_INTERVAL_MS", 5000);
+      env_int("GDA_PERF_INTERVAL_MS", 5000);
   return value;
 }
 
 int64_t request_timeout_ms() {
   static const int64_t value =
-      env_int("GODOT_AUTOPILOT_REQUEST_TIMEOUT_MS", 60000);
+      env_int("GDA_REQUEST_TIMEOUT_MS", 60000);
   return value;
 }
 

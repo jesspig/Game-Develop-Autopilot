@@ -50,7 +50,7 @@ JV missing_bridge_error(const std::string &message) {
   err["next_action"] = JV(
       "gda call update_autoloads --args '{\"action\":\"add\","
       "\"name\":\"GdaCSharpRuntime\","
-      "\"path\":\"res://addons/godot-autopilot/GdaCSharpRuntime.cs\","
+      "\"path\":\"res://addons/game-develop-autopilot/GdaCSharpRuntime.cs\","
       "\"enabled\":true}'");
   return err;
 }
@@ -59,7 +59,7 @@ JV missing_bridge_error(const std::string &message) {
 
 constexpr const char *kBridgeSingleton = "GdaCSharpBridge";
 constexpr const char *kBridgeScriptPath =
-    "res://addons/godot-autopilot/GdaCSharpBridge.cs";
+    "res://addons/game-develop-autopilot/GdaCSharpBridge.cs";
 constexpr const char *kBridgeHolderNode = "__gda_runtime";
 constexpr size_t kMaxCallArgs = 16;
 constexpr int64_t kMemberListDefaultLimit = 200;
@@ -522,10 +522,10 @@ std::string gdscript_escape(const std::string &text) {
 std::string bridge_repair_source() {
   std::string s;
   s += "var __gda_bridge_script = "
-       "load(\"res://addons/godot-autopilot/GdaCSharpRuntime.cs\")\n";
+       "load(\"res://addons/game-develop-autopilot/GdaCSharpRuntime.cs\")\n";
   s += "if __gda_bridge_script == null:\n";
   s += "    return {\"ok\": false, \"error\": \"failed to load "
-       "res://addons/godot-autopilot/GdaCSharpRuntime.cs; deploy the addon and "
+       "res://addons/game-develop-autopilot/GdaCSharpRuntime.cs; deploy the addon and "
        "build the .NET assembly first\"}\n";
   s += "var __gda_bridge_node = __gda_bridge_script.new()\n";
   s += "if __gda_bridge_node == null:\n";
@@ -550,7 +550,7 @@ std::string emit_bridge_missing_return(const std::string &detail) {
        "running game: " + detail + "\", \"suggested_action\": \"add the "
        "GdaCSharpRuntime bridge to the running game by executing the "
        "execute_game_script.source_code snippet (it loads "
-       "res://addons/godot-autopilot/GdaCSharpRuntime.cs and adds it to the "
+       "res://addons/game-develop-autopilot/GdaCSharpRuntime.cs and adds it to the "
        "scene root), or add a GdaCSharpRuntime node to the game scene and "
        "relaunch\", \"execute_game_script\": {\"source_code\": \"" +
        gdscript_escape(bridge_repair_source()) + "\"}}\n";

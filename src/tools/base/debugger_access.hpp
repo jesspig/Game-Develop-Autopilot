@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DEBUGGER_ACCESS_HPP
-#define GODOT_AUTOPILOT_DEBUGGER_ACCESS_HPP
+#ifndef GDA_DEBUGGER_ACCESS_HPP
+#define GDA_DEBUGGER_ACCESS_HPP
 
 #include <cstdint>
 #include <godot_cpp/variant/array.hpp>

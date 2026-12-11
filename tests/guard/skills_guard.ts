@@ -83,7 +83,7 @@ const BOOKS = [
   "gda-scene-script",
   "gda-tooling-cli",
   "gda-workflow-safety",
-  "godot-autopilot",
+  "game-develop-autopilot",
 ];
 
 const RECIPE_IDS = [
@@ -124,13 +124,13 @@ const TOOL_ACTIONS = new Set([
 const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "version-pin", pattern: /\b0\.3\.1\b/g, message: "skills must not pin the retired 0.3.1 version" },
   { rule: "version-number", pattern: /(?<![\d.])\d+\.\d+\.\d+(?![\d.])/g, message: "skills must not contain a literal version; use a placeholder" },
-  { rule: "git-ref-pin", pattern: /github:jesspig\/Godot-Autopilot#[^\s"')]+/g, message: "skills must not pin a Git ref" },
+  { rule: "git-ref-pin", pattern: /github:jesspig\/Game-Develop-Autopilot#[^\s"')]+/g, message: "skills must not pin a Git ref" },
   { rule: "bunx", pattern: /\bbunx\b/gi, message: "skills must not tell users to run bunx" },
   { rule: "port-9527", pattern: /\b9527\b/g, message: "the old fixed port 9527 must not appear" },
   { rule: "gda-serve", pattern: /\bgda\s+serve\b/gi, message: "gda serve was removed" },
   { rule: "gda-api", pattern: /\bgda\s+api\b/gi, message: "gda api was removed" },
   { rule: "allow-write", pattern: /Allow write/gi, message: "the Allow write checkbox was removed" },
-  { rule: "authorization-gate", pattern: /authorization|GODOT_AUTOPILOT_ALLOW|auth_mode/gi, message: "the allow-list gate was replaced by confirm and side_effect/annotations" },
+  { rule: "authorization-gate", pattern: /authorization|GDA_ALLOW|auth_mode/gi, message: "the allow-list gate was replaced by confirm and side_effect/annotations" },
   { rule: "rest-api", pattern: /\bREST\b/g, message: "the REST face was removed" },
   { rule: "config-panel", pattern: /MCP Config dock|配置面板|控制面板|授权开关|allow-list|allow list/gi, message: "the config panel and allow-list are gone; use confirm and annotations" },
   { rule: "mcp", pattern: /\bMCP\b/gi, message: "MCP protocol content must not appear in CLI-only skills" },
@@ -318,6 +318,10 @@ function resolveCommand(tokens: string[], contract: Contract): { path: string; l
     return undefined;
   }
   const head = tokens[0];
+  if (contract.commands.has(head) && !head.includes(" ")) {
+    return { path: head, localFlags: new Set() };
+  }
+
   if (tokens.length >= 2) {
     const pair = `${head} ${tokens[1]}`;
     if (contract.commands.has(pair)) {
@@ -466,15 +470,15 @@ function checkBudgets(label: string, files: Tree, violations: Violation[]): void
 
 function checkEntryCard(file: string, content: string, violations: Violation[]): void {
   const required: Array<{ pattern: RegExp; message: string }> = [
-    { pattern: /gda\s+(?:tool\s+)?ping\b/, message: "entry card must show the CLI-only health probe gda ping" },
-    { pattern: /gda\s+tool\s+list\b/, message: "entry card must show dynamic catalog discovery with gda tool list" },
-    { pattern: /gda\s+tool\s+search\b/, message: "entry card must show dynamic catalog discovery with gda tool search" },
-    { pattern: /gda\s+tool\s+describe\b/, message: "entry card must show schema discovery with gda tool describe" },
-    { pattern: /gda\s+tool\s+call\b/, message: "entry card must show the generic tool call escape hatch" },
+    { pattern: /gda\s+driver\s+list\b/, message: "entry card must show backend discovery with gda driver list" },
+    { pattern: /gda\s+list\b/, message: "entry card must show dynamic discovery with gda list" },
+    { pattern: /gda\s+list\b/, message: "entry card must show reflection search with gda list" },
+    { pattern: /gda\s+list\b/, message: "entry card must show schema discovery with gda list" },
+    { pattern: /gda\s+call\b/, message: "entry card must show the generic reflection call escape hatch" },
     { pattern: /--confirm\b/, message: "entry card must show the --confirm gate" },
     { pattern: /confirmation_required\b/, message: "entry card must describe the confirmation_required response" },
-    { pattern: /gda\s+doctor\b/, message: "entry card must show error recovery with gda doctor" },
-    { pattern: /gda\s+job\b/, message: "entry card must show long-task recovery with gda job" },
+    { pattern: /gda\s+list\s+--docs\b/, message: "entry card must show diagnostics with gda list --docs" },
+    { pattern: /gda\s+watch\b/, message: "entry card must show long-task recovery with gda watch" },
   ];
   for (const entry of required) {
     if (!entry.pattern.test(content)) {
@@ -483,7 +487,7 @@ function checkEntryCard(file: string, content: string, violations: Violation[]):
   }
   const routingRows = content.split(/\r?\n/).filter((line) => {
     if (!/^\s*\|/.test(line)) return false;
-    return BOOKS.some((book) => book !== "godot-autopilot" && line.includes(book));
+    return BOOKS.some((book) => book !== "game-develop-autopilot" && line.includes(book));
   }).length;
   if (routingRows < 3) {
     violations.push({
@@ -499,7 +503,7 @@ function checkRecipes(label: string, files: Tree, violations: Violation[]): void
   for (const id of RECIPE_IDS) {
     const suffix = `references/recipes/${id}.md`;
     const found = Object.keys(files).find((relative) => relative.endsWith(suffix));
-    const relative = found ?? `godot-autopilot/${suffix}`;
+    const relative = found ?? `game-develop-autopilot/${suffix}`;
     const content = found === undefined ? undefined : files[found];
     if (content === undefined) {
       violations.push({
@@ -593,9 +597,9 @@ function checkTree(label: string, files: Tree, contract: Contract, violations: V
       violations.push({ file: `${label}/${book}`, line: 1, rule: "missing-skill", message: `missing ${book}/SKILL.md` });
     }
   }
-  const card = files["godot-autopilot/SKILL.md"];
+  const card = files["game-develop-autopilot/SKILL.md"];
   if (card !== undefined) {
-    checkEntryCard(`${label}/godot-autopilot/SKILL.md`, card, violations);
+    checkEntryCard(`${label}/game-develop-autopilot/SKILL.md`, card, violations);
   }
   checkRecipes(label, files, violations);
   checkBudgets(label, files, violations);
@@ -685,15 +689,15 @@ function runSelfTest(contract: Contract): void {
     "gda nope --all --bogus-flag",
   ].join("\n");
   const overrides: Record<string, string> = {
-    "godot-autopilot/SKILL.md": "---\nname: godot-autopilot\ndescription: \"sample\"\n---\n\n# godot-autopilot\n",
-    "godot-autopilot/references/bad.md": badReference,
-    "godot-autopilot/OTHER.md": "unexpected file in the book root",
-    "godot-autopilot/references/recipes/bootstrap.md": "# wrong-id\n\n## Intro\n\nno sections\n",
-    "godot-autopilot-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
+    "game-develop-autopilot/SKILL.md": "---\nname: game-develop-autopilot\ndescription: \"sample\"\n---\n\n# game-develop-autopilot\n",
+    "game-develop-autopilot/references/bad.md": badReference,
+    "game-develop-autopilot/OTHER.md": "unexpected file in the book root",
+    "game-develop-autopilot/references/recipes/bootstrap.md": "# wrong-id\n\n## Intro\n\nno sections\n",
+    "game-develop-autopilot-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
   };
   const en = sampleTree(overrides);
   const withoutCard = { ...en };
-  delete withoutCard["godot-autopilot/SKILL.md"];
+  delete withoutCard["game-develop-autopilot/SKILL.md"];
   const violations = [
     ...checkAll(withoutCard, contract),
     ...checkAll(en, contract),

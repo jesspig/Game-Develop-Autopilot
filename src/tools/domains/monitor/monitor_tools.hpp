@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_MONITOR_TOOLS_HPP
-#define GODOT_AUTOPILOT_MONITOR_TOOLS_HPP
+#ifndef GDA_MONITOR_TOOLS_HPP
+#define GDA_MONITOR_TOOLS_HPP
 
 #include <memory>
 #include <string>
@@ -31,7 +31,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   v.reserve(1);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("game_monitor")
-      .desc("Read per-frame performance recordings captured from a game launched from the editor. GDA records every frame into JSONL in the game process, including all 59 built-in Performance monitors and any custom monitors the game registered with Performance.add_custom_monitor; custom monitors are discovered automatically and require no game-side changes. action='status' reports the supported scope and recording directory. action='sessions' lists recorded session ids newest first. action='report' reads one session and returns frame time distribution (avg/p95/p99/max, slow frame count), duration, and per-monitor min/max/avg/p50/p95/p99/first/last/delta; optional slow_ms sets the slow-frame threshold. action='export' copies one session JSONL into the GDA home monitor-sessions directory and returns its path. Requires the game project to load the godot-autopilot extension; exported games without the extension are not supported.")
+      .desc("Read per-frame performance recordings captured from a game launched from the editor. GDA records every frame into JSONL in the game process, including all 59 built-in Performance monitors and any custom monitors the game registered with Performance.add_custom_monitor; custom monitors are discovered automatically and require no game-side changes. action='status' reports the supported scope and recording directory. action='sessions' lists recorded session ids newest first. action='report' reads one session and returns frame time distribution (avg/p95/p99/max, slow frame count), duration, and per-monitor min/max/avg/p50/p95/p99/first/last/delta; optional slow_ms sets the slow-frame threshold. action='export' copies one session JSONL into the GDA home monitor-sessions directory and returns its path. Requires the game project to load the game-develop-autopilot extension; exported games without the extension are not supported.")
       .category("Monitor")
       .tags({"monitor", "performance", "profiling", "frames", "memory", "objects",
        "custom_monitor", "session", "jsonl"})

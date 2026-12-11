@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SPRITEFRAMES_TOOLS_HPP
-#define GODOT_AUTOPILOT_SPRITEFRAMES_TOOLS_HPP
+#ifndef GDA_SPRITEFRAMES_TOOLS_HPP
+#define GDA_SPRITEFRAMES_TOOLS_HPP
 
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>

@@ -262,7 +262,7 @@ function writeFixtureManifests(root: string): void {
 }
 
 function writeFixture(root: string, spec: FixtureSpec): void {
-  writeSample(root, "CMakeLists.txt", "add_library(godot-autopilot SHARED)\n");
+  writeSample(root, "CMakeLists.txt", "add_library(game-develop-autopilot SHARED)\n");
   writeFixtureManifests(root);
   writeSourceList(root, "gda_core.cmake", "GDA_CORE_SOURCES", spec.production);
   const l1 = spec.l1 ?? [

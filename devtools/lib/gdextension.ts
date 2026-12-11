@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export const GDEXTENSION_NAME = "godot-autopilot.gdextension";
+export const GDEXTENSION_NAME = "game-develop-autopilot.gdextension";
 
 export const GDEXTENSION_CONTENT = [
   "[configuration]",
@@ -10,12 +10,12 @@ export const GDEXTENSION_CONTENT = [
   'compatibility_minimum = "4.7"',
   "",
   "[libraries]",
-  'windows.debug.x86_64 = "res://addons/godot-autopilot/godot-autopilot.dll"',
-  'windows.release.x86_64 = "res://addons/godot-autopilot/godot-autopilot.dll"',
-  'linux.debug.x86_64 = "res://addons/godot-autopilot/libgodot-autopilot.so"',
-  'linux.release.x86_64 = "res://addons/godot-autopilot/libgodot-autopilot.so"',
-  'macos.debug.universal = "res://addons/godot-autopilot/libgodot-autopilot.dylib"',
-  'macos.release.universal = "res://addons/godot-autopilot/libgodot-autopilot.dylib"',
+  'windows.debug.x86_64 = "res://addons/game-develop-autopilot/game-develop-autopilot.dll"',
+  'windows.release.x86_64 = "res://addons/game-develop-autopilot/game-develop-autopilot.dll"',
+  'linux.debug.x86_64 = "res://addons/game-develop-autopilot/libgame-develop-autopilot.so"',
+  'linux.release.x86_64 = "res://addons/game-develop-autopilot/libgame-develop-autopilot.so"',
+  'macos.debug.universal = "res://addons/game-develop-autopilot/libgame-develop-autopilot.dylib"',
+  'macos.release.universal = "res://addons/game-develop-autopilot/libgame-develop-autopilot.dylib"',
   "",
 ].join("\n");
 

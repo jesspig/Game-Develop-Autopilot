@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_IPC_ENDPOINT_HPP
-#define GODOT_AUTOPILOT_IPC_ENDPOINT_HPP
+#ifndef GDA_IPC_ENDPOINT_HPP
+#define GDA_IPC_ENDPOINT_HPP
 
 #include <cstddef>
 #include <string>

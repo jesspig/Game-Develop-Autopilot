@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SCRIPT_PATCH_OPS_HPP
-#define GODOT_AUTOPILOT_SCRIPT_PATCH_OPS_HPP
+#ifndef GDA_SCRIPT_PATCH_OPS_HPP
+#define GDA_SCRIPT_PATCH_OPS_HPP
 
 #include "util/json_value.hpp"
 

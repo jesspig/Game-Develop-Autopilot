@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EDITOR_UI_ACTIONS_HPP
-#define GODOT_AUTOPILOT_EDITOR_UI_ACTIONS_HPP
+#ifndef GDA_EDITOR_UI_ACTIONS_HPP
+#define GDA_EDITOR_UI_ACTIONS_HPP
 
 #include <godot_cpp/classes/global_constants.hpp>
 #include "util/json_value.hpp"

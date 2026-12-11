@@ -64,7 +64,7 @@ resource: src/tools/
 
 ## 域 2：确认门（原授权门，0.3.2 已移除）
 
-- 历史语义（`47_authorization_gate.json` 蒸馏）：授权门 `deny_if_unauthorized` 先于 handler 参数校验，默认拒绝写档工具，拒绝形状为 `error` 全串 + `code=authorization_required` + `authorization_required=<capability>`。0.3.2 起授权门、`GODOT_AUTOPILOT_ALLOW` 与三档能力整体移除，对应集成层断言 `authorization_gate_test.cpp` 一并删除；现行等价门面为高风险 `side_effect`（`destructive`/`process`/`code_execute`/`game_runtime`）缺 `confirm=true` 时返回 `confirmation_required`。
+- 历史语义（`47_authorization_gate.json` 蒸馏）：授权门 `deny_if_unauthorized` 先于 handler 参数校验，默认拒绝写档工具，拒绝形状为 `error` 全串 + `code=authorization_required` + `authorization_required=<capability>`。0.3.2 起授权门、`GDA_ALLOW` 与三档能力整体移除，对应集成层断言 `authorization_gate_test.cpp` 一并删除；现行等价门面为高风险 `side_effect`（`destructive`/`process`/`code_execute`/`game_runtime`）缺 `confirm=true` 时返回 `confirmation_required`。
 - 授权态与通道态可区分的验收语义仍适用：同一工具在「缺 `confirm` 被拒」与「`confirm` 通过但无游戏」两种态下错误文案不同，验收时须分辨（`35_scene_tree_gate.json` 两态口径）。
 - e2e 抽查建议：遇到 `confirmation_required` 时先核对本轮调用是否显式带 `confirm=true` 再判缺陷；高风险工具的 confirm 门不得被别名或批量编排绕过。
 - **回归点**：`run_gdscript_tests` 的 `side_effect` 为 `CodeExecute`（flags `kMutating`）；导出期由 `InvocationService`/`dispatch` 统一返回 `export_in_progress`，领域工具与动态工具均须被拒。
@@ -148,7 +148,7 @@ resource: src/tools/
 
 ## 域 10：游戏运行时通道
 
-- **前置：本域全部行为点需真实游戏进程**（编辑器 play 拉起、游戏侧加载 godot-autopilot 扩展）；无游戏时的进程内行为（参数校验、通道短路错误）已由集成层钉住，见 [tests.md](tests.md)「集成层」。
+- **前置：本域全部行为点需真实游戏进程**（编辑器 play 拉起、游戏侧加载 game-develop-autopilot 扩展）；无游戏时的进程内行为（参数校验、通道短路错误）已由集成层钉住，见 [tests.md](tests.md)「集成层」。
 - start_game_job / get_game_job 参数校验：op 白名单（仅 eval）、缺 params、timeout 上限（25000，config 常量）、未知 job 的四段式错误、cancel 类型错误（`16_game_jobs.json`，集成层 `game_jobs_validation_test.cpp` 钉住）；**真实 job 生命周期**（start→pending→done 取回、expired 过期清理、cancel 取消）需要真实游戏进程，历史声明由 e2e 覆盖（`16_game_jobs.json` description 口径）。
 - click_game_ui_element 坐标换算端到端：`window_position` 由游戏进程内 `run_ui_click` 计算（viewport→screen transform 复合 canvas transform），必须在真实游戏里点固定 rect 控件观测（历史补测骨架：320x180 视口 → 1280x720 窗口 4x 下 `window_position={640,360}`）；换算正确性由 单元测试 game_ui_coords_test 与 coords_inverse_test 覆盖纯函数层（`23_click_ui_coords.json` 覆盖力声明）。
 - 键名入参在游戏进程内的判决：queue_game_input 的键名解析发生在游戏进程内，error+hint 两键可区分「被接受」与「被拒」（`24_keycode_alias.json` 游戏侧声明）。
@@ -190,7 +190,7 @@ resource: src/tools/
 - 存储布局：trace 与日志落 `工程级目录 <集中根>/projects/<项目名>-<路径哈希前 8 位>/{traces,logs}`（脚本经插件注入的存储路径环境变量定位后断言 layout_ok）（`29_trace_persistence.json`、`30_observability.json`、`41_thread_guard.json`；布局纯逻辑由 单元测试 storage_layout_test 覆盖）。
 - trace jsonl 完整性：最新会话文件含 `session_start` 与 `server_ready` 启动标记（启动期入队、首帧 flush）；**每一非空行都是可解析 JSON**（主线程 flush 通道统一落盘后并发追加不再撕裂行）；含本轮 `call.start` 事件行；全部 trace 文件不含 PNG base64 前缀（图片只记 `image_ref`/`image_hash`，脱敏默认开启时 store_trace_image 返回空）（`29_trace_persistence.json`、`41_thread_guard.json`）。
 - trace schema v2：`kind=lifecycle`（启动期）/`kind=snapshot`（environment_snapshot）/`kind=protocol_request` 与 `request_id`/`correlation_id`/`thread_id`/`monotonic_ns` 可观测键（`30_observability.json`）。
-- 人类日志：gda-*.log 含启动日志行（"Godot Autopilot plugin starting (version ...)"）与 `trace=` 关联 detail 行（`29_trace_persistence.json`、`30_observability.json`、`41_thread_guard.json`）。
+- 人类日志：gda-*.log 含启动日志行（"Game Develop Autopilot plugin starting (version ...)"）与 `trace=` 关联 detail 行（`29_trace_persistence.json`、`30_observability.json`、`41_thread_guard.json`）。
 - **回归点（B1 第二层，通道停摆免疫）**：编辑器 SceneTree 被暂停（`get_tree().paused=true`，模拟暂停/模态/停摆态）期间，ping（kHealthProbe 走 5000ms 短预算路径）与 system_status 仍可应答（插件 `_enter_tree` 设 `PROCESS_MODE_ALWAYS` 继续 drain，changelog/2026-09-29-log.md）；健康探针停摆时于预算内返回结构化 main_thread_timeout 而非挂死；恢复后 ping 正常（`36_stall_immunity.json`）。
 - **已知边界（不判缺陷）**：编辑器进程的引擎错误不可经 GCP 观测（`user://logs/godot.log` 只由游戏进程写；`get_debugger_log` 读编辑器缓冲但无过滤计数能力）——22 号曾用 get_game_log_entries 做引擎错误守卫，因 headless 床无游戏进程属真空覆盖已移除（changelog/2026-09-26-log.md，旧 tests.md「已知遗留」）。
 - e2e 抽查建议：每轮 e2e 收尾时扫一次 trace jsonl（行可解析、无 PNG base64）与日志启动行，属于零成本的持续回归哨兵。

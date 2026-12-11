@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_INLINE_RESOURCE_JSON_HPP
-#define GODOT_AUTOPILOT_INLINE_RESOURCE_JSON_HPP
+#ifndef GDA_INLINE_RESOURCE_JSON_HPP
+#define GDA_INLINE_RESOURCE_JSON_HPP
 
 #include "util/json_value.hpp"
 #include <algorithm>

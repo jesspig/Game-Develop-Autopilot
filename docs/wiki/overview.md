@@ -20,10 +20,10 @@ resource:
 
 ## 项目定位
 
-Godot-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godot 编辑器**，在原生引擎 API 层面把 AI Agent 与 Godot 连接（场景树、物理服务器、渲染服务器、音频、导航、输入模拟、脚本执行等），而非模拟用户 UI 操作。控制面为 **GCP 原生 IPC**：长度前缀 JSON 帧、令牌认证，Windows 走 loopback TCP、POSIX 走 AF_UNIX。
+Game-Develop-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godot 编辑器**，在原生引擎 API 层面把 AI Agent 与 Godot 连接（场景树、物理服务器、渲染服务器、音频、导航、输入模拟、脚本执行等），而非模拟用户 UI 操作。控制面为 **GCP 原生 IPC**：长度前缀 JSON 帧、令牌认证，Windows 走 loopback TCP、POSIX 走 AF_UNIX。
 
 - **进程内 GDExtension**：插件随编辑器启动而启动、随编辑器关闭而停止，无独立桥接进程（`src/main.cpp` 的 `GDExtensionEntryPoint` 注册 `GodotAutopilotPlugin`，`_enter_tree()` 中创建并启动 `ServerContext`）。
-- **产物名**：`godot-autopilot`（`.dll` / `.so` / `.dylib` + `.gdextension`），部署目录为目标 Godot 工程的 `addons/godot-autopilot/`。
+- **产物名**：`game-develop-autopilot`（`.dll` / `.so` / `.dylib` + `.gdextension`），部署目录为目标 Godot 工程的 `addons/game-develop-autopilot/`。
 - **示例工程（可选）**：仓库不内置示例；`bun run gda-dev-tools deploy --project <dir>` 可部署到任意 Godot 工程，未传 `--project` 时递归发现 `examples/` 下的比赛最终项目并跳过 intake 与 e2e 沙盒。`jam` 抽题生成 `examples/<theme_id>/project/` intake，`jam create` 创建 `<slug>-<hash8>` 比赛项目，`jam e2e` 管理固定沙盒 `examples/e2e`（每轮重置）。程序化测试不依赖抽题，只有生成器单测在临时目录覆盖。详见 [gamejam.md](gamejam.md)。
 
 ## 核心能力
@@ -82,7 +82,7 @@ Godot-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godot 编�
 
 ### 编辑器 UI
 
-- 自定义底部日志面板 `GdaLogDock`（"GDA Log"）：按 LogLevel/LogCategory 过滤、文本搜索（09-21 起同时匹配 message 与 detail）、折叠重复、Detail 显示诊断 detail、Open Logs 打开工程级日志目录（`<集中根>/projects/<项目名>-<路径哈希前 8 位>/logs`）、Open Traces 打开同工程 `traces` 目录与 Trace 视图（日志行带可点击 `[trace]` 标记，按 trace_id 渲染结构化事件列表，默认关闭）。"Show timestamps" 开关控制每条日志的 `[HH:MM:SS]` 本地时间前缀，经 `<集中根>/config.json`（默认 `~/.godot-autopilot/config.json`）的 `show_time` 键持久化；新路径缺该键时回退旧 `user://godot_autopilot/config.json`。折叠重复日志时，除条数外始终显示最新一条的时间，不受总开关控制。
+- 自定义底部日志面板 `GdaLogDock`（"GDA Log"）：按 LogLevel/LogCategory 过滤、文本搜索（09-21 起同时匹配 message 与 detail）、折叠重复、Detail 显示诊断 detail、Open Logs 打开工程级日志目录（`<集中根>/projects/<项目名>-<路径哈希前 8 位>/logs`）、Open Traces 打开同工程 `traces` 目录与 Trace 视图（日志行带可点击 `[trace]` 标记，按 trace_id 渲染结构化事件列表，默认关闭）。"Show timestamps" 开关控制每条日志的 `[HH:MM:SS]` 本地时间前缀，经 `<集中根>/config.json`（默认 `~/.game-develop-autopilot/config.json`）的 `show_time` 键持久化；新路径缺该键时回退旧 `user://godot_autopilot/config.json`。折叠重复日志时，除条数外始终显示最新一条的时间，不受总开关控制。
 - 编辑器 UI 当前仅有 `GdaLogDock`：连接由 `gda status --format json` 的连接记录确认，高风险工具由 `confirm=true` 控制，技能通过 `gda install skills` 安装。
 - `ExportGuard`：导出期间拒绝领域工具调用（返回 `{"error":"editor is exporting; retry after export completes"}`）；导出期仅保留工具调用入口，`call.start` 同受拦截。导出标志为**实例级**——每个 `ExportGuard` 实例各持一份 `ExportState`，`is_exporting()` 遍历实例注册表，任一实例处于导出期即返回 true。
 
@@ -111,8 +111,8 @@ Godot-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godot 编�
 ## 目录结构
 
 ```text
-Godot-Autopilot/
-├── CMakeLists.txt              # add_library(godot-autopilot SHARED ...)，新 .cpp 必须登记
+Game-Develop-Autopilot/
+├── CMakeLists.txt              # add_library(game-develop-autopilot SHARED ...)，新 .cpp 必须登记
 ├── CMakePresets.json           # 6 个 configure 预设：base-debug/base-release（hidden 基座）+ debug/release（Ninja）+ debug-portable/release-portable（平台默认生成器）
 ├── INSTALL.md                  # 一键脚本、Release 手动安装、源码构建与 Agent 安装流程
 ├── README.md / README.zh-CN.md / README.zh-TW.md / README.ja.md / README.ko.md
@@ -158,7 +158,7 @@ flowchart LR
     GCP -->|call.get 返回任务结果| Host
 ```
 
-- **线程模型**：所有 Godot API 调用必须经 `CommandQueue` 在主线程执行（`submit()` 或带预算的等待入口 `dispatch::run_on_main_thread_with_budget` / `dispatch::run_bounded_on_main_thread`）——控制面线程直接调用会崩溃。`dispatch::call_handler` 按 `is_main_thread()` 决定直接执行或入队等待（`src/tools/base/dispatch.cpp`）；非主线程调用经 `run_on_main_thread_with_budget` 设主线程等待预算（默认 27000ms、健康探针 5000ms、长阻塞 29000ms（常量 `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS = GDA_DISPATCH_WAIT_MAX_MS`，env `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS` 可下调）），超时取消未执行任务并返回 `main_thread_timeout`；`call.start` / `call.get` 任务编排在 GCP 控制面线程执行（等待游戏响应/截图定型不阻塞主线程消息泵），其内部经 dispatch 把领域工具 handler 路由回主线程。排空点唯一：`GodotAutopilotPlugin::_process()` 先调 `perf_sampler::tick(delta)`（周期采样与请求超时看门狗），再调 `LogPersist::flush_on_main_thread()`（本地持久化写盘），最后 `s_queue.drain()`（`src/main.cpp`）。
+- **线程模型**：所有 Godot API 调用必须经 `CommandQueue` 在主线程执行（`submit()` 或带预算的等待入口 `dispatch::run_on_main_thread_with_budget` / `dispatch::run_bounded_on_main_thread`）——控制面线程直接调用会崩溃。`dispatch::call_handler` 按 `is_main_thread()` 决定直接执行或入队等待（`src/tools/base/dispatch.cpp`）；非主线程调用经 `run_on_main_thread_with_budget` 设主线程等待预算（默认 27000ms、健康探针 5000ms、长阻塞 29000ms（常量 `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS = GDA_DISPATCH_WAIT_MAX_MS`，env `GDA_LONG_BLOCKING_TIMEOUT_MS` 可下调）），超时取消未执行任务并返回 `main_thread_timeout`；`call.start` / `call.get` 任务编排在 GCP 控制面线程执行（等待游戏响应/截图定型不阻塞主线程消息泵），其内部经 dispatch 把领域工具 handler 路由回主线程。排空点唯一：`GodotAutopilotPlugin::_process()` 先调 `perf_sampler::tick(delta)`（周期采样与请求超时看门狗），再调 `LogPersist::flush_on_main_thread()`（本地持久化写盘），最后 `s_queue.drain()`（`src/main.cpp`）。
 - **生命周期**：`GDExtensionEntryPoint` → SCENE 级别（非编辑器进程注册桥接监听）/ EDITOR 级别（注册 6 个类：4 个插件/UI 类 + 2 个调试器捕获类，随后 `add_by_type`）→ 插件 `_enter_tree()` 建 UI、启 `ServerContext` → `_exit_tree()` 逆序清理。`gda_cmdline_mode()`（`GDA_FORCE_HEADLESS=1` 时禁用）下跳过 UI 与服务器。
 - **观测/日志**：`LogCategory { System, Transport, Tools, Resources, Prompts }` 五类、`LogLevel { Debug, Info, Warning, Error }` 四级，内存环形缓冲上限 10000 条（另有 `log_detailed` 诊断 detail 与 `trace_id`/`span_id` 关联字段）；09-21 起所有埋点统一经 `src/core/monitor.*` 门面写入（可被控制面 worker 线程调用），工具/协议请求/生命周期/数据流/性能/持久化健康等事件由 `TraceRecorder` 记录（容量 20000，`kind` 区分类型、`request_id` 串联端到端），`perf_sampler` 主线程周期采样、`monitor_env` 写 `kind=snapshot`；经 `LogPersist` 在主线程 flush 落盘到工程级目录（`<集中根>/projects/<项目名>-<路径哈希前 8 位>/logs/` 人类可读、`<集中根>/projects/<项目名>-<路径哈希前 8 位>/traces/` 结构化 jsonl，schema v2），默认脱敏。
 
@@ -168,9 +168,9 @@ flowchart LR
 |---|---|
 | 命名空间 | `godot_autopilot`（部分子模块用子命名空间，如 `dispatch`、`resource_registry`、`scene_dirty_tracker`、`runtime::game_bridge`） |
 | 工具命名 | `<动词>_<类别>_<维度>_<对象>_<修饰>`（动词置首，snake_case，如 `create_scene_node`、`property_set`、`resource_query`）；合并工具用 `action` 参数区分动作 |
-| 代码前缀 | 常量 `GDA_`（如 `GDA_DEFAULT_PORT`）；运行时环境变量 `GODOT_AUTOPILOT_PORT`/`GODOT_AUTOPILOT_HOST`（仅被检测并拒绝）、`GDA_FORCE_HEADLESS` |
-| 产物 | `godot-autopilot`（库名/插件目录/`.gdextension` 名） |
-| 端口 | IPC TCP 绑 `127.0.0.1:0`（端口由 OS 分配），POSIX 用 AF_UNIX；真实端点从 `ipc_transport` / per-instance 记录读取。`ServerContext` 固定 `127.0.0.1`、`GDA_DEFAULT_PORT=9527`；`GODOT_AUTOPILOT_PORT`/`GODOT_AUTOPILOT_HOST` 仅被检测并拒绝（`transport_env_refused`），CLI `--port` 报用法错误 |
+| 代码前缀 | 常量 `GDA_`（如 `GDA_DEFAULT_PORT`）；运行时环境变量 `GDA_PORT`/`GDA_HOST`（仅被检测并拒绝）、`GDA_FORCE_HEADLESS` |
+| 产物 | `game-develop-autopilot`（库名/插件目录/`.gdextension` 名） |
+| 端口 | IPC TCP 绑 `127.0.0.1:0`（端口由 OS 分配），POSIX 用 AF_UNIX；真实端点从 `ipc_transport` / per-instance 记录读取。`ServerContext` 固定 `127.0.0.1`、`GDA_DEFAULT_PORT=9527`；`GDA_PORT`/`GDA_HOST` 仅被检测并拒绝（`transport_env_refused`），CLI `--port` 报用法错误 |
 
 ## 关键数字速查
 

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RESOURCE_FS_HPP
-#define GODOT_AUTOPILOT_RESOURCE_FS_HPP
+#ifndef GDA_RESOURCE_FS_HPP
+#define GDA_RESOURCE_FS_HPP
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>

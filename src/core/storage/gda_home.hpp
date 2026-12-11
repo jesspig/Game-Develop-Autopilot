@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_GDA_HOME_HPP
-#define GODOT_AUTOPILOT_GDA_HOME_HPP
+#ifndef GDA_GDA_HOME_HPP
+#define GDA_GDA_HOME_HPP
 
 #include <functional>
 #include <string>

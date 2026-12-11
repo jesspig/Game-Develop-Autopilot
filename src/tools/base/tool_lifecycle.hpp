@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_LIFECYCLE_HPP
-#define GODOT_AUTOPILOT_TOOL_LIFECYCLE_HPP
+#ifndef GDA_TOOL_LIFECYCLE_HPP
+#define GDA_TOOL_LIFECYCLE_HPP
 
 namespace godot_autopilot {
 namespace tool_lifecycle {

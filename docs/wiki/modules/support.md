@@ -39,7 +39,7 @@ resource:
 - **Trace 视图**：toggle 按钮（默认关）切换「按 trace 查看」视图——人类日志行在 `entry.trace_id` 非空时追加可点击 `[trace]` 标记（`push_meta` + `meta_clicked`），点击后按该 trace_id 调用 `TraceRecorder::query_by_trace` 渲染结构化事件列表
 - **ui_action 埋点**：清空/折叠/Detail/Open Logs/Open Traces/Trace/过滤/搜索等交互回调发 `monitor::ui_action`
 - **过滤**：4 个级别按钮（Debug/Info/Warning/Error，图标 `Debug`/`Popup`/`StatusWarning`/`StatusError`，按钮文本显示各级计数）；类别下拉 All/System/Transport/Tools/Resources/Prompts；搜索为大小写不敏感子串（`findn`），同时匹配 message 与 detail；判定在 `_check_display`
-- **时间前缀（Show timestamps）**：配置面板 "Show timestamps" 开关（默认开启，持久化在集中根下全局级 `config.json`（`<集中根>/config.json`，默认 `~/.godot-autopilot/config.json`；新路径缺该键时回退读旧 `user://godot_autopilot/config.json`）的 `show_time` 键）控制每条日志的 `[HH:MM:SS]` 前缀（本地时、时分秒）；折叠重复日志时，除条数 `(N)` 前缀外**始终**显示最新一条的 `[HH:MM:SS]`，不受总开关控制
+- **时间前缀（Show timestamps）**：配置面板 "Show timestamps" 开关（默认开启，持久化在集中根下全局级 `config.json`（`<集中根>/config.json`，默认 `~/.game-develop-autopilot/config.json`；新路径缺该键时回退读旧 `user://godot_autopilot/config.json`）的 `show_time` 键）控制每条日志的 `[HH:MM:SS]` 前缀（本地时、时分秒）；折叠重复日志时，除条数 `(N)` 前缀外**始终**显示最新一条的 `[HH:MM:SS]`，不受总开关控制
 - **折叠**：`collapse` 开关，按消息聚合相同文本并显示 `(N)` 次数前缀；折叠模式改动触发全量重建
 - **主题**：`_update_theme()` 从编辑器主题取 `error_color`/`warning_color`/`font_color`（无则回退硬编码色）、`output_source*` 字体族、各按钮图标；`NOTIFICATION_ENTER_TREE`/`NOTIFICATION_THEME_CHANGED` 时刷新
 - **日志来源**：构造时取 `LogSystem::instance()` 指针；`poll_new_entries()` 经 `query_from(last_index_)` 增量拉取（`main.cpp:_process` 每帧调用）；`refresh()`/`_rebuild_log()` 全量重建；`_on_clear()` 只清显示，并把 `last_index_` 推进到 `log_system->next_index()`（不删 LogSystem 缓冲）

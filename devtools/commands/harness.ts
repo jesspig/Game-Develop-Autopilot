@@ -16,13 +16,13 @@ function numberField(record: TraceRecord, key: string): number {
 }
 
 function traceRoot(): string {
-  const override = process.env.GODOT_AUTOPILOT_HOME ?? process.env.GODOT_AUTOPILOT_USERDATA;
+  const override = process.env.GDA_HOME ?? process.env.GDA_USERDATA;
   if (override !== undefined && override.trim() !== "") return path.resolve(override);
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? os.homedir(), "godot-autopilot");
+  if (process.platform === "win32") return path.join(process.env.APPDATA ?? os.homedir(), "game-develop-autopilot");
   if (process.platform === "darwin") {
-    return path.join(os.homedir(), "Library", "Application Support", "godot-autopilot");
+    return path.join(os.homedir(), "Library", "Application Support", "game-develop-autopilot");
   }
-  return path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "godot-autopilot");
+  return path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "game-develop-autopilot");
 }
 
 function readTraceDirectory(directory: string, records: TraceRecord[]): void {

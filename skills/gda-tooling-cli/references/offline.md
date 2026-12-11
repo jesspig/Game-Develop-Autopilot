@@ -1,56 +1,11 @@
-# Offline
+# Offline behavior
 
-## 前置检查
-
-```bash
-gda doctor run --offline --ci
-gda docs status
-```
-
-The CLI works without network access. The offline doctor run reports only local
-checks, and the docs status shows whether the engine documentation cache is
-present. No operation requires a remote endpoint.
-
-## 操作：缓存与本地目录
+无实例时 `get`/`set`/`call` 等组合命令返回退出码 2，错误信息说明没有可用实例。`driver` 子命令与 `--help`、`--version` 不需要实例。
 
 ```bash
-gda docs sync --offline
-gda docs class <name>
-gda tool list --offline
-gda tool describe <tool> --offline
+gda driver list
+gda driver status
+gda --version
 ```
 
-Documentation is exported from the local engine binary into the cache. The
-offline tool list and describe use the hash-verified offline catalog and skip
-live-instance discovery. Schemas learned this way match the schemas used for
-calls.
-
-## 操作：技能与更新检查
-
-```bash
-gda skills list
-gda update all --check --offline
-```
-
-Bundled skill books are embedded in the CLI and read without network access.
-The offline update check reports local versions without contacting a remote.
-
-## 离线报告
-
-```bash
-gda monitor report <id>
-gda monitor sessions
-```
-
-A recorded monitor session can be analyzed locally without a live game run.
-
-## 验证
-
-Compare an offline catalog entry with a live describe result once an editor is
-available; a mismatch means the offline snapshot is stale.
-
-## 失败分支
-
-- Offline catalog missing an entry: start an editor and discover the tool live;
-  do not guess a name.
-- Docs cache empty: export documentation from an installed engine binary.
+工具发现需要活体实例；无法连接时按错误提示启动 Godot 编辑器并检查插件。

@@ -251,7 +251,7 @@ TEST(InstanceGuardTest, MultiInstanceUnknownValuesAreRefused) {
 
 TEST(InstanceGuardTest, MultiInstanceEnvNameAndEnabledSetAreAnchored) {
   EXPECT_EQ(InstanceGuard::multi_instance_env_name(),
-            "GODOT_AUTOPILOT_ALLOW_MULTI_INSTANCE");
+            "GDA_ALLOW_MULTI_INSTANCE");
   const std::string env_name = InstanceGuard::multi_instance_env_name();
   ScopedEnv env(env_name.c_str());
   for (const char *value : {"1", "true", "on", "yes"}) {

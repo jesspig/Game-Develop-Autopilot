@@ -13,7 +13,7 @@ namespace services {
 namespace archive {
 namespace {
 
-constexpr char kDefaultGithubBase[] = "https://github.com/jesspig/Godot-Autopilot/releases";
+constexpr char kDefaultGithubBase[] = "https://github.com/jesspig/Game-Develop-Autopilot/releases";
 constexpr char kSumsFile[] = "sha256sums.txt";
 constexpr int kConnectTimeoutSeconds = 3;
 constexpr int kMaxTimeSeconds = 15;

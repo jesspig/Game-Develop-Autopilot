@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SCENE_TOOLS_HPP
-#define GODOT_AUTOPILOT_SCENE_TOOLS_HPP
+#ifndef GDA_SCENE_TOOLS_HPP
+#define GDA_SCENE_TOOLS_HPP
 
 #include <functional>
 #include <initializer_list>

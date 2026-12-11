@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SKILL_GEN_HPP
-#define GODOT_AUTOPILOT_SKILL_GEN_HPP
+#ifndef GDA_SKILL_GEN_HPP
+#define GDA_SKILL_GEN_HPP
 
 #include <string>
 #include <vector>

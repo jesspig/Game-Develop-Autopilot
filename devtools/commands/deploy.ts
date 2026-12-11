@@ -23,9 +23,9 @@ import {
   type OwnedFilesManifest,
 } from "../lib/owned-files";
 
-const ADDON_RESOURCE_PREFIX = "res://addons/godot-autopilot/";
-const STAGING_PREFIX = ".godot-autopilot-staging-";
-const BACKUP_PREFIX = ".godot-autopilot-backup-";
+const ADDON_RESOURCE_PREFIX = "res://addons/game-develop-autopilot/";
+const STAGING_PREFIX = ".game-develop-autopilot-staging-";
+const BACKUP_PREFIX = ".game-develop-autopilot-backup-";
 
 export type DeployOptions = {
   release: boolean;

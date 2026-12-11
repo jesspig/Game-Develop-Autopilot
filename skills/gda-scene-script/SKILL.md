@@ -5,14 +5,14 @@ description: "GDA scene, script and content authoring: nodes, properties, signal
 
 # GDA Scene and Script Authoring
 
-Change project content only, never toolchain source. Discover tools and schemas, read back every write, and verify unfamiliar engine APIs with `gda docs search/class` before using them.
+Change project content only, never toolchain source. Discover tools and schemas, read back every write, and verify unfamiliar engine APIs with `gda get --docs search/class` before using them.
 
 ## Core loop
 
-1. Observe: `gda scene tree`, `gda script read`, `gda resource inspect` to confirm the current structure, script, and resource.
+1. Observe: `gda get --scene --what properties`, `gda get --resource --property source_code`, `gda list --resource --what properties` to confirm the current structure, script, and resource.
 2. Change: create nodes, set properties, connect signals, create/patch/compile/attach/reload scripts, and read/write/save resources. Use `--args-file` for long JSON.
 3. Read back: re-read nodes, properties, script bindings, and resource references after each write. Overwrite, rename, and move need explicit confirmation.
-4. Verify: `gda scene verify`, `gda script compile`, `gda script test`, reference checks; for C#, use doctor and the build tool to confirm the type is instantiable.
+4. Verify: `gda list --docs --what manifest`, `gda list --docs --what manifest`, `gda list --docs --what manifest`, reference checks; for C#, use doctor and the build tool to confirm the type is instantiable.
 
 ## References
 
@@ -27,4 +27,4 @@ Change project content only, never toolchain source. Discover tools and schemas,
 | Resource import/edit/re-save workflow | `references/recipes/asset-pipeline.md` |
 | New-session connection and discovery prerequisites | `references/recipes/bootstrap.md` |
 
-This skill changes project content only. Use `godot-autopilot` for connection and discovery, `gda-workflow-safety` for confirmation, and `gda-runtime-debug` for running or debugging games.
+This skill changes project content only. Use `game-develop-autopilot` for connection and discovery, `gda-workflow-safety` for confirmation, and `gda-runtime-debug` for running or debugging games.

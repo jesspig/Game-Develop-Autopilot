@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_JSON_VALUE_HPP
-#define GODOT_AUTOPILOT_JSON_VALUE_HPP
+#ifndef GDA_JSON_VALUE_HPP
+#define GDA_JSON_VALUE_HPP
 
 #include <cstddef>
 #include <cstdint>

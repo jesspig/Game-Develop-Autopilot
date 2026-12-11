@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_API_TOKEN_HPP
-#define GODOT_AUTOPILOT_API_TOKEN_HPP
+#ifndef GDA_API_TOKEN_HPP
+#define GDA_API_TOKEN_HPP
 
 #include <cstddef>
 #include <cstdint>

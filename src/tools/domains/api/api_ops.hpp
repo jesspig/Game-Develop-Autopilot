@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_API_OPS_HPP
-#define GODOT_AUTOPILOT_API_OPS_HPP
+#ifndef GDA_API_OPS_HPP
+#define GDA_API_OPS_HPP
 
 #include "util/json_value.hpp"
 

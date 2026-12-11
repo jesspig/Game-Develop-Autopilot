@@ -199,9 +199,9 @@
   "env_keys": [
     "APPDATA",
     "ComSpec",
-    "GODOT_AUTOPILOT_CLI_HOME",
-    "GODOT_AUTOPILOT_HOME",
-    "GODOT_AUTOPILOT_USERDATA",
+    "GDA_CLI_HOME",
+    "GDA_HOME",
+    "GDA_USERDATA",
     "HOME",
     "LANG",
     "LC_ALL",

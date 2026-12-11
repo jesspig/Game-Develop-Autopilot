@@ -6,9 +6,9 @@ import path from "node:path";
 
 const EXPECTED_GODOT_VERSION = "4.7.2.stable.mono.official.ed1daf0bf";
 const LIB_NAMES: Readonly<Record<string, string>> = {
-  win32: "godot-autopilot.dll",
-  linux: "libgodot-autopilot.so",
-  darwin: "libgodot-autopilot.dylib",
+  win32: "game-develop-autopilot.dll",
+  linux: "libgame-develop-autopilot.so",
+  darwin: "libgame-develop-autopilot.dylib",
 };
 const MAX_CAPTURE = 8000;
 const START_TIMEOUT_MS = 180_000;
@@ -272,7 +272,7 @@ function transportFailure(result: CmdResult): boolean {
   const message = String(field(json, "error", "message") ?? "");
   if (code === "TRANSPORT_FAILURE") return true;
   if (result.timedOut || result.code === null) return true;
-  return /no native IPC endpoint|connection failed|connection closed|ECONNREFUSED|ECONNRESET|timed out|not registered|no running Godot Autopilot instance/i.test(message + " " + result.stderr);
+  return /no native IPC endpoint|connection failed|connection closed|ECONNREFUSED|ECONNRESET|timed out|not registered|no running Game Develop Autopilot instance/i.test(message + " " + result.stderr);
 }
 
 class Runner {
@@ -497,8 +497,8 @@ class Runner {
         if (libName === undefined) {
           return { observed: { os: process.platform }, ok: false, error: "unsupported platform: " + process.platform };
         }
-        const dir = path.join(o.project, "addons", "godot-autopilot");
-        const descriptor = path.join(dir, "godot-autopilot.gdextension");
+        const dir = path.join(o.project, "addons", "game-develop-autopilot");
+        const descriptor = path.join(dir, "game-develop-autopilot.gdextension");
         const lib = path.join(dir, libName);
         if (o.lib !== undefined) {
           if (!fs.existsSync(o.lib)) {
@@ -883,7 +883,7 @@ class Runner {
       const requestSent = field(errorRecord, "request_sent") === true;
       const recovered = await this.pollUntil(30_000, async () => this.cli(["editor", "ping"]), (value) => value.code === 0);
       const ok = result.code !== 0 && requestSent && recovered.code === 0 && /not retried|not re-sent|exec_timeout|timed out/i.test(message);
-      if (!ok && !requestSent && /no native IPC endpoint is available|no running Godot Autopilot instance/i.test(message)) {
+      if (!ok && !requestSent && /no native IPC endpoint is available|no running Game Develop Autopilot instance/i.test(message)) {
         return { observed: { skipped: true, message }, ok: null, status: "skip", error: "no live native IPC endpoint was reachable for the timeout probe" };
       }
       if (!ok && result.code === 0 && !requestSent) {

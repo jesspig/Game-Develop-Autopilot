@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_GRID_BUDGET_HPP
-#define GODOT_AUTOPILOT_GRID_BUDGET_HPP
+#ifndef GDA_GRID_BUDGET_HPP
+#define GDA_GRID_BUDGET_HPP
 
 #include <cstdint>
 

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DOMAIN_HOOKS_HPP
-#define GODOT_AUTOPILOT_DOMAIN_HOOKS_HPP
+#ifndef GDA_DOMAIN_HOOKS_HPP
+#define GDA_DOMAIN_HOOKS_HPP
 
 #include <cstddef>
 #include <cstdint>

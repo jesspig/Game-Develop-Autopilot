@@ -1,5 +1,5 @@
 # ====================================================================
-# Godot-Autopilot 依赖管理 (git submodule)
+# Game-Develop-Autopilot 依赖管理 (git submodule)
 #
 # godot-cpp / googletest / rapidjson 均以 submodule 置于 third_party/,
 # 版本由 gitlink 锁定的 commit 唯一确定, 不随上游 tag 移动而漂移。

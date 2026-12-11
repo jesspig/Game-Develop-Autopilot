@@ -500,7 +500,7 @@ JV send_request(int64_t request_id, const std::string &op, const JV &params,
       error_json(
           "game started but not ready: the game process has not reported gda "
           "ready yet — wait a moment after play, or verify the "
-          "game project loads the godot-autopilot extension"));
+          "game project loads the game-develop-autopilot extension"));
 }
 
 JV dispatch_game_request(int64_t request_id, const std::string &op,
@@ -700,7 +700,7 @@ godot_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutRec
         std::to_string(input.request_id) +
         ") — the game process is connected but never reported gda:ready "
         "while the request was queued (no gda:ready arrived during the "
-        "wait): verify the game project loads the godot-autopilot "
+        "wait): verify the game project loads the game-develop-autopilot "
         "extension, then wait a moment after play and retry; " +
         response_summary);
     JV details(JV::object_tag);
@@ -716,7 +716,7 @@ godot_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutRec
     details["hello_attempts"] = JV(static_cast<int64_t>(state.hello_attempts));
     details["next_action"] = JV(
         std::string(diagnosis) == "extension_not_loaded"
-            ? "verify the game project loads the godot-autopilot extension"
+            ? "verify the game project loads the game-develop-autopilot extension"
             : "wait for scene-ready, then retry; use get_game_state session for details");
     error["structured_error"] = std::move(details);
   } else {
@@ -728,7 +728,7 @@ godot_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutRec
         response_summary +
         "; the game process may be paused or physics-frozen (query "
         "get_game_status), or the game project may not load the "
-        "godot-autopilot extension. "
+        "game-develop-autopilot extension. "
         "If the in-game script errored, a pending await may "
         "never complete — run get_game_log_entries to inspect "
         "the game log. The plugin cancelled the request and, when the "

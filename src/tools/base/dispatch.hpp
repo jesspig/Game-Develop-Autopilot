@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DISPATCH_HPP
-#define GODOT_AUTOPILOT_DISPATCH_HPP
+#ifndef GDA_DISPATCH_HPP
+#define GDA_DISPATCH_HPP
 
 #include "core/command_queue.hpp"
 #include <chrono>

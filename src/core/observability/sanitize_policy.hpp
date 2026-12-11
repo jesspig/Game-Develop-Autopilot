@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SANITIZE_POLICY_HPP
-#define GODOT_AUTOPILOT_SANITIZE_POLICY_HPP
+#ifndef GDA_SANITIZE_POLICY_HPP
+#define GDA_SANITIZE_POLICY_HPP
 
 #include <atomic>
 #include <cctype>
@@ -14,7 +14,7 @@
 namespace godot_autopilot {
 namespace sanitize_policy {
 
-constexpr const char *kEnvKey = "GODOT_AUTOPILOT_DESENSITIZE";
+constexpr const char *kEnvKey = "GDA_DESENSITIZE";
 inline constexpr const char *kRedactedValue = "<REDACTED>";
 
 namespace detail {

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_REGISTER_ALL_HPP
-#define GODOT_AUTOPILOT_REGISTER_ALL_HPP
+#ifndef GDA_REGISTER_ALL_HPP
+#define GDA_REGISTER_ALL_HPP
 
 #include "core/command_queue.hpp"
 #include "tools/base/tool_catalog.hpp"

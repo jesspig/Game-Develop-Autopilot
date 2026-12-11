@@ -241,10 +241,10 @@ TEST(ServerContextRefusalTest, LegacyTransportEnvIsRejectedWithStructuredError) 
                           .time_since_epoch()
                           .count()));
   std::filesystem::remove_all(home);
-  ScopedEnv home_env("GODOT_AUTOPILOT_HOME", home.string());
-  ScopedEnv multi_env("GODOT_AUTOPILOT_ALLOW_MULTI_INSTANCE", "1");
-  ScopedEnv host_env("GODOT_AUTOPILOT_HOST", "127.0.0.1");
-  ScopedEnv port_env("GODOT_AUTOPILOT_PORT", "9527");
+  ScopedEnv home_env("GDA_HOME", home.string());
+  ScopedEnv multi_env("GDA_ALLOW_MULTI_INSTANCE", "1");
+  ScopedEnv host_env("GDA_HOST", "127.0.0.1");
+  ScopedEnv port_env("GDA_PORT", "9527");
 
   godot_autopilot::ipc_transport::ipc_transport_instance().stop();
   godot_autopilot::dispatch::clear_handlers();
@@ -260,8 +260,8 @@ TEST(ServerContextRefusalTest, LegacyTransportEnvIsRejectedWithStructuredError) 
   const godot_autopilot::util::JsonValue *code = error_doc.Find("code");
   ASSERT_NE(code, nullptr);
   EXPECT_EQ(code->GetString(), "transport_env_refused");
-  EXPECT_NE(context.last_error().find("GODOT_AUTOPILOT_PORT"), std::string::npos);
-  EXPECT_NE(context.last_error().find("GODOT_AUTOPILOT_HOST"), std::string::npos);
+  EXPECT_NE(context.last_error().find("GDA_PORT"), std::string::npos);
+  EXPECT_NE(context.last_error().find("GDA_HOST"), std::string::npos);
   EXPECT_FALSE(
       godot_autopilot::ipc_transport::ipc_transport_instance().is_listening());
   EXPECT_TRUE(godot_autopilot::get_active_registry()->all_any().empty());
@@ -499,7 +499,7 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
   const std::filesystem::path dir = home / "run";
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
-  ScopedEnv home_env("GODOT_AUTOPILOT_HOME", home.string());
+  ScopedEnv home_env("GDA_HOME", home.string());
 
   const std::string path = owned_socket_path(dir, 999999, "dddddddd");
   godot_autopilot::ipc_transport::IpcTransport transport;
@@ -565,7 +565,7 @@ TEST(IpcOwnershipTest, RegistryRoundTripsOwnershipFields) {
                           .count()));
   std::error_code ec;
   std::filesystem::create_directories(home, ec);
-  ScopedEnv home_env("GODOT_AUTOPILOT_HOME", home.string());
+  ScopedEnv home_env("GDA_HOME", home.string());
   godot_autopilot::InstanceRecord record = make_record(
       "gda-owner", 9527, 4242, "C:/work/proj");
   record.endpoints.ipc.kind = "tcp";

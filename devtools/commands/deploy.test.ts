@@ -284,7 +284,7 @@ describe("deployArtifacts ownership", () => {
 
     expect(code).toBe(1);
     expect(snapshotDirectory(addon)).toEqual(before);
-    expect(fs.readdirSync(path.dirname(addon))).toEqual(["godot-autopilot"]);
+    expect(fs.readdirSync(path.dirname(addon))).toEqual(["game-develop-autopilot"]);
   });
 
   test("copy failure leaves the original addon unchanged", () => {
@@ -314,7 +314,7 @@ describe("deployArtifacts ownership", () => {
 
       expect(code).toBe(1);
       expect(snapshotDirectory(addon)).toEqual(before);
-      expect(fs.readdirSync(path.dirname(addon))).toEqual(["godot-autopilot"]);
+      expect(fs.readdirSync(path.dirname(addon))).toEqual(["game-develop-autopilot"]);
       expect(logs.logs.some((line) => line.includes("[ERROR]") && line.includes("simulated copy failure"))).toBe(true);
     } finally {
       logs.restore();
@@ -346,7 +346,7 @@ describe("deployArtifacts ownership", () => {
 
       expect(code).toBe(1);
       expect(snapshotDirectory(addon)).toEqual(before);
-      expect(fs.readdirSync(path.dirname(addon))).toEqual(["godot-autopilot"]);
+      expect(fs.readdirSync(path.dirname(addon))).toEqual(["game-develop-autopilot"]);
       expect(logs.logs.some((line) => line.includes("EBUSY"))).toBe(true);
     } finally {
       logs.restore();
@@ -386,7 +386,7 @@ describe("deployArtifacts ownership", () => {
       expect(code).toBe(1);
       expect(installFailed).toBe(true);
       expect(snapshotDirectory(addon)).toEqual(before);
-      expect(fs.readdirSync(path.dirname(addon))).toEqual(["godot-autopilot"]);
+      expect(fs.readdirSync(path.dirname(addon))).toEqual(["game-develop-autopilot"]);
     } finally {
       logs.restore();
     }

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SCENE_VERIFY_HPP
-#define GODOT_AUTOPILOT_SCENE_VERIFY_HPP
+#ifndef GDA_SCENE_VERIFY_HPP
+#define GDA_SCENE_VERIFY_HPP
 
 #include <cstddef>
 #include <cstdint>

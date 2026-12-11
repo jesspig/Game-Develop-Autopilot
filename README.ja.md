@@ -1,9 +1,9 @@
-# Godot Autopilot
+# Game Develop Autopilot
 
 [![ライセンス](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![最新リリース](https://img.shields.io/github/v/release/jesspig/Godot-Autopilot)](https://github.com/jesspig/Godot-Autopilot/releases)
-[![ビルド](https://github.com/jesspig/Godot-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions)
-[![リリースワークフロー](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml)
+[![最新リリース](https://img.shields.io/github/v/release/jesspig/Game-Develop-Autopilot)](https://github.com/jesspig/Game-Develop-Autopilot/releases)
+[![ビルド](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions)
+[![リリースワークフロー](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml)
 ![Godot](https://img.shields.io/badge/Godot-4.7%2B-478CBF?logo=godotengine&logoColor=white)
 ![プラットフォーム](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-ネイティブ-blue)](docs/wiki/modules/cli.md)
@@ -14,7 +14,7 @@
 
 > 本翻訳は英語版 [README.md](README.md) を正とします。
 
-Godot Autopilot (GDA) は、Godot エディター内で動作する **GDExtension プラグイン**で、単一のローカル `gda` CLI を通じて実行中のプロジェクトを AI エージェントに公開します。エージェントは UI のクリックだけに頼らず、エンジンレベルで操作します。シーンとノード、プロパティ、スクリプト、リソース、物理、レンダリング、オーディオ、ナビゲーション、実行中のゲームが対象です。プロトコルやエンドポイントの設定は不要です。プラグインがプロジェクトをローカルに登録し、グラフィカルなエディターを開いている間、CLI がそれを検出します。ブリッジプロセスも HTTP サーバーもなく、エラーをチャット欄にコピー＆ペーストする必要もありません。
+Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDExtension プラグイン**で、単一のローカル `gda` CLI を通じて実行中のプロジェクトを AI エージェントに公開します。エージェントは UI のクリックだけに頼らず、エンジンレベルで操作します。シーンとノード、プロパティ、スクリプト、リソース、物理、レンダリング、オーディオ、ナビゲーション、実行中のゲームが対象です。プロトコルやエンドポイントの設定は不要です。プラグインがプロジェクトをローカルに登録し、グラフィカルなエディターを開いている間、CLI がそれを検出します。ブリッジプロセスも HTTP サーバーもなく、エラーをチャット欄にコピー＆ペーストする必要もありません。
 
 ![デモ 001](assets/demo-001.gif)
 
@@ -34,14 +34,14 @@ Godot Autopilot (GDA) は、Godot エディター内で動作する **GDExtensio
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.sh \
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
        | bash -s -- --project "$PWD" --skills
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.ps1))) `
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
        -Project (Get-Location).Path -Skills
      ```
 
