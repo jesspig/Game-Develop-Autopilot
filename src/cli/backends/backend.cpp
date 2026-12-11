@@ -23,6 +23,11 @@ bool contains(const std::vector<std::string>& items, std::string_view value) {
 }
 }  // namespace
 
+const std::string_view kDefaultBackend = "godot";
+const std::string_view kBackendEnv = "GDA_BACKEND";
+const char* const kBackendNames[] = {"godot"};
+const std::size_t kBackendCount = 1;
+
 const BackendSpec* find_backend(std::string_view name) {
   if (name == "godot") return &kGodotBackend;
   return nullptr;

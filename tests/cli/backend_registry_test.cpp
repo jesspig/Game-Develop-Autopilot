@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <string>
 
 #include "backends/backend.hpp"
+#include "spec/parse_global_options_ext.hpp"
+#include "spec/invocation_plan.hpp"
 
 TEST(BackendRegistry, DefaultBackendIsGodot) {
   EXPECT_EQ(gda::cli::backends::kDefaultBackend, "godot");
@@ -14,4 +17,24 @@ TEST(BackendRegistry, DefaultBackendIsGodot) {
 TEST(BackendRegistry, OnlyGodotRegistered) {
   EXPECT_NE(gda::cli::backends::find_backend("godot"), nullptr);
   EXPECT_EQ(gda::cli::backends::find_backend("blender"), nullptr);
+}
+
+TEST(BackendRegistry, DescribeIncludesAllDimensions) {
+  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
+  ASSERT_NE(backend, nullptr);
+  const gda::cli::model::JsonValue doc = gda::cli::backends::describe_json(*backend);
+  ASSERT_TRUE(doc.is_object());
+  const gda::cli::model::JsonValue* dims = doc.find("ref_dimensions");
+  ASSERT_NE(dims, nullptr);
+  EXPECT_EQ(dims->size(), gda::cli::spec::kRefDimensionCount);
+}
+
+TEST(BackendRegistry, EnvironmentOverride) {
+  std::string value;
+  EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
+  _putenv_s("GDA_BACKEND", "godot");
+  EXPECT_TRUE(gda::cli::spec::backend_from_environment(value));
+  EXPECT_EQ(value, "godot");
+  _putenv_s("GDA_BACKEND", "");
+  EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
 }
