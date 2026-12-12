@@ -14,7 +14,7 @@
 
 真实引擎行为的端到端验证**不在仓库基建内**：由 `e2e-loop` Agent 闭环在固定沙盒或任意 Godot 工程场地自然发生（工具调用随真实开发操作驱动），串起测试—分析—授权修复，以覆盖全部 251 个 canonical 工具为硬验收；语义蒸馏落点见 [docs/wiki/engine-behavior-checklist.md](../docs/wiki/engine-behavior-checklist.md)，历史见 [changelog/](../docs/wiki/changelog/)。
 
-架构一句话：进程内 GDExtension（EditorPlugin），CLI 经 GCP 原生 IPC（令牌认证 + 长度前缀 JSON 帧）以 `call.start(tool, 参数, confirm)` 发起、`call.get(task_id)` 取回任务结果，由 `src/tools/base/register_all.cpp` 的 registry（`build_registry`，经 `refresh_derived` 派生 dispatch 映射）分发。
+架构一句话：进程内 GDExtension（EditorPlugin），CLI 把组合动词解析为 `InvocationPlan`（`src/cli/spec/`），经 GCP 原生 IPC（令牌认证 + 长度前缀 JSON 帧）以 `api_call` 调用 `locator` / `method` / `args` / `confirm`，每条命令输出 JSON 信封；插件侧由 `src/tools/base/register_all.cpp` 的 registry（`build_registry`，经 `refresh_derived` 派生 dispatch 映射）分发。
 
 ## 2. 前置条件
 

@@ -161,15 +161,12 @@ function defaultStepRunner(command: string[]): number {
 }
 
 export function setupCommandSequence(project: string): string[][] {
-  const start = ["gda", "start", "--project", project, "--headless"];
   return [
     ["bun", "run", "gda-dev-tools", "build"],
     ["bun", "run", "gda-dev-tools", "deploy", "--project", project],
-    start,
-    ["gda", "list", "--project", project],
-    ["gda", "status", "--project", project, "--json"],
-    ["gda", "ping", "--project", project],
-    ["gda", "tools", "list", "--project", project],
+    ["gda", "commands", "--format", "json"],
+    ["gda", "driver", "status", "--project", project],
+    ["gda", "get", "--scene", "Level/Player", "--property", "position", "--project", project],
   ];
 }
 

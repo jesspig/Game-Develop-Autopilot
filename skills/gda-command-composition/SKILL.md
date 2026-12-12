@@ -1,6 +1,6 @@
 ---
 name: gda-command-composition
-description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大输出、job/watch、失败分类或“命令报错”时使用；不负责场景构建。"
+description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大输出、watch 计时、失败分类或“命令报错”时使用；不负责场景构建。"
 ---
 
 # 组合式 CLI 使用法
@@ -22,11 +22,12 @@ description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大�
 - `gda call --singleton <name> --method <method>` 是通用逃生口，不是默认入口。
 - 工具名、成员名、维度名以现场契约为依据，不背列表。
 
-## 输出与长任务
+## 输出与计时
 
 - 大输出：优先字段过滤、`--tail`、`--cursor`、`--limit`；只取判断所需字段。
-- 长任务：返回 job 标识后用 `gda watch <job-id>` 跟随；`--detach` 只用于确需后台执行的场景。
-- 重连用 `gda watch --cursor <cursor>` 或对应状态入口，不重新发起同一工作。
+- `watch` 是组合动词之一，实际映射为 `create_timer`：在目标场景树创建一个一次性计时器，用于按延时安排后续动作，不是长任务句柄。
+- `watch` 不接受 job-id，也没有任务进度或终态查询能力；不要把它的返回值当作任务标识。
+- 需要确认工作是否完成时，用只读动词 `get` / `list` / `tree` 读回实际状态与产物；连接中断只重读状态，不重新发起同一工作。
 
 ## 失败分类
 
@@ -36,10 +37,10 @@ description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大�
 | environment | 目标不可达、后端不可用 | 查 `gda driver status`，恢复环境 |
 | confirmation | `confirmation_required` | 审阅后加 `--confirm`；非交互场景停止 |
 | business | `ok=false`，`request_sent=true` | 读状态，按业务错误处理，不重复提交 |
-| unknown | `request_sent` 缺失或不明确 | 查 job 与 read-back，不重发 |
+| unknown | `request_sent` 缺失或不明确 | 查只读状态与 read-back，不重发 |
 
 ## 详细资料
 
 - 参数复杂、需要判断 `--args-file` 或确认门提交形状时读 [construction-and-args.md](references/construction-and-args.md)。
 - 需要反射、分组、诊断或 `call` 逃生口边界时读 [discovery-and-reflection.md](references/discovery-and-reflection.md)。
-- 大输出、job 未终态、失败信封分类不确定时读 [failure-and-long-tasks.md](references/failure-and-long-tasks.md)。
+- 大输出、计时语义、失败信封分类不确定时读 [failure-and-long-tasks.md](references/failure-and-long-tasks.md)。

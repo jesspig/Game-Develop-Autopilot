@@ -485,7 +485,7 @@ function checkEntryCard(file: string, content: string, violations: Violation[]):
     { pattern: /confirmation_required\b/, message: "entry card must describe the confirmation_required response" },
     { pattern: /request_sent\s*=\s*false/, message: "entry card must describe request_sent=false" },
     { pattern: /gda\s+list\s+--docs\b/, message: "entry card must show diagnostics with gda list --docs" },
-    { pattern: /gda\s+watch\b/, message: "entry card must show long-task recovery with gda watch" },
+    { pattern: /gda\s+watch\b/, message: "entry card must show the watch timer verb" },
     { pattern: /headless-first/i, message: "entry card must state the headless-first default" },
   ];
   for (const entry of required) {

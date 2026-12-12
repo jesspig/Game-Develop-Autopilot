@@ -27,4 +27,4 @@ description: "维护 GDA 仓库文档口径；wiki、README、变更记录、命
 
 本册不改守卫与构建文件；涉及技能内容改动转技能设计册的范围判定，但不在无授权时执行。
 
-细则见 [doc-audit.md](references/doc-audit.md)。
+细则见 [link-number-history-audit.md](references/link-number-history-audit.md)。

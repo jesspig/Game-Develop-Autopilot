@@ -2,7 +2,7 @@
 set -euo pipefail
 
 VERSION=""
-PREFIX="${HOME}/.godot-autopilot/bin"
+PREFIX="${HOME}/.game-develop-autopilot/bin"
 ARCHIVE=""
 PROJECT=""
 PROJECT_SOURCE=""
@@ -13,7 +13,7 @@ NO_PATH=0
 NO_PLUGIN=0
 NO_VERIFY=0
 DRY_RUN=0
-GITHUB_BASE="${GDA_GITHUB_BASE:-https://github.com/jesspig/Godot-Autopilot/releases}"
+GITHUB_BASE="${GDA_GITHUB_BASE:-https://github.com/jesspig/Game-Develop-Autopilot/releases}"
 
 usage() {
   printf 'usage: install.sh [--version V] [--prefix DIR] [--archive PATH] [--project DIR]\n'
@@ -67,7 +67,7 @@ run() {
 resolve_latest() {
   local tag
   tag="$(curl -fsSL --connect-timeout 15 \
-    "https://api.github.com/repos/jesspig/Godot-Autopilot/releases/latest" \
+    "https://api.github.com/repos/jesspig/Game-Develop-Autopilot/releases/latest" \
     | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
   if [ -z "$tag" ]; then
     fail "cannot resolve the latest release; pass --version <version>"
@@ -172,19 +172,19 @@ detect_platform() {
 PLATFORM_INFO="$(detect_platform)" || exit 2
 read -r PLATFORM EXT <<<"$PLATFORM_INFO"
 ASSET="gda-${VERSION}-${PLATFORM}.${EXT}"
-CACHE_DIR="${HOME}/.godot-autopilot/cache/cli/${VERSION}/${PLATFORM}"
+CACHE_DIR="${HOME}/.game-develop-autopilot/cache/cli/${VERSION}/${PLATFORM}"
 
 verify_checksum() {
-  local file="$1" sums="$2" expected actual
+  local file="$1" sums="$2" name="${3:-$ASSET}" expected actual
   if [ ! -f "$sums" ]; then
     fail "checksum file missing: $sums"
   fi
-  expected="$(grep "  ${ASSET}$" "$sums" | awk '{print $1}' || true)"
+  expected="$(grep "  ${name}$" "$sums" | awk '{print $1}' || true)"
   if [ -z "$expected" ]; then
     if [ "$NO_VERIFY" -eq 1 ]; then
-      fail "$ASSET is not listed in $sums; --skip-checksum cannot install an unverified archive"
+      fail "$name is not listed in $sums; --skip-checksum cannot install an unverified archive"
     fi
-    fail "$ASSET is not listed in $sums"
+    fail "$name is not listed in $sums"
   fi
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$file" | awk '{print $1}')"
@@ -192,12 +192,12 @@ verify_checksum() {
     actual="$(shasum -a 256 "$file" | awk '{print $1}')"
   fi
   if [ "$expected" != "$actual" ]; then
-    fail "checksum mismatch for $ASSET"
+    fail "checksum mismatch for $name"
   fi
 }
 
 write_update_manifest() {
-  local asset_path="$1" manifest_dir="${HOME}/.godot-autopilot/cache/manifests"
+  local asset_path="$1" manifest_dir="${HOME}/.game-develop-autopilot/cache/manifests"
   local digest size fetched_at
   if command -v sha256sum >/dev/null 2>&1; then
     digest="$(sha256sum "$asset_path" | awk '{print $1}')"
@@ -264,7 +264,8 @@ else
     fail "download failed for gda ${VERSION} (${PLATFORM}); use --archive with a local release asset"
   fi
   SUMS_URL="${GITHUB_BASE}/download/${ASSET_TAG}/sha256sums.txt"
-  if fetch "$SUMS_URL" "$CACHE_DIR/sha256sums.txt"; then
+  SUMS="$CACHE_DIR/sha256sums.txt"
+  if fetch "$SUMS_URL" "$SUMS"; then
     if [ "$DRY_RUN" -eq 0 ]; then
       verify_checksum "$CACHE_DIR/$ASSET" "$CACHE_DIR/sha256sums.txt"
       write_update_manifest "$CACHE_DIR/$ASSET"
@@ -279,14 +280,14 @@ if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$EXT" = "zip" ]; then TARGET_LABEL="$PREFIX/gda.exe"; fi
   printf '[dry-run] install gda %s to %s\n' "$VERSION" "$TARGET_LABEL"
   if [ -n "$PROJECT" ] && [ "$NO_PLUGIN" -eq 0 ]; then
-    printf '[dry-run] %s install plugin --project %s\n' "$TARGET_LABEL" "$PROJECT"
+    printf '[dry-run] verify addons.zip and extract to %s/addons/game-develop-autopilot\n' "$PROJECT"
   else
     printf '[dry-run] plugin skipped\n'
   fi
   if [ "$SKILLS_MODE" = "global" ]; then
-    printf '[dry-run] %s install skills --force\n' "$TARGET_LABEL"
+    printf '[dry-run] copy skills/ to %s/.agents/skills\n' "$HOME"
   elif [ "$SKILLS_MODE" = "project" ]; then
-    printf '[dry-run] %s install skills --path %s --force\n' "$TARGET_LABEL" "$PROJECT/.agents/skills"
+    printf '[dry-run] copy skills/ to %s/.agents/skills\n' "$PROJECT"
   else
     printf '[dry-run] skills skipped\n'
   fi
@@ -366,13 +367,42 @@ if [ -n "$PROJECT" ]; then
 fi
 
 if [ -n "$PROJECT" ] && [ "$NO_PLUGIN" -eq 0 ]; then
-  run "$TARGET" install plugin --project "$PROJECT"
-  if [ "$DRY_RUN" -eq 0 ]; then
-    if [ ! -f "$PROJECT/addons/godot-autopilot/godot-autopilot.gdextension" ]; then
-      fail "plugin install did not produce addons/godot-autopilot/godot-autopilot.gdextension"
-    fi
-    printf 'installed plugin to %s\n' "$PROJECT/addons/godot-autopilot"
+  PLUGIN_ZIP="$CACHE_DIR/addons.zip"
+  if [ -d "$ARCHIVE" ] && [ -f "$ARCHIVE/addons.zip" ]; then
+    run cp "$ARCHIVE/addons.zip" "$PLUGIN_ZIP"
+  elif [ -n "$ARCHIVE" ]; then
+    fail "addons.zip not found in --archive: $ARCHIVE"
+  else
+    fetch "${GITHUB_BASE}/download/${ASSET_TAG}/addons.zip" "$PLUGIN_ZIP"
   fi
+  verify_checksum "$PLUGIN_ZIP" "$SUMS" "addons.zip"
+  PLUGIN_UNPACK="$CACHE_DIR/addons-unpacked"
+  run rm -rf "$PLUGIN_UNPACK"
+  run mkdir -p "$PLUGIN_UNPACK"
+  if command -v unzip >/dev/null 2>&1; then
+    run unzip -q -o "$PLUGIN_ZIP" -d "$PLUGIN_UNPACK"
+  elif command -v bsdtar >/dev/null 2>&1; then
+    run bsdtar -xf "$PLUGIN_ZIP" -C "$PLUGIN_UNPACK"
+  else
+    run tar -xf "$PLUGIN_ZIP" -C "$PLUGIN_UNPACK"
+  fi
+  ADDON_SOURCE="$PLUGIN_UNPACK/addons/game-develop-autopilot"
+  if [ ! -f "$ADDON_SOURCE/game-develop-autopilot.gdextension" ]; then
+    fail "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
+  fi
+  ADDON_TARGET="$PROJECT/addons/game-develop-autopilot"
+  ADDON_BACKUP=""
+  if [ -d "$ADDON_TARGET" ]; then
+    ADDON_BACKUP="${ADDON_TARGET}.old-$(date +%s)"
+    run mv "$ADDON_TARGET" "$ADDON_BACKUP"
+  fi
+  if ! cp -R "$ADDON_SOURCE" "$ADDON_TARGET"; then
+    if [ -n "$ADDON_BACKUP" ] && [ -d "$ADDON_BACKUP" ]; then
+      mv "$ADDON_BACKUP" "$ADDON_TARGET" || true
+    fi
+    fail "failed to install plugin; previous version was restored"
+  fi
+  printf 'installed plugin to %s\n' "$ADDON_TARGET"
 elif [ -n "$PROJECT" ]; then
   printf 'plugin: skipped (--no-plugin)\n'
 else
@@ -380,24 +410,32 @@ else
 fi
 
 if [ -n "$SKILLS_MODE" ]; then
-  SKILL_ARGS=(install skills --force)
   if [ "$SKILLS_MODE" = "project" ]; then
     SKILLS_DIR="$PROJECT/.agents/skills"
-    SKILL_ARGS+=(--path "$SKILLS_DIR")
   else
     SKILLS_DIR="$HOME/.agents/skills"
   fi
-  run "$TARGET" "${SKILL_ARGS[@]}"
-  if [ "$DRY_RUN" -eq 0 ]; then
-    if [ ! -f "$SKILLS_DIR/godot-autopilot/SKILL.md" ]; then
-      fail "skills install did not produce $SKILLS_DIR/godot-autopilot/SKILL.md"
-    fi
-    printf 'installed skills to %s\n' "$SKILLS_DIR"
+  SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+  SKILLS_SOURCE="$SCRIPT_DIR/../skills"
+  if [ -d "$UNPACK/skills" ] && [ -f "$UNPACK/skills/gda-bootstrap/SKILL.md" ]; then
+    SKILLS_SOURCE="$UNPACK/skills"
   fi
+  if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ]; then
+    fail "skill books are not available at $SKILLS_SOURCE; run the installer from a source checkout that contains skills/"
+  fi
+  run mkdir -p "$SKILLS_DIR"
+  for book in "$SKILLS_SOURCE"/*; do
+    [ -d "$book" ] || continue
+    run cp -R "$book" "$SKILLS_DIR/"
+  done
+  if [ ! -f "$SKILLS_DIR/gda-bootstrap/SKILL.md" ]; then
+    fail "skills install did not produce $SKILLS_DIR/gda-bootstrap/SKILL.md"
+  fi
+  printf 'installed skills to %s\n' "$SKILLS_DIR"
 else
   printf 'skills: skipped\n'
 fi
 
 printf 'next: %s --version\n' "$TARGET"
-printf 'next: %s start --project <project>\n' "$TARGET"
-printf 'next: %s status --json\n' "$TARGET"
+printf 'next: %s commands --format json\n' "$TARGET"
+printf 'next: %s driver status\n' "$TARGET"
