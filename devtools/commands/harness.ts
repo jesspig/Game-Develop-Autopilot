@@ -80,7 +80,6 @@ import { getCanonicalCatalog } from "./tool-audit";
 
 export type HarnessSetupOptions = {
   project: string;
-  headless: boolean;
 };
 
 export type HarnessCoverageOptions = {
@@ -161,9 +160,8 @@ function defaultStepRunner(command: string[]): number {
   }
 }
 
-export function setupCommandSequence(project: string, headless: boolean): string[][] {
-  const start = ["gda", "start", "--project", project];
-  if (headless) start.push("--headless");
+export function setupCommandSequence(project: string): string[][] {
+  const start = ["gda", "start", "--project", project, "--headless"];
   return [
     ["bun", "run", "gda-dev-tools", "build"],
     ["bun", "run", "gda-dev-tools", "deploy", "--project", project],
@@ -179,7 +177,7 @@ export async function runHarnessSetup(
   options: HarnessSetupOptions,
   runner: StepRunner = defaultStepRunner,
 ): Promise<number> {
-  const steps = setupCommandSequence(options.project, options.headless);
+  const steps = setupCommandSequence(options.project);
   for (const command of steps) {
     console.log(`\n$ ${command.join(" ")}`);
     const code = runner(command);
