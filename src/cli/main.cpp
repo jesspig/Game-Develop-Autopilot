@@ -94,6 +94,43 @@ int usage_error(const std::string& message, const std::string& suggestion) {
   return gda::cli::model::exit_value(gda::cli::model::ExitCode::kUsage);
 }
 
+std::vector<std::string> global_args_for(const std::vector<std::string>& args) {
+  std::vector<std::string> out;
+  bool only_positionals = false;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const std::string& token = args[i];
+    if (token == "--") {
+      only_positionals = true;
+      out.push_back(token);
+      continue;
+    }
+    if (!only_positionals && !token.empty() && token[0] == '-') {
+      const std::size_t eq = token.find('=');
+      std::string name = eq == std::string::npos ? token : token.substr(0, eq);
+      while (!name.empty() && name[0] == '-') name.erase(name.begin());
+      if (gda::cli::spec::is_composed_option(name)) {
+        if (eq == std::string::npos && name != "confirm" && i + 1 < args.size() &&
+            (args[i + 1].empty() || args[i + 1][0] != '-')) {
+          ++i;
+        }
+        continue;
+      }
+    }
+    out.push_back(token);
+  }
+  return out;
+}
+
+int confirmation_error(const std::string& message, const std::string& suggestion) {
+  const gda::cli::model::JsonValue envelope = gda::cli::model::failure_envelope(
+      "", gda::cli::model::ExitCode::kConfirmationRequired, message, false, suggestion, nullptr, EnvelopeMeta());
+  std::string text = gda::cli::model::render_json(envelope, false);
+  text.push_back('\n');
+  gda::cli::platform::write_stdout(text);
+  gda::cli::platform::write_stderr("[gda] " + message + "\n");
+  return gda::cli::model::exit_value(gda::cli::model::ExitCode::kConfirmationRequired);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -138,7 +175,7 @@ int main(int argc, char** argv) {
 
   gda::cli::spec::OptionsView options;
   gda::cli::spec::ParseFailure failure;
-  if (!gda::cli::spec::parse_global_options(args, options, failure)) return usage_error(failure.message, failure.suggestion);
+  if (!gda::cli::spec::parse_global_options(global_args_for(args), options, failure)) return usage_error(failure.message, failure.suggestion);
 
   if (options.boolean("--version")) {
     return gda::cli::platform::write_stdout(gda::cli::model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
@@ -147,7 +184,7 @@ int main(int argc, char** argv) {
   const std::string plugin_root = gda::cli::services::target::plugin_index_root();
   const std::string cli_home = cli_home_path(plugin_root);
 
-  if (!args.empty() && args[0] == "commands") {
+  if (!options.positionals().empty() && options.positionals()[0] == "commands") {
     const gda::cli::model::JsonValue payload = gda::cli::model::success_envelope("commands", gda::cli::app::composed_manifest(), EnvelopeMeta(), gda::cli::model::JsonValue::array());
     std::string text = gda::cli::model::render_json(payload, options.boolean("--pretty"));
     text.push_back('\n');
@@ -155,9 +192,8 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  if (!args.empty() && args[0] == "driver") {
-    std::vector<std::string> positional(options.positionals().begin(), options.positionals().end());
-    if (!positional.empty()) positional.erase(positional.begin());
+  if (!options.positionals().empty() && options.positionals()[0] == "driver") {
+    std::vector<std::string> positional(options.positionals().begin() + 1, options.positionals().end());
     const std::string sub = positional.empty() ? std::string("status") : positional[0];
     if (!positional.empty()) positional.erase(positional.begin());
     return gda::cli::app::driver_command(make_context(cli_home, options), sub, positional);
@@ -165,6 +201,10 @@ int main(int argc, char** argv) {
 
   gda::cli::spec::ComposedParseResult parsed = gda::cli::spec::parse_composed(args);
   if (!parsed.ok) return usage_error(parsed.error, parsed.suggestion);
+  if (!parsed.plan.confirm && gda::cli::spec::is_high_risk_verb(parsed.plan.verb)) {
+    return confirmation_error("confirmation required for " + gda::cli::spec::verb_name(parsed.plan.verb),
+                              "pass --confirm to run this verb");
+  }
 
   std::string backend = parsed.plan.backend;
   if (backend.empty()) backend = gda::cli::app::default_backend(cli_home);

@@ -385,6 +385,11 @@ set_tests_properties(contract_fixture_guard contract_fixture_guard_self_test PRO
 # ── ctest 注册: skills 契约守卫（Bun 直跑；失败输出文件:行号）──
 # 校验技能书旧关键词、gda 命令/参数与 status 字段契约；
 # 与 cli_unit 里的 skills_contract.test.ts 共享同一实现。
+add_test(NAME cli_entry_e2e
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_entry_e2e.ts"
+            "$<TARGET_FILE:gda_cli>")
+set_tests_properties(cli_entry_e2e PROPERTIES LABELS "cli_unit" TIMEOUT 60)
+
 add_test(NAME skills_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/skills_guard.ts"
             --root "${CMAKE_SOURCE_DIR}" --exe "$<TARGET_FILE:gda_cli>")
