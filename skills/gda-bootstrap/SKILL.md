@@ -39,7 +39,7 @@ description: "GDA 组合式 CLI 的总入口；首次接触、需要判断该用
 
 - headless-first：除视觉取证外不主动启动 GUI；视觉取证才打开可见窗口并留下截图/录制证据。
 - 诊断先查 `gda list --docs` 与命令契约；不确定就只读、不重发。
-- 失败先读信封 `error.code`、`retryable`、`request_sent`；`request_sent=false` 表示未提交，仍须按失败分类处理。
+- 失败先读信封 `error.code`、`retryable`、`request_sent`；返回 `confirmation_required` 时 `request_sent=false` 表示未提交，仍须按失败分类处理。
 - 长任务用 `gda watch` 跟随到终态，不以重复提交代替等待。
 
 详情见 [command-composition.md](references/command-composition.md)。

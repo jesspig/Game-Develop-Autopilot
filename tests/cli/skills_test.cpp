@@ -29,7 +29,7 @@ std::string repo_skills_root() {
   for (int level = 0; level < 5; ++level) {
     const std::string candidate = gda::cli::platform::path_join(directory, "skills");
     if (gda::cli::platform::fs_exists(
-            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "game-develop-autopilot"), "SKILL.md"))) {
+            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "gda-bootstrap"), "SKILL.md"))) {
       return candidate;
     }
     directory = gda::cli::platform::path_parent(directory);
@@ -63,7 +63,7 @@ TEST(SkillsAsset, MatchesTheEmbeddedAssetDigests) {
   SkillAsset asset;
   std::string error;
   ASSERT_TRUE(load_skill_asset(skills_root, asset, error)) << error;
-  EXPECT_EQ(asset.files.size(), 28u);
+  EXPECT_EQ(asset.files.size(), 12u);
   EXPECT_FALSE(asset.version.empty());
 
   const std::string repo_root = gda::cli::platform::path_parent(skills_root);
