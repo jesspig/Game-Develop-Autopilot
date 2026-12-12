@@ -1,0 +1,331 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { ROOT, decodeUtf8Strict, isDirectory, readBytes, relOf, toPosix, walkFiles } from "./guard_support";
+
+type Violation = { file: string; line: number; rule: string; message: string };
+
+const MAX_AGENTS_CHARS = 1400;
+const MAX_FILE_TOKENS = 2000;
+const MAX_TREE_TOKENS = 12000;
+const REQUIRED_AGENT_POINTER = "agent_text_guard";
+
+const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
+  { rule: "version-literal", pattern: /(?<![\d.])\d+\.\d+\.\d+(?![\d.])/g, message: "agent-facing text must not pin a literal version; read VERSION or the CLI instead" },
+  { rule: "git-ref-pin", pattern: /github:jesspig\/Game-Develop-Autopilot#[^\s"')]+/g, message: "agent-facing text must not pin a Git ref" },
+];
+
+function readText(root: string, file: string): string | null {
+  try {
+    return decodeUtf8Strict(readBytes(file));
+  } catch {
+    return null;
+  }
+}
+
+function rel(root: string, file: string): string {
+  return toPosix(path.relative(root, file));
+}
+
+function lineOf(text: string, index: number): number {
+  return text.slice(0, index).split("\n").length;
+}
+
+function parseFrontmatter(content: string, label: string): { name: string; description: string } | null {
+  if (content.startsWith("\uFEFF")) throw new Error(`${label}: UTF-8 BOM is not allowed`);
+  const lines = content.split(/\r?\n/);
+  if (lines[0] !== "---") throw new Error(`${label}: first line must be ---`);
+  const end = lines.indexOf("---", 1);
+  if (end === -1) throw new Error(`${label}: frontmatter is not closed`);
+  const fields = new Map<string, string>();
+  for (const line of lines.slice(1, end)) {
+    if (line.trim() === "") throw new Error(`${label}: blank line inside frontmatter`);
+    const sep = line.indexOf(":");
+    if (sep === -1) throw new Error(`${label}: frontmatter line has no key: ${line}`);
+    const key = line.slice(0, sep).trim();
+    const value = line.slice(sep + 1).trim();
+    if (fields.has(key)) throw new Error(`${label}: duplicate frontmatter key ${key}`);
+    fields.set(key, value);
+  }
+  for (const key of fields.keys()) {
+    if (key !== "name" && key !== "description") throw new Error(`${label}: unexpected frontmatter key ${key}`);
+  }
+  const name = fields.get("name");
+  const description = fields.get("description");
+  if (name === undefined || description === undefined) throw new Error(`${label}: frontmatter needs name and description`);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) throw new Error(`${label}: invalid skill name ${name}`);
+  if (!(description.startsWith("\"") && description.endsWith("\"")) || description.length < 3) {
+    throw new Error(`${label}: description must be a non-empty double-quoted string`);
+  }
+  if (description.length > 1026) throw new Error(`${label}: description exceeds 1024 characters`);
+  return { name, description };
+}
+
+function checkBanned(file: string, content: string, violations: Violation[]): void {
+  for (const banned of BANNED) {
+    banned.pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = banned.pattern.exec(content)) !== null) {
+      violations.push({ file, line: lineOf(content, match.index), rule: banned.rule, message: banned.message });
+    }
+  }
+}
+
+function checkAgentsMd(root: string, violations: Violation[]): void {
+  const file = path.join(root, "AGENTS.md");
+  const fileLabel = "AGENTS.md";
+  if (!fs.existsSync(file)) {
+    violations.push({ file: fileLabel, line: 1, rule: "agents-missing", message: "AGENTS.md is missing" });
+    return;
+  }
+  const content = readText(root, file);
+  if (content === null) {
+    violations.push({ file: fileLabel, line: 1, rule: "agents-read", message: "AGENTS.md is not readable UTF-8" });
+    return;
+  }
+  const chars = content.replace(/\r\n/g, "\n").length;
+  if (chars > MAX_AGENTS_CHARS) {
+    violations.push({ file: fileLabel, line: 1, rule: "agents-budget", message: `AGENTS.md has ${chars} chars, exceeding the ${MAX_AGENTS_CHARS} budget; codified rules belong in guards/tests, not prose` });
+  }
+  if (!content.includes(REQUIRED_AGENT_POINTER)) {
+    violations.push({ file: fileLabel, line: 1, rule: "agents-pointer-missing", message: `AGENTS.md must point to the enforcement map (${REQUIRED_AGENT_POINTER})` });
+  }
+  checkBanned(fileLabel, content, violations);
+}
+
+function checkLinks(root: string, bookDir: string, file: string, content: string, violations: Violation[]): void {
+  const label = rel(root, file);
+  for (const match of content.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
+    const target = match[1];
+    if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
+    const clean = target.replace(/#.*$/, "");
+    if (clean === "") continue;
+    const resolved = path.resolve(path.dirname(file), clean);
+    const insideBook = resolved === bookDir || resolved.startsWith(bookDir + path.sep);
+    if (!insideBook) {
+      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "cross-tree-reference", message: `link escapes its own skill book: ${target}` });
+      continue;
+    }
+    if (!fs.existsSync(resolved)) {
+      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "broken-link", message: `link target does not exist: ${target}` });
+    }
+  }
+}
+
+function checkAgentsSkills(root: string, violations: Violation[]): void {
+  const skillsRoot = path.join(root, ".agents", "skills");
+  if (!isDirectory(skillsRoot)) {
+    violations.push({ file: ".agents/skills", line: 1, rule: "skills-missing", message: ".agents/skills directory is missing" });
+    return;
+  }
+  let totalTokens = 0;
+  const books = fs.readdirSync(skillsRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  if (books.length === 0) {
+    violations.push({ file: ".agents/skills", line: 1, rule: "skills-empty", message: ".agents/skills contains no books" });
+  }
+  for (const book of books) {
+    const bookDir = path.join(skillsRoot, book);
+    const skillFile = path.join(bookDir, "SKILL.md");
+    if (!fs.existsSync(skillFile)) {
+      violations.push({ file: rel(root, bookDir), line: 1, rule: "missing-skill", message: `missing ${book}/SKILL.md` });
+      continue;
+    }
+    for (const file of walkFiles(bookDir)) {
+      const relative = toPosix(path.relative(bookDir, file));
+      const parts = relative.split("/");
+      const okLayout = relative === "SKILL.md"
+        || (parts.length >= 2 && parts[0] === "references" && relative.endsWith(".md"))
+        || (parts.length >= 2 && parts[0] === "assets" && relative.endsWith(".md"));
+      if (!okLayout) {
+        violations.push({ file: rel(root, file), line: 1, rule: "unexpected-file", message: "a book may only contain SKILL.md, references/*.md and assets/*.md" });
+        continue;
+      }
+      const content = readText(root, file);
+      if (content === null) {
+        violations.push({ file: rel(root, file), line: 1, rule: "read-error", message: "file is not readable UTF-8" });
+        continue;
+      }
+      const tokens = content.split(/\s+/).filter((t) => t.length > 0).length;
+      totalTokens += tokens;
+      if (tokens > MAX_FILE_TOKENS) {
+        violations.push({ file: rel(root, file), line: 1, rule: "budget-file", message: `${tokens} load tokens exceed the per-file limit of ${MAX_FILE_TOKENS}` });
+      }
+      checkBanned(rel(root, file), content, violations);
+      checkLinks(root, bookDir, file, content, violations);
+      if (relative === "SKILL.md") {
+        let frontmatter: { name: string; description: string } | null = null;
+        try {
+          frontmatter = parseFrontmatter(content, rel(root, file));
+        } catch (error) {
+          violations.push({ file: rel(root, file), line: 1, rule: "frontmatter", message: error instanceof Error ? error.message : String(error) });
+        }
+        if (frontmatter !== null && frontmatter.name !== book) {
+          violations.push({ file: rel(root, file), line: 2, rule: "name-mismatch", message: `frontmatter name ${frontmatter.name} does not match directory ${book}` });
+        }
+      }
+    }
+  }
+  if (totalTokens > MAX_TREE_TOKENS) {
+    violations.push({ file: ".agents/skills", line: 1, rule: "budget-total", message: `${totalTokens} load tokens exceed the total limit of ${MAX_TREE_TOKENS}` });
+  }
+}
+
+function checkExecuteSync(root: string, violations: Violation[]): void {
+  for (const dir of [path.join(root, "src"), path.join(root, "tests")]) {
+    if (!isDirectory(dir)) continue;
+    for (const file of walkFiles(dir)) {
+      if (!file.endsWith(".cpp") && !file.endsWith(".hpp")) continue;
+      const content = readText(root, file);
+      if (content === null) continue;
+      for (const match of content.matchAll(/\bexecute_sync\b/g)) {
+        violations.push({ file: rel(root, file), line: lineOf(content, match.index ?? 0), rule: "execute-sync-resurrection", message: "execute_sync was deleted; use CommandQueue submit() or the budgeted entry" });
+      }
+    }
+  }
+}
+
+function checkUserSkillsIsolation(root: string, violations: Violation[]): void {
+  const skillsDir = path.join(root, "skills");
+  if (!isDirectory(skillsDir)) return;
+  for (const file of walkFiles(skillsDir)) {
+    if (!file.endsWith(".md")) continue;
+    const content = readText(root, file);
+    if (content === null) continue;
+    for (const match of content.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
+      const target = match[1];
+      if (target.includes(".agents/skills")) {
+        violations.push({ file: rel(root, file), line: lineOf(content, match.index ?? 0), rule: "cross-tree-reference", message: `user skills must not reference .agents/skills: ${target}` });
+      }
+    }
+  }
+}
+
+function scan(root: string): Violation[] {
+  const violations: Violation[] = [];
+  checkAgentsMd(root, violations);
+  checkAgentsSkills(root, violations);
+  checkUserSkillsIsolation(root, violations);
+  checkExecuteSync(root, violations);
+  return violations.sort((a, b) => `${a.file}:${a.line}:${a.rule}`.localeCompare(`${b.file}:${b.line}:${b.rule}`));
+}
+
+function writeSample(root: string, relative: string, content: string): void {
+  const target = path.join(root, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, content, "utf8");
+}
+
+function cleanFixture(): Record<string, string> {
+  return {
+    "AGENTS.md": "# AGENTS\n\nEnforcement map: agent_text_guard.\n",
+    ".agents/skills/gda-demo/SKILL.md": "---\nname: gda-demo\ndescription: \"demo book\"\n---\n\n# Demo\n\nSee [ref.md](references/ref.md).\n",
+    ".agents/skills/gda-demo/references/ref.md": "# Ref\n\nSee [tpl](../assets/tpl.md).\n",
+    ".agents/skills/gda-demo/assets/tpl.md": "# Template\n",
+    "skills/gda-user/SKILL.md": "---\nname: gda-user\ndescription: \"user book\"\n---\n\n# User\n",
+    "src/core/ok.cpp": "int ok() { return 1; }\n",
+  };
+}
+
+function selfTest(): number {
+  const cases: Array<{ name: string; mutate: (files: Record<string, string>) => void; expected: string[] }> = [
+    { name: "clean", mutate: () => {}, expected: [] },
+    {
+      name: "name mismatch",
+      mutate: (f) => { f[".agents/skills/gda-demo/SKILL.md"] = f[".agents/skills/gda-demo/SKILL.md"].replace("name: gda-demo", "name: skills"); },
+      expected: ["name-mismatch"],
+    },
+    {
+      name: "execute_sync resurrection",
+      mutate: (f) => { f["src/core/bad.cpp"] = "void f() { queue.execute_sync([]{}); }\n"; },
+      expected: ["execute-sync-resurrection"],
+    },
+    {
+      name: "agents over budget",
+      mutate: (f) => { f["AGENTS.md"] = "agent_text_guard " + "x".repeat(MAX_AGENTS_CHARS + 1); },
+      expected: ["agents-budget"],
+    },
+    {
+      name: "agents missing pointer",
+      mutate: (f) => { f["AGENTS.md"] = "# AGENTS\n\nno pointer here\n"; },
+      expected: ["agents-pointer-missing"],
+    },
+    {
+      name: "version literal",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] = "# Ref\n\npinned 1.2.3\n"; },
+      expected: ["version-literal"],
+    },
+    {
+      name: "cross-tree link",
+      mutate: (f) => { f[".agents/skills/gda-demo/SKILL.md"] += "\n[x](../../skills/gda-user/SKILL.md)\n"; },
+      expected: ["cross-tree-reference"],
+    },
+    {
+      name: "broken link",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] = "# Ref\n\n[x](missing.md)\n"; },
+      expected: ["broken-link"],
+    },
+    {
+      name: "unexpected file",
+      mutate: (f) => { f[".agents/skills/gda-demo/notes.txt"] = "stray\n"; },
+      expected: ["unexpected-file"],
+    },
+    {
+      name: "user skill references maintenance tree",
+      mutate: (f) => { f["skills/gda-user/SKILL.md"] += "\n[x](../../.agents/skills/gda-demo/SKILL.md)\n"; },
+      expected: ["cross-tree-reference"],
+    },
+  ];
+  for (const testCase of cases) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gda-agent-text-"));
+    try {
+      const files = cleanFixture();
+      testCase.mutate(files);
+      for (const [relative, content] of Object.entries(files)) writeSample(root, relative, content);
+      const actual = [...new Set(scan(root).map((v) => v.rule))].sort();
+      const expected = [...testCase.expected].sort();
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        process.stderr.write(`agent-text-guard self-test FAIL ${testCase.name}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}\n`);
+        return 1;
+      }
+      process.stdout.write(`agent-text-guard self-test OK: ${testCase.name}\n`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+  process.stdout.write("agent-text-guard self-test OK\n");
+  return 0;
+}
+
+function main(): number {
+  const args = process.argv.slice(2);
+  if (args.includes("--self-test")) return selfTest();
+  let root = ROOT;
+  const rootArg = args.indexOf("--root");
+  if (rootArg >= 0) {
+    const value = args[rootArg + 1];
+    if (value === undefined) {
+      process.stderr.write("usage: agent_text_guard.ts [--root <dir>] [--self-test]\n");
+      return 2;
+    }
+    root = path.resolve(value);
+  } else if (args.length > 0) {
+    process.stderr.write("usage: agent_text_guard.ts [--root <dir>] [--self-test]\n");
+    return 2;
+  }
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+    process.stderr.write(`agent-text-guard: root is not a directory: ${root}\n`);
+    return 2;
+  }
+  const violations = scan(root);
+  if (violations.length > 0) {
+    for (const v of violations) process.stderr.write(`${v.file}:${v.line}: [${v.rule}] ${v.message}\n`);
+    process.stderr.write(`agent-text-guard FAILED with ${violations.length} violation(s)\n`);
+    return 1;
+  }
+  const agents = readText(root, path.join(root, "AGENTS.md")) ?? "";
+  process.stdout.write(`agent-text-guard OK (AGENTS.md ${agents.replace(/\r\n/g, "\n").length} chars)\n`);
+  return 0;
+}
+
+process.exitCode = main();

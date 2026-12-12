@@ -1,5 +1,5 @@
 ---
-name: skills
+name: gda-doc-maintenance
 description: "维护 GDA 仓库文档口径；wiki、README、变更记录、命令示例、数值或交叉链接不一致时使用；“文档过期”“口径不一致”时使用。"
 ---
 

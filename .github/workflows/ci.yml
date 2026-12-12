@@ -62,6 +62,12 @@ jobs:
       - name: Install docs guard
         run: bun tests/guard/install_docs_guard.ts
 
+      - name: Agent text guard
+        run: bun tests/guard/agent_text_guard.ts
+
+      - name: Agent text guard self-test
+        run: bun tests/guard/agent_text_guard.ts --self-test
+
   build:
     needs: docs-guards
     strategy:

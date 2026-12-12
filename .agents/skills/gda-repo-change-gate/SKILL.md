@@ -1,5 +1,5 @@
 ---
-name: skills
+name: gda-repo-change-gate
 description: "GDA 仓库改动门禁；改源码、构建清单、测试或守卫前判定范围、越界与提交前验证；“改这个仓库”“提交前检查”时使用。"
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: skills
+name: gda-composed-e2e
 description: "规划 GDA 组合式端到端覆盖；“e2e 怎么测”“覆盖矩阵”“验收覆盖”时使用；用动词×维度×能力×安全×组合链矩阵，不用全工具目录数。"
 ---
 

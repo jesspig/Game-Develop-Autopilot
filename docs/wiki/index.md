@@ -12,6 +12,7 @@
 | [tests.md](tests.md) | 测试体系（程序化四层 + Agent e2e）、守卫清单、数值核算总表 | `tests/` |
 | [engine-behavior-checklist.md](engine-behavior-checklist.md) | 引擎行为验收清单：D-01 蒸馏落点、A 类迁移对照表、e2e 抽查建议 | — |
 | [conventions.md](conventions.md) | 工程约定：命名、日志、错误模式、线程纪律、添加工具流程、守卫约定 | 全仓库 |
+| [agent_text_governance.md](agent_text_governance.md) | 面向代理文本治理：规则分类、代码化落点与实证结论（`AGENTS.md`、技能册、规格页） | `tests/guard/agent_text_guard.ts`、`AGENTS.md`、`.agents/skills/`、`skills/` |
 | [security_contract.md](security_contract.md) | T0 安全边界与并发契约：CLI 可信调用方、监听范围、高风险工具与 `--confirm`、主线程、队列生命周期、路径/响应大小边界 | `src/core/`、`src/tools/`、`src/main.cpp` |
 | [tool_base_design.md](tool_base_design.md) | ToolSpec 工具数据层与执行管线：SpecTool、dispatch 预算、Args 取参、动态工具、迁移规则与守卫 | `tool_spec.hpp`、`tool_args.hpp`、`tool_pipeline.hpp`、`dynamic_spec_store.hpp`、`autopilot_tools.{hpp,cpp}`、各域 `*_tools.hpp`、`register_all.cpp` |
 | [tool_surface_baseline.md](tool_surface_baseline.md) | 工具面最终基线：catalog、域文件、别名、schema、能力矩阵 | `devtools/commands/tool-audit.ts`、`tests/data/*.json` |
