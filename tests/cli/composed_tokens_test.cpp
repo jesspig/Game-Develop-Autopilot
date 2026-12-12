@@ -44,3 +44,31 @@ TEST(ComposedTokens, RejectsMissingVerbOrRef) {
   std::vector<std::string> no_ref = {"get"};
   EXPECT_FALSE(gda::cli::spec::parse_composed(no_ref).ok);
 }
+
+TEST(ComposedTokens, ExposesComposedOptionsToGlobalParser) {
+  EXPECT_TRUE(gda::cli::spec::is_composed_option("scene"));
+  EXPECT_TRUE(gda::cli::spec::is_composed_option("property"));
+  EXPECT_TRUE(gda::cli::spec::is_composed_option("value"));
+  EXPECT_TRUE(gda::cli::spec::is_composed_option("confirm"));
+  EXPECT_TRUE(gda::cli::spec::is_composed_option("backend"));
+  EXPECT_TRUE(gda::cli::spec::is_composed_option("type-hint"));
+  EXPECT_FALSE(gda::cli::spec::is_composed_option("pretty"));
+}
+
+TEST(ComposedTokens, LeavesBackendEmptyForConfigSelection) {
+  std::vector<std::string> argv = {"get", "--scene", "Level/Player", "--property", "position"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_TRUE(result.plan.backend.empty());
+}
+
+TEST(ComposedTokens, ClassifiesHighRiskVerbs) {
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kSet));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kCall));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kSignal));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kExec));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kTxn));
+  EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kGet));
+  EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kList));
+  EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kTree));
+}

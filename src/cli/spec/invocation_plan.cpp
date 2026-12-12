@@ -34,6 +34,19 @@ bool parse_verb(const std::string& text, Verb& out) {
   return false;
 }
 
+bool is_high_risk_verb(Verb verb) {
+  switch (verb) {
+    case Verb::kSet:
+    case Verb::kCall:
+    case Verb::kSignal:
+    case Verb::kExec:
+    case Verb::kTxn:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool plan_to_json(const InvocationPlan& plan, std::string& out, std::string& error) {
   out.clear();
   error.clear();

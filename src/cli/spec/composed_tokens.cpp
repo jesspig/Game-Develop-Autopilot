@@ -27,10 +27,17 @@ bool is_value_flag(const std::string& name) {
 
 }  // namespace
 
+bool is_composed_option(std::string_view name) {
+  const std::string text(name);
+  if (is_ref_dimension(text)) return true;
+  if (is_member_flag(text)) return true;
+  if (is_value_flag(text)) return true;
+  return text == "backend" || text == "confirm" || text == "type-hint";
+}
+
 ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
   ComposedParseResult result;
   InvocationPlan plan;
-  plan.backend = std::string(backends::kDefaultBackend);
   bool verb_seen = false;
   bool only_positionals = false;
 
@@ -103,11 +110,12 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
     result.suggestion = "specify --scene, --resource, --class or another ref dimension";
     return result;
   }
-  const backends::BackendSpec* backend = backends::find_backend(plan.backend);
-  if (backend == nullptr) { result.error = "unknown backend: " + plan.backend; return result; }
+  const std::string effective_backend = plan.backend.empty() ? std::string(backends::kDefaultBackend) : plan.backend;
+  const backends::BackendSpec* backend = backends::find_backend(effective_backend);
+  if (backend == nullptr) { result.error = "unknown backend: " + effective_backend; return result; }
   if (!backends::supports(*backend, verb_name(plan.verb), plan.ref.dimension)) {
     result.error = "backend " + plan.backend + " does not support " + verb_name(plan.verb) + " on " + plan.ref.dimension;
-    result.suggestion = "run gda driver describe --backend " + plan.backend;
+    result.suggestion = "run gda driver describe --backend " + effective_backend;
     return result;
   }
   result.ok = true;

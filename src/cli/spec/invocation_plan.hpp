@@ -40,6 +40,7 @@ extern const std::size_t kRefDimensionCount;
 
 std::string verb_name(Verb verb);
 bool parse_verb(const std::string& text, Verb& out);
+bool is_high_risk_verb(Verb verb);
 bool plan_to_json(const InvocationPlan& plan, std::string& out, std::string& error);
 bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& error);
 
