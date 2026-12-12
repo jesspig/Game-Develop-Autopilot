@@ -1,5 +1,5 @@
 ---
-name: skills
+name: gda-skill-design
 description: "设计或改写 GDA 技能册；新增 skill、改 SKILL.md/frontmatter/描述触发/引用层级或“skill 触发不准”时使用；只管技能内容。"
 ---
 
