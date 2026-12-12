@@ -22,7 +22,7 @@ Game Develop Autopilot (GDA) is a **GDExtension plugin** that runs inside the Go
 - **Playtest and debug the running game.** Send input, capture screenshots, evaluate GDScript, and read logs from the game process.
 - **Zero client setup.** The plugin registers the project locally and a single `gda` CLI discovers it. No port, protocol, endpoint, or server to configure.
 - **Safe by default.** Loopback/Unix-socket only, per-instance token auth, `--confirm` for high-risk tools, desensitized logs, and an export guard.
-- **Agent-ready.** Discover tools with `gda tool list`, query engine docs offline, call tools with `gda tool call`, and read JSON envelopes. Bundled skill books teach the protocol. Works with Claude Code, Cursor, Codex, OpenCode, Copilot, and any CLI-capable agent.
+- **Agent-ready.** Read the live command surface with `gda commands`, confirm the target with `gda driver status`, and compose calls such as `gda get --scene Level/Player --property position`. Every command prints a JSON envelope; bundled skill books teach the composed surface. Works with Claude Code, Cursor, Codex, OpenCode, Copilot, and any CLI-capable agent.
 
 ## Quick start
 
@@ -45,7 +45,7 @@ Requires **Godot 4.7+** and a graphical editor session.
 
    The script installs the `gda` CLI, detects `project.godot`, installs the plugin, and optionally installs skill books.
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
-3. **Connect through the CLI** — run `gda ping` and `gda status --format json` to confirm the live project. No port or client configuration is needed; every command prints a JSON envelope. See the [CLI reference](docs/wiki/modules/cli.md).
+3. **Connect through the CLI** — run `gda commands` to list the live command surface and `gda driver status` to confirm the selected backend. Try a read such as `gda get --scene Level/Player --property position`. No port or client configuration is needed; every command prints a JSON envelope. See the [CLI reference](docs/wiki/modules/cli.md).
 4. **Ask for something** — e.g. “create a player character that can run and jump, then playtest it and fix what looks wrong.”
 
 ## Safety notes
@@ -59,7 +59,7 @@ The plugin listens only on loopback or a local Unix socket; each connection auth
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.
 - [Tool surface](docs/wiki/tool_surface_baseline.md) — tools, aliases, and schemas.
-- [Skills](docs/wiki/modules/skills.md) — bundled skill books and `gda install skills`.
+- [Skills](docs/wiki/modules/skills.md) — bundled skill books; install them with the one-click script's `--skills` / `--skills-project` flags.
 
 ## Development
 

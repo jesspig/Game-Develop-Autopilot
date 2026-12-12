@@ -1,4 +1,4 @@
-# 失败信封与长任务恢复
+# 失败信封与结果恢复
 
 ## 读信封
 
@@ -12,19 +12,19 @@
 | environment | 目标不可达、后端不可用 | 查 `gda driver status`，恢复环境 |
 | confirmation | `confirmation_required` 且 `request_sent=false` | 审阅后补 `--confirm`；非交互停止 |
 | business | `ok=false` 且 `request_sent=true` | 按业务错误处理，不重复提交 |
-| unknown | `request_sent` 缺失或不明确 | 查 job 与 read-back，不重发 |
+| unknown | `request_sent` 缺失或不明确 | 查只读状态与 read-back，不重发 |
 
 ## 大输出
 
 先用字段过滤、`--limit` 或 `--tail` 缩小。需要续读时用 `--cursor`。只把结论字段带进上下文，不贴完整日志。
 
-## 长任务
+## 计时与结果确认
 
-1. 记录 job id、目标实例、起始 cursor。
-2. `gda watch <job-id> --cursor <cursor> --format json` 跟随到终态。
-3. 超时只重连；不启动第二份相同工作。
-4. 终态后做 read-back，确认状态与产物。
+1. `watch` 动词映射为 `create_timer`，只创建一个 SceneTreeTimer；它不返回 job id，也没有任务终态可跟随。
+2. 用 `gda commands --format json` 确认 `watch` 仍在命令面，再按现场维度与参数构造调用；维度与参数含义以命令契约和反射发现为准。
+3. 需要确认某段延时后的状态时，用只读动词读回实际结果与产物；计时器到期不等于任务成功。
+4. 连接中断或超时只重读状态；不启动第二份相同工作。
 
 ## 取消与不确定结果
 
-取消 job 后读回实际阶段，不把“已请求取消”写成“已取消”。连接中断、超时、`request_sent` 缺失都按 unknown 处理，先查 job 与只读状态。
+请求取消后读回实际阶段，不把“已请求取消”写成“已取消”。连接中断、超时、`request_sent` 缺失都按 unknown 处理，先查只读状态与 read-back。

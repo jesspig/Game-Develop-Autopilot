@@ -28,4 +28,4 @@ description: "GDA 仓库改动门禁；改源码、构建清单、测试或守�
 
 用本轮实际运行结果的统计为准，不手抄历史数字。技能目录写入只限授权范围；文档、守卫、构建文件未授权不改。
 
-细则见 [change-scope.md](references/change-scope.md)。
+细则见 [authorization-and-scope.md](references/authorization-and-scope.md)。

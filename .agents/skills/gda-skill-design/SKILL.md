@@ -28,4 +28,4 @@ description: "设计或改写 GDA 技能册；新增 skill、改 SKILL.md/frontm
 - 扫描禁用字面量与旧命令；命令面与现场 `gda commands --format json` 对齐。
 - 用真实任务试触发，留出负例；只记录结论，不把输出贴进仓库。
 
-细则见 [authoring-checklist.md](references/authoring-checklist.md)。
+细则见 [skill-evaluation.md](references/skill-evaluation.md)。

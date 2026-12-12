@@ -7,7 +7,7 @@
 Game Develop Autopilot (GDA) has two installable parts:
 
 - **Editor plugin** — a GDExtension that runs inside the Godot editor and makes the project reachable from the CLI. It is installed per Godot project.
-- **`gda` CLI** — discovers the plugin's local instance, runs every operation as a command that prints a JSON envelope, installs the plugin and skill books, and starts or stops editors. It is installed once per machine.
+- **`gda` CLI** — discovers the plugin's local instance and runs operations as composed commands that print a JSON envelope. It is installed once per machine.
 - **Skill books** — optional Agent Skills that teach an AI client the GDA calling protocol. They can be installed globally or per project.
 
 GDA does **not** install Godot itself. A Godot 4.7+ editor must already be available.
@@ -21,9 +21,9 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 - 项目级技能目录：`<project>/.agents/skills`。
 - Agent 在安装前必须问你：技能书装全局、装项目内，还是跳过。
 - 一键脚本未识别到 Godot 工程时只安装 CLI，不安装插件；此时传入 `--project <工程目录>`。
-- 安装后用 `gda ping` 探活、用 `gda status --format json` 读取连接记录（实例与本机 IPC 端点）；无需配置客户端或 HTTP 端口。
+- 安装后用 `gda commands` 读取现场命令面、用 `gda driver status` 确认当前后端；无需配置客户端或 HTTP 端口。
 - 退出码是六态：`0` 成功、`1` 工具失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 `gda --help`。
-- 技能书为 24 个 Markdown 文件（1 张入口卡 + 23 篇参考/配方），`gda skills list` 的 `file_count` 为 24。
+- 技能书为 20 个 Markdown 文件（6 册技能书的 SKILL.md + 13 篇 references + 1 个模板），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
 
@@ -68,8 +68,8 @@ Ask the user exactly one scope question before installing:
 
 Do not choose silently. If the session is non-interactive and the user did not specify a scope, skip the skill books and say so in the final report.
 
-- Global: pass `--skills` to the one-click script, or run `gda install skills --force`.
-- Project: pass `--skills-project`, or run `gda install skills --path "<project>/.agents/skills" --force`.
+- Global: pass `--skills` to the one-click script.
+- Project: pass `--skills-project` to the one-click script.
 - Skip: pass neither flag.
 
 ### Step 4 — Install
@@ -106,7 +106,7 @@ Include:
 - Installed CLI version and path.
 - Project path and plugin path.
 - Skill scope and skill directory, or “skipped”.
-- The connection record from `gda status --format json`.
+- The selected backend from `gda driver status` and the result of a read command such as `gda get --scene Level/Player --property position`.
 - Every command that failed, with its exit code.
 - Any remaining risk (for example, the release predates 0.3.3 and cannot install the plugin).
 
@@ -253,15 +253,7 @@ Windows: if SmartScreen marked the downloaded ZIP, right-click the ZIP, choose P
 
 ### B2 — Install the editor plugin
 
-Recommended, using the CLI:
-
-```bash
-gda install plugin --project "<project>"
-```
-
-This writes `<project>/addons/game-develop-autopilot`, stops a running editor for that project, and restarts it when one was running.
-
-Do not install the plugin manually unless the CLI is unavailable. If you must, download `addons.zip` and `sha256sums.txt` from the same 0.3.3+ release and verify the archive before extracting:
+Download `addons.zip` and `sha256sums.txt` from the same release and verify the archive before extracting:
 
 ```bash
 # macOS / Linux
@@ -300,15 +292,17 @@ xattr -dr com.apple.quarantine "<project>/addons/game-develop-autopilot"
 
 ### B3 — Install skill books
 
-Choose one scope:
+Skill books are installed by the one-click script (Option A). Choose one scope by passing a flag when you run it:
 
 ```bash
 # Global, shared by all projects / 全局（所有项目共享）
-gda install skills --force
+bash scripts/install.sh --project "<project>" --skills
 
 # Project-only / 仅当前项目
-gda install skills --path "<project>/.agents/skills" --force
+bash scripts/install.sh --project "<project>" --skills-project
 ```
+
+On Windows use `scripts/install.ps1 -Project "<project>" -Skills` or `-SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`.
 
 Do not install both scopes unless the user explicitly wants both; some clients may discover duplicate skills.
 
@@ -393,27 +387,19 @@ A source build contains only the host platform library. Use the release pipeline
 
 ## Connect through the CLI
 
-1. Start a **graphical** Godot editor session:
+1. Open your project in a **graphical** Godot editor session. The CLI does not start or stop editors.
+2. Read the live command surface and confirm the selected backend:
    ```bash
-   gda editor start --project "<project>"
+   gda commands --format json
+   gda driver status
    ```
-   Or open the project in the Godot editor yourself.
-2. Probe the instance and read the connection record:
+   `gda commands --format json` is the authoritative list of verbs, dimensions and flags; `gda driver status` reports the active backend. The endpoint and authentication metadata live in the per-instance registration file under `<gda_home>/projects/<project>/instances/*.json` (`endpoints.ipc`). Any `port` field is legacy registration metadata; no HTTP service listens on it. There is no URL to copy into a client: every operation is a `gda` command that prints a JSON envelope.
+3. Compose a call from that surface, for example a read:
    ```bash
-   gda ping
-   gda status --format json
-   gda commands --json
+   gda get --scene Level/Player --property position
    ```
-   The JSON record confirms the live instance and its `ipc_kind`; the full endpoint and authentication metadata live in the per-instance registration file under `<gda_home>/projects/<project>/instances/*.json` (`endpoints.ipc`). Any `port` field is legacy registration metadata; no HTTP service listens on it. There is no URL to copy into a client: every operation is a `gda` command that prints a JSON envelope.
-3. Discover and call tools directly:
-   ```bash
-   gda tool list
-   gda tool search "scene"
-   gda tool describe <tool>
-   gda tool call <tool> --args '<json>'
-   ```
-   `gda commands --json` is the authoritative list of commands and flags. High-risk calls return a confirmation summary; re-run the same command with `--confirm` after reviewing it.
-4. Confirm with `gda tool list` that the tools appear, and with `gda ping` that the instance is reachable.
+   Adjust the scene path to your project. High-risk verbs (`set` / `call` / `signal` / `exec` / `txn`) return a confirmation summary; re-run the same command with `--confirm` after reviewing it.
+4. Confirm with `gda driver status` that the backend is selected, and with the read command that the project is reachable.
 
 The IPC endpoint is chosen and published by the plugin, not by the CLI. Never hardcode an endpoint from documentation or from another project; re-read the connection record after every editor restart.
 
@@ -427,23 +413,21 @@ Run these in order:
 
 ```bash
 gda --version
-gda list
-gda status --format json
-gda ping
-gda search "scene"
-gda tool call ping
+gda commands --format json
+gda driver status
+gda list --class Node2D --what methods
+gda get --scene Level/Player --property position
 ```
 
 Expected:
 
 - `gda --version` prints the installed version.
-- `gda list` shows a live entry for the project, or tells you no instance is running.
-- `gda status --format json` contains `"ok": true` plus `ipc_kind`; the loopback IPC endpoint details (`endpoints.ipc`) are in the per-instance registration file.
-- `gda ping` succeeds.
-- `gda search "scene"` returns candidates from the live instance.
-- `gda tool call ping` returns a successful JSON envelope.
+- `gda commands --format json` reports `surface=composed` and the verb and dimension list.
+- `gda driver status` reports the selected backend; the loopback IPC endpoint details (`endpoints.ipc`) are in the per-instance registration file.
+- `gda list --class Node2D --what methods` returns reflected members from the live instance.
+- `gda get --scene Level/Player --property position` returns a successful JSON envelope for a scene in your project.
 
-If `gda status --format json` fails, start the graphical editor first and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
+If a composed verb fails, open the graphical editor first and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
 
 ---
 
@@ -461,7 +445,7 @@ curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/mast
 - Skill books are overwritten because the script passes `--force`; the installed set contains 24 Markdown files.
 - Re-read the connection record after the upgrade. The IPC endpoint is authoritative only after the editor restarts.
 
-For manual upgrades, replace the CLI binary and re-run `gda install plugin --project "<project>"`.
+For manual upgrades, replace the CLI binary and repeat the B2 manual plugin step.
 
 ---
 
@@ -478,8 +462,8 @@ For manual upgrades, replace the CLI binary and re-run `gda install plugin --pro
    ```
 4. Remove skill books for the scope you installed:
    ```text
-   ~/.agents/skills/game-develop-autopilot*
-   <project>/.agents/skills/game-develop-autopilot*
+   ~/.agents/skills/gda-*
+   <project>/.agents/skills/gda-*
    ```
 5. Remove any scripts or notes that hardcode a legacy port or IPC endpoint.
 6. Remove `~/.game-develop-autopilot/bin` from the user `PATH` if you added it.
@@ -494,14 +478,14 @@ For manual upgrades, replace the CLI binary and re-run `gda install plugin --pro
 | Download fails with 404 | Release tag and asset name | Use the one-click script or `releases/latest`; the script tries both `v<version>` and `<version>` tags. |
 | `checksum mismatch` | Downloaded archive and `sha256sums.txt` | Delete the cached archive and retry. Do not bypass the mismatch. |
 | `addons.zip is not listed in sha256sums.txt` | Release version | Releases 0.3.2 and older are not supported for plugin install; upgrade to 0.3.3+ or build from source. |
-| `no running Game Develop Autopilot instance` | Editor is open and graphical | Open the project in a graphical editor, or run `gda start --project "<project>"` without `--headless`. |
-| Plugin missing | `addons/game-develop-autopilot/game-develop-autopilot.gdextension` | Re-run `gda install plugin --project "<project>"`, or extract `addons.zip` manually. |
+| `no running Game Develop Autopilot instance` | Editor is open and graphical | Open the project in a graphical editor; the CLI has no command to start an editor. |
+| Plugin missing | `addons/game-develop-autopilot/game-develop-autopilot.gdextension` | Re-run the one-click script with `--project "<project>"`, or extract `addons.zip` manually (B2). |
 | GDExtension load error | Godot output panel and the library file name | Confirm the library matches the OS/CPU, clear the macOS quarantine attribute, and re-extract `addons.zip`. |
-| `godot: command not found` | `godot --version` | Pass the editor path with `gda start --godot <path> --project "<project>"`. |
+| `godot: command not found` | `godot --version` | Install a Godot 4.7+ editor or put it on `PATH`; the CLI does not locate or launch the editor executable. |
 | macOS refuses to run `gda` | Quarantine attribute | Verify the checksum first, then `xattr -d com.apple.quarantine ~/.game-develop-autopilot/bin/gda`. |
 | Windows SmartScreen warning | Zone identifier on the ZIP | Unblock the ZIP before extracting. |
-| Stale endpoint or legacy port field | `gda status --format json` | Re-read the IPC connection record; do not hardcode a port. |
-| Skills install fails because files exist | Existing skill books | Re-run with `--force`, or choose a different `--path`. |
+| Stale endpoint or legacy port field | Per-instance registration file | Re-read the IPC connection record; do not hardcode a port. |
+| Skills install fails because files exist | Existing skill books | Choose the other scope flag, or remove the stale `gda-*` directories before re-running the script. |
 | Headless editor has no IPC endpoint | Editor has no drawable window | Use a graphical editor session; `GDA_FORCE_HEADLESS` and headless mode disable the plugin UI and IPC registration. |
 
 ---

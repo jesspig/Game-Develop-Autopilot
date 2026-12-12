@@ -29,7 +29,7 @@ description: "GDA 组合式 CLI 总入口；第一次用 gda、不知道该用�
 
 | 任务 | 技能册 |
 | --- | --- |
-| 命令语法、发现、输出、长任务、失败分类 | `gda-command-composition` |
+| 命令语法、发现、输出、计时器、失败分类 | `gda-command-composition` |
 | 建工程、场景、资源、脚本、装配、保存 | `gda-project-authoring` |
 | 运行、调试、输入、视觉取证、导出 | `gda-runtime-verification` |
 | 高风险操作、确认门、幂等与回滚 | `gda-safe-operations` |
@@ -40,4 +40,4 @@ description: "GDA 组合式 CLI 总入口；第一次用 gda、不知道该用�
 - headless-first：除视觉取证外不主动启动 GUI；视觉取证才打开可见窗口并留下截图/录制证据。
 - 诊断先查 `gda list --docs` 与命令契约；不确定就只读、不重发。
 - 失败先读信封 `error.code`、`retryable`、`request_sent`；返回 `confirmation_required` 时 `request_sent=false` 表示未提交，仍须按失败分类处理。
-- 长任务用 `gda watch` 跟随到终态，不以重复提交代替等待。
+- `gda watch` 仅创建一次性计时器，不提供任务跟随或终态查询；结果未知时用只读动词读回，不重复提交。

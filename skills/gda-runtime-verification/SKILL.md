@@ -20,7 +20,7 @@ description: "用 GDA 跑起 Godot 工程并验证运行、调试、输入、截
 
 - 启动/停止游戏、代码执行、进程操作、运行期高风险信号属于高风险：审阅目标、参数与副作用后，再加 `--confirm`。
 - 返回 `confirmation_required` 且 `request_sent=false` 时未送达目标；非交互场景不自动补确认。
-- 长运行用 `gda watch`，以 job 终态为准；超时重连，不重启第二份。
+- `watch` 仅创建一次性计时器，没有任务终态；运行状态用只读动词读回，超时不重启第二份。
 - 输出大时按字段裁剪、`--tail`/`--cursor` 分段。
 
 ## 失败判读
@@ -33,4 +33,4 @@ description: "用 GDA 跑起 Godot 工程并验证运行、调试、输入、截
 
 - 无 GUI 的日志、监控、调试与进程观察读 [headless-runtime.md](references/headless-runtime.md)。
 - 确需证明画面、布局、动画或 UI 状态时读 [visual-evidence.md](references/visual-evidence.md)。
-- 启动失败、场景未就绪、运行错误、job 未终态、取证失败时读 [runtime-failures.md](references/runtime-failures.md)。
+- 启动失败、场景未就绪、运行错误、结果未知、取证失败时读 [runtime-failures.md](references/runtime-failures.md)。

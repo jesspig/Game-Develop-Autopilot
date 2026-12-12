@@ -22,7 +22,7 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
 - **试玩并调试运行中的游戏。** 发送输入、截图、执行 GDScript 求值、读取游戏进程日志。
 - **零客户端配置。** 插件在本地登记工程，单一本地 `gda` CLI 自动发现；无需配置端口、协议、端点或服务器。
 - **默认安全。** 仅环回/Unix socket、实例令牌认证、高风险工具 `--confirm`、日志脱敏、导出期拦截。
-- **为代理而设计。** 用 `gda tool list` 发现工具、离线查询引擎文档、用 `gda tool call` 调用，结果为 JSON 信封；内置技能书；支持 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能执行 CLI 的代理。
+- **为代理而设计。** 用 `gda commands` 读取现场命令面、用 `gda driver status` 确认目标，并用 `gda get --scene Level/Player --property position` 这类组合命令操作；每条命令输出 JSON 信封；内置技能书；支持 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能执行 CLI 的代理。
 
 ## 快速开始
 
@@ -45,7 +45,7 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
 
    脚本会安装 `gda` CLI、识别 `project.godot`、安装插件，并按需安装技能书。
 2. **打开项目**——在图形界面编辑器会话中，插件会登记工程并启动本地 IPC 端点（Windows 为环回 TCP，POSIX 为 Unix socket）。无头/命令行编辑器会话不会暴露工程。
-3. **通过 CLI 连接**——运行 `gda ping` 与 `gda status --format json` 确认工程在线。无需端口或客户端配置；每条命令都输出 JSON 信封。见 [CLI 参考](docs/wiki/modules/cli.md)。
+3. **通过 CLI 连接**——运行 `gda commands` 查看现场命令面、`gda driver status` 确认当前后端，再用 `gda get --scene Level/Player --property position` 试一次只读调用。无需端口或客户端配置；每条命令都输出 JSON 信封。见 [CLI 参考](docs/wiki/modules/cli.md)。
 4. **提需求**——比如“创建一个能跑能跳的玩家角色，试玩一下并修掉看着不对的地方”。
 
 ## 安全说明
@@ -58,7 +58,7 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
 - [docs/wiki/](docs/wiki/index.md)——架构、模块、测试与约定。
 - [CLI 参考](docs/wiki/modules/cli.md)——命令、信封与退出码。
 - [工具面](docs/wiki/tool_surface_baseline.md)——工具、别名与 schema。
-- [技能](docs/wiki/modules/skills.md)——内置技能书与 `gda install skills`。
+- [技能](docs/wiki/modules/skills.md)——内置技能书，通过一键脚本的 `--skills` / `--skills-project` 安装。
 
 ## 开发
 

@@ -24,7 +24,7 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
 - **実行中のゲームをプレイテストしてデバッグ。** 入力送信、スクリーンショット、GDScript 評価、ゲームプロセスのログ読み取りが可能です。
 - **クライアント設定はゼロ。** プラグインがプロジェクトをローカルに登録し、単一のローカル `gda` CLI が検出します。ポート、プロトコル、エンドポイント、サーバーの設定は不要です。
 - **既定で安全。** ループバック/Unix ソケットのみ、インスタンスごとのトークン認証、高リスクツールの `--confirm`、ログのマスク、エクスポート中のガード。
-- **エージェント向け。** `gda tool list` でツールを探し、エンジンドキュメントをオフライン検索し、`gda tool call` で呼び出します。結果は JSON エンベロープです。同梱のスキルブックがあり、Claude Code、Cursor、Codex、OpenCode、Copilot など CLI を実行できるエージェントに対応します。
+- **エージェント向け。** `gda commands` で現在のコマンド面を読み、`gda driver status` で対象を確認し、`gda get --scene Level/Player --property position` のような組合せコマンドで操作します。結果は JSON エンベロープです。同梱のスキルブックがあり、Claude Code、Cursor、Codex、OpenCode、Copilot など CLI を実行できるエージェントに対応します。
 
 ## クイックスタート
 
@@ -47,7 +47,7 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
 
    スクリプトは `gda` CLI をインストールし、`project.godot` を検出してプラグインをインストールし、必要に応じてスキルブックもインストールします。
 2. **プロジェクトを開く** — グラフィカルなエディターセッションでは、プラグインがプロジェクトを登録し、ローカル IPC エンドポイント（Windows はループバック TCP、POSIX は Unix ソケット）を起動します。ヘッドレス／コマンドラインのエディターセッションではプロジェクトは公開されません。
-3. **CLI で接続する** — `gda ping` と `gda status --format json` を実行して、プロジェクトが稼働中であることを確認します。ポートやクライアントの設定は不要で、すべてのコマンドは JSON エンベロープを出力します。[CLI リファレンス](docs/wiki/modules/cli.md)を参照してください。
+3. **CLI で接続する** — `gda commands` でコマンド面を読み、`gda driver status` で選択中のバックエンドを確認し、`gda get --scene Level/Player --property position` で読み取りを試します。ポートやクライアントの設定は不要で、すべてのコマンドは JSON エンベロープを出力します。[CLI リファレンス](docs/wiki/modules/cli.md)を参照してください。
 4. **何かを作ってもらう** — 例：「走ってジャンプできるプレイヤーキャラクターを作って、プレイテストして、おかしいところを直して」。
 
 ## 安全上の注意
@@ -60,7 +60,7 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
 - [docs/wiki/](docs/wiki/index.md) — アーキテクチャ、モジュール、テスト、規約。
 - [CLI リファレンス](docs/wiki/modules/cli.md) — コマンド、エンベロープ、終了コード。
 - [ツール面](docs/wiki/tool_surface_baseline.md) — ツール、エイリアス、schema。
-- [スキル](docs/wiki/modules/skills.md) — 同梱スキルブックと `gda install skills`。
+- [スキル](docs/wiki/modules/skills.md) — 同梱スキルブック。ワンクリック スクリプトの `--skills` / `--skills-project` でインストールします。
 
 ## 開発
 

@@ -178,10 +178,10 @@ bun run gda-dev-tools test --single migration_guard   # 单跑（ctest -R）
 | `SkillNamesFollowSpecRules` | name 匹配 `^[a-z0-9]+(-[a-z0-9]+)*$`、≤64 字符、路径 `.agents/skills/<name>/SKILL.md` |
 | `DescriptionsValid` | description 非空、≤1024 字符 |
 | `FilesLayout` | `files[0]` 必为 SKILL.md，其余须 `references/` 或 `scripts/` 前缀（`scripts/` 仅直属 `.mjs`）；body 非空、无 PLACEHOLDER 残留 |
-| `CliChannelContract` | CLI-first 通道契约：全部技能册正文禁 `bunx`/`9527`/`gda serve`/`gda api`/`Allow write`/`curl -`/`Invoke-WebRequest`，且须声明 GDA 身份；入口卡须含 `gda tool list` / `gda tool call` 与 `gda` 通道词 |
+| `CliChannelContract` | CLI-first 通道契约：全部技能册正文禁 `bunx`/`9527`/`gda serve`/`gda api`/`Allow write`/`curl -`/`Invoke-WebRequest`，且须声明 GDA 身份；入口卡须含 `gda --version` / `gda commands --format json` 与 `gda` 通道词 |
 | `RenderedFrontmatterWellFormed` | 渲染产物 frontmatter 完整：name/author/`version`（取 `GDA_VERSION`）/description 含 `: ` 必加引号/`metadata:` 与收尾 `---` |
 | `SkillCatalogFixture.ToolNamesExistInConstructedCatalog` | 工具名回验（机制见下） |
-| `SkillGenTest.SkillBooksDescribeCliDiscovery` | CLI-first 发现契约：入口卡 `game-develop-autopilot` 正文须含 `gda tool list` / `gda tool search` / `gda tool describe` / `gda tool call`、`confirmation_required` 与 `--confirm`，防技能书退回旧调用阶梯 |
+| `SkillGenTest.SkillBooksDescribeCliDiscovery` | CLI-first 发现契约：入口卡 `gda-bootstrap` 正文须含 `gda --version` / `gda commands --format json` / `surface=composed` / `aliases=[]` / `gda driver list`、`confirmation_required` 与 `--confirm`，防技能书退回旧调用阶梯 |
 | `EverySkillHasSkillMd` | 每册首个文件为 `SKILL.md`，其余辅助文件须在 `references/`（或直属 `scripts/*.mjs`）下 |
 
 **工具名回验机制**：`SkillCatalogFixture` 照抄 `register_all_test.cpp` 的服务端构造（`register_all_tools` 填充 catalog，仅注册、不调用 handler），允许集 = 运行时 catalog 全部工具名 ∪ 各工具 `input_schema.properties` 参数名 ∪ 手动白名单（`kManualWhitelist`，逐项见 `skill_gen_test.cpp`，均为明确非工具名的词：Godot API 方法、Godot 属性名、内部机制/返回字段、枚举值等）；随后提取各册正文反引号包裹的全小写含下划线词逐一比对（``` 围栏代码块整体跳过），未命中即 FAIL。保证技能文档中的工具名/参数名与运行时注册一致。

@@ -26,7 +26,7 @@ description: "维护仓库内 game jam/e2e 演练资产与固定任务书；“�
 
 - 不使用“覆盖全部工具”“总数/总量”作验收口径。
 - 不写死工具数量或版本窗口。
-- 长任务以 `gda watch` 终态为准；未终态不写通过。
+- `watch` 只创建计时器；结果以只读动词读回为准，未读回不写通过。
 - 任务书变更要同步验收清单，但只改授权的文档范围。
 
-细则见 [jam-assets.md](references/jam-assets.md)。
+细则见 [task-brief-and-sandbox.md](references/task-brief-and-sandbox.md)。

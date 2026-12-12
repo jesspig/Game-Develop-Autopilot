@@ -45,9 +45,9 @@ resource:
 - **日志来源**：构造时取 `LogSystem::instance()` 指针；`poll_new_entries()` 经 `query_from(last_index_)` 增量拉取（`main.cpp:_process` 每帧调用）；`refresh()`/`_rebuild_log()` 全量重建；`_on_clear()` 只清显示，并把 `last_index_` 推进到 `log_system->next_index()`（不删 LogSystem 缓冲）
 
 
-### 技能书内容（\`skills/\`）
+### 技能书内容（`skills/`）
 
-技能书结构为 **1 张入口卡 + 4 册领域技能 + 23 篇 references**（\`skills/\` 下共 28 个 \`.md\`，其中 8 篇为 recipe），构建期由 [\`tools/embed_skills.ts\`](../../../tools/embed_skills.ts) 嵌入生成头；CLI 侧通过构建期嵌入头内置同一份内容，\`gda install skills [--prune]\` 安装/清理，\`gda skills list|show\` 读取。权威页见 [skills.md](skills.md)；测试计数见 [测试体系](../tests.md)。
+用户侧 `skills/` 为 **6 册组合式技能册（入口卡 + 5 册领域技能）**，共 20 个 `.md`（6 份 `SKILL.md` + 13 篇 references + 1 个 asset），无 recipes、无 scripts；维护侧 `.agents/skills/` 另有 5 册，两套目录不互引、不互含、不同步。构建期由 [`cmake/skill_gen.cmake`](../../../cmake/skill_gen.cmake) 调用 [`tools/embed_skills.ts`](../../../tools/embed_skills.ts) 把 `skills/` 嵌入 `build/generated/skill_content_embedded.h`，CLI 随二进制内置同一份内容。当前 CLI 命令面只有 `commands`、`driver {list,describe,status,use}` 与 11 个组合动词，没有独立的技能安装/列出命令；安装方式见 [skills.md](skills.md)，测试计数见 [测试体系](../tests.md)。
 ## Util
 
 ### VariantJson（`variant_json.cpp/hpp`）

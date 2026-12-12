@@ -27,7 +27,7 @@ resource:
 | 技能册 | 角色 | references |
 | --- | --- | --- |
 | `gda-bootstrap` | 总入口：校验身份、读取命令契约、固定后端、路由到领域册 | 无；详细内容由被路由的领域册承担 |
-| `gda-command-composition` | 组合式命令语法、发现、输出裁剪、长任务、失败分类 | `construction-and-args.md` / `discovery-and-reflection.md` / `failure-and-long-tasks.md` |
+| `gda-command-composition` | 组合式命令语法、发现、输出裁剪、计时器、失败分类 | `construction-and-args.md` / `discovery-and-reflection.md` / `failure-and-long-tasks.md` |
 | `gda-project-authoring` | 建工程、场景、资源、脚本、装配与保存 | `read-before-write.md` / `change-patterns.md` / `transaction-and-save.md` |
 | `gda-runtime-verification` | 运行、调试、输入、视觉取证与导出 | `headless-runtime.md` / `visual-evidence.md` / `runtime-failures.md` |
 | `gda-safe-operations` | 确认门、幂等、读回、回滚与失败恢复 | `risk-and-confirmation.md` / `unknown-result-recovery.md` / `rollback-and-sensitive-data.md` |
@@ -54,14 +54,14 @@ resource:
 - `--backend` 是唯一后端选择，一次调用只用一个；`--args-file` 承载复杂 JSON 参数对象，不把长参数拼进命令行。
 - `--format json` 取结构化结果；大输出用字段过滤、`--tail`、`--cursor`、`--limit` 裁剪，不整段贴进上下文。
 - 写操作先审阅目标、字段、值与影响范围，再加 `--confirm`；缺确认返回 `confirmation_required` 且 `request_sent=false`，表示请求未送达目标，不代表可以盲目重试。
-- 失败按 usage / environment / confirmation / business / unknown 分类：读信封 `error.code`、`message`、`retryable`、`request_sent`；结果未知时查 `gda watch` 与只读状态，不重复提交。
+- 失败按 usage / environment / confirmation / business / unknown 分类：读信封 `error.code`、`message`、`retryable`、`request_sent`；结果未知时用只读动词读回，`watch` 仅创建计时器，不重复提交。
 
 ### 默认姿态与读回
 
 - headless-first：除视觉取证外不主动启动 GUI；视觉取证才打开可见窗口并留下截图或录像证据。
 - 诊断与文档发现用 `gda list --docs`；反射能力用 `gda list --class <name> --what methods` 等只读入口。
 - read-back 是交付条件：写、删、移动、运行、信号之后都要再用 `get/list/tree` 或相应只读入口核对。
-- 长任务用 `gda watch <job-id>` 跟随到终态，以终态与 read-back 为准；超时只重连，不重启第二份。
+- `watch` 只创建一次性计时器，没有 job-id 或终态入口；结果以只读动词读回为准，超时只重连，不重启第二份。
 
 ## 加载预算
 
