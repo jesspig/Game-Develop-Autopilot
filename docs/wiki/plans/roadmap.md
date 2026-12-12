@@ -79,7 +79,6 @@ resource: src/
 - **编辑器场景树**：`scene_tree_items`（Scene dock 行枚举）/ `select_scene_tree_node`（按 path 选中并联动 Inspector）
 - **瓦片地图**：`fill_tilemap_rect`（矩形铺砖/擦除，>100000 格报错、单次 undo）
 - **长任务异步**：`start_game_job` / `get_game_job`（游戏脚本异步提交+轮询，job 表上限 16、过期宽限 2s，需 `game_runtime` 授权）
-- **技能发现**：`gda skills list|show` 由构建期嵌入内容提供（协议侧资源注册已下线）
 
 ## 已交付：批量工具扩充 + 构建生成器双路径（10-11）
 
@@ -131,7 +130,7 @@ resource: src/
 
 ## 遗留：P3 待规划
 
-- **客户端桥接深化**：配置面板与 `client_config_gen` 已随 0.3.2 移除，连接由 `gda status --format json` 的连接记录确认（CLI-only，无需客户端配置）；对标 godot-ai 的 attach 桥与"Configure all"全家桶仍余 stdio bridge、状态点探测差距
+- **客户端桥接深化**：配置面板与 `client_config_gen` 已随 0.3.2 移除，后端由 `gda driver status` 确认（CLI-only，无需客户端配置）；对标 godot-ai 的 attach 桥与"Configure all"全家桶仍余 stdio bridge、状态点探测差距
 - **AssetLib 上架**：当前经 GitHub Release zip 分发（`bun run gda-dev-tools package`），未进 Godot Asset Library
 
 ## 出站链接

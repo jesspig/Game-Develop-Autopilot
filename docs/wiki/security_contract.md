@@ -126,11 +126,8 @@ gda CLI（C++17 单二进制，详见 [CLI 载体](modules/cli.md)）是技能�
 - **目标由 `--id` / `--socket` / `--project` 或当前工作目录解析**（`src/cli/services/target/target.cpp` 的解析链），来源为插件 per-instance 登记与 CLI 自有 `cli-instances.json`；无 URL 选项、无代理配置，`--port` 报用法错误。
 - **退出码六态**（与 `gda --help`、`src/cli/model/exit_codes.hpp` 的 `ExitCode` 及 `gda commands --json` 运行时输出的 `exit_codes` 一致）：0 = 成功；1 = 工具/业务失败（业务载荷含 `error`，读载荷不读传输层）；2 = 传输或环境失败（连接拒绝、超时、帧/认证失败、引擎缺失、导出文档失败）；3 = 用法错误（未知命令、缺参、非法选项，含 `--port` 与 `GDA_PORT`/`GDA_HOST`）；4 = 需要确认且**尚未发出任何请求**（缺 `--confirm`）；130 = 被中断（SIGINT）。1 属业务层，2 属通道自身不可用，3 属调用方式错误，4 属交互决策分叉，130 属外部中断。客户端据此决定重试还是改用法/补确认：0 不重试；1 仅当载荷带 `retryable=true` 时重试，否则需先读取状态确认副作用；2 可重试（但 IPC 帧已写出时结果未知，**不得重发**）；3 不可重试，须修正用法；4 不可重试，须显式确认后重新调用；130 不可盲目重试，须由调用方确认中断前是否已产生副作用。不得把 2 读成「工具无返回」。
 - **无 shell 拼接**：进程启动全部经 `platform::process_launch` 的 argv 数组，不经过 shell 解释；唯一的系统工具调用是下载用的 `curl`（固定参数、无 shell），参数均为字面量或数字 pid，无可注入面。
-- **启动即脱父，pid 即本次拉起的编辑器（10-20 修正）**：Windows 上 CLI 使用 detached 方式拉起编辑器并脱父，`spawn` 返回值即**本次拉起的编辑器自身 pid**（实现见 `src/cli/platform/process_win32.cpp`）。现路径无任何端口反查，登记表 pid 精确等于被拉起的编辑器。
-- **存活判定与系统语言无关（10-20 修正）**：`isAlive` 在 Windows 上解析 `tasklist /FO CSV` 的 pid 字段（`src/cli/platform/process_win32.cpp`），**不依赖输出文本**。此前按「输出是否以 `INFO`/`消息` 开头」判断「无匹配任务」，在中文 Windows 上恒判存活（实际输出是「信息:」）；现按 CSV 的 pid 列比对，行为与系统语言无关。进程表查不到时**保守返回存活**，不得因查不到就跳过终止而留下孤儿进程。
-- **启动失败不留孤儿进程（10-20 修正）**：`gda start` 的失败回滚是**三态**——`the editor process (pid N) had already exited`（已自行退出）/ `the editor process (pid N) was terminated`（已终止）/ `the editor process (pid N) could not be terminated, stop it manually: taskkill /F /T /PID N`（Windows；POSIX 为 `kill -9 N`）。引擎不可执行时报 `failed to launch the editor executable: ENOENT: …` 并提示检查 `--godot` 路径。CLI 退出后编辑器仍存活（脱父语义），由 `tests/cli/` 的进程相关 C++ 用例覆盖。
+- **编辑器生命周期由用户管理**：组合命令面没有 `start` / `stop` 动词；编辑器由用户在图形会话中打开，CLI 只经本机 IPC 连接已注册的插件实例，不再拉起、停止或重启编辑器。`process_launch` 仅用于离线文档导出与更新下载，全部经 argv 数组、无 shell 拼接。
 - **状态文件仅落 state dir**：CLI 自有登记文件 `cli-instances.json` 与 `logs/` 限定在 `GDA_CLI_HOME` 覆写值或 `<集中根>/cli/`（集中根 = `GDA_HOME` 覆写 > `os.homedir()`，其下固定目录名 `.game-develop-autopilot`）解析出的目录内，不写工程目录、不写仓库；插件侧的 per-instance 文件由 `InstanceRegistry::write` 写到 `<gda_home>/projects/<项目>/instances/*.json`，字段含 `instance_id` / `port` / `pid` / `project_path` / `endpoints.ipc` / `gda_home` / `started_at` / `version`。
-- **生命周期动作约束**：`start` 只启动 Godot 可执行文件链（`--godot` > PATH）指向的编辑器进程；**引擎定位只此一条链**——**不读 `GODOT_PATH`**（避免把测试引擎路径带入生产），**也不读 `<project>/.env`**；`stop` 默认优雅（`taskkill /PID` / `SIGTERM`），失败只报告并提示 `--force-stop`，**强杀必须显式 `--force-stop`**（`taskkill /F /T /PID` / `SIGKILL`），不静默升级。
 - **不收集个人信息**：CLI 不读取工程内容、不上报任何遥测；唯一本地状态是 `cli-instances.json` 登记表（id/project/port/pid/startedAt/headless/godot/log），且只存本机路径与 pid。
 - **IPC 认证失败不降级**：`call` 用 `endpoints.ipc.token` 组装 `auth` 帧，插件回 `auth_response`，失败即明确抛错，不改用无令牌通道；显式 `--socket` 的令牌来自 `GDA_IPC_TOKEN`。
 - **请求已发出后不回退重发**：`auth` / `request` 帧写入 socket 后超时或断连，结果未知且不重试；仅帧尚未写出时保留连接不可达的既有处理（见 `src/cli/services/gcp/`）。
@@ -191,7 +188,7 @@ gda CLI（C++17 单二进制，详见 [CLI 载体](modules/cli.md)）是技能�
 - [ ] 路径边界、遍历/输入上限和响应截断行为均可被调用方检测。
 - [ ] 本地日志/trace 落盘符合边界约定：两目录保留上限生效；默认脱敏开启时 jsonl 不含内联 base64，`args_digest` 已剥离敏感字段；关闭脱敏仅由显式配置触发。
 - [ ] 技能通道符合 §3.3 包络：脚本化调用只有 GDA CLI，目标由 `--id`/`--socket`/`--project` 或 cwd 解析、经 `auth` 帧携带令牌、响应不执行、写盘仅限 `--save-images` 目录与 CLI state dir；技能文档无手写协议请求。
-- [ ] CLI 符合 §3.4 包络：目标由 `--id`/`--socket`/`--project` 或 cwd 解析、spawn 无 shell 拼接、退出码六态（0/1/2/3/4/130，可重试性见 §3.4）语义稳定、状态文件仅落 state dir、`stop` 强杀须显式 `--force-stop`、不收集个人信息；引擎定位只走 `--godot` > PATH 一条链（不读 `GODOT_PATH` 与 `<project>/.env`）；启动路径为直连 `spawn` + `detached` 脱父且 pid 取自 `spawn` 返回值（无端口反查），存活判定与系统语言无关，`gda start` 失败回滚不留孤儿进程。
+- [ ] CLI 符合 §3.4 包络：目标由 `--id`/`--socket`/`--project` 或 cwd 解析、spawn 无 shell 拼接、退出码六态（0/1/2/3/4/130，可重试性见 §3.4）语义稳定、状态文件仅落 state dir、不收集个人信息；编辑器生命周期由用户管理，CLI 不提供 `start` / `stop`，只连接已注册实例。
 
 ## 相关页面
 

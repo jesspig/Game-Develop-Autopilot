@@ -83,7 +83,7 @@ Game-Develop-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godo
 ### 编辑器 UI
 
 - 自定义底部日志面板 `GdaLogDock`（"GDA Log"）：按 LogLevel/LogCategory 过滤、文本搜索（09-21 起同时匹配 message 与 detail）、折叠重复、Detail 显示诊断 detail、Open Logs 打开工程级日志目录（`<集中根>/projects/<项目名>-<路径哈希前 8 位>/logs`）、Open Traces 打开同工程 `traces` 目录与 Trace 视图（日志行带可点击 `[trace]` 标记，按 trace_id 渲染结构化事件列表，默认关闭）。"Show timestamps" 开关控制每条日志的 `[HH:MM:SS]` 本地时间前缀，经 `<集中根>/config.json`（默认 `~/.game-develop-autopilot/config.json`）的 `show_time` 键持久化；新路径缺该键时回退旧 `user://godot_autopilot/config.json`。折叠重复日志时，除条数外始终显示最新一条的时间，不受总开关控制。
-- 编辑器 UI 当前仅有 `GdaLogDock`：连接由 `gda status --format json` 的连接记录确认，高风险工具由 `confirm=true` 控制，技能通过 `gda install skills` 安装。
+- 编辑器 UI 当前仅有 `GdaLogDock`：后端由 `gda driver status` 确认，高风险动词由 `--confirm` 控制，技能通过安装脚本的 `--skills` 选项安装。
 - `ExportGuard`：导出期间拒绝领域工具调用（返回 `{"error":"editor is exporting; retry after export completes"}`）；导出期仅保留工具调用入口，`call.start` 同受拦截。导出标志为**实例级**——每个 `ExportGuard` 实例各持一份 `ExportState`，`is_exporting()` 遍历实例注册表，任一实例处于导出期即返回 true。
 
 ### Computer Use grounding（09-15）
