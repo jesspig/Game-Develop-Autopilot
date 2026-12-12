@@ -1,11 +1,11 @@
 ---
 name: gda-safe-operations
-description: "对 GDA 操作做安全门禁、确认门处理、幂等设计、读回验证与失败恢复；涉及覆盖、删除、重命名、移动、进程、导出或不确定结果时使用。"
+description: "GDA 高风险操作门禁；删除、覆盖、重命名、移动、进程控制、导出或结果不确定、“别误删”时使用；先于场景与运行册判断。"
 ---
 
 # 安全操作
 
-安全默认不可放宽。先假设每个写操作都有外部影响，除非读回证明它完成。
+安全默认不可放宽：每个写操作都按“有外部影响”处理，直到 read-back 证明完成。
 
 ## 决策顺序
 
@@ -15,7 +15,7 @@ description: "对 GDA 操作做安全门禁、确认门处理、幂等设计、�
 4. 高风险调用先不确认提交一次发现/预览；若返回 `confirmation_required`，`request_sent=false` 表明未执行。
 5. 审阅后加 `--confirm` 重发同一调用；非交互或目标不清时不补确认。
 6. 执行后 read-back：内容、路径、状态、关联引用都核对。
-7. 失败时按组合式命令册的分类处理；结果未知时查 job，不重发。
+7. 失败按 usage/environment/confirmation/business/unknown 分类；结果未知时查 job，不重发。
 
 ## 幂等与回滚
 
@@ -36,4 +36,8 @@ description: "对 GDA 操作做安全门禁、确认门处理、幂等设计、�
 - 未知结果已通过 job 或状态查询澄清；
 - 没有遗留运行中任务或未清理临时文件。
 
-分支细节见 [risk-branches.md](references/risk-branches.md)。
+## 详细资料
+
+- 风险类别、影响面与确认门判读读 [risk-and-confirmation.md](references/risk-and-confirmation.md)。
+- 超时、断连、`request_sent` 缺失、job 未终态时读 [unknown-result-recovery.md](references/unknown-result-recovery.md)。
+- 回滚计划、`txn` 停步、外部内容与敏感数据处理读 [rollback-and-sensitive-data.md](references/rollback-and-sensitive-data.md)。

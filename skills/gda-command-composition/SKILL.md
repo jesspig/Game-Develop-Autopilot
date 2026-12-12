@@ -1,6 +1,6 @@
 ---
 name: gda-command-composition
-description: "使用 GDA 组合式命令面做发现、构造、解析输出与长任务跟踪；遇到命令语法、args-file、大输出、job/watch 或失败分类时使用。"
+description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大输出、job/watch、失败分类或“命令报错”时使用；不负责场景构建。"
 ---
 
 # 组合式 CLI 使用法
@@ -9,8 +9,8 @@ description: "使用 GDA 组合式命令面做发现、构造、解析输出与�
 
 ## 构造调用
 
-1. 选动词：`get/set/list/call/signal/tree/resource/file/exec/txn/watch`；驱动操作用 `driver list/describe/status/use`。
-2. 选定位维度：从 `gda commands --format json` 的契约读当前维度，例如 `--scene`、`--resource`、`--class`、`--singleton`、`--object-id`、`--docs`。
+1. 选动词：从命令契约读取当前动词，不用记忆列表。
+2. 选定位维度：从 `gda commands --format json` 读当前维度，例如 `--scene`、`--resource`、`--class`、`--singleton`、`--object-id`、`--docs`。
 3. 复杂参数放临时 JSON 文件，传 `--args-file <path>`；结构输出用 `--format json`。
 4. `--backend` 只能选择一个后端；当前为 `godot`。不要用环境变量或隐式端口改目标。
 5. 写操作加 `--confirm` 前，先核对目标、字段、值、影响范围；缺确认返回 `confirmation_required` 且 `request_sent=false`。
@@ -38,4 +38,8 @@ description: "使用 GDA 组合式命令面做发现、构造、解析输出与�
 | business | `ok=false`，`request_sent=true` | 读状态，按业务错误处理，不重复提交 |
 | unknown | `request_sent` 缺失或不明确 | 查 job 与 read-back，不重发 |
 
-详细模板见 [invocation-shapes.md](references/invocation-shapes.md)。
+## 详细资料
+
+- 参数复杂、需要判断 `--args-file` 或确认门提交形状时读 [construction-and-args.md](references/construction-and-args.md)。
+- 需要反射、分组、诊断或 `call` 逃生口边界时读 [discovery-and-reflection.md](references/discovery-and-reflection.md)。
+- 大输出、job 未终态、失败信封分类不确定时读 [failure-and-long-tasks.md](references/failure-and-long-tasks.md)。

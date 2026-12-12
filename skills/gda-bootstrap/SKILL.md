@@ -1,6 +1,6 @@
 ---
 name: gda-bootstrap
-description: "GDA 组合式 CLI 的总入口；首次接触、需要判断该用哪册技能、验证 CLI 身份或启动 Godot 工程操作时使用；不替代具体场景册。"
+description: "GDA 组合式 CLI 总入口；第一次用 gda、不知道该用哪个技能或要校验 CLI/后端时使用；只做路由，不执行具体场景。"
 ---
 
 # GDA 启动与路由
@@ -14,7 +14,7 @@ description: "GDA 组合式 CLI 的总入口；首次接触、需要判断该用
 3. `gda driver list` 与 `gda driver describe --backend godot` 确认可用后端；当前只有 `godot`。
 4. `gda driver status` 看目标选择状态；必须时用 `gda driver use --backend godot` 显式固定。
 
-身份或命令面不符合就停下报告，不靠猜命令继续。
+身份或命令面不符合就停下报告，不靠猜命令继续。WHY：旧命令、别名与隐式目标不属于当前组合面。
 
 ## 命令形式
 
@@ -41,5 +41,3 @@ description: "GDA 组合式 CLI 的总入口；首次接触、需要判断该用
 - 诊断先查 `gda list --docs` 与命令契约；不确定就只读、不重发。
 - 失败先读信封 `error.code`、`retryable`、`request_sent`；返回 `confirmation_required` 时 `request_sent=false` 表示未提交，仍须按失败分类处理。
 - 长任务用 `gda watch` 跟随到终态，不以重复提交代替等待。
-
-详情见 [command-composition.md](references/command-composition.md)。

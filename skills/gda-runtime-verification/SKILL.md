@@ -1,6 +1,6 @@
 ---
 name: gda-runtime-verification
-description: "在 Godot 编辑器或游戏进程中运行、调试、输入注入、视觉取证与导出验证；涉及 playtest、运行时错误、截图录像、导出产物时使用。"
+description: "用 GDA 跑起 Godot 工程并验证运行、调试、输入、截图录像或导出；“playtest”“看日志”“画面不对”时使用；不负责写场景。"
 ---
 
 # 运行时验证
@@ -18,7 +18,7 @@ description: "在 Godot 编辑器或游戏进程中运行、调试、输入注�
 
 ## 安全边界
 
-- 启动/停止游戏、代码执行、进程操作、运行期高风险信号属于高风险：先审阅，再加 `--confirm`。
+- 启动/停止游戏、代码执行、进程操作、运行期高风险信号属于高风险：审阅目标、参数与副作用后，再加 `--confirm`。
 - 返回 `confirmation_required` 且 `request_sent=false` 时未送达目标；非交互场景不自动补确认。
 - 长运行用 `gda watch`，以 job 终态为准；超时重连，不重启第二份。
 - 输出大时按字段裁剪、`--tail`/`--cursor` 分段。
@@ -29,4 +29,8 @@ description: "在 Godot 编辑器或游戏进程中运行、调试、输入注�
 - business/unknown：先读状态、日志、job，不重发。
 - 视觉取证失败：说明是 GUI 未启动、取证权限还是目标不可见，不把空图当证据。
 
-细节见 [verification-playbook.md](references/verification-playbook.md)。
+## 详细资料
+
+- 无 GUI 的日志、监控、调试与进程观察读 [headless-runtime.md](references/headless-runtime.md)。
+- 确需证明画面、布局、动画或 UI 状态时读 [visual-evidence.md](references/visual-evidence.md)。
+- 启动失败、场景未就绪、运行错误、job 未终态、取证失败时读 [runtime-failures.md](references/runtime-failures.md)。

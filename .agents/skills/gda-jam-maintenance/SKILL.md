@@ -1,6 +1,6 @@
 ---
-name: gda-jam-maintenance
-description: "维护 GDA 仓库内的 game jam 与 e2e 测试资产、固定任务书和沙盒流程；涉及限时演练设计、examples 沙盒、验收清单时使用。"
+name: skills
+description: "维护仓库内 game jam/e2e 演练资产与固定任务书；“设计演练”“更新沙盒任务书”时使用；不处理用户限时交付。"
 ---
 
 # Jam 资产维护

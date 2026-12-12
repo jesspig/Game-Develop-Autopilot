@@ -562,12 +562,13 @@ function checkTree(label: string, files: Tree, contract: Contract, violations: V
     roots.add(book);
     const isSkillDoc = parts.length === 2 && parts[1] === "SKILL.md";
     const isReference = parts.length >= 3 && parts[1] === "references" && parts[2] !== undefined && parts[parts.length - 1].endsWith(".md");
-    if (!isSkillDoc && !isReference) {
+    const isAsset = parts.length >= 3 && parts[1] === "assets" && parts[2] !== undefined && parts[parts.length - 1].endsWith(".md");
+    if (!isSkillDoc && !isReference && !isAsset) {
       violations.push({
         file: `${label}/${relative}`,
         line: 1,
         rule: "unexpected-file",
-        message: "a book may only contain SKILL.md and references/*.md",
+        message: "a book may only contain SKILL.md, references/*.md and assets/*.md",
       });
       continue;
     }

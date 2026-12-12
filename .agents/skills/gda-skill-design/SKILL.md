@@ -1,11 +1,11 @@
 ---
-name: gda-skill-design
-description: "设计、拆分与校验 GDA 用户侧和维护侧技能册；涉及新增技能、改写 SKILL.md、frontmatter、描述触发、引用层级时使用。"
+name: skills
+description: "设计或改写 GDA 技能册；新增 skill、改 SKILL.md/frontmatter/描述触发/引用层级或“skill 触发不准”时使用；只管技能内容。"
 ---
 
 # 技能设计
 
-技能是可被精确触发的指令册，不是脚本容器。先明确触发语、非目标、输入输出，再写正文。
+技能是可被精确触发的指令册。先明确触发语、非目标、输入输出，再写正文。
 
 ## 结构规则
 

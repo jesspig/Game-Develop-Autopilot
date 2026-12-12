@@ -63,7 +63,7 @@ TEST(SkillsAsset, MatchesTheEmbeddedAssetDigests) {
   SkillAsset asset;
   std::string error;
   ASSERT_TRUE(load_skill_asset(skills_root, asset, error)) << error;
-  EXPECT_EQ(asset.files.size(), 12u);
+  EXPECT_EQ(asset.files.size(), 20u);
   EXPECT_FALSE(asset.version.empty());
 
   const std::string repo_root = gda::cli::platform::path_parent(skills_root);

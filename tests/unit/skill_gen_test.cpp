@@ -16,7 +16,7 @@ namespace {
 using namespace godot_autopilot::skill_gen;
 
 constexpr size_t kSkillCount = 6;
-constexpr size_t kSkillFileCount = 12;
+constexpr size_t kSkillFileCount = 20;
 const char *const kExpectedSkillNames[kSkillCount] = {
     "gda-bootstrap", "gda-command-composition", "gda-game-jam-delivery",
     "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations"};
@@ -277,8 +277,8 @@ bool contains_token(const std::string &text, const char *token) {
 }
 
 bool is_skill_aux_path(const std::string &path) {
-  if (starts_with(path, "references/")) {
-    return true;
+  if (starts_with(path, "references/") || starts_with(path, "assets/")) {
+    return ends_with(path, ".md");
   }
   return starts_with(path, "scripts/") && ends_with(path, ".mjs");
 }
@@ -347,7 +347,7 @@ TEST(SkillGenTest, FilesLayout) {
         << "files[0] must be SKILL.md: " << spec.name;
     for (size_t i = 1; i < spec.files.size(); ++i) {
       EXPECT_TRUE(is_skill_aux_path(spec.files[i].relative_path))
-          << spec.name << ": file path must start with 'references/' or 'scripts/': "
+          << spec.name << ": file path must start with 'references/', 'assets/' or 'scripts/': "
           << spec.files[i].relative_path;
     }
     for (const SkillFile &file : spec.files) {
@@ -523,7 +523,7 @@ TEST(SkillGenTest, EverySkillHasSkillMd) {
         << "files[0] must be SKILL.md: " << spec.name;
     for (size_t i = 1; i < spec.files.size(); ++i) {
       EXPECT_TRUE(is_skill_aux_path(spec.files[i].relative_path))
-          << spec.name << ": auxiliary file must be under references/: "
+          << spec.name << ": auxiliary file must be under references/ or assets/: "
           << spec.files[i].relative_path;
     }
   }
