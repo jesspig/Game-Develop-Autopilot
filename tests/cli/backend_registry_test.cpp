@@ -19,14 +19,17 @@ TEST(BackendRegistry, OnlyGodotRegistered) {
   EXPECT_EQ(gda::cli::backends::find_backend("blender"), nullptr);
 }
 
-TEST(BackendRegistry, DescribeIncludesAllDimensions) {
+TEST(BackendRegistry, DescribeIncludesResolvableDimensionsOnly) {
   const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
   ASSERT_NE(backend, nullptr);
   const gda::cli::model::JsonValue doc = gda::cli::backends::describe_json(*backend);
   ASSERT_TRUE(doc.is_object());
   const gda::cli::model::JsonValue* dims = doc.find("ref_dimensions");
   ASSERT_NE(dims, nullptr);
-  EXPECT_EQ(dims->size(), gda::cli::spec::kRefDimensionCount);
+  ASSERT_TRUE(dims->is_array());
+  ASSERT_EQ(dims->size(), 2u);
+  EXPECT_EQ(dims->items()[0].as_string(), "scene");
+  EXPECT_EQ(dims->items()[1].as_string(), "singleton");
 }
 
 TEST(BackendRegistry, EnvironmentOverride) {

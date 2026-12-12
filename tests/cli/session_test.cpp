@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "app/native.hpp"
 #include "platform/net.hpp"
 #include "services/session/session.hpp"
 #include "services/session/socket_channel.hpp"
@@ -251,4 +253,66 @@ TEST(SessionSocket, AuthenticatesAndExchangesFramesOverLoopback) {
   session.close();
   gda::cli::platform::net_close(peer);
   gda::cli::platform::net_close(listener);
+}
+
+namespace {
+
+std::string request_id_from(const std::string& frame) {
+  const std::string key = "\"id\":\"";
+  const std::size_t begin = frame.find(key);
+  if (begin == std::string::npos) return std::string();
+  const std::size_t start = begin + key.size();
+  const std::size_t end = frame.find('"', start);
+  if (end == std::string::npos) return std::string();
+  return frame.substr(start, end - start);
+}
+
+class NativeResponseChannel : public Channel {
+ public:
+  std::string response_template;
+  std::vector<std::string> script;
+
+  bool write_all(std::string_view bytes, std::string& error) override {
+    error.clear();
+    const std::string text(bytes);
+    if (text.find("\"kind\":\"request\"") == std::string::npos) return true;
+    std::string response = response_template;
+    const std::string id = request_id_from(text);
+    const std::size_t placeholder = response.find("{id}");
+    if (placeholder != std::string::npos) response.replace(placeholder, 4, id);
+    script.push_back(encode_frame(response));
+    return true;
+  }
+
+  bool read_some(std::string& out, int timeout_millis, bool& peer_closed, std::string& error) override {
+    error.clear();
+    peer_closed = false;
+    (void)timeout_millis;
+    if (script.empty()) {
+      out.clear();
+      return true;
+    }
+    out = script.front();
+    script.erase(script.begin());
+    return true;
+  }
+
+  void close() override {}
+};
+
+}  // namespace
+
+TEST(NativeCall, MarksRequestSentWhenResultIsMalformed) {
+  gda::cli::app::ChannelFactory factory = [](const Endpoint&, int, std::string&) -> std::unique_ptr<Channel> {
+    std::unique_ptr<NativeResponseChannel> channel(new NativeResponseChannel());
+    channel->script.push_back(frame_of(kAuthOk));
+    channel->response_template =
+        "{\"v\":1,\"kind\":\"response\",\"id\":\"r-{id}\",\"status\":\"ok\",\"params\":[]}";
+    return channel;
+  };
+  const gda::cli::app::NativeCall call =
+      gda::cli::app::native_call(tcp_endpoint(), "call.start", {}, "instance-1", 100, factory);
+  EXPECT_FALSE(call.ok);
+  EXPECT_TRUE(call.request_sent);
+  EXPECT_NE(call.message.find("malformed"), std::string::npos);
 }

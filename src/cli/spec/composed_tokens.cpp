@@ -1,6 +1,7 @@
 #include "spec/composed_tokens.hpp"
 
 #include "backends/backend.hpp"
+#include "backends/variant_bridge.hpp"
 
 #include "model/json_parse.hpp"
 
@@ -63,6 +64,24 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
         plan.backend = text;
         continue;
       }
+      if (name == "type-hint") {
+        if (text.empty()) { result.error = "missing value for --type-hint"; return result; }
+        if (!backends::is_variant_type(text)) {
+          result.error = "unknown variant type: " + text;
+          result.suggestion = "run gda commands for supported type hints";
+          return result;
+        }
+        plan.type_hint = text;
+        continue;
+      }
+      if (name == "args") {
+        std::string error;
+        if (!model::parse_json(text, plan.call_args, error) || !plan.call_args.is_array()) {
+          result.error = "invalid JSON array for --args: " + (error.empty() ? "expected a JSON array" : error);
+          return result;
+        }
+        continue;
+      }
       if (is_ref_dimension(name)) {
         if (text.empty()) { result.error = "missing value for --" + name; return result; }
         plan.ref.dimension = name;
@@ -117,6 +136,14 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
     result.error = "backend " + plan.backend + " does not support " + verb_name(plan.verb) + " on " + plan.ref.dimension;
     result.suggestion = "run gda driver describe --backend " + effective_backend;
     return result;
+  }
+  if (!plan.type_hint.empty() && !plan.value.is_null()) {
+    std::string text;
+    std::string error;
+    if (!backends::json_to_variant_text(plan.value, plan.type_hint, text, error)) {
+      result.error = error;
+      return result;
+    }
   }
   result.ok = true;
   result.plan = std::move(plan);
