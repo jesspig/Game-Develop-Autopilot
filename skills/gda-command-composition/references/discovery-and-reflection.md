@@ -1,0 +1,25 @@
+# 发现与反射
+
+## 先看现场契约
+
+`gda commands --format json` 是当前命令面的唯一契约来源；命令动词、维度、flag、action 以它为准。`gda list --docs` 用于诊断与文档入口，不用于替代命令契约。
+
+## 反射路径
+
+- `gda list --class <class> --what methods` 查类方法。
+- `gda list --class <class> --what properties` 查属性。
+- `gda list --singleton <name> ...` 查单例能力。
+- `gda list --group <name> ...` 查分组能力。
+- `gda list --monitor ...`、`gda list --logs ...` 查运行期诊断数据。
+
+反射结果只用来构造调用，不写死到技能正文；类名、方法名、成员名必须来自当前工程与引擎版本。
+
+## call 逃生口
+
+`gda call ...` 用于组合动词无法表达、但已通过反射确认存在的引擎能力。它不是默认入口。使用前记录：发现来源、目标实例、参数结构、副作用、读回方式。
+
+## 不要做
+
+- 不猜测成员名或维度名；
+- 不把一次反射结果当成所有工程都适用；
+- 不用通用 `call` 绕过只读发现与确认门。

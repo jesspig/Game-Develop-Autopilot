@@ -15,11 +15,11 @@ namespace {
 
 using namespace godot_autopilot::skill_gen;
 
-constexpr size_t kSkillCount = 5;
-constexpr size_t kSkillFileCount = 28;
+constexpr size_t kSkillCount = 6;
+constexpr size_t kSkillFileCount = 20;
 const char *const kExpectedSkillNames[kSkillCount] = {
-    "gda-runtime-debug", "gda-scene-script", "gda-tooling-cli",
-    "gda-workflow-safety", "game-develop-autopilot"};
+    "gda-bootstrap", "gda-command-composition", "gda-game-jam-delivery",
+    "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations"};
 
 const char *const kManualWhitelist[] = {
     "default_backend", "get_method_list", "get_property_list", "get_signal_list", "api_call", "api_list", "callv", "set_indexed", "get_indexed",
@@ -277,8 +277,8 @@ bool contains_token(const std::string &text, const char *token) {
 }
 
 bool is_skill_aux_path(const std::string &path) {
-  if (starts_with(path, "references/")) {
-    return true;
+  if (starts_with(path, "references/") || starts_with(path, "assets/")) {
+    return ends_with(path, ".md");
   }
   return starts_with(path, "scripts/") && ends_with(path, ".mjs");
 }
@@ -347,7 +347,7 @@ TEST(SkillGenTest, FilesLayout) {
         << "files[0] must be SKILL.md: " << spec.name;
     for (size_t i = 1; i < spec.files.size(); ++i) {
       EXPECT_TRUE(is_skill_aux_path(spec.files[i].relative_path))
-          << spec.name << ": file path must start with 'references/' or 'scripts/': "
+          << spec.name << ": file path must start with 'references/', 'assets/' or 'scripts/': "
           << spec.files[i].relative_path;
     }
     for (const SkillFile &file : spec.files) {
@@ -445,19 +445,21 @@ TEST(SkillGenTest, SkillBooksDescribeCliDiscovery) {
   const std::vector<SkillSpec> all = all_skills();
   const SkillSpec *entry_skill = nullptr;
   for (const SkillSpec &spec : all) {
-    if (spec.name == "game-develop-autopilot") {
+    if (spec.name == "gda-bootstrap") {
       entry_skill = &spec;
     }
   }
   ASSERT_NE(entry_skill, nullptr);
   ASSERT_FALSE(entry_skill->files.empty());
   const std::string &body = entry_skill->files[0].body;
-  EXPECT_NE(body.find("gda list"), std::string::npos);
-  EXPECT_NE(body.find("gda list"), std::string::npos);
-  EXPECT_NE(body.find("gda list"), std::string::npos);
-  EXPECT_NE(body.find("gda call"), std::string::npos);
-  EXPECT_NE(body.find("confirmation_required"), std::string::npos);
+  EXPECT_NE(body.find("gda --version"), std::string::npos);
+  EXPECT_NE(body.find("gda commands --format json"), std::string::npos);
+  EXPECT_NE(body.find("surface=composed"), std::string::npos);
+  EXPECT_NE(body.find("aliases=[]"), std::string::npos);
+  EXPECT_NE(body.find("gda driver list"), std::string::npos);
   EXPECT_NE(body.find("--confirm"), std::string::npos);
+  EXPECT_NE(body.find("confirmation_required"), std::string::npos);
+  EXPECT_NE(body.find("request_sent=false"), std::string::npos);
 }
 
 TEST(SkillGenTest, CliChannelContract) {
@@ -468,11 +470,11 @@ TEST(SkillGenTest, CliChannelContract) {
     EXPECT_TRUE(body.find("Game Develop Autopilot") != std::string::npos ||
                 contains_ci_token(body, "GDA"))
         << spec.name << ": SKILL.md must declare the Game Develop Autopilot (GDA) identity";
-    if (spec.name == "game-develop-autopilot") {
+    if (spec.name == "gda-bootstrap") {
       EXPECT_TRUE(contains_ci_token(body, "gda"))
           << spec.name << ": SKILL.md must mention the gda CLI channel";
-      EXPECT_NE(body.find("gda list"), std::string::npos);
-      EXPECT_NE(body.find("gda call"), std::string::npos);
+      EXPECT_NE(body.find("gda --version"), std::string::npos);
+      EXPECT_NE(body.find("gda commands --format json"), std::string::npos);
     }
     for (const SkillFile &file : spec.files) {
       if (!ends_with(file.relative_path, ".md")) {
@@ -521,7 +523,7 @@ TEST(SkillGenTest, EverySkillHasSkillMd) {
         << "files[0] must be SKILL.md: " << spec.name;
     for (size_t i = 1; i < spec.files.size(); ++i) {
       EXPECT_TRUE(is_skill_aux_path(spec.files[i].relative_path))
-          << spec.name << ": auxiliary file must be under references/: "
+          << spec.name << ": auxiliary file must be under references/ or assets/: "
           << spec.files[i].relative_path;
     }
   }
@@ -537,9 +539,7 @@ const char *const kMcpTokens[] = {
 const char *const kDriftTokens[] = {
     "252", "253", "325", "0.4.x", "0.6.x", "0.4.0", "0.6.0"};
 
-const char *const kRecipeIds[] = {
-    "bootstrap", "scene-script", "asset-pipeline", "playtest-debug",
-    "safe-refactor", "error-recovery", "skills-sync", "long-task"};
+const char *const kRecipeIds[] = {};
 
 std::set<std::string> extract_action_values(const std::string &text) {
   std::set<std::string> found;
@@ -650,13 +650,14 @@ TEST(SkillGenTest, SkillBooksContainNoDriftFacts) {
 
 TEST(SkillGenTest, EntryCardCliOnlyContract) {
   const char *const required[] = {
-      "gda driver list", "gda list", "gda list", "gda list",
-      "gda call", "--confirm", "confirmation_required", "gda list --docs",
-      "gda watch"};
+      "gda --version", "gda commands --format json", "surface=composed",
+      "aliases=[]", "gda driver list", "gda driver describe", "gda driver status",
+      "--backend", "--args-file", "--confirm", "confirmation_required",
+      "request_sent=false", "gda list --docs", "gda watch", "headless-first"};
   const std::vector<SkillSpec> all = all_skills();
   const SkillSpec *entry = nullptr;
   for (const SkillSpec &spec : all) {
-    if (spec.name == "game-develop-autopilot") {
+    if (spec.name == "gda-bootstrap") {
       entry = &spec;
     }
   }

@@ -459,7 +459,7 @@ set_tests_properties(
     PROPERTIES LABELS "guard")
 
 # engine 层只注册 headless smoke；不提供 GUI 模式。
-# 设置 GDA_GODOT_BIN 时注册真实 smoke，否则保留一条禁用条目。
+# 设置 GDA_GODOT_BIN 时注册真实 smoke，否则不注册占位测试。
 if(DEFINED ENV{GDA_GODOT_BIN})
     add_test(NAME engine_smoke
         COMMAND ${GDA_BUN_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/engine/smoke.ts
@@ -468,8 +468,4 @@ if(DEFINED ENV{GDA_GODOT_BIN})
             --project ${CMAKE_SOURCE_DIR}/tests/engine/project
             --report ${CMAKE_BINARY_DIR}/engine-report.json)
     set_tests_properties(engine_smoke PROPERTIES LABELS "engine;integration" TIMEOUT 900)
-else()
-    add_test(NAME engine_smoke_manual
-        COMMAND ${CMAKE_COMMAND} -E echo "[engine] skipped: set GDA_GODOT_BIN to run the real Godot headless smoke")
-    set_tests_properties(engine_smoke_manual PROPERTIES LABELS "engine;integration" DISABLED TRUE)
 endif()

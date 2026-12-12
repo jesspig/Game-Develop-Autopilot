@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const SKILL_COUNT = 5;
+const SKILL_COUNT = 6;
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_NAME_LEN = 64;
 const MAX_DESCRIPTION_LEN = 1024;
@@ -354,7 +354,7 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
         continue;
       }
       if (isDirectory(sub)) {
-        if (subName !== "references" && subName !== "scripts") {
+        if (subName !== "references" && subName !== "scripts" && subName !== "assets") {
           errors.push(`${label}: 未知子目录: ${pyRepr(subName)}`);
           filesOk = false;
           continue;
@@ -366,7 +366,7 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
             const item = path.join(dir, itemName);
             const relative = `${subName}/${prefix}${itemName}`;
             if (isDirectory(item)) {
-              if (subName !== "references") {
+              if (subName === "scripts") {
                 errors.push(`${label}/${relative}: 不允许嵌套目录`);
                 filesOk = false;
                 continue;
@@ -379,7 +379,7 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
               filesOk = false;
               continue;
             }
-            if (subName === "references") {
+            if (subName === "references" || subName === "assets") {
               if (!itemName.endsWith(".md")) {
                 errors.push(`${label}: ${relative} 须为 .md 文件`);
                 filesOk = false;

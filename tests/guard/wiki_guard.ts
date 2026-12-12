@@ -63,7 +63,6 @@ const HISTORICAL_REFERENCES: Array<{ path: string; reason: string }> = [
   { path: "examples/e2e/jam.json", reason: "按需生成的示例产物" },
   { path: "scripts/cmake_ops.py", reason: "已删除的 Python 构建脚本" },
   { path: "scripts/test_package_integrity.py", reason: "已删除的 Python 脚本" },
-  { path: "skills/game-develop-autopilot-runtime/references/debug-paths.md", reason: "已删除的技能书页面" },
   { path: "tests/config/26_user_tools_code_mode.json", reason: "已删除的 L2 用例配置" },
   { path: "tests/guard/main_thread_guard.py", reason: "已迁移到 TypeScript 的旧守卫" },
   { path: "tests/integration/mcp_test_client.cpp", reason: "已删除的 MCP 测试客户端" },
