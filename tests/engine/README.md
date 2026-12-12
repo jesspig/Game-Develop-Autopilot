@@ -69,3 +69,5 @@ bun tests/engine/smoke.ts \
 - 游戏侧错误计数一律看增量（watermark / count 变化），不依赖绝对计数：Godot 4.7.2 启动期的 root certificate store 错误会使绝对值漂移。
 
 CI：`logic` 作业在 Linux headless 跑完整逻辑链；不设 GUI 作业。固定同一 Godot 版本与缓存 key，保存日志、trace 与断言报告为 artifact。
+
+CTest 仅在设置 `GDA_GODOT_BIN` 时注册真实 `engine_smoke`；未设置时不注册占位测试。手动运行按上方命令执行。
