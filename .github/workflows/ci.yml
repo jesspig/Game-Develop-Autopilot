@@ -241,6 +241,9 @@ jobs:
       - name: Test inventory guard
         run: bun tests/guard/test_inventory_guard.ts --preset debug
 
+      - name: CLI golden compare
+        run: bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp
+
   gcp-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 20
