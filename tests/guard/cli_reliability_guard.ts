@@ -11,6 +11,8 @@ const NET = "src/cli/platform/net_posix.cpp";
 const CACHE = "src/cli/services/store/cache.cpp";
 const CACHE_HPP = "src/cli/services/store/cache.hpp";
 const DRIVER = "src/cli/app/commands/driver.cpp";
+const SMOKE = "tests/engine/smoke.ts";
+const WORKFLOW = ".github/workflows/engine-smoke.yml";
 
 function readText(root: string, relative: string): string {
   return decodeUtf8Strict(readBytes(path.join(root, ...relative.split("/"))));
@@ -29,6 +31,8 @@ function check(root: string): Diagnostics {
   const cache = readText(root, CACHE);
   const cacheHeader = readText(root, CACHE_HPP);
   const driver = readText(root, DRIVER);
+  const smoke = readText(root, SMOKE);
+  const workflow = readText(root, WORKFLOW);
   if (/mt19937|random_device/.test(request)) errors.push(REQUEST + ": traceparent still uses a non-cryptographic engine");
   if (!/crypto_random_bytes/.test(request)) errors.push(REQUEST + ": no cryptographic random source");
   if (!/runtime_error/.test(request)) errors.push(REQUEST + ": random source failure is not surfaced");
@@ -40,6 +44,9 @@ function check(root: string): Diagnostics {
   if (/error == 0 && response.error_message.empty/.test(request)) errors.push(REQUEST + ": response failure still depends on non-contract fields");
   if (!/status == "ok" || response.status == "pending"/.test(request)) errors.push(REQUEST + ": response status is not classified by contract");
   if (!/unknown backend/.test(driver)) errors.push(DRIVER + ": unknown backend is silently accepted");
+  if (/--mode\s+(?!"event")/.test(smoke)) errors.push(SMOKE + ": smoke must not expose --mode");
+  if (!/headless-only/.test(smoke)) errors.push(SMOKE + ": headless-only contract missing");
+  if (/mode gui|--mode gui|screenshot only|name: gui/.test(workflow)) errors.push(WORKFLOW + ": GUI smoke job must not be registered");
   return errors;
 }
 
@@ -69,6 +76,8 @@ function sample(root: string): string {
   ].join(String.fromCharCode(10)));
   writeText(root, CACHE_HPP, `std::string error;`);
   writeText(root, DRIVER, `return report_failure(context, "unknown backend: " + name);`);
+  writeText(root, SMOKE, `smoke is headless-only`);
+  writeText(root, WORKFLOW, `name: logic (Linux, headless)`);
   return root;
 }
 
@@ -87,6 +96,8 @@ function selfTest(): number {
       ["bytes", CACHE, `bytes += static_cast<double>(text.size());`, "binary file size"],
       ["status", REQUEST, `if (response.error == 0 && response.error_message.empty()) return false;`, "contract"],
       ["backend", DRIVER, `if (find_backend(name) == nullptr) return true;`, "unknown backend"],
+      ["smoke_mode", SMOKE, `--mode other`, "--mode"],
+      ["workflow_gui", WORKFLOW, `name: gui (Windows, screenshot only)`, "GUI smoke job"],
     ];
     for (const [name, file, text, marker] of cases) {
       const dir = sample(path.join(temp, name));
