@@ -73,7 +73,7 @@ resource: src/
 
 ## 守卫（guards）
 
-守卫是「不靠人自觉」的静态门禁，全部在 ctest 阶段判定（**编译通过不等于守住**）。`-L guard` 标签下当前 **34 项 = 17 个常规守卫 + 17 个自测项**（`*_guard_self_test` 以注入违规样本验证守卫自身能报错）；另有 `cli_contract` / `cli_unit`（`cli` 标签）与 `contract_fixture_guard` 及其自测（`gcp_contract` 标签）。完整判定细节见 [tests.md](tests.md)「守卫与脚本项」：
+守卫是「不靠人自觉」的静态门禁，全部在 ctest 阶段判定（**编译通过不等于守住**）。`-L guard` 标签下当前 **40 项 = 20 个常规守卫 + 20 个自测项**（`*_guard_self_test` 以注入违规样本验证守卫自身能报错）；另有 `cli_contract` / `cli_unit`（`cli` 标签）与 `contract_fixture_guard` 及其自测（`gcp_contract` 标签）。完整判定细节见 [tests.md](tests.md)「守卫与脚本项」：
 
 | 守卫 | 载体 | 守住什么 |
 |---|---|---|
@@ -94,6 +94,7 @@ resource: src/
 | `cross_language_contract_guard` | `tests/guard/cross_language_contract_guard.ts` | C++ 错误码表 / CLI 退出码 / fixture 错误码 / 协议版本跨语言一致 |
 | `test_inventory_guard` | `tests/guard/test_inventory_guard.ts` | ctest 注册点不下降、分层计数之和等于总数 |
 | `wiki_guard` | `tests/guard/wiki_guard.ts` | 知识库路径引用、数值核算总表、发布说明相对链接与工具页口径 |
+| `agent_text_guard` | `tests/guard/agent_text_guard.ts` | 面向代理文本治理：`AGENTS.md` 预算与指针、`.agents/skills` frontmatter/布局/预算/一层链接、两技能树隔离、禁复活 `execute_sync` |
 
 **新增守卫的命名与登记约定**：
 
