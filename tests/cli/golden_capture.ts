@@ -56,6 +56,14 @@ interface SourceManifest {
   };
 }
 
+interface ComposedManifest {
+  data: {
+    surface: string;
+    commands: string[];
+    contract?: { groups: string[] };
+  };
+}
+
 interface GoldenCase {
   id: string;
   kind: string;
@@ -198,6 +206,39 @@ function buildCases(manifest: SourceManifest): { cases: GoldenCase[]; topLevel: 
   return { cases, topLevel };
 }
 
+function isComposed(source: SourceManifest | ComposedManifest): source is ComposedManifest {
+  return (source as ComposedManifest).data.surface === "composed";
+}
+
+function buildComposedCases(): { cases: GoldenCase[]; topLevel: string[] } {
+  const topLevel = [
+    "commands", "driver", "get", "set", "list", "call", "signal",
+    "tree", "resource", "file", "exec", "txn", "watch",
+  ];
+  const cases: GoldenCase[] = [
+    { id: "root.version", kind: "root.version", argv: ["--version"] },
+    { id: "root.help", kind: "root.help", argv: ["--help"] },
+    { id: "root.commands-json", kind: "root.manifest", argv: ["commands", "--json"] },
+    { id: "driver.list", kind: "command.base", argv: ["driver", "list"] },
+    { id: "driver.describe", kind: "command.base", argv: ["driver", "describe"] },
+    { id: "driver.status", kind: "command.base", argv: ["driver", "status"] },
+    { id: "get.scene", kind: "command.base", argv: ["get", "--scene", "Level/Player", "--property", "position"] },
+    { id: "set.needs-confirm", kind: "command.base", argv: ["set", "--scene", "Level/Player", "--property", "visible", "--value", "false"] },
+    { id: "set.confirmed", kind: "command.base", argv: ["set", "--scene", "Level/Player", "--property", "visible", "--value", "false", "--confirm"] },
+    { id: "call.args", kind: "command.base", argv: ["call", "--scene", "Level/Player", "--method", "do_work", "--args", "[1,2]", "--confirm"] },
+    { id: "variant.pretty.driver.status", kind: "variant.pretty", argv: ["driver", "status", "--pretty"] },
+    { id: "variant.raw.driver.status", kind: "variant.raw", argv: ["driver", "status", "--raw"] },
+    { id: "err.unknown-verb", kind: "error.path", argv: ["nosuchverb", "--scene", "X"] },
+    { id: "err.missing-ref", kind: "error.path", argv: ["get"] },
+    { id: "err.unknown-backend", kind: "error.path", argv: ["get", "--backend", "blender", "--scene", "X"] },
+    { id: "err.unknown-dimension", kind: "error.path", argv: ["get", "--unknown-dimension", "x"] },
+    { id: "err.unsupported-dimension", kind: "error.path", argv: ["get", "--memory", "1"] },
+    { id: "err.bad-type-hint", kind: "error.path", argv: ["set", "--scene", "X", "--property", "p", "--value", "1", "--type-hint", "NoSuchType", "--confirm"] },
+    { id: "err.unknown-flag", kind: "error.path", argv: ["get", "--scene", "X", "--nope"] },
+  ];
+  return { cases, topLevel };
+}
+
 function countKinds(records: GoldenRecord[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const record of records) counts[record.kind] = (counts[record.kind] ?? 0) + 1;
@@ -215,14 +256,14 @@ function readCliVersion(runner: Runner, timeoutMs: number): string {
   }
 }
 
-function readSourceManifest(runner: Runner, timeoutMs: number): SourceManifest {
+function readSourceManifest(runner: Runner, timeoutMs: number): SourceManifest | ComposedManifest {
   const isolation = createIsolation("manifest");
   try {
     const result = runCase(runner, isolation, ["commands", "--json"], timeoutMs);
     if (result.exit !== 0) {
       throw new Error("commands --json failed with exit " + String(result.exit) + ": " + result.stderr.slice(0, 400));
     }
-    return JSON.parse(result.stdout) as SourceManifest;
+    return JSON.parse(result.stdout) as SourceManifest | ComposedManifest;
   } finally {
     isolation.cleanup();
   }
@@ -257,7 +298,8 @@ function runAll(runner: Runner, cases: GoldenCase[], timeoutMs: number): { recor
 
 export function buildGolden(runner: Runner, out: string, timeoutMs: number, filter: string | null): GoldenManifest {
   const source = readSourceManifest(runner, timeoutMs);
-  const built = buildCases(source);
+  const composed = isComposed(source);
+  const built = composed ? buildComposedCases() : buildCases(source);
   const selected = filter === null ? built.cases : built.cases.filter((item) => new RegExp(filter).test(item.id));
   const executed = runAll(runner, selected, timeoutMs);
   const records = executed.records.sort((a, b) => a.id.localeCompare(b.id));
@@ -268,15 +310,17 @@ export function buildGolden(runner: Runner, out: string, timeoutMs: number, filt
   const manifest: GoldenManifest = {
     schema_version: 1,
     generated_by: "tests/cli/golden_capture.ts",
-    source_cli: path.relative(ROOT, runner.prefixArgs[0] ?? "").split(path.sep).join("/"),
+    source_cli: path.relative(ROOT, runner.command).split(path.sep).join("/"),
     cli_version: readCliVersion(runner, timeoutMs),
-    group_count: source.data.group_count,
-    command_count: source.data.command_count,
+    group_count: composed ? (source.data.contract?.groups.length ?? 1) : source.data.group_count,
+    command_count: composed ? source.data.commands.length : source.data.command_count,
     case_count: records.length,
     top_level_count: built.topLevel.length,
     error_path_count: records.filter((record) => record.kind === "error.path").length,
     kinds: countKinds(records),
-    commands: source.data.commands.map((entry) => entry.path).sort((a, b) => a.localeCompare(b)),
+    commands: composed
+      ? [...(source.data.commands as string[])].sort((a, b) => a.localeCompare(b))
+      : source.data.commands.map((entry) => entry.path).sort((a, b) => a.localeCompare(b)),
     top_level: built.topLevel,
     unsafe_skipped: [...unsafe, ...executed.skipped],
     deferred: DEFERRED_ERROR_PATHS,

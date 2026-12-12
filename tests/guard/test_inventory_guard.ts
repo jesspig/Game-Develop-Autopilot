@@ -49,6 +49,30 @@ function collect(preset: string | null): Counts {
   return { total: ctestCount(preset, null), layers, groups };
 }
 
+function baselineErrors(baseline: Baseline): string[] {
+  const errors: string[] = [];
+  if (!Number.isFinite(baseline.total) || baseline.total <= 0) {
+    errors.push("baseline total is not a positive number");
+  }
+  let sum = 0;
+  for (const layer of LAYERS) {
+    const value = baseline.layers[layer.name];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      errors.push("baseline layer " + layer.name + " is not a non-negative number");
+      continue;
+    }
+    sum += value;
+  }
+  if (sum !== baseline.total) errors.push("baseline layer sum " + sum + " != total " + baseline.total);
+  for (const group of GROUPS) {
+    const value = baseline.groups[group.name];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      errors.push("baseline group " + group.name + " is not a non-negative number");
+    }
+  }
+  return errors;
+}
+
 function readBaseline(): Baseline {
   const parsed: unknown = JSON.parse(fs.readFileSync(BASELINE_FILE, "utf8"));
   if (parsed === null || typeof parsed !== "object") throw new Error("invalid test inventory baseline");
@@ -56,7 +80,14 @@ function readBaseline(): Baseline {
   if (typeof value.total !== "number" || value.layers === null || typeof value.layers !== "object" || value.groups === null || typeof value.groups !== "object") {
     throw new Error("invalid test inventory baseline shape");
   }
-  return { total: value.total, layers: value.layers as Record<string, number>, groups: value.groups as Record<string, number> };
+  const baseline: Baseline = {
+    total: value.total,
+    layers: value.layers as Record<string, number>,
+    groups: value.groups as Record<string, number>,
+  };
+  const errors = baselineErrors(baseline);
+  if (errors.length !== 0) throw new Error("invalid test inventory baseline: " + errors.join("; "));
+  return baseline;
 }
 
 function writeBaseline(counts: Counts): void {
@@ -146,7 +177,16 @@ function selfTest(): boolean {
     console.error("self-test recursion expectation failed: " + partition.join("; "));
     return false;
   }
-  console.log("self-test: baseline pass / deleted-case fail / conservation fail / recursion fail -> OK");
+  const corrupt: Baseline = {
+    total: baseline.total + 1,
+    layers: { ...baseline.layers },
+    groups: { ...baseline.groups },
+  };
+  if (!baselineErrors(corrupt).some((error) => error.includes("baseline layer sum 11 != total 12"))) {
+    console.error("self-test corrupted-baseline expectation failed");
+    return false;
+  }
+  console.log("self-test: baseline pass / deleted-case fail / conservation fail / recursion fail / corrupted-baseline fail -> OK");
   return true;
 }
 

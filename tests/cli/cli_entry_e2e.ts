@@ -86,8 +86,39 @@ const checks: Array<[string, (r: Result) => boolean, string]> = [
   ],
 ];
 
+const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, string>]> = [
+  [
+    "flag backend overrides invalid GDA_BACKEND",
+    ["get", "--backend", "godot", "--scene", "X", "--property", "p"],
+    (r) => r.code !== 3,
+    { GDA_BACKEND: "blender" },
+  ],
+  [
+    "invalid GDA_BACKEND without flag exits 3",
+    ["get", "--scene", "X", "--property", "p"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    { GDA_BACKEND: "blender" },
+  ],
+  [
+    "invalid flag backend exits 3 with envelope",
+    ["get", "--backend", "blender", "--scene", "X"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
+];
+
 let failed = 0;
 try {
+  for (const [name, argv, accept, extraEnv] of explicit) {
+    const result = await run(argv, extraEnv);
+    const ok = accept(result);
+    console.log((ok ? "PASS " : "FAIL ") + name + " [exit=" + result.code + "]");
+    if (!ok) {
+      failed++;
+      console.log("  stdout: " + result.out.trim());
+      console.log("  stderr: " + result.err.trim());
+    }
+  }
   for (const [name, accept, label] of checks) {
     const extra = label.includes("GDA_BACKEND") ? { GDA_BACKEND: "godot" } : {};
     const argv = label.includes("GDA_BACKEND")
