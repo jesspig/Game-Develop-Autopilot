@@ -62,6 +62,7 @@ bool plan_to_json(const InvocationPlan& plan, std::string& out, std::string& err
   member.set("name", model::JsonValue::string(plan.member.name));
   value.set("member", member);
   value.set("value", plan.value);
+  value.set("call_args", plan.call_args);
   value.set("type_hint", model::JsonValue::string(plan.type_hint));
   value.set("confirm", model::JsonValue::boolean(plan.confirm));
   model::JsonValue flags = model::JsonValue::array();
@@ -106,6 +107,8 @@ bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& e
   }
   const model::JsonValue* payload = value.find("value");
   if (payload != nullptr) parsed.value = *payload;
+  const model::JsonValue* call_args = value.find("call_args");
+  if (call_args != nullptr && call_args->is_array()) parsed.call_args = *call_args;
   const model::JsonValue* hint = value.find("type_hint");
   if (hint != nullptr && hint->is_string()) parsed.type_hint = hint->as_string();
   const model::JsonValue* confirm = value.find("confirm");

@@ -28,6 +28,7 @@ struct InvocationPlan {
   RefLocator ref;
   MemberSpec member;
   model::JsonValue value;
+  model::JsonValue call_args;
   std::string type_hint;
   std::vector<std::string> flags;
   bool confirm = false;

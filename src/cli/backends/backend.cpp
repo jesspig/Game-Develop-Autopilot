@@ -10,9 +10,7 @@ namespace {
 const CapabilitySet kGodotCapabilities = {
     true, true, true, true, true, true, true, true, true,
     {
-      "scene", "resource", "object-id", "memory", "class",
-      "singleton", "monitor", "group", "logs", "debugger",
-      "docs", "process"
+      "scene", "singleton"
     }};
 const BackendSpec kGodotBackend = {"godot", kGodotCapabilities};
 

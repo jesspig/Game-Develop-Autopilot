@@ -68,6 +68,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
     call.request_sent = session_error.request_sent;
     return call;
   }
+  call.request_sent = true;
   session.close();
   services::gcp::Response response;
   if (!services::gcp::parse_response(response_text, response)) {

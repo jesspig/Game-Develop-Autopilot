@@ -17,7 +17,7 @@ std::string method_for(const spec::InvocationPlan& plan) {
   using spec::Verb;
   switch (plan.verb) {
     case Verb::kGet: return "get";
-    case Verb::kSet: return "set";
+    case Verb::kSet: return plan.member.name.find('.') != std::string::npos ? "set_indexed" : "set";
     case Verb::kList: return "list";
     case Verb::kCall: return plan.member.name;
     case Verb::kSignal: return "emit_signal";
@@ -45,6 +45,7 @@ ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan) {
     call_args.push(model::JsonValue::string(plan.member.name));
   }
   if (!plan.value.is_null()) call_args.push(plan.value);
+  for (const model::JsonValue& item : plan.call_args.items()) call_args.push(item);
   for (const std::string& flag : plan.flags) call_args.push(model::JsonValue::string(flag));
   args.set("args", call_args);
   if (!plan.type_hint.empty()) args.set("type_hint", model::JsonValue::string(plan.type_hint));

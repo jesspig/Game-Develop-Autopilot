@@ -70,6 +70,20 @@ const checks: Array<[string, (r: Result) => boolean, string]> = [
     (r) => r.code !== 4,
     "gda set --scene Level/Player --property visible --value false --confirm",
   ],
+  [
+    "illegal type hint exits 3 with usage envelope",
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    "gda set --scene Level/Player --property visible --value false --type-hint NoSuchType --confirm",
+  ],
+  [
+    "driver describe reflects resolvable dimensions only",
+    (r) =>
+      r.code === 0 &&
+      r.out.includes('"scene"') &&
+      r.out.includes('"singleton"') &&
+      !r.out.includes('"monitor"'),
+    "gda driver describe",
+  ],
 ];
 
 let failed = 0;

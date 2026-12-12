@@ -72,3 +72,49 @@ TEST(ComposedTokens, ClassifiesHighRiskVerbs) {
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kList));
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kTree));
 }
+
+TEST(ComposedTokens, ParsesArgsIntoCallArgsNotValue) {
+  std::vector<std::string> argv = {"call", "--scene", "Level/Player", "--method", "find_children",
+                                   "--args", "[1,2,3]", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_TRUE(result.plan.value.is_null());
+  ASSERT_TRUE(result.plan.call_args.is_array());
+  ASSERT_EQ(result.plan.call_args.size(), 3u);
+  EXPECT_DOUBLE_EQ(result.plan.call_args.items()[0].as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(result.plan.call_args.items()[2].as_number(), 3.0);
+}
+
+TEST(ComposedTokens, RejectsNonArrayArgs) {
+  std::vector<std::string> argv = {"call", "--scene", "Level", "--method", "go",
+                                   "--args", "{\"x\":1}", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("--args"), std::string::npos);
+}
+
+TEST(ComposedTokens, ParsesValidTypeHintWithoutFlagPassthrough) {
+  std::vector<std::string> argv = {"set", "--scene", "Level", "--property", "visible",
+                                   "--value", "true", "--type-hint", "bool", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.plan.type_hint, "bool");
+  EXPECT_TRUE(result.plan.flags.empty());
+}
+
+TEST(ComposedTokens, RejectsIllegalTypeHint) {
+  std::vector<std::string> argv = {"set", "--scene", "Level", "--property", "visible",
+                                   "--value", "true", "--type-hint", "NoSuchType", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("NoSuchType"), std::string::npos);
+  EXPECT_TRUE(result.plan.flags.empty());
+}
+
+TEST(ComposedTokens, RejectsValueMismatchingTypeHint) {
+  std::vector<std::string> argv = {"set", "--scene", "Level", "--property", "visible",
+                                   "--value", "true", "--type-hint", "Vector2", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("Vector2"), std::string::npos);
+}

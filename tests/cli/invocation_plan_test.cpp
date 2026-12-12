@@ -26,6 +26,9 @@ TEST(InvocationPlan, JsonRoundTripPreservesIdentity) {
   plan.member.name = "find_children";
   plan.value = gda::cli::model::JsonValue::array();
   plan.value.push(gda::cli::model::JsonValue::string("Enemy*"));
+  plan.call_args = gda::cli::model::JsonValue::array();
+  plan.call_args.push(gda::cli::model::JsonValue::number(2.0));
+  plan.call_args.push(gda::cli::model::JsonValue::boolean(true));
   plan.type_hint = "Array";
   plan.confirm = true;
   plan.flags.push_back("--timeout=5");
@@ -42,6 +45,9 @@ TEST(InvocationPlan, JsonRoundTripPreservesIdentity) {
   EXPECT_EQ(parsed.ref.value, plan.ref.value);
   EXPECT_EQ(parsed.member.name, plan.member.name);
   EXPECT_EQ(parsed.value.size(), 1u);
+  ASSERT_EQ(parsed.call_args.size(), 2u);
+  EXPECT_DOUBLE_EQ(parsed.call_args.items()[0].as_number(), 2.0);
+  EXPECT_TRUE(parsed.call_args.items()[1].as_boolean());
   EXPECT_TRUE(parsed.confirm);
   ASSERT_EQ(parsed.flags.size(), 1u);
   EXPECT_EQ(parsed.flags[0], "--timeout=5");
