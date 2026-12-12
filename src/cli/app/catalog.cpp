@@ -223,7 +223,7 @@ bool read_offline_catalog(const std::string& cli_home, CatalogDocument& out, std
   const std::string file = catalog_path(cli_home);
   std::string text;
   if (!gda::cli::platform::fs_read_file(file, text, error)) {
-    error = "no offline catalog at " + file + " (run 'gda tool list' against a live instance first).";
+    error = "no offline catalog at " + file + ".";
     return false;
   }
   JsonValue document;

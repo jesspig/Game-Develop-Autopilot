@@ -250,7 +250,7 @@ TEST_F(TargetTest, ReportsUnknownInstance) {
   const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.message,
-            "unknown instance: missing-id (run 'gda editor list' to see running instances)");
+            "unknown instance: missing-id (run 'gda driver status' to check the default backend)");
 }
 
 TEST_F(TargetTest, ReportsStaleInstance) {
@@ -267,8 +267,8 @@ TEST_F(TargetTest, ReportsStaleInstance) {
   const TargetResult result = resolve_native_target(selector, context, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.message,
-            "stale instance cli-dead (pid 2147483646) is no longer running; run 'gda editor list' and select a "
-            "live instance.");
+            "stale instance cli-dead (pid 2147483646) is no longer running; run 'gda driver status' to check the "
+            "default backend.");
 }
 
 TEST_F(TargetTest, RejectsAmbiguousProject) {
