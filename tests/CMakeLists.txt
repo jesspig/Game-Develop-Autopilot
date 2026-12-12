@@ -404,6 +404,14 @@ add_test(NAME skills_guard_self_test
             --root "${CMAKE_SOURCE_DIR}" --self-test --exe "$<TARGET_FILE:gda_cli>")
 set_tests_properties(skills_guard skills_guard_self_test PROPERTIES LABELS "guard")
 
+add_test(NAME agent_text_guard
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/agent_text_guard.ts"
+            --root "${CMAKE_SOURCE_DIR}")
+add_test(NAME agent_text_guard_self_test
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/agent_text_guard.ts"
+            --root "${CMAKE_SOURCE_DIR}" --self-test)
+set_tests_properties(agent_text_guard agent_text_guard_self_test PROPERTIES LABELS "guard")
+
 # --- ctest: guard self-tests (built-in negative samples, --self-test mode) ---
 add_test(NAME migration_guard_self_test
     COMMAND ${CMAKE_COMMAND}
