@@ -14,6 +14,10 @@ resource: src/
 
 本文汇总代码中实际体现的工程约定（与 [overview.md](overview.md)、[AGENTS.md](../../AGENTS.md) 互为参照）。安全边界与并发生命周期以 [T0 安全边界与并发契约](security_contract.md) 为准。
 
+## 运行模式
+
+- headless-first：除截图等视觉取证外，开发、测试、harness 与环境装配不得启动 GUI；某功能在 headless 下不可用应视为设计缺陷，不得以 GUI 模式绕过。
+
 ## 命名体系
 
 - **命名空间**：`godot_autopilot`（工具子命名空间 `<模块>_ops`，如 `godot_autopilot::scene_ops`）

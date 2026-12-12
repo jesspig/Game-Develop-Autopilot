@@ -33,7 +33,7 @@ const USAGE = [
   "  jam e2e                  [--reset] [--theme <id|theme>] [--json]",
   "  jam list                 [--projects] [--json]",
   "  jam index                [--json]",
-  "  harness setup            --project <dir> [--headless]",
+  "  harness setup            --project <dir> (headless)",
   "  harness coverage         --round <dir> [--trace <path>] [--json]",
   "  harness digest           --round <dir> [--json]",
   "  tui",
@@ -260,18 +260,16 @@ function readOptionValue(args: string[], index: number, flag: string, label: str
 
 export function parseHarnessSetup(args: string[]): HarnessSetupOptions {
   let project: string | null = null;
-  let headless = false;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === "--headless") headless = true;
-    else if (arg === "--project") {
+    if (arg === "--project") {
       if (project !== null) throw new UsageError("harness setup: --project may be given only once");
       project = readOptionValue(args, index, arg, "harness setup");
       index += 1;
     } else throw new UsageError(`harness setup: unrecognized argument: ${arg}`);
   }
   if (project === null) throw new UsageError("harness setup: --project <dir> is required");
-  return { project, headless };
+  return { project };
 }
 
 export function parseHarnessCoverage(args: string[]): HarnessCoverageOptions {

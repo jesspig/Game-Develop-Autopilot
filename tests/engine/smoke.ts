@@ -28,7 +28,7 @@ interface Options {
   cliRunner?: string;
   project: string;
   report: string;
-  mode: "headless" | "gui";
+  mode: "headless";
   lib?: string;
   exportPreset?: string;
   timeoutSec: number;
@@ -82,7 +82,7 @@ interface Report {
 }
 
 function parseArgs(argv: string[]): Options {
-  const usage = "usage: smoke.ts --godot <path> --cli <path> [--cli-runner <exe>] --project <dir> [--lib <path>] [--report <file>] [--mode headless|gui] [--export-preset <name>] [--timeout <sec>]";
+  const usage = "usage: smoke.ts --godot <path> --cli <path> [--cli-runner <exe>] --project <dir> [--lib <path>] [--report <file>] [--export-preset <name>] [--timeout <sec>]";
   const get = (name: string): string | undefined => {
     const prefix = "--" + name + "=";
     const eq = argv.findIndex((arg) => arg.startsWith(prefix));
@@ -94,8 +94,8 @@ function parseArgs(argv: string[]): Options {
   const cli = get("cli");
   const project = get("project");
   if (godot === undefined || cli === undefined || project === undefined) throw new Error(usage);
-  const mode = get("mode") ?? "headless";
-  if (mode !== "headless" && mode !== "gui") throw new Error("--mode must be headless or gui");
+  if (get("mode") !== undefined) throw new Error("smoke is headless-only");
+  const mode = "headless" as const;
   const timeoutText = get("timeout") ?? "90";
   const timeoutSec = Number(timeoutText);
   if (!Number.isFinite(timeoutSec) || timeoutSec <= 0) throw new Error("--timeout must be a positive number");
@@ -280,7 +280,6 @@ class Runner {
   readonly warnings: string[] = [];
   readonly artifacts: Record<string, string> = {};
   abort = false;
-  gameBridgeAvailable = true;
   editorPid = 0;
   editorDied = false;
   editorDeathReason = "";
@@ -524,8 +523,7 @@ class Runner {
     if (this.abort) return;
 
     const start = await this.step("editor_start", "启动编辑器", "gda start 在 60s 内注册插件实例并返回 id/pid/port", () => {
-      const startArgs = ["start", "--godot", o.godot, "--wait", "60"];
-      if (o.mode === "headless") startArgs.push("--headless");
+      const startArgs = ["start", "--godot", o.godot, "--wait", "60", "--headless"];
       const result = this.cli(startArgs, START_TIMEOUT_MS);
       const json = parseJson(result.stdout);
       const pid = numberFrom(field(json, "pid"));
@@ -539,7 +537,7 @@ class Runner {
         stderr: result.stderr,
       };
     });
-    this.setCommand("editor_start", "gda start --godot <path> --wait 60 --project <dir> (--headless when mode=headless)");
+    this.setCommand("editor_start", "gda start --godot <path> --wait 60 --project <dir> --headless");
     if (start.status === "fail") {
       this.report.failure = "editor_start failed; downstream engine steps were skipped";
       return;
@@ -671,13 +669,11 @@ class Runner {
       const extensionResponded = deepScalar(statusPayload, ["extension_responded"]) === true;
       const ok = started.code === 0 && envelopeOk(playJson) && isPlaying === true &&
         status.code === 0 && envelopeOk(statusJson) && readySessions > 0 && extensionResponded;
-      if (!ok && o.mode === "headless") {
-        this.gameBridgeAvailable = false;
+      if (!ok) {
         return {
           observed: { play: toolPayload(playJson) ?? playJson, status: toolPayload(statusJson) ?? statusJson },
-          ok: null,
-          status: "skip",
-          error: "headless game bridge unavailable; GUI smoke covers the game domain",
+          ok,
+          error: ok ? undefined : "play: " + failText(started) + " | status: " + failText(status),
           stdout: started.stdout,
           stderr: started.stderr + "\n" + status.stderr,
         };
@@ -699,9 +695,6 @@ class Runner {
     ].join("\n");
     await this.step("game_probe", "游戏内探针快照", "probe_snapshot 返回 marker 与数值型 frames_seen", async () => {
       if (this.editorDied) return this.deadOutcome();
-      if (!this.gameBridgeAvailable && o.mode === "headless") {
-        return { observed: "skipped: headless game bridge unavailable", ok: null, status: "skip", error: "GUI smoke covers the game domain" };
-      }
       const attempt = async () => this.evaluateScript(probeSource);
       const probe = await this.pollUntil(PROBE_TIMEOUT_MS, attempt, (value) => {
         const marker = deepField(value.payload, "marker");
@@ -726,9 +719,6 @@ class Runner {
 
     await this.step("input_injection", "注入游戏输入", "game input 入队返回 ok=true", async () => {
       if (this.editorDied) return this.deadOutcome();
-      if (!this.gameBridgeAvailable && o.mode === "headless") {
-        return { observed: "skipped: headless game bridge unavailable", ok: null, status: "skip", error: "GUI smoke covers the game domain" };
-      }
       const event = JSON.stringify({ keycode: 32 });
       const result = this.cli(["game", "input", "--type", "key", "--mode", "event", "--event", event, "--confirm"]);
       const json = parseJson(result.stdout);
@@ -738,9 +728,6 @@ class Runner {
 
     await this.step("frame_advance", "验证帧推进", "两次读取 process_frames 严格递增", async () => {
       if (this.editorDied) return this.deadOutcome();
-      if (!this.gameBridgeAvailable && o.mode === "headless") {
-        return { observed: "skipped: headless game bridge unavailable", ok: null, status: "skip", error: "GUI smoke covers the game domain" };
-      }
       const source = "return Engine.get_process_frames()";
       const read = async (): Promise<number | undefined> => {
         const value = await this.evaluateScript(source);
@@ -761,35 +748,8 @@ class Runner {
       return { observed: { first: first ?? null, second: second ?? null }, ok, error: ok ? undefined : "first=" + String(first) + " second=" + String(second) };
     });
 
-    await this.step("screenshot", "捕获截图", "GUI 模式产出 PNG；headless 模式跳过", async () => {
-      if (this.editorDied) return this.deadOutcome();
-      if (o.mode === "headless") {
-        return { observed: "skipped: headless 无渲染输出，截图由 GUI 作业承担", ok: null, status: "skip" };
-      }
-      const dir = path.join(o.project, "artifacts", "screenshots");
-      fs.mkdirSync(dir, { recursive: true });
-      for (const name of fs.readdirSync(dir)) {
-        if (name.toLowerCase().endsWith(".png")) fs.rmSync(path.join(dir, name), { force: true });
-      }
-      const args = JSON.stringify({ target: "game", save: true, save_dir: dir });
-      const result = await this.retryTransport(READY_TIMEOUT_MS, () => this.gcpCall("capture_editor_viewport", JSON.parse(args)));
-      const pngs = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.toLowerCase().endsWith(".png")) : [];
-      this.artifacts.screenshots = dir;
-      const ok = pngs.length > 0;
-      return {
-        observed: { png_count: pngs.length, files: pngs, exit: result.code, payload: toolPayload(parseJson(result.stdout)) },
-        ok,
-        error: ok ? undefined : "no PNG produced; " + failText(result),
-        stdout: result.stdout,
-        stderr: result.stderr,
-      };
-    });
-
     await this.step("error_delta", "错误增量与帧推进", "push_error 后错误增量增加且帧继续推进", async () => {
       if (this.editorDied) return this.deadOutcome();
-      if (!this.gameBridgeAvailable && o.mode === "headless") {
-        return { observed: "skipped: headless game bridge unavailable", ok: null, status: "skip", error: "GUI smoke covers the game domain" };
-      }
       const before = await this.debugErrors();
       const inject = await this.gameScriptEval("push_error(\"gda engine smoke injected\"); return \"injected\"");
       const attempt = async () => this.debugErrors();

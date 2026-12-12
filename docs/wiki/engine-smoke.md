@@ -23,10 +23,11 @@ resource:
 - 夹具位于 `tests/engine/`：最小 Godot 4.x 工程（`project.godot` / `main.tscn` / `probe.gd` / `assertions.json`）、`smoke.ts` orchestrator、`failure-injection.md`、`engine-report.template.json`。
 - addon 路径按仓库既有约定为 `addons/game-develop-autopilot/`，描述文件 `game-develop-autopilot.gdextension` 的内容与 [gdextension.ts](../../devtools/lib/gdextension.ts) 的生成物一致，`compatibility_minimum = "4.7"`。
 - 不修改 `src/`、`cli/`、`tests/unit/`、`tests/guard/`、CMake、`skills/` 与 `VERSION`；不写 `.handoff/`。
+- 设计原则：除截图等视觉取证外，任何功能都不应依赖 GUI；本门禁与 CI 固定 headless，不注册 GUI 作业。
 
 ## orchestrator 步骤
 
-`smoke.ts` 接收 `--godot` / `--cli` / `--project`，可选 `--lib` / `--report` / `--mode` / `--export-preset` / `--timeout`。每步记录 `id` / `expected` / `observed` / `ok` / `status` / `error` / `stdout` / `stderr`，失败返回非 0 并写报告。
+`smoke.ts` 接收 `--godot` / `--cli` / `--project`，可选 `--lib` / `--report` / `--export-preset` / `--timeout`。引擎启动固定 `--headless`，不提供 GUI 模式；截图等视觉取证不属于本门禁。每步记录 `id` / `expected` / `observed` / `ok` / `status` / `error` / `stdout` / `stderr`，失败返回非 0 并写报告。
 
 1. `preflight`：路径与断言模板可解析。
 2. `godot_version`：`godot --version` 等于固定版本；版本漂移直接判失败，CI 不自动升级。
@@ -35,7 +36,6 @@ resource:
 5. `gcp_hello` / `gcp_ping` / `gcp_status`：走 native GCP 握手、健康探针与 `system_status`。
 6. `scene_open` / `scene_create` / `scene_save` / `gdscript_exec`：场景创建落盘与 GDScript 编译执行；编辑器的 `AutopilotTools` 单例在此验证。
 7. `game_bridge` / `game_probe` / `input_injection` / `frame_advance`：启动游戏、探针快照、输入与帧推进。
-8. `screenshot`：GUI 模式产出 PNG；headless 跳过（`status=skip`）。
 9. `error_delta`：受控 `push_error` 后用增量游标观测错误，不依赖绝对计数（Godot 4.7.2 启动期 root certificate store 错误会污染绝对值）。
 10. `export_guard`：三类等价入口的 baseline；导出期拒绝在自动化中保持 `status=pending`。
 11. `ipc_auth` / `ipc_no_resend`：伪造端点在发送前失败；已发送请求超时后不重发，随后 ping 可用。
@@ -46,7 +46,6 @@ resource:
 [engine-smoke.yml](../../.github/workflows/engine-smoke.yml) 两个作业共用同一固定版本与缓存 key：
 
 - `logic`（Linux headless）：完整逻辑链、版本断言、原生库与 CLI 构建、日志/trace/报告 artifact。
-- `gui`（Windows）：只承担截图必需项；逻辑正确性由 `logic` 作业负责。
 - Godot 缓存 key 含完整版本串；版本不符即作业红，失败不自动升级版本。
 
 ## 已知边界
