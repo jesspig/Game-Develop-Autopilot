@@ -105,6 +105,16 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
     (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
     {},
   ],
+  [
+    "no-instance suggestion excludes deleted commands",
+    ["get", "--scene", "Level/Player", "--property", "position"],
+    (r) =>
+      r.code === 2 &&
+      r.err.includes("gda driver status") &&
+      !r.err.includes("gda start") &&
+      !r.err.includes("gda list"),
+    { GDA_HOME: join(root, "no-instance-home"), GDA_USERDATA: join(root, "no-instance-userdata") },
+  ],
 ];
 
 let failed = 0;

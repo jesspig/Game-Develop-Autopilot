@@ -28,7 +28,7 @@ resource: tests/
 | 集成 | `gda_integration_tests`（gtest，同上） | 96 | `integration` | gtest 断言 | 进程内 inline 派发的 handler 契约（参数校验 / 错误串 / 注册面 / 运行期通道前置路径），零引擎零项目绑定 |
 | gcp_contract | `gda_gcp_contract_tests`（gtest） | 20 | `gcp_contract` | gtest 断言 | GCP 原生协议信封与调用契约 |
 | CLI（C++） | `gda_cli_tests` + `gda_cli_contract_tests`（gtest） | 228（219 单元 + 9 契约） | `cli_unit` / `cli_contract` | gtest 断言 | 命令表与选项解析、JSON 模型、平台层、服务层、命令级行为与信封字节契约 |
-| 守卫与脚本项 | `tests/CMakeLists.txt` 的 `add_test`（源码守卫、守卫自测、engine 脚本项） | 42（静态计数 `add_test` 唯一名；运行期 guard 标签 38 项） | `guard` | 脚本退出码 | 源码纪律、无 Python 回退、契约与文档一致性 |
+| 守卫项 | `tests/CMakeLists.txt` 的 `add_test`（源码守卫、守卫自测） | 42（静态计数 `add_test` 唯一名；运行期 guard 标签 38 项） | `guard` | 脚本退出码 | 源码纪律、无 Python 回退、契约与文档一致性 |
 | 合计 | `ctest -N` | 1604（839 + 383 + 96 + 20 + 228 + 38，运行期注册点） | — | — | — |
 
 **回归属性**不是独立 ctest 目标，而是分布在单元 / 集成 / 脚本项内的基线断言组，钉住注册面、错误面、wire 形状与技能面，防工具集与协议漂移；清单与更新 SOP 见「回归属性清单」。
@@ -346,7 +346,7 @@ bun run gda-dev-tools test --single migration_guard   # 单跑（ctest -R）
 | 边界 | 386 个 `TEST`/`TEST_F` 宏（44 文件） | 复算：同上命令把 `tests/unit` 换为 `tests/boundary` | 一致 |
 | 集成 | 101 个 `TEST`/`TEST_F` 宏（12 文件；`gda_integration_tests` 为 11 文件/95，另 6 个在 `tests/integration/gcp_contract_test.cpp`） | 复算：同上命令把 `tests/unit` 换为 `tests/integration` | 一致 |
 | gcp_contract | 18 个宏（2 文件：`tests/unit/gcp_envelope_test.cpp` + `tests/integration/gcp_contract_test.cpp`） | 对这两个文件套用同一正则统计 | 一致 |
-| 守卫与脚本项 | 42 个 `add_test` 唯一名（守卫/脚本项/engine 脚本项） | 复算：PowerShell 正则 `(?m)add_test\s*\(\s*NAME\s+([\w-]+)` 对 `tests/CMakeLists.txt` 取 `Groups[1]` 后 `Sort-Object -Unique` | 一致 |
+| 守卫项 | 42 个 `add_test` 唯一名（守卫/守卫自测） | 复算：PowerShell 正则 `(?m)add_test\s*\(\s*NAME\s+([\w-]+)` 对 `tests/CMakeLists.txt` 取 `Groups[1]` 后 `Sort-Object -Unique` | 一致 |
 | ctest 注册总数 | 1604（运行期 = 839 + 383 + 96 + 20 + 228 + 38） | `ctest --preset debug -N` 复核；分层守恒与基线由 `bun tests/guard/test_inventory_guard.ts --preset debug` 校验（基线文件 `tests/data/test_inventory_baseline.json`） | 一致 |
 | CLI C++ 单测 | 219 项（`gtest_discover_tests` 运行期计数，标签 `cli_unit`；另 `cli_contract` 9 项） | `ctest --preset debug -L cli_unit -N` 复核 | 一致 |
 | 技能卡 | 28 文件（5 册 SKILL.md：1 张入口卡 + 4 册领域技能，加 23 篇 references，含 8 个 recipe） | PowerShell：`Get-ChildItem skills -Recurse -File -Filter *.md \| Measure-Object`；目录数：`Get-ChildItem skills -Directory \| Measure-Object` | 一致 |

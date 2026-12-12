@@ -468,15 +468,3 @@ set_tests_properties(
     layering_guard_self_test
     tool_domain_guard_self_test
     PROPERTIES LABELS "guard")
-
-# engine 层只注册 headless smoke；不提供 GUI 模式。
-# 设置 GDA_GODOT_BIN 时注册真实 smoke，否则不注册占位测试。
-if(DEFINED ENV{GDA_GODOT_BIN})
-    add_test(NAME engine_smoke
-        COMMAND ${GDA_BUN_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/engine/smoke.ts
-            --godot $ENV{GDA_GODOT_BIN}
-            --cli ${CMAKE_SOURCE_DIR}/build/debug/gda-cpp.exe
-            --project ${CMAKE_SOURCE_DIR}/tests/engine/project
-            --report ${CMAKE_BINARY_DIR}/engine-report.json)
-    set_tests_properties(engine_smoke PROPERTIES LABELS "engine;integration" TIMEOUT 900)
-endif()

@@ -18,9 +18,8 @@ struct FlagMigrationSpec {
 inline constexpr FlagMigrationSpec kFlagMigrations[] = {
     FlagMigrationSpec{"--json", "--format json", "one output format flag"},
     FlagMigrationSpec{"--force", "--confirm", "one confirmation gate"},
-    FlagMigrationSpec{"--async", "gda job", "jobs are first-class"},
 };
-inline constexpr std::size_t kFlagMigrationCount = 3;
+inline constexpr std::size_t kFlagMigrationCount = 2;
 
 }  // namespace spec
 }  // namespace cli

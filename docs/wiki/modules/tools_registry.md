@@ -55,7 +55,7 @@ flowchart TD
 | 目录层 | `ToolCatalog`（派生） | **251** | 247 域 + 3 元 + `system_status` |
 | 分发层 | `dispatch::g_handlers` + `g_meta_handlers`（派生） | **251** | 247 域/系统 + 3 元 |
 
-`ToolCatalog` 由 `refresh_derived` 对 `all_any()` 逐一 `make_tool_info` 派生，`dynamic` / `mutating` 字段来自 `tool_flags`。CLI 的 `gda search` / `gda describe` / `gda tools list` 均基于该 catalog 的现场查询；工具数量、schema 与别名不写死在技能或文档中，以运行时为准。
+`ToolCatalog` 由 `refresh_derived` 对 `all_any()` 逐一 `make_tool_info` 派生，`dynamic` / `mutating` 字段来自 `tool_flags`。CLI 的命令面经 `gda commands` 暴露，引擎能力经 `gda list --docs` 等只读维度发现；工具数量、schema 与别名不写死在技能或文档中，以运行时为准。
 
 ## 生产别名（317）
 
@@ -89,11 +89,11 @@ CLI 与插件之间只有 GCP 原生 IPC：长度前缀 JSON 帧（4 字节大�
 
 ## 任务、确认与技能
 
-- **任务生命周期**：`call.start` 提交调用返回 `task_id`，`call.get` 按 `task_id` 查询状态与结果；`events.subscribe` / `events.resume` 承载运行期事件流。CLI 的 `gda job` 命令族面向这些任务与事件，不使用协议侧任务扩展。
+- **任务生命周期**：`call.start` 提交调用返回 `task_id`，`call.get` 按 `task_id` 查询状态与结果；`events.subscribe` / `events.resume` 承载运行期事件流。CLI 以 `gda call` 与 `gda watch` 面向调用与事件观测，不使用协议侧任务扩展。
 - **确认**：高风险 `side_effect` 的工具在 `call.start` 未带 `confirm=true` 时返回 `confirmation_required`（`src/tools/base/confirmation.hpp`）；CLI 侧 `--confirm` 映射到该参数，拒绝时未提交调用。
 - **进度**：CLI `--progress` 将 stderr 诊断作为本地观测输出，不依赖协议侧 progress 通知。
-- **Skills**：技能书经 CLI `gda skills list|show` 发现与安装；协议侧资源注册已下线，历史背景见 [release-notes/0.3.6.md](../../release-notes/0.3.6.md)。
-- `gda status --format json` 的连接记录暴露实例与本机端点信息，脚本据此选择命令。
+- **Skills**：技能书经安装脚本的 `--skills` 选项安装；协议侧资源注册已下线，历史背景见 [release-notes/0.3.6.md](../../release-notes/0.3.6.md)。
+- `gda driver status` 暴露默认后端，实例与本机端点信息由插件 per-instance 登记提供，脚本据此选择命令。
 
 ## Schema 统计口径
 

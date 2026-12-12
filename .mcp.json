@@ -1,3 +1,0 @@
-{
-  "_note": "GDA is CLI-only: use `gda ping`, `gda status --format json` and `gda tool call <tool>`. No client configuration is required."
-}

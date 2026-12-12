@@ -94,7 +94,6 @@ export type HarnessDigestOptions = {
 };
 
 export type StepRunner = (command: string[]) => number;
-export type CaptureRunner = (command: string[]) => { exitCode: number; stdout: string };
 
 export type CoverageTraceRecord = {
   tool: string;
@@ -331,7 +330,6 @@ export function computeCoverage(
 }
 
 export type CoverageDeps = {
-  runner?: CaptureRunner;
   catalog?: string[];
   cliRecords?: TraceRecord[];
 };
@@ -352,14 +350,6 @@ export function runHarnessCoverage(
       console.error(`[ERROR] cannot read trace file ${options.trace}: ${message(error)}`);
       return 1;
     }
-    records = parseTraceJsonl(traceText);
-  } else if (deps.runner !== undefined) {
-    const result = deps.runner(["gda", "trace", "export", "--format", "jsonl"]);
-    if (result.exitCode !== 0) {
-      console.error(`[ERROR] gda trace export failed (exit ${result.exitCode})`);
-      return result.exitCode;
-    }
-    traceText = result.stdout;
     records = parseTraceJsonl(traceText);
   } else {
     records = readRoundCoverageRecords(deps.cliRecords ?? readTraceRecords(), roundStartMs);

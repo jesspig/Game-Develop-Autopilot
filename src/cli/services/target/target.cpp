@@ -100,7 +100,7 @@ TargetResult resolve_by_id(const TargetSelector& selector, const TargetContext& 
   InstanceEntry entry;
   if (context.find_by_id == nullptr || !context.find_by_id(selector.id, entry)) {
     result.failure = transport_failure(
-        "unknown instance: " + selector.id + " (run 'gda editor list' to see running instances)", std::string());
+        "unknown instance: " + selector.id + " (run 'gda driver status' to check the default backend)", std::string());
     result.failure.source = "id";
     result.failure.chain = join_chain({"id", "plugin-index", "cli-registry"});
     return result;
@@ -192,7 +192,7 @@ TargetResult resolve_by_project(const TargetSelector& selector, const TargetCont
   }
   result.failure = transport_failure(
       "no running Game Develop Autopilot instance for " + project_path,
-      "open the editor with the plugin enabled, or run 'gda start' and then 'gda list' to confirm the instance.");
+      "open the editor with the plugin enabled, then run 'gda driver status' to check the default backend.");
   result.failure.source = source;
   result.failure.chain = join_chain({"plugin-index", "cli-registry"});
   return result;
@@ -255,7 +255,7 @@ bool assert_instance_fresh(const InstanceEntry& entry, TargetFailure& failure) {
   if (!gda::cli::platform::process_is_alive(entry.pid)) {
     failure = transport_failure(
         "stale instance " + entry.id + " (pid " + std::to_string(entry.pid) +
-            ") is no longer running; run 'gda editor list' and select a live instance.",
+            ") is no longer running; run 'gda driver status' to check the default backend.",
         std::string());
     return false;
   }

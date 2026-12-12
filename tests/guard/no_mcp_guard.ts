@@ -219,6 +219,18 @@ function scanRoot(root: string): ScanResult {
   const totals = new Map<string, FileTotal>();
   const byArea: Record<Area, number> = { source: 0, cli: 0, build: 0, docs: 0, skills: 0 };
 
+  if (fs.existsSync(path.join(root, ".mcp.json"))) {
+    references.push({
+      file: ".mcp.json",
+      line: 0,
+      area: "build",
+      occurrences: 1,
+      excerpt: "stale MCP client configuration file",
+    });
+    byArea.build += 1;
+    totals.set(".mcp.json", { file: ".mcp.json", area: "build", occurrences: 1, matching_lines: 1 });
+  }
+
   for (const file of files) {
     let text: string;
     try {
@@ -267,11 +279,14 @@ function runSelfTest(): number {
     const dirty = report(scanRoot(dir), true, true);
     fs.writeFileSync(sample, "void probe() {}\r\n", "utf8");
     const clean = report(scanRoot(dir), true, true);
-    if (dirty !== 1 || clean !== 0) {
-      console.error(`no-mcp-guard self-test FAIL: clean=${clean} dirty=${dirty}`);
+    fs.writeFileSync(path.join(dir, ".mcp.json"), "{}\r\n", "utf8");
+    const configDirty = report(scanRoot(dir), true, true);
+    fs.rmSync(path.join(dir, ".mcp.json"));
+    if (dirty !== 1 || clean !== 0 || configDirty !== 1) {
+      console.error(`no-mcp-guard self-test FAIL: clean=${clean} dirty=${dirty} configDirty=${configDirty}`);
       return 1;
     }
-    console.log("no-mcp-guard self-test OK: clean pass / mcp:: reference rejected");
+    console.log("no-mcp-guard self-test OK: clean pass / mcp:: reference and .mcp.json rejected");
     return 0;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
