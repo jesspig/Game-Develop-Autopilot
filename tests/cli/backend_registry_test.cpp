@@ -34,10 +34,17 @@ TEST(BackendRegistry, DescribeIncludesResolvableDimensionsOnly) {
 
 TEST(BackendRegistry, EnvironmentOverride) {
   std::string value;
+  auto set_backend_env = [](const char* v) {
+#if defined(_WIN32)
+    _putenv_s("GDA_BACKEND", v);
+#else
+    ::setenv("GDA_BACKEND", v, 1);
+#endif
+  };
   EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
-  _putenv_s("GDA_BACKEND", "godot");
+  set_backend_env("godot");
   EXPECT_TRUE(gda::cli::spec::backend_from_environment(value));
   EXPECT_EQ(value, "godot");
-  _putenv_s("GDA_BACKEND", "");
+  set_backend_env("");
   EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
 }
