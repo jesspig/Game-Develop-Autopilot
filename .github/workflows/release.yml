@@ -246,9 +246,9 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: |
-            build/release/godot-autopilot.dll
-            build/release/libgodot-autopilot.so
-            build/release/libgodot-autopilot.dylib
+            build/release/game-develop-autopilot.dll
+            build/release/libgame-develop-autopilot.so
+            build/release/libgame-develop-autopilot.dylib
           if-no-files-found: error
 
   merge-macos:
@@ -274,14 +274,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-out
-          lipo -create slices/arm64/libgodot-autopilot.dylib slices/x86_64/libgodot-autopilot.dylib -output dist-out/libgodot-autopilot.dylib
-          lipo -info dist-out/libgodot-autopilot.dylib | grep -q "x86_64 arm64"
+          lipo -create slices/arm64/libgame-develop-autopilot.dylib slices/x86_64/libgame-develop-autopilot.dylib -output dist-out/libgame-develop-autopilot.dylib
+          lipo -info dist-out/libgame-develop-autopilot.dylib | grep -q "x86_64 arm64"
 
       - name: Upload universal library
         uses: actions/upload-artifact@v4
         with:
           name: gdext-macOS
-          path: dist-out/libgodot-autopilot.dylib
+          path: dist-out/libgame-develop-autopilot.dylib
           if-no-files-found: error
 
   # gda CLI 独立可执行文件：单个自包含二进制（内嵌 Bun 运行时），供没装 Bun / Node 的用户
@@ -360,7 +360,7 @@ jobs:
             exit 1
           fi
           "dist/gda${GDA_EXT}" --version
-          "dist/gda${GDA_EXT}" list > /dev/null
+          "dist/gda${GDA_EXT}" driver describe --backend godot > /dev/null
 
       - name: Verify binary arch (macOS)
         if: startsWith(matrix.os, 'macos')
@@ -484,10 +484,10 @@ jobs:
 
       # 自检失败即中止发布：残缺包不得挂到 GitHub Release
       - name: Verify package integrity
-        run: bun run gda-dev-tools package-check dist/godot-autopilot-*.zip
+        run: bun run gda-dev-tools package-check dist/game-develop-autopilot-*.zip
 
       - name: Stage addons.zip
-        run: mv dist/godot-autopilot-*.zip addons.zip
+        run: mv dist/game-develop-autopilot-*.zip addons.zip
 
       - name: Checksums
         run: |

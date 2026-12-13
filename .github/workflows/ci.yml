@@ -203,7 +203,7 @@ jobs:
       # Windows/macOS 通过各自平台专用的轻量作业覆盖，不再重复编译全部 gtest 可执行文件。
       - name: Build native extension
         shell: bash
-        run: cmake --build --preset debug --target godot-autopilot
+        run: cmake --build --preset debug --target game-develop-autopilot
 
       # cli-cpp 矩阵不含 macOS，CLI 用例在 macOS 上由本作业执行。
       - name: Build CLI test targets (macOS)
@@ -219,17 +219,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          native="$(find build -type f \( -name 'godot-autopilot.dll' -o -name 'libgodot-autopilot.so' -o -name 'libgodot-autopilot.dylib' \) | head -n1)"
+          native="$(find build -type f \( -name 'game-develop-autopilot.dll' -o -name 'libgame-develop-autopilot.so' -o -name 'libgame-develop-autopilot.dylib' \) | head -n1)"
           if [ -z "$native" ]; then
             echo "::error::no built platform library found under build/"
             exit 1
           fi
           mkdir -p dist/pkg-libs
-          for name in godot-autopilot.dll libgodot-autopilot.so libgodot-autopilot.dylib; do
+          for name in game-develop-autopilot.dll libgame-develop-autopilot.so libgame-develop-autopilot.dylib; do
             cp "$native" "dist/pkg-libs/$name"
           done
           bun run gda-dev-tools package --libs-dir dist/pkg-libs
-          bun run gda-dev-tools package-check dist/godot-autopilot-*.zip
+          bun run gda-dev-tools package-check dist/game-develop-autopilot-*.zip
 
       # 平台无关守卫与全量测试只在 Linux 跑一次；Windows/macOS 保留编译与 CLI 用例，
       # 避免三平台重复执行 1500+ 用例造成关键路径过长。
@@ -438,7 +438,7 @@ jobs:
           exe="build/debug/gda-cpp"
           case "${{ matrix.os }}" in windows*) exe="${exe}.exe";; esac
           "${exe}" --version
-          "${exe}" list > /dev/null
+          "${exe}" driver describe --backend godot > /dev/null
 
       - name: CLI unit and contract tests
         shell: bash
