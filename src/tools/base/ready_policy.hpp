@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_READY_POLICY_HPP
-#define GODOT_AUTOPILOT_READY_POLICY_HPP
+#ifndef GDA_READY_POLICY_HPP
+#define GDA_READY_POLICY_HPP
 
 #include <algorithm>
 #include <cstdint>

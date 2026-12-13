@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_PIPELINE_HPP
-#define GODOT_AUTOPILOT_TOOL_PIPELINE_HPP
+#ifndef GDA_TOOL_PIPELINE_HPP
+#define GDA_TOOL_PIPELINE_HPP
 
 #include "util/json_value.hpp"
 

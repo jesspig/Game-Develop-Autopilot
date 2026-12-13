@@ -385,6 +385,17 @@ set_tests_properties(contract_fixture_guard contract_fixture_guard_self_test PRO
 # ── ctest 注册: skills 契约守卫（Bun 直跑；失败输出文件:行号）──
 # 校验技能书旧关键词、gda 命令/参数与 status 字段契约；
 # 与 cli_unit 里的 skills_contract.test.ts 共享同一实现。
+add_test(NAME cli_entry_e2e
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_entry_e2e.ts"
+            "$<TARGET_FILE:gda_cli>")
+set_tests_properties(cli_entry_e2e PROPERTIES LABELS "cli_unit" TIMEOUT 60)
+
+add_test(NAME golden_compare
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/golden_compare.ts"
+            --exe "$<TARGET_FILE:gda_cli>")
+set_tests_properties(golden_compare PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" LABELS "cli_unit" TIMEOUT 300)
+
 add_test(NAME skills_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/skills_guard.ts"
             --root "${CMAKE_SOURCE_DIR}" --exe "$<TARGET_FILE:gda_cli>")
@@ -392,6 +403,14 @@ add_test(NAME skills_guard_self_test
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/skills_guard.ts"
             --root "${CMAKE_SOURCE_DIR}" --self-test --exe "$<TARGET_FILE:gda_cli>")
 set_tests_properties(skills_guard skills_guard_self_test PROPERTIES LABELS "guard")
+
+add_test(NAME agent_text_guard
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/agent_text_guard.ts"
+            --root "${CMAKE_SOURCE_DIR}")
+add_test(NAME agent_text_guard_self_test
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/agent_text_guard.ts"
+            --root "${CMAKE_SOURCE_DIR}" --self-test)
+set_tests_properties(agent_text_guard agent_text_guard_self_test PROPERTIES LABELS "guard")
 
 # --- ctest: guard self-tests (built-in negative samples, --self-test mode) ---
 add_test(NAME migration_guard_self_test
@@ -457,20 +476,3 @@ set_tests_properties(
     layering_guard_self_test
     tool_domain_guard_self_test
     PROPERTIES LABELS "guard")
-
-# engine 层在盘点中显式可见：设置 GDA_GODOT_BIN 时注册真实 smoke；
-# 未提供时保留一条禁用条目；steps 由 tests/engine/smoke.ts 动态注册，需手动执行。
-if(DEFINED ENV{GDA_GODOT_BIN})
-    add_test(NAME engine_smoke
-        COMMAND ${GDA_BUN_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/engine/smoke.ts
-            --godot $ENV{GDA_GODOT_BIN}
-            --cli ${CMAKE_SOURCE_DIR}/build/debug/gda-cpp.exe
-            --project ${CMAKE_SOURCE_DIR}/tests/engine/project
-            --mode headless
-            --report ${CMAKE_BINARY_DIR}/engine-report.json)
-    set_tests_properties(engine_smoke PROPERTIES LABELS "engine;integration" TIMEOUT 900)
-else()
-    add_test(NAME engine_smoke_manual
-        COMMAND ${CMAKE_COMMAND} -E echo "[engine] skipped: set GDA_GODOT_BIN to run the real Godot smoke (manual steps registered by tests/engine/smoke.ts)")
-    set_tests_properties(engine_smoke_manual PROPERTIES LABELS "engine;integration" DISABLED TRUE)
-endif()

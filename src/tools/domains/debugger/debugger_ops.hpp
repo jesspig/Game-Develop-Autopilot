@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DEBUGGER_OPS_HPP
-#define GODOT_AUTOPILOT_DEBUGGER_OPS_HPP
+#ifndef GDA_DEBUGGER_OPS_HPP
+#define GDA_DEBUGGER_OPS_HPP
 
 #include <godot_cpp/classes/editor_debugger_plugin.hpp>
 #include <godot_cpp/classes/editor_debugger_session.hpp>

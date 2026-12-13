@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_EDITOR_TOOLS_HPP
-#define GODOT_AUTOPILOT_EDITOR_TOOLS_HPP
+#ifndef GDA_EDITOR_TOOLS_HPP
+#define GDA_EDITOR_TOOLS_HPP
 
 #include <algorithm>
 #include "util/json_value.hpp"

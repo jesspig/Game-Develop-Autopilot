@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RID_REGISTRY_HPP
-#define GODOT_AUTOPILOT_RID_REGISTRY_HPP
+#ifndef GDA_RID_REGISTRY_HPP
+#define GDA_RID_REGISTRY_HPP
 
 #include <cstdint>
 #include <string>

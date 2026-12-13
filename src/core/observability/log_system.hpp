@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_LOG_SYSTEM_HPP
-#define GODOT_AUTOPILOT_LOG_SYSTEM_HPP
+#ifndef GDA_LOG_SYSTEM_HPP
+#define GDA_LOG_SYSTEM_HPP
 
 #include <chrono>
 #include <deque>

@@ -248,15 +248,15 @@ private:
 ServerContext *ServerContext::instance() { return g_server_context_instance; }
 
 bool ServerContext::legacy_transport_env_set() {
-  return std::getenv("GODOT_AUTOPILOT_PORT") != nullptr ||
-         std::getenv("GODOT_AUTOPILOT_HOST") != nullptr;
+  return std::getenv("GDA_PORT") != nullptr ||
+         std::getenv("GDA_HOST") != nullptr;
 }
 
 std::string ServerContext::legacy_transport_env_refusal() {
   util::JsonValue::Object error;
   error["code"] = "transport_env_refused";
   error["message"] =
-      "GODOT_AUTOPILOT_PORT and GODOT_AUTOPILOT_HOST are no longer supported; "
+      "GDA_PORT and GDA_HOST are no longer supported; "
       "remove both variables and let the plugin select a loopback IPC endpoint";
   error["retryable"] = false;
   return util::JsonValue(std::move(error)).Dump();

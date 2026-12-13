@@ -721,12 +721,12 @@ godot_autopilot::util::JsonValue capture_note_for_empty_result() {
   return godot_autopilot::util::JsonValue(
       capture_session_active()
           ? "session active but the game reported no data — verify the game "
-            "project loads the godot-autopilot extension; fall back to "
+            "project loads the game-develop-autopilot extension; fall back to "
             "get_game_log_entries for the game process log"
           : "no active debug session — start the game with "
             "play_editor_current_scene; game errors/output/scene-tree are now "
             "fetched over the runtime channel (game must load the "
-            "godot-autopilot extension)");
+            "game-develop-autopilot extension)");
 }
 
 const char *plugin_log_level_name(LogLevel level) {

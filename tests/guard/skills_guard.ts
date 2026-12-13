@@ -79,23 +79,15 @@ interface WhitelistEntry {
 }
 
 const BOOKS = [
-  "gda-runtime-debug",
-  "gda-scene-script",
-  "gda-tooling-cli",
-  "gda-workflow-safety",
-  "godot-autopilot",
+  "gda-bootstrap",
+  "gda-command-composition",
+  "gda-project-authoring",
+  "gda-runtime-verification",
+  "gda-safe-operations",
+  "gda-game-jam-delivery",
 ];
 
-const RECIPE_IDS = [
-  "bootstrap",
-  "scene-script",
-  "asset-pipeline",
-  "playtest-debug",
-  "safe-refactor",
-  "error-recovery",
-  "skills-sync",
-  "long-task",
-];
+const RECIPE_IDS: string[] = [];
 
 const SPECIAL_COMMANDS = new Set(["commands"]);
 const MAX_FILE_TOKENS = 2000;
@@ -124,13 +116,13 @@ const TOOL_ACTIONS = new Set([
 const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "version-pin", pattern: /\b0\.3\.1\b/g, message: "skills must not pin the retired 0.3.1 version" },
   { rule: "version-number", pattern: /(?<![\d.])\d+\.\d+\.\d+(?![\d.])/g, message: "skills must not contain a literal version; use a placeholder" },
-  { rule: "git-ref-pin", pattern: /github:jesspig\/Godot-Autopilot#[^\s"')]+/g, message: "skills must not pin a Git ref" },
+  { rule: "git-ref-pin", pattern: /github:jesspig\/Game-Develop-Autopilot#[^\s"')]+/g, message: "skills must not pin a Git ref" },
   { rule: "bunx", pattern: /\bbunx\b/gi, message: "skills must not tell users to run bunx" },
   { rule: "port-9527", pattern: /\b9527\b/g, message: "the old fixed port 9527 must not appear" },
   { rule: "gda-serve", pattern: /\bgda\s+serve\b/gi, message: "gda serve was removed" },
   { rule: "gda-api", pattern: /\bgda\s+api\b/gi, message: "gda api was removed" },
   { rule: "allow-write", pattern: /Allow write/gi, message: "the Allow write checkbox was removed" },
-  { rule: "authorization-gate", pattern: /authorization|GODOT_AUTOPILOT_ALLOW|auth_mode/gi, message: "the allow-list gate was replaced by confirm and side_effect/annotations" },
+  { rule: "authorization-gate", pattern: /authorization|GDA_ALLOW|auth_mode/gi, message: "the allow-list gate was replaced by confirm and side_effect/annotations" },
   { rule: "rest-api", pattern: /\bREST\b/g, message: "the REST face was removed" },
   { rule: "config-panel", pattern: /MCP Config dock|配置面板|控制面板|授权开关|allow-list|allow list/gi, message: "the config panel and allow-list are gone; use confirm and annotations" },
   { rule: "mcp", pattern: /\bMCP\b/gi, message: "MCP protocol content must not appear in CLI-only skills" },
@@ -138,23 +130,23 @@ const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "mcp", pattern: /\bmcp_url\b/gi, message: "mcp_url is a retired MCP connection record" },
   { rule: "mcp", pattern: /\bmcpServers\b/g, message: "mcpServers is a retired MCP client configuration" },
   { rule: "mcp", pattern: /godot:\/\/skills/gi, message: "godot://skills is a retired MCP resource URI" },
-  { rule: "mcp", pattern: /\bsearch_tools\b/gi, message: "search_tools is a retired MCP meta tool; use gda tool search" },
-  { rule: "mcp", pattern: /\bget_tool_detail\b/gi, message: "get_tool_detail is a retired MCP meta tool; use gda tool describe" },
-  { rule: "mcp", pattern: /\bcall_tool\b/gi, message: "call_tool is a retired MCP meta tool; use gda tool call" },
-  { rule: "mcp", pattern: /\blist_categories\b/gi, message: "list_categories is a retired MCP meta tool; use gda tool categories" },
+  { rule: "mcp", pattern: /\bsearch_tools\b/gi, message: "search_tools is a retired MCP meta tool; use gda commands" },
+  { rule: "mcp", pattern: /\bget_tool_detail\b/gi, message: "get_tool_detail is a retired MCP meta tool; use gda commands" },
+  { rule: "mcp", pattern: /\bcall_tool\b/gi, message: "call_tool is a retired MCP meta tool; use gda call" },
+  { rule: "mcp", pattern: /\blist_categories\b/gi, message: "list_categories is a retired MCP meta tool; use gda commands" },
   { rule: "mcp", pattern: /\bresources\/list\b/gi, message: "resources/list is a retired MCP resource method" },
   { rule: "mcp", pattern: /\bresources\/read\b/gi, message: "resources/read is a retired MCP resource method" },
   { rule: "mcp", pattern: /\bprompts\/list\b/gi, message: "prompts/list is a retired MCP prompt method" },
   { rule: "mcp", pattern: /\bprompts\/get\b/gi, message: "prompts/get is a retired MCP prompt method" },
-  { rule: "mcp", pattern: /\btasks\/get\b/gi, message: "tasks/get is a retired MCP task method; use gda job" },
-  { rule: "mcp", pattern: /\btasks\/cancel\b/gi, message: "tasks/cancel is a retired MCP task method; use gda job cancel" },
+  { rule: "mcp", pattern: /\btasks\/get\b/gi, message: "tasks/get is a retired MCP task method; use gda commands" },
+  { rule: "mcp", pattern: /\btasks\/cancel\b/gi, message: "tasks/cancel is a retired MCP task method; use gda commands" },
   { rule: "mcp", pattern: /\bresultType\b/g, message: "resultType is a retired MCP task field" },
   { rule: "mcp", pattern: /\btaskId\b/g, message: "taskId is a retired MCP task field" },
-  { rule: "mcp", pattern: /--direct\b/g, message: "--direct is a retired MCP-era flag; use gda tool call" },
+  { rule: "mcp", pattern: /--direct\b/g, message: "--direct is a retired MCP-era flag; use gda call" },
   { rule: "mcp", pattern: /--transport\b/g, message: "--transport is a retired MCP-era flag; native IPC only" },
   { rule: "mcp", pattern: /--no-fallback\b/g, message: "--no-fallback is a retired MCP-era flag; no HTTP fallback exists" },
   { rule: "mcp", pattern: /--input\b/g, message: "--input is a retired MCP-era flag; use --confirm" },
-  { rule: "mcp", pattern: /--async\b/g, message: "--async is a retired MCP-era flag; use gda job" },
+  { rule: "mcp", pattern: /--async\b/g, message: "--async is a retired MCP-era flag; use gda commands" },
   { rule: "drift-count", pattern: /\b(?:252|253|325)\b/g, message: "tool and alias counts are drift-prone; discover them with the CLI instead of writing numbers" },
   { rule: "drift-version", pattern: /\b0\.[46]\.(?:x|0)\b/gi, message: "version windows are drift-prone; describe current behaviour instead of version history" },
 ];
@@ -318,6 +310,10 @@ function resolveCommand(tokens: string[], contract: Contract): { path: string; l
     return undefined;
   }
   const head = tokens[0];
+  if (contract.commands.has(head) && !head.includes(" ")) {
+    return { path: head, localFlags: new Set() };
+  }
+
   if (tokens.length >= 2) {
     const pair = `${head} ${tokens[1]}`;
     if (contract.commands.has(pair)) {
@@ -347,6 +343,16 @@ function checkCommands(file: string, content: string, contract: Contract, violat
     }
     const afterGda = tokens.slice(1);
     if (afterGda.length > 0 && afterGda[0].startsWith("--") && contract.globalFlags.has(afterGda[0])) {
+      continue;
+    }
+    const COMPOSED_VERBS = new Set(["get", "set", "list", "call", "signal", "tree", "resource", "file", "exec", "txn", "watch"]);
+    if (COMPOSED_VERBS.has(afterGda[0]) || afterGda[0] === "driver" || afterGda[0].startsWith("[")) {
+      const allowed = new Set<string>(contract.globalFlags);
+      for (const match of span.text.matchAll(/--[a-z][a-z0-9-]*/g)) {
+        const flag = match[0];
+        if (allowed.has(flag)) continue;
+        violations.push({ file, line: span.line, rule: "unknown-flag", message: `${flag} is not a global flag`, token: flag });
+      }
       continue;
     }
     const resolved = resolveCommand(afterGda, contract);
@@ -466,15 +472,21 @@ function checkBudgets(label: string, files: Tree, violations: Violation[]): void
 
 function checkEntryCard(file: string, content: string, violations: Violation[]): void {
   const required: Array<{ pattern: RegExp; message: string }> = [
-    { pattern: /gda\s+(?:tool\s+)?ping\b/, message: "entry card must show the CLI-only health probe gda ping" },
-    { pattern: /gda\s+tool\s+list\b/, message: "entry card must show dynamic catalog discovery with gda tool list" },
-    { pattern: /gda\s+tool\s+search\b/, message: "entry card must show dynamic catalog discovery with gda tool search" },
-    { pattern: /gda\s+tool\s+describe\b/, message: "entry card must show schema discovery with gda tool describe" },
-    { pattern: /gda\s+tool\s+call\b/, message: "entry card must show the generic tool call escape hatch" },
+    { pattern: /gda\s+--version\b/, message: "entry card must verify the CLI identity with gda --version" },
+    { pattern: /gda\s+commands\s+--format\s+json\b/, message: "entry card must read the command contract" },
+    { pattern: /surface\s*=\s*composed/, message: "entry card must require the composed command surface" },
+    { pattern: /aliases\s*=\s*\[\]/, message: "entry card must require an empty alias set" },
+    { pattern: /gda\s+driver\s+list\b/, message: "entry card must show backend discovery with gda driver list" },
+    { pattern: /gda\s+driver\s+describe\b/, message: "entry card must describe the selected backend" },
+    { pattern: /gda\s+driver\s+status\b/, message: "entry card must show backend status" },
+    { pattern: /--backend\b/, message: "entry card must require explicit backend selection" },
+    { pattern: /--args-file\b/, message: "entry card must show args-file handling" },
     { pattern: /--confirm\b/, message: "entry card must show the --confirm gate" },
     { pattern: /confirmation_required\b/, message: "entry card must describe the confirmation_required response" },
-    { pattern: /gda\s+doctor\b/, message: "entry card must show error recovery with gda doctor" },
-    { pattern: /gda\s+job\b/, message: "entry card must show long-task recovery with gda job" },
+    { pattern: /request_sent\s*=\s*false/, message: "entry card must describe request_sent=false" },
+    { pattern: /gda\s+list\s+--docs\b/, message: "entry card must show diagnostics with gda list --docs" },
+    { pattern: /gda\s+watch\b/, message: "entry card must show the watch timer verb" },
+    { pattern: /headless-first/i, message: "entry card must state the headless-first default" },
   ];
   for (const entry of required) {
     if (!entry.pattern.test(content)) {
@@ -483,7 +495,7 @@ function checkEntryCard(file: string, content: string, violations: Violation[]):
   }
   const routingRows = content.split(/\r?\n/).filter((line) => {
     if (!/^\s*\|/.test(line)) return false;
-    return BOOKS.some((book) => book !== "godot-autopilot" && line.includes(book));
+    return BOOKS.some((book) => book !== "gda-bootstrap" && line.includes(book));
   }).length;
   if (routingRows < 3) {
     violations.push({
@@ -499,7 +511,7 @@ function checkRecipes(label: string, files: Tree, violations: Violation[]): void
   for (const id of RECIPE_IDS) {
     const suffix = `references/recipes/${id}.md`;
     const found = Object.keys(files).find((relative) => relative.endsWith(suffix));
-    const relative = found ?? `godot-autopilot/${suffix}`;
+    const relative = found ?? `gda-bootstrap/${suffix}`;
     const content = found === undefined ? undefined : files[found];
     if (content === undefined) {
       violations.push({
@@ -550,12 +562,13 @@ function checkTree(label: string, files: Tree, contract: Contract, violations: V
     roots.add(book);
     const isSkillDoc = parts.length === 2 && parts[1] === "SKILL.md";
     const isReference = parts.length >= 3 && parts[1] === "references" && parts[2] !== undefined && parts[parts.length - 1].endsWith(".md");
-    if (!isSkillDoc && !isReference) {
+    const isAsset = parts.length >= 3 && parts[1] === "assets" && parts[2] !== undefined && parts[parts.length - 1].endsWith(".md");
+    if (!isSkillDoc && !isReference && !isAsset) {
       violations.push({
         file: `${label}/${relative}`,
         line: 1,
         rule: "unexpected-file",
-        message: "a book may only contain SKILL.md and references/*.md",
+        message: "a book may only contain SKILL.md, references/*.md and assets/*.md",
       });
       continue;
     }
@@ -593,9 +606,9 @@ function checkTree(label: string, files: Tree, contract: Contract, violations: V
       violations.push({ file: `${label}/${book}`, line: 1, rule: "missing-skill", message: `missing ${book}/SKILL.md` });
     }
   }
-  const card = files["godot-autopilot/SKILL.md"];
+  const card = files["gda-bootstrap/SKILL.md"];
   if (card !== undefined) {
-    checkEntryCard(`${label}/godot-autopilot/SKILL.md`, card, violations);
+    checkEntryCard(`${label}/gda-bootstrap/SKILL.md`, card, violations);
   }
   checkRecipes(label, files, violations);
   checkBudgets(label, files, violations);
@@ -660,7 +673,7 @@ export function checkAll(en: Tree, contract: Contract): Violation[] {
 function sampleTree(overrides: Record<string, string>): Tree {
   const tree: Tree = {};
   for (const book of BOOKS) {
-    tree[`${book}/SKILL.md`] = `---\nname: ${book}\ndescription: "sample"\n---\n\n# ${book}\n\ngda status --json\n`;
+    tree[`${book}/SKILL.md`] = `---\nname: ${book}\ndescription: "sample"\n---\n\n# ${book}\n\ngda driver list\n`;
   }
   return { ...tree, ...overrides };
 }
@@ -671,7 +684,7 @@ function runSelfTest(contract: Contract): void {
     "bunx 9527 gda serve gda api Allow write REST authorization MCP Config dock",
     "0.3.1",
     "MCP search_tools get_tool_detail call_tool mcp_url mcpServers godot://skills resources/list prompts/get tasks/get resultType taskId",
-    "--direct --transport --no-fallback --input --async",
+    "gda batch build --json",
     "The catalog has 253 tools and 325 aliases, deprecated from 0.4.x to 0.6.x.",
     "| old | canonical |",
     "| --- | --- |",
@@ -685,15 +698,15 @@ function runSelfTest(contract: Contract): void {
     "gda nope --all --bogus-flag",
   ].join("\n");
   const overrides: Record<string, string> = {
-    "godot-autopilot/SKILL.md": "---\nname: godot-autopilot\ndescription: \"sample\"\n---\n\n# godot-autopilot\n",
-    "godot-autopilot/references/bad.md": badReference,
-    "godot-autopilot/OTHER.md": "unexpected file in the book root",
-    "godot-autopilot/references/recipes/bootstrap.md": "# wrong-id\n\n## Intro\n\nno sections\n",
-    "godot-autopilot-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
+    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n",
+    "gda-bootstrap/references/bad.md": badReference,
+    "gda-bootstrap/OTHER.md": "unexpected file in the book root",
+    "gda-bootstrap/references/recipes/bootstrap.md": "# wrong-id\n\n## Intro\n\nno sections\n",
+    "gda-bootstrap-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
   };
   const en = sampleTree(overrides);
   const withoutCard = { ...en };
-  delete withoutCard["godot-autopilot/SKILL.md"];
+  delete withoutCard["gda-bootstrap/SKILL.md"];
   const violations = [
     ...checkAll(withoutCard, contract),
     ...checkAll(en, contract),
@@ -705,7 +718,7 @@ function runSelfTest(contract: Contract): void {
     "version-number", "unknown-command", "unknown-flag", "unexpected-file",
     "missing-skill", "mcp", "drift-count", "drift-version", "drift-alias-table",
     "migrated-flag", "json-key", "json-action", "json-parse", "entry-cli-only",
-    "entry-routing", "recipe-id", "recipe-sections",
+    "entry-routing",
   ]) {
     if (!rules.has(expected)) {
       failures.push(`self-test did not detect ${expected}`);

@@ -1,59 +1,67 @@
 ---
 type: 模块文档
-title: 技能卡与 references
-description: CLI-only 技能书目录（28 个 .md：1 张入口卡 + 4 册领域技能 + 23 篇 references）、入口卡契约、8 个 recipe 的八段结构、加载预算、构建管线与守卫规则
+title: 组合式技能册与 references
+description: 用户侧 6 册技能书（入口卡 + 5 册领域技能，共 20 个 .md）、按要点分册的 references、静态模板 assets、组合式 CLI 契约、加载预算、构建管线与守卫规则
 tags:
   - 模块
   - 技能
   - references
   - CLI
+  - composed
   - 守卫
-timestamp: "2026-12-11T18:30:36+08:00"
+timestamp: "2026-12-12T16:08:46+08:00"
 resource:
   - skills/
   - tools/embed_skills.ts
   - tests/guard/skills_guard.ts
 ---
 
-# 技能卡与 references（`skills/`）
+# 组合式技能册与 references（`skills/`）
 
-> 当前状态：CLI 经 GCP 原生 IPC 与插件通信；守卫检查结构、命令、flag、JSON 与预算，不固化协议细节。
+> 当前状态：用户侧只有 `skills/` 6 册组合式技能，共 20 个 `.md`（6 份 `SKILL.md` + 13 篇按要点组织的 references + 1 个 asset 模板）；入口卡无独立 reference，其余技能按信息包分册；没有 recipes 目录。维护侧 `.agents/skills/` 另有 5 册内部维护技能，共 19 个 `.md`（5 份 `SKILL.md` + 10 篇 references + 4 个 assets 模板），两套目录不互相引用、不互相包含、不相互同步。
 
 ## 目录结构
 
-当前 `skills/` 含 5 册：`godot-autopilot` 入口卡 + 4 册领域技能（`gda-workflow-safety` / `gda-scene-script` / `gda-tooling-cli` / `gda-runtime-debug`）；每册 = `<name>/SKILL.md` + 该册的 `references/**/*.md`，合计 28 个 `.md`（5 份 `SKILL.md` + 23 篇 references，其中 8 篇为 recipe）。
+用户侧 `skills/` 6 册：
 
+| 技能册 | 角色 | references |
+| --- | --- | --- |
+| `gda-bootstrap` | 总入口：校验身份、读取命令契约、固定后端、路由到领域册 | 无；详细内容由被路由的领域册承担 |
+| `gda-command-composition` | 组合式命令语法、发现、输出裁剪、计时器、失败分类 | `construction-and-args.md` / `discovery-and-reflection.md` / `failure-and-long-tasks.md` |
+| `gda-project-authoring` | 建工程、场景、资源、脚本、装配与保存 | `read-before-write.md` / `change-patterns.md` / `transaction-and-save.md` |
+| `gda-runtime-verification` | 运行、调试、输入、视觉取证与导出 | `headless-runtime.md` / `visual-evidence.md` / `runtime-failures.md` |
+| `gda-safe-operations` | 确认门、幂等、读回、回滚与失败恢复 | `risk-and-confirmation.md` / `unknown-result-recovery.md` / `rollback-and-sensitive-data.md` |
+| `gda-game-jam-delivery` | 限时交付、最小闭环与验收收尾 | `scope-and-timebox.md`；`skills/gda-game-jam-delivery/assets/delivery-report.template.md` |
+
+- 每册 = `<name>/SKILL.md` + 0 到多篇 `references/*.md` + 可选 `assets/*.md`；references 放说明、判据、失败分支与恢复流程，assets 放可直接复制填写的静态模板；`SKILL.md` 逐项写清加载条件。用户侧共 20 个 `.md`（6 份 `SKILL.md` + 13 篇 references + 1 个 asset），无 `recipes/` 目录，不设 `scripts/`。
 - `SKILL.md` frontmatter 只允许 `name` 与 `description`；`references/` 不带 frontmatter，首行为 `#` 标题。
-- 守卫拒绝除 `SKILL.md` 与 `references/*.md`（含 `references/recipes/*.md`）之外的任何路径。
-- 入口卡无 `references/`，承担 CLI-only 启动、动态发现、确认、错误恢复与到 4 册领域技能的一级路由；领域细节下沉到各领域册的 references。
-- 15 篇正文 references 与 8 个 recipe 分布在 4 册领域技能下，recipe 分属 `gda-workflow-safety`（3）、`gda-scene-script`（3）、`gda-runtime-debug`（2）。
+- 入口卡 `gda-bootstrap` 承担 CLI-only 身份校验、动态发现、确认门、读回、headless-first 与一级路由；入口卡本身无 reference，领域细节由各领域册及其按要点组织的 references 承担。
+- 维护侧 `.agents/skills/` 5 册：`gda-repo-change-gate` / `gda-skill-design` / `gda-doc-maintenance` / `gda-jam-maintenance` / `gda-composed-e2e`，各含 `SKILL.md` 与 `references/*.md`，只服务本仓库维护，不面向用户安装。
 
-## 入口卡 CLI-only 契约
+## 入口卡组合式 CLI 契约
 
-入口卡 `godot-autopilot/SKILL.md` 必须同时满足：
+入口卡 `gda-bootstrap/SKILL.md` 必须体现以下契约；详细调用构造与失败恢复由 [`gda-command-composition`](../../skills/gda-command-composition/SKILL.md) 的 references 承担：
 
-- CLI-only 词表（守卫 token 表见 `tests/guard/skills_guard.ts`）：不出现旧协议词、旧端点配置 token 与旧协议方法名、旧任务字段名，以及 `--direct`、`--transport`、`--no-fallback`、`--input`、`--async` 等退役 flag；工具名与命令一律以现役 CLI 契约为准。
-- CLI-only 健康探测：`gda ping`（或 `gda tool ping`），只描述为健康探测；底层为 GCP 原生 `hello` 请求。
-- 动态发现：`gda tool list`、`gda tool search`、`gda tool describe`；通用逃生口 `gda tool call`。工具名、数量与 schema 一律现场查询，不写死。
-- 确认：`--confirm` 与 `confirmation_required`；结果未知不重发。
-- 错误恢复：`gda doctor`、`gda job`。
-- 一级指令路由：至少 3 行指向 `references/` 的表格路由行。
+### 身份与命令面
 
-## Recipe 契约
+- `gda --version` 先看版本与构建信息；`gda commands --format json` 读命令契约，确认 `surface=composed` 与 `aliases=[]`。
+- 组合面动词仅 `get/set/list/call/signal/tree/resource/file/exec/txn/watch`；驱动入口 `gda driver list` / `gda driver describe --backend godot` / `gda driver status` / `gda driver use --backend godot` 确认动作与当前目标。
+- 命令形状：`gda [--backend godot] <verb> --<dimension> value [flags]`；动词、定位维度、成员名与工具名一律现场读取命令契约或反射发现，不写死。
+- 身份或命令面不符合就停下报告，不用猜测命令或旧写法继续。
 
-固定 8 个 recipe，路径 `<册名>/references/recipes/<id>.md`，id 为 `bootstrap`、`scene-script`、`asset-pipeline`、`playtest-debug`、`safe-refactor`、`error-recovery`、`skills-sync`、`long-task`。
+### 参数、输出与确认
 
-- 每个 recipe 首行标题必须是 `# <id>`，与文件名同构。
-- 每个 recipe 必须按序包含 `## 1.` 到 `## 8.` 八个编号小节，依次对应：触发条件与输入、前置检查、可复制的 CLI 命令、每步观察字段、验证与退出条件、失败分支、安全与确认点、明确不做什么。
-- recipe 内命令必须存在于 CLI 契约；JSON 示例按 envelope/action schema 校验。
+- `--backend` 是唯一后端选择，一次调用只用一个；`--args-file` 承载复杂 JSON 参数对象，不把长参数拼进命令行。
+- `--format json` 取结构化结果；大输出用字段过滤、`--tail`、`--cursor`、`--limit` 裁剪，不整段贴进上下文。
+- 写操作先审阅目标、字段、值与影响范围，再加 `--confirm`；缺确认返回 `confirmation_required` 且 `request_sent=false`，表示请求未送达目标，不代表可以盲目重试。
+- 失败按 usage / environment / confirmation / business / unknown 分类：读信封 `error.code`、`message`、`retryable`、`request_sent`；结果未知时用只读动词读回，`watch` 仅创建计时器，不重复提交。
 
-## 命令、flag 与 JSON 契约
+### 默认姿态与读回
 
-- 命令与局部 flag 由 C++ CLI 的命令表（`src/cli/app/commands/` / `src/cli/spec/`）与 `gda commands --json` 契约块派生；守卫校验完整 `gda <group> <subcommand>` 与命令局部 flag，不再只校验顶层 `gda`。
-- 已迁移 flag（`--all`、`--force`、`--file`、`--probe` 等）分类为 `migrated-flag`，并给出替代 flag 提示；带旧协议迁移 token 的违规由守卫分类键 `mcp` 标记。
-- fenced JSON 必须可解析且为对象；key 限定为 CLI envelope 控制键与工具参数 schema 键；含 `action` 时必须是非空字符串且在 CLI/工具 action 集合内。
-- 禁止易漂移事实：工具数量、别名数量、版本窗口与完整旧名→canonical 迁移表（表头含 alias/old/legacy/deprecated/canonical/migration 且带 Markdown 分隔行即命中）；数值统一引用 [测试体系](../tests.md)「数值核算总表」。
-
+- headless-first：除视觉取证外不主动启动 GUI；视觉取证才打开可见窗口并留下截图或录像证据。
+- 诊断与文档发现用 `gda list --docs`；反射能力用 `gda list --class <name> --what methods` 等只读入口。
+- read-back 是交付条件：写、删、移动、运行、信号之后都要再用 `get/list/tree` 或相应只读入口核对。
+- `watch` 只创建一次性计时器，没有 job-id 或终态入口；结果以只读动词读回为准，超时只重连，不重启第二份。
 
 ## 加载预算
 
@@ -68,7 +76,7 @@ resource:
 
 ## 构建管线
 
-- 构建期 [`cmake/skill_gen.cmake`](../../../cmake/skill_gen.cmake) 调用 [`tools/embed_skills.ts`](../../../tools/embed_skills.ts)，把 `skills/` 嵌入 `build/generated/skill_content_embedded.h`；`SKILL_COUNT=5` 指技能书册数（1 张入口卡 + 4 册领域技能），当前 `skills/` 下共 28 个 `.md`（5 份 `SKILL.md` + 23 篇 references，含 8 个 recipe）。
+- 构建期 [`cmake/skill_gen.cmake`](../../../cmake/skill_gen.cmake) 调用 [`tools/embed_skills.ts`](../../../tools/embed_skills.ts)，把 `skills/` 嵌入 `build/generated/skill_content_embedded.h`；`SKILL_COUNT=6` 指技能书册数（入口卡 + 5 册领域技能），当前 `skills/` 下共 20 个 `.md`（6 份 `SKILL.md` + 13 篇 references + 1 个 asset），无 recipes、无 scripts。
 - 嵌入头由生成器产出，禁止手工编辑；改内容后重新 configure 或重新构建以刷新嵌入头。
 
 ## 安装、升级同步与回滚
@@ -78,19 +86,18 @@ resource:
 - 删除范围仅限同一受管书内、以 `.md` 结尾且不在新清单中的旧 reference；跨技能书、清单外路径、`..` 逃逸与非文件路径一律拒绝。清单外的顶层目录（用户自建技能）只列入 `preserved`，永不删除。
 - `retired` 目录只在 `--prune`（sync 的 `--force` 亦隐含）下清理，先原子改名到临时备份，全部写盘成功后删除备份；失败恢复原目录。
 - 内容 digest 损坏、旧清单 schema 非法或越界声明时拒绝同步；`--force` 可重建受管文件与清单，但不会碰清单外目录。
-- CLI 预演：`gda skills sync --check`（等价于子动作 `--dry-run`），输出 `would_delete` / `would_overwrite` / `preserved`，全程只读；强制写入用 `--force-install`（等价于子动作 `--force`）。
-- 当前 `skills sync` 作为 `skills` 命令的子动作实现。
+- 受管同步在技能安装/升级时由服务层执行；`--force` 可重建受管文件与清单，但不会碰清单外目录。
 
 ## Guard 与测试
 
-- [`tests/guard/skills_guard.ts`](../../../tests/guard/skills_guard.ts)：`--self-test` 验证负例样本逐条被拒；普通模式用 `gda commands --json` 的契约块对 `skills/` 全量检查。
-- [`tests/unit/skill_gen_test.cpp`](../../../tests/unit/skill_gen_test.cpp)：纯 `ToolCatalog`/ToolSpec 构造 fixture，校验零旧协议词、零漂移事实、入口卡 CLI-only、recipe 八段与反引号 action 回验。
+- [`tests/guard/skills_guard.ts`](../../../tests/guard/skills_guard.ts)：`--self-test` 验证负例样本逐条被拒；普通模式用 `gda commands --format json` 的契约块对 `skills/` 全量检查，并校验 6 册书名、references/assets 一跳可达与 0 个 recipes。
+- [`tests/unit/skill_gen_test.cpp`](../../../tests/unit/skill_gen_test.cpp)：校验嵌入技能文件数为 20、组合式命令面与无旧协议词。
 - 常用验证：`bun tests/guard/skills_guard.ts --self-test`、`bun tests/guard/skills_guard.ts --exe build/debug/gda-cpp`、`ctest --preset debug -R "Skill|skills_guard"`。
 
 ## 维护步骤（改结构时）
 
-1. 修改 `skills/`，保持相对路径、recipe ID、章节编号、命令顺序、JSON key 与 action 一致。
-2. 结构或 recipe 数量变化时，同步 `tools/embed_skills.ts` 的 `SKILL_COUNT`、`tests/unit/skill_gen_test.cpp` 的 `kSkillFileCount` 与 `kRecipeIds`、`tests/guard/skills_guard.ts` 的 `RECIPE_IDS` 与预算常量。
+1. 修改 `skills/`，保持相对路径、frontmatter、组合式命令词表、JSON key 与动作一致。
+2. 结构或文件数变化时，同步 `tools/embed_skills.ts` 的 `SKILL_COUNT`、`tests/unit/skill_gen_test.cpp` 的 `kSkillFileCount` 与 `tests/guard/skills_guard.ts` 的 `BOOKS`、预算常量；不引入 recipes 目录。
 3. 改完内容后重新构建以刷新嵌入头。
 4. 依次运行守卫 `--self-test`、守卫、生成器与 ctest 技能子集。
 
@@ -98,10 +105,10 @@ resource:
 
 | 症状 | 原因 | 首步动作 |
 |---|---|---|
-| `mcp` / `migrated-flag` | 正文仍含旧协议词或已迁移 flag | 改为 CLI-only 写法（守卫保留分类键） |
+| `mcp` / `migrated-flag` | 正文仍含旧协议词或已迁移 flag | 改为组合式 CLI-only 写法 |
 | `drift-count` / `drift-version` / `drift-alias-table` | 固化数量、版本窗口或迁移表 | 改为动态发现规则 |
-| `entry-cli-only` / `entry-routing` | 入口卡缺启动/发现/确认/恢复/路由 | 补齐入口卡契约 |
-| `recipe-missing` / `recipe-id` / `recipe-sections` | recipe 缺失、ID 不匹配或少段 | 按八段结构重排 |
+| `entry-cli-only` / `entry-routing` | 入口卡缺身份校验/契约/确认/read-back/路由 | 补齐入口卡契约 |
+| `book-count` / `skill-path` / `recipe-present` | 册数、路径不符或出现 recipes | 按 6 册 20 文档结构修正 |
 | `json-key` / `json-action` / `json-parse` | JSON 示例不合 schema | 按 envelope/action schema 修正 |
 | `budget-file` / `budget-total` | 加载预算超限 | 拆重复、删低价值示例，不动安全段 |
 | `asset-drift` | 改了内容但没重建嵌入头 | 重新 configure / 构建 |

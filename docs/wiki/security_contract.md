@@ -44,9 +44,9 @@ resource:
 
 ## 2. 监听要求
 
-- 默认绑定环回地址 `127.0.0.1`，由 `ServerContext` 固定；`GODOT_AUTOPILOT_HOST` 与 `GODOT_AUTOPILOT_PORT` 只被检测并拒绝，不是配置覆盖入口。
+- 默认绑定环回地址 `127.0.0.1`，由 `ServerContext` 固定；`GDA_HOST` 与 `GDA_PORT` 只被检测并拒绝，不是配置覆盖入口。
 - 非环回地址在 `ServerContext::start()` 直接拒绝启动并返回 `refusing non-loopback listen address`，不进入工具注册或传输启动，以避免无认证远程控制面；如需远程，须先提供应用层认证并显式允许。
-- `GODOT_AUTOPILOT_HOST=0.0.0.0` 与 `GODOT_AUTOPILOT_PORT=<值>` 会分别被服务端与 CLI 以 `transport_env_refused` 拒绝（CLI 侧为用法错误）；文档、配置界面和诊断日志必须让该风险可见。
+- `GDA_HOST=0.0.0.0` 与 `GDA_PORT=<值>` 会分别被服务端与 CLI 以 `transport_env_refused` 拒绝（CLI 侧为用法错误）；文档、配置界面和诊断日志必须让该风险可见。
 - 端口不可配置：`ServerContext` 的 `port_ = GDA_DEFAULT_PORT = 9527` 仅用于本机控制面标识；IPC TCP 实际绑定 `127.0.0.1:0`，端口由操作系统分配，POSIX 使用 AF_UNIX 套接字。CLI 不按端口选择目标，而是用 `--id` / `--socket` / `--project` 或当前工作目录，从插件 per-instance 登记与 CLI 自有 `cli-instances.json` 两条来源解析实际端点（见 [端口与实例登记](modules/ports.md)）。
 - 环回约束落在两处，改任一处都要重新验证：
   - **绑定层**：`ServerContext::start()` 用 `is_loopback_host()` 判定 `127.0.0.1`/`::1`/`[::1]`，其余值拒绝启动（`src/core/server_context.cpp`）。
@@ -104,7 +104,7 @@ resource:
 
 工具调用参数会进入本地持久化与 trace 事件，故新增调用侧数据边界开关：
 
-- 解析优先级：`GODOT_AUTOPILOT_DESENSITIZE` 环境变量（`0`/`false`/`off` 关闭，其余非空值开启）> 配置 `desensitize` 键（**全局级** `config.json`，位于家目录集中根下；新路径缺该键时回退读旧 `user://godot_autopilot/config.json` 并注明来源）> **默认开启**；入口 `sanitize_policy::initialize()` 启动时读取一次，无运行期面板开关，改配置或环境变量需重启编辑器。
+- 解析优先级：`GDA_DESENSITIZE` 环境变量（`0`/`false`/`off` 关闭，其余非空值开启）> 配置 `desensitize` 键（**全局级** `config.json`，位于家目录集中根下；新路径缺该键时回退读旧 `user://godot_autopilot/config.json` 并注明来源）> **默认开启**；入口 `sanitize_policy::initialize()` 启动时读取一次，无运行期面板开关，改配置或环境变量需重启编辑器。
 - 开启（默认）：`args_digest` 剥离敏感键的值——字符串与 JSON 对象/数组均被替换（`trace_recorder.cpp` 的 `json_value_end()` 定位值边界，替换为 `<stripped len=N>`，长度按实际值计算），长度上限 4000 字符；敏感键为大小写不敏感的通用集合——`data`/`base64`/`script_content`/`token`/`secret`/`password`/`passwd`/`key`/`api_key`/`apikey`/`authorization`/`credential`/`cookie`/`session_token` 及 `*_token`/`_key`/`_secret`/`_password` 后缀；`traces/images/` 不落盘任何截图，`image_ref` 为空，jsonl 只保留 `image_hash`/`image_bytes`/`image_width`/`image_height`。
 - 关闭：`args_digest` 保留原始参数，上限 64000 字符，超限置 `args_truncated`；PNG 结果以 `traces/images/trace-<session>-<span>-<kind>.png` 落盘并在 jsonl 记 `image_ref`。调用方应把它视为"把工程数据以明文/原始截图写入**本地存储目录**"，仅在明确需要取证时关闭。
 
@@ -112,7 +112,7 @@ resource:
 
 技能书是客户端失效时的说明书，也是**唯一**的脚本化调用载体；脚本化通道只有 GDA CLI 一条（`bunx`、全局安装、独立二进制是同一载体的三种分发方式）。CLI 不是第二服务端，只经 GCP 原生 IPC 与编辑器进程内的插件对话：
 
-- 目标由 `--id` / `--socket` / `--project` 或当前工作目录解析，来源为插件 per-instance 登记（`endpoints.ipc`）与 CLI 自有 `cli-instances.json`；`--port` 与 `GODOT_AUTOPILOT_PORT` / `GODOT_AUTOPILOT_HOST` 均不被接受（由 C++ CLI 的目标解析链实现）。
+- 目标由 `--id` / `--socket` / `--project` 或当前工作目录解析，来源为插件 per-instance 登记（`endpoints.ipc`）与 CLI 自有 `cli-instances.json`；`--port` 与 `GDA_PORT` / `GDA_HOST` 均不被接受（由 C++ CLI 的目标解析链实现）。
 - 帧为 4 字节大端长度前缀的 JSON（单帧上限 4 MiB）；连接后先发 `auth` 帧携带 `endpoints.ipc.token`，插件回 `auth_response`，随后才发 `request` 帧。响应只做 JSON 解析，永不求值或执行。
 - 写盘只有两处：`--save-images DIR` 内的解码图片（自生成文件名）与 CLI 自身的 state dir（实例登记表与日志，见 §3.4）；`--args-file` 只读 JSON，不写盘。
 - 技能文档禁手写协议请求：技能文档的全部 .md 不得出现 `curl -` 与 `Invoke-WebRequest`（单元测试逐文件断言），调用统一走 GDA CLI；无 CLI 可用则停止自动化、按 `manual-fallback.md` 出手动指南，不得编造请求。
@@ -124,24 +124,21 @@ resource:
 gda CLI（C++17 单二进制，详见 [CLI 载体](modules/cli.md)）是技能书调用阶梯第二级，其安全包络如下：
 
 - **目标由 `--id` / `--socket` / `--project` 或当前工作目录解析**（`src/cli/services/target/target.cpp` 的解析链），来源为插件 per-instance 登记与 CLI 自有 `cli-instances.json`；无 URL 选项、无代理配置，`--port` 报用法错误。
-- **退出码六态**（与 `gda --help`、`src/cli/model/exit_codes.hpp` 的 `ExitCode` 及 `gda commands --json` 运行时输出的 `exit_codes` 一致）：0 = 成功；1 = 工具/业务失败（业务载荷含 `error`，读载荷不读传输层）；2 = 传输或环境失败（连接拒绝、超时、帧/认证失败、引擎缺失、导出文档失败）；3 = 用法错误（未知命令、缺参、非法选项，含 `--port` 与 `GODOT_AUTOPILOT_PORT`/`GODOT_AUTOPILOT_HOST`）；4 = 需要确认且**尚未发出任何请求**（缺 `--confirm`）；130 = 被中断（SIGINT）。1 属业务层，2 属通道自身不可用，3 属调用方式错误，4 属交互决策分叉，130 属外部中断。客户端据此决定重试还是改用法/补确认：0 不重试；1 仅当载荷带 `retryable=true` 时重试，否则需先读取状态确认副作用；2 可重试（但 IPC 帧已写出时结果未知，**不得重发**）；3 不可重试，须修正用法；4 不可重试，须显式确认后重新调用；130 不可盲目重试，须由调用方确认中断前是否已产生副作用。不得把 2 读成「工具无返回」。
+- **退出码六态**（与 `gda --help`、`src/cli/model/exit_codes.hpp` 的 `ExitCode` 及 `gda commands --json` 运行时输出的 `exit_codes` 一致）：0 = 成功；1 = 工具/业务失败（业务载荷含 `error`，读载荷不读传输层）；2 = 传输或环境失败（连接拒绝、超时、帧/认证失败、引擎缺失、导出文档失败）；3 = 用法错误（未知命令、缺参、非法选项，含 `--port` 与 `GDA_PORT`/`GDA_HOST`）；4 = 需要确认且**尚未发出任何请求**（缺 `--confirm`）；130 = 被中断（SIGINT）。1 属业务层，2 属通道自身不可用，3 属调用方式错误，4 属交互决策分叉，130 属外部中断。客户端据此决定重试还是改用法/补确认：0 不重试；1 仅当载荷带 `retryable=true` 时重试，否则需先读取状态确认副作用；2 可重试（但 IPC 帧已写出时结果未知，**不得重发**）；3 不可重试，须修正用法；4 不可重试，须显式确认后重新调用；130 不可盲目重试，须由调用方确认中断前是否已产生副作用。不得把 2 读成「工具无返回」。
 - **无 shell 拼接**：进程启动全部经 `platform::process_launch` 的 argv 数组，不经过 shell 解释；唯一的系统工具调用是下载用的 `curl`（固定参数、无 shell），参数均为字面量或数字 pid，无可注入面。
-- **启动即脱父，pid 即本次拉起的编辑器（10-20 修正）**：Windows 上 CLI 使用 detached 方式拉起编辑器并脱父，`spawn` 返回值即**本次拉起的编辑器自身 pid**（实现见 `src/cli/platform/process_win32.cpp`）。现路径无任何端口反查，登记表 pid 精确等于被拉起的编辑器。
-- **存活判定与系统语言无关（10-20 修正）**：`isAlive` 在 Windows 上解析 `tasklist /FO CSV` 的 pid 字段（`src/cli/platform/process_win32.cpp`），**不依赖输出文本**。此前按「输出是否以 `INFO`/`消息` 开头」判断「无匹配任务」，在中文 Windows 上恒判存活（实际输出是「信息:」）；现按 CSV 的 pid 列比对，行为与系统语言无关。进程表查不到时**保守返回存活**，不得因查不到就跳过终止而留下孤儿进程。
-- **启动失败不留孤儿进程（10-20 修正）**：`gda start` 的失败回滚是**三态**——`the editor process (pid N) had already exited`（已自行退出）/ `the editor process (pid N) was terminated`（已终止）/ `the editor process (pid N) could not be terminated, stop it manually: taskkill /F /T /PID N`（Windows；POSIX 为 `kill -9 N`）。引擎不可执行时报 `failed to launch the editor executable: ENOENT: …` 并提示检查 `--godot` 路径。CLI 退出后编辑器仍存活（脱父语义），由 `tests/cli/` 的进程相关 C++ 用例覆盖。
-- **状态文件仅落 state dir**：CLI 自有登记文件 `cli-instances.json` 与 `logs/` 限定在 `GODOT_AUTOPILOT_CLI_HOME` 覆写值或 `<集中根>/cli/`（集中根 = `GODOT_AUTOPILOT_HOME` 覆写 > `os.homedir()`，其下固定目录名 `.godot-autopilot`）解析出的目录内，不写工程目录、不写仓库；插件侧的 per-instance 文件由 `InstanceRegistry::write` 写到 `<gda_home>/projects/<项目>/instances/*.json`，字段含 `instance_id` / `port` / `pid` / `project_path` / `endpoints.ipc` / `gda_home` / `started_at` / `version`。
-- **生命周期动作约束**：`start` 只启动 Godot 可执行文件链（`--godot` > PATH）指向的编辑器进程；**引擎定位只此一条链**——**不读 `GODOT_PATH`**（避免把测试引擎路径带入生产），**也不读 `<project>/.env`**；`stop` 默认优雅（`taskkill /PID` / `SIGTERM`），失败只报告并提示 `--force-stop`，**强杀必须显式 `--force-stop`**（`taskkill /F /T /PID` / `SIGKILL`），不静默升级。
+- **编辑器生命周期由用户管理**：组合命令面没有 `start` / `stop` 动词；编辑器由用户在图形会话中打开，CLI 只经本机 IPC 连接已注册的插件实例，不再拉起、停止或重启编辑器。`process_launch` 仅用于离线文档导出与更新下载，全部经 argv 数组、无 shell 拼接。
+- **状态文件仅落 state dir**：CLI 自有登记文件 `cli-instances.json` 与 `logs/` 限定在 `GDA_CLI_HOME` 覆写值或 `<集中根>/cli/`（集中根 = `GDA_HOME` 覆写 > `os.homedir()`，其下固定目录名 `.game-develop-autopilot`）解析出的目录内，不写工程目录、不写仓库；插件侧的 per-instance 文件由 `InstanceRegistry::write` 写到 `<gda_home>/projects/<项目>/instances/*.json`，字段含 `instance_id` / `port` / `pid` / `project_path` / `endpoints.ipc` / `gda_home` / `started_at` / `version`。
 - **不收集个人信息**：CLI 不读取工程内容、不上报任何遥测；唯一本地状态是 `cli-instances.json` 登记表（id/project/port/pid/startedAt/headless/godot/log），且只存本机路径与 pid。
-- **IPC 认证失败不降级**：`call` 用 `endpoints.ipc.token` 组装 `auth` 帧，插件回 `auth_response`，失败即明确抛错，不改用无令牌通道；显式 `--socket` 的令牌来自 `GODOT_AUTOPILOT_IPC_TOKEN`。
+- **IPC 认证失败不降级**：`call` 用 `endpoints.ipc.token` 组装 `auth` 帧，插件回 `auth_response`，失败即明确抛错，不改用无令牌通道；显式 `--socket` 的令牌来自 `GDA_IPC_TOKEN`。
 - **请求已发出后不回退重发**：`auth` / `request` 帧写入 socket 后超时或断连，结果未知且不重试；仅帧尚未写出时保留连接不可达的既有处理（见 `src/cli/services/gcp/`）。
 - 不改变默认安全姿态：监听仍仅环回（§2）、高风险工具仍要求 `confirm=true`（§3）、脱敏仍默认开启（§3.2）；CLI 自身不绕过 `ExportGuard` 与确认要求。
 
 ## 4. Godot API 与线程
 
 - 所有 Godot API、场景/资源/编辑器对象访问和会触发引擎状态的操作必须在 Godot 主线程执行，IPC transport 线程不得直接调用。
-- 主线程停摆快速失败（09-29 起）：插件节点为 `PROCESS_MODE_ALWAYS`（`src/main.cpp`），编辑器树暂停时 `_process()` 仍排空队列；非主线程调用统一经 `dispatch::run_on_main_thread_with_budget`（`dispatch.cpp`）提交，默认预算 27000ms（`GODOT_AUTOPILOT_DISPATCH_TIMEOUT_MS`，钳制 1000-29000），健康探针 `ping`/`system_status`（`tool_flags::kHealthProbe`）5000ms（`GODOT_AUTOPILOT_HEALTH_TIMEOUT_MS`），长阻塞 `code_execute` 及带 `tool_flags::kLongBlocking` 的 game/nav/mesh 工具 **29000ms**。超时对未 drain 任务调 `CommandQueue::cancel(id)`（future 抛 `cancelled before execution`，计入 `Stats::cancelled`），返回结构化 `main_thread_timeout`（**`retryable=false`**，含 `queue_depth`/`oldest_pending_ms`/`last_drain_age_ms`/`cancelled=true`/`cancelled_before_execution`）、写 Warning 日志并向 trace 即时追加 `dispatch_timeout`（`LogPersist::write_trace_now`，纯 std `std::ofstream` 直接追加，OS 路径在 `init_session` 主线程求得，不触碰 Godot API）；队列缺失/已关闭/已满时返回结构化 `queue_unavailable`（`error`/`code`/`retryable=true`，不等待、不在发起线程直跑 handler）。各工具注册回调共用该预算入口；`system_status.result.main_thread` 暴露 `last_drain_age_ms`/`queue_depth`/`queue_cancelled`/`queue_rejected_full`/`oldest_pending_ms` 供诊断。
+- 主线程停摆快速失败（09-29 起）：插件节点为 `PROCESS_MODE_ALWAYS`（`src/main.cpp`），编辑器树暂停时 `_process()` 仍排空队列；非主线程调用统一经 `dispatch::run_on_main_thread_with_budget`（`dispatch.cpp`）提交，默认预算 27000ms（`GDA_DISPATCH_TIMEOUT_MS`，钳制 1000-29000），健康探针 `ping`/`system_status`（`tool_flags::kHealthProbe`）5000ms（`GDA_HEALTH_TIMEOUT_MS`），长阻塞 `code_execute` 及带 `tool_flags::kLongBlocking` 的 game/nav/mesh 工具 **29000ms**。超时对未 drain 任务调 `CommandQueue::cancel(id)`（future 抛 `cancelled before execution`，计入 `Stats::cancelled`），返回结构化 `main_thread_timeout`（**`retryable=false`**，含 `queue_depth`/`oldest_pending_ms`/`last_drain_age_ms`/`cancelled=true`/`cancelled_before_execution`）、写 Warning 日志并向 trace 即时追加 `dispatch_timeout`（`LogPersist::write_trace_now`，纯 std `std::ofstream` 直接追加，OS 路径在 `init_session` 主线程求得，不触碰 Godot API）；队列缺失/已关闭/已满时返回结构化 `queue_unavailable`（`error`/`code`/`retryable=true`，不等待、不在发起线程直跑 handler）。各工具注册回调共用该预算入口；`system_status.result.main_thread` 暴露 `last_drain_age_ms`/`queue_depth`/`queue_cancelled`/`queue_rejected_full`/`oldest_pending_ms` 供诊断。
 - **超时不可盲目重试（10-21 变更）**：`main_thread_timeout` 的 `retryable` 由 `true` 改为 **false**，新增 `cancelled: true` 与 `cancelled_before_execution`。超时后任务可能已被取消，但**副作用仍可能稍后在主线程落地**（取消命中的任务没跑，未命中的已被主线程取走），重发可能双写；正确处置是**先读编辑器状态确认副作用是否落地，再决定是否重发**。`queue_unavailable` 仍带 `retryable=true`，属通道侧暂时不可用，重试安全。
-- **长阻塞档不再无限等待（10-20 起）**：`main_thread_wait_budget_ms`（`src/tools/base/dispatch.cpp:288-298`）不再对 `kLongBlocking` 返回 `0`（无限等待），改为返回**长阻塞预算** `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS`（`src/core/config.hpp:20`，取值 `GDA_DISPATCH_WAIT_MAX_MS` = 29000），可由 `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS` 覆盖，经 `env_int_clamped` 钳制在 `[1000, 29000]`（`src/tools/base/dispatch.cpp:148-165`、`src/tools/base/dispatch.cpp:280-286`）。**未设环境变量时生效 29000ms**（常量即生效值，不再有「回退常量 30000 被钳制上限压到 29000」的双值情形）；`static_assert` 保证该常量不超过 `GDA_TRANSPORT_TIMEOUT_MS`（30000），使结构化超时结果仍能在 IPC 传输超时前回到客户端。若长阻塞预算被传成非正数，`main_thread_wait_budget_ms` 回退默认预算 27000ms。该生效值同时决定 `code_execute` 的 `timeout_ms` 上界——取 `min(GDA_CODE_EXEC_MAX_TIMEOUT_MS = 27000, 生效长阻塞预算)`（`src/tools/base/code_exec_ops.cpp:464-470`），默认环境下为 27000ms。
+- **长阻塞档不再无限等待（10-20 起）**：`main_thread_wait_budget_ms`（`src/tools/base/dispatch.cpp:288-298`）不再对 `kLongBlocking` 返回 `0`（无限等待），改为返回**长阻塞预算** `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS`（`src/core/config.hpp:20`，取值 `GDA_DISPATCH_WAIT_MAX_MS` = 29000），可由 `GDA_LONG_BLOCKING_TIMEOUT_MS` 覆盖，经 `env_int_clamped` 钳制在 `[1000, 29000]`（`src/tools/base/dispatch.cpp:148-165`、`src/tools/base/dispatch.cpp:280-286`）。**未设环境变量时生效 29000ms**（常量即生效值，不再有「回退常量 30000 被钳制上限压到 29000」的双值情形）；`static_assert` 保证该常量不超过 `GDA_TRANSPORT_TIMEOUT_MS`（30000），使结构化超时结果仍能在 IPC 传输超时前回到客户端。若长阻塞预算被传成非正数，`main_thread_wait_budget_ms` 回退默认预算 27000ms。该生效值同时决定 `code_execute` 的 `timeout_ms` 上界——取 `min(GDA_CODE_EXEC_MAX_TIMEOUT_MS = 27000, 生效长阻塞预算)`（`src/tools/base/code_exec_ops.cpp:464-470`），默认环境下为 27000ms。
 - 标准路径是 `CommandQueue::submit()` 入队（带预算的调用走 `submit_tracked()` 以获得任务 id 与取消能力），由 `GodotAutopilotPlugin::_process()` 的 `drain()` 在主线程排空，经 `future` 返回结果。唯一排空点是 `_process()`；09-20 起 `drain()` 前先执行 `LogPersist::flush_on_main_thread()`（本地日志/trace 增量写盘，同为 Godot 文件 API，必须主线程），09-21 起再在前执行 `perf_sampler::tick(delta)`（周期采样与请求超时看门狗）。
 - trace 上下文跨线程纪律（09-20 起）：`dispatch::call_handler` 在提交侧 `capture_trace_context()`（纯 std 线程局部变量，不触碰 Godot API）、执行侧用 `ScopedTraceContext` 恢复，并用 `steady_clock` 测量排队等待（`queue_wait_ms`）；`LogPersist` 的入队缓冲与游标由互斥保护，只存纯 std 字符串。
 - **trace 截图与轨迹的落盘通道（10-20 修正）**：`LogPersist` 的 Godot 文件 API 调用**只在主线程**执行，落盘路径唯一：`flush_on_main_thread()` → `append_persist_file()`（`godot::FileAccess` 写日志）、`append_trace_payload()`（纯 std `std::ofstream` 追加 trace jsonl）、`flush_trace_images()`（`godot::FileAccess` 写截图 PNG，`godot::DirAccess` 建 `traces/images/`）；`init_session()` / `rotate_on_init()` / `prune_persist_dir()` 同样只在主线程。此前 `store_trace_image()` 在调用方线程（`SpecTool::execute` 所在 transport 线程）直接 `godot::FileAccess::open` + `store_buffer` 落盘，违反本节首条契约；10-20 起改为只做 base64 解码与**入主线程缓冲**（`enqueue_trace_image()`，互斥保护的 `image_buffer_`，上限 64 条 / 64 MiB，超限丢最旧并计 `dropped_trace_images`），写盘由 `flush_on_main_thread()` 末端的 `flush_trace_images()` 完成；`write_trace_now()`（超时等即时 trace 追加）也收敛到同一条持锁通道 `append_trace_payload()`，与 `flush_on_main_thread()` 的 jsonl 追加共用 `mutex_`，并发追加不再撕裂行。**当前口径**：transport 线程只写纯 std 内存缓冲与 trace 事件，`FileAccess`/`DirAccess` 一律主线程。
@@ -174,7 +171,7 @@ gda CLI（C++17 单二进制，详见 [CLI 载体](modules/cli.md)）是技能�
 
 ## 7. 验收清单
 
-- [ ] 启动日志可证明 `host_ = 127.0.0.1`、`port_ = GDA_DEFAULT_PORT (9527)`，IPC TCP 绑 `127.0.0.1:0` 由 OS 分配、POSIX 用 AF_UNIX；实际端点从 per-instance 记录读取；`GODOT_AUTOPILOT_HOST/PORT` 被拒绝。
+- [ ] 启动日志可证明 `host_ = 127.0.0.1`、`port_ = GDA_DEFAULT_PORT (9527)`，IPC TCP 绑 `127.0.0.1:0` 由 OS 分配、POSIX 用 AF_UNIX；实际端点从 per-instance 记录读取；`GDA_HOST/PORT` 被拒绝。
 - [ ] 每个高风险工具都能通过 `get_tool_detail.side_effect` 或本页补充规则识别；**任何**工具的 `side_effect` 都非空（无副作用者为字面量 `"none"`）；破坏性工具声明 `destructive`。
 - [ ] 高风险工具（`destructive` / `process` / `code_execute` / `game_runtime`）缺 `arguments.confirm=true` 时返回 `confirmation_required`，带 `confirm=true` 时进入 handler；元工具 `code_execute` 同样受控。
 - [ ] 破坏类落档符合 §3.1：销毁宿主内既有对象的工具声明 `destructive`；删除磁盘文件 / 目录归写类；防漂移守卫对「带销毁语义却未声明 `destructive`」的工具失败并列出工具名，白名单 3 条豁免显式登记且写明理由。
@@ -191,7 +188,7 @@ gda CLI（C++17 单二进制，详见 [CLI 载体](modules/cli.md)）是技能�
 - [ ] 路径边界、遍历/输入上限和响应截断行为均可被调用方检测。
 - [ ] 本地日志/trace 落盘符合边界约定：两目录保留上限生效；默认脱敏开启时 jsonl 不含内联 base64，`args_digest` 已剥离敏感字段；关闭脱敏仅由显式配置触发。
 - [ ] 技能通道符合 §3.3 包络：脚本化调用只有 GDA CLI，目标由 `--id`/`--socket`/`--project` 或 cwd 解析、经 `auth` 帧携带令牌、响应不执行、写盘仅限 `--save-images` 目录与 CLI state dir；技能文档无手写协议请求。
-- [ ] CLI 符合 §3.4 包络：目标由 `--id`/`--socket`/`--project` 或 cwd 解析、spawn 无 shell 拼接、退出码六态（0/1/2/3/4/130，可重试性见 §3.4）语义稳定、状态文件仅落 state dir、`stop` 强杀须显式 `--force-stop`、不收集个人信息；引擎定位只走 `--godot` > PATH 一条链（不读 `GODOT_PATH` 与 `<project>/.env`）；启动路径为直连 `spawn` + `detached` 脱父且 pid 取自 `spawn` 返回值（无端口反查），存活判定与系统语言无关，`gda start` 失败回滚不留孤儿进程。
+- [ ] CLI 符合 §3.4 包络：目标由 `--id`/`--socket`/`--project` 或 cwd 解析、spawn 无 shell 拼接、退出码六态（0/1/2/3/4/130，可重试性见 §3.4）语义稳定、状态文件仅落 state dir、不收集个人信息；编辑器生命周期由用户管理，CLI 不提供 `start` / `stop`，只连接已注册实例。
 
 ## 相关页面
 

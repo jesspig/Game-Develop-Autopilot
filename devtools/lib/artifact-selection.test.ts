@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import { isDebugPath, selectUniqueArtifact } from "./artifact-selection";
 
-const LIB = "godot-autopilot.dll";
+const LIB = "game-develop-autopilot.dll";
 
 describe("artifact selection", () => {
   test("selects the single matching artifact", () => {
@@ -35,7 +35,7 @@ describe("artifact selection", () => {
   });
 
   test("ignores symbol files so they are never packaged", () => {
-    const pdb = path.join("build", "release", "godot-autopilot.pdb");
+    const pdb = path.join("build", "release", "game-develop-autopilot.pdb");
     const dll = path.join("build", "release", LIB);
     expect(selectUniqueArtifact([pdb, dll], LIB, "release")).toEqual({
       failure: "none",

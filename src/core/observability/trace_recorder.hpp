@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TRACE_RECORDER_HPP
-#define GODOT_AUTOPILOT_TRACE_RECORDER_HPP
+#ifndef GDA_TRACE_RECORDER_HPP
+#define GDA_TRACE_RECORDER_HPP
 
 #include <cstddef>
 #include <cstdint>

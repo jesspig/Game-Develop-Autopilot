@@ -100,7 +100,7 @@ TargetResult resolve_by_id(const TargetSelector& selector, const TargetContext& 
   InstanceEntry entry;
   if (context.find_by_id == nullptr || !context.find_by_id(selector.id, entry)) {
     result.failure = transport_failure(
-        "unknown instance: " + selector.id + " (run 'gda editor list' to see running instances)", std::string());
+        "unknown instance: " + selector.id + " (run 'gda driver status' to check the default backend)", std::string());
     result.failure.source = "id";
     result.failure.chain = join_chain({"id", "plugin-index", "cli-registry"});
     return result;
@@ -191,8 +191,8 @@ TargetResult resolve_by_project(const TargetSelector& selector, const TargetCont
     }
   }
   result.failure = transport_failure(
-      "no running Godot Autopilot instance for " + project_path,
-      "open the editor with the plugin enabled, or run 'gda start' and then 'gda list' to confirm the instance.");
+      "no running Game Develop Autopilot instance for " + project_path,
+      "open the editor with the plugin enabled, then run 'gda driver status' to check the default backend.");
   result.failure.source = source;
   result.failure.chain = join_chain({"plugin-index", "cli-registry"});
   return result;
@@ -240,14 +240,14 @@ bool assert_single_selector(const TargetSelector& selector, TargetFailure& failu
 bool reject_legacy_transport_env(TargetFailure& failure) {
   std::string port;
   std::string host;
-  const bool has_port = gda::cli::platform::env_get_non_empty("GODOT_AUTOPILOT_PORT", port);
-  const bool has_host = gda::cli::platform::env_get_non_empty("GODOT_AUTOPILOT_HOST", host);
+  const bool has_port = gda::cli::platform::env_get_non_empty("GDA_PORT", port);
+  const bool has_host = gda::cli::platform::env_get_non_empty("GDA_HOST", host);
   if (!has_port && !has_host) return true;
-  failure = usage_failure("GODOT_AUTOPILOT_PORT/GODOT_AUTOPILOT_HOST 不再支持；请使用 --id 或 --project");
+  failure = usage_failure("GDA_PORT/GDA_HOST 不再支持；请使用 --id 或 --project");
   failure.suggestion = "Unset both variables and select a running instance by --id or --project.";
   failure.detail_code = "transport_env_refused";
-  if (has_port) failure.variables.push_back("GODOT_AUTOPILOT_PORT");
-  if (has_host) failure.variables.push_back("GODOT_AUTOPILOT_HOST");
+  if (has_port) failure.variables.push_back("GDA_PORT");
+  if (has_host) failure.variables.push_back("GDA_HOST");
   return false;
 }
 
@@ -255,7 +255,7 @@ bool assert_instance_fresh(const InstanceEntry& entry, TargetFailure& failure) {
   if (!gda::cli::platform::process_is_alive(entry.pid)) {
     failure = transport_failure(
         "stale instance " + entry.id + " (pid " + std::to_string(entry.pid) +
-            ") is no longer running; run 'gda editor list' and select a live instance.",
+            ") is no longer running; run 'gda driver status' to check the default backend.",
         std::string());
     return false;
   }

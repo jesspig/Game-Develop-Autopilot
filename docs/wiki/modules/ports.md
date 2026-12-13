@@ -7,7 +7,7 @@ tags:
   - 端口
   - 实例登记
   - 发现链
-timestamp: "2026-12-11T17:59:12+08:00"
+timestamp: "2026-12-13T18:35:56+08:00"
 resource:
   - src/core/transport/port_recovery.hpp
   - src/core/server_context.cpp
@@ -28,7 +28,7 @@ resource:
 
 - Windows 走 loopback TCP：绑定 `127.0.0.1:0`，实际端口由 OS 分配；POSIX 走 AF_UNIX socket。端点只从 `ipc_transport` 与 per-instance 登记读取，不是可配置端口。
 - `ServerContext` 的 `host_` 固定为 `127.0.0.1`，`port_ = GDA_DEFAULT_PORT`（9527）；非环回绑定在 `start()` 被拒绝。
-- `GODOT_AUTOPILOT_PORT` / `GODOT_AUTOPILOT_HOST` 只被检测并拒绝：`legacy_transport_env_refusal()` 返回 `transport_env_refused`，CLI 侧 `rejectLegacyTransportEnv` 给出用法错误。它们不再覆盖端口、不再触发随机分配；`--port` 也已被 `RETIRED_FLAGS` 与 `rejectPortSelector` 拒绝。
+- `GDA_PORT` / `GDA_HOST` 只被检测并拒绝：`legacy_transport_env_refusal()` 返回 `transport_env_refused`，CLI 侧 `rejectLegacyTransportEnv` 给出用法错误。它们不再覆盖端口、不再触发随机分配；`--port` 也已被 `RETIRED_FLAGS` 与 `rejectPortSelector` 拒绝。
 - 监听、可信客户端与帧大小边界见 [T0 安全边界与并发契约](../security_contract.md) §2。
 
 ## 原生帧与鉴权
@@ -79,7 +79,7 @@ resource:
   },
   "gda_home": "C:/Users/<user>",
   "started_at": 1760000000000,
-  "version": "0.3.8"
+  "version": "0.4.0"
 }
 ```
 
@@ -91,7 +91,7 @@ resource:
 
 ## 同一工程的多实例：默认拒绝
 
-插件启动早期（绑定 IPC 之前）检查同一工程是否已有存活实例：进程存活（Windows `OpenProcess` + `GetExitCodeProcess`；POSIX `kill(pid, 0)`）与端点占用两条同时成立才算冲突；陈旧登记不误判。命中即拒绝启动、不写登记，并给出含 pid 与端点、不含令牌的提示（`src/core/storage/instance_guard.cpp` 的 `conflict_message`）。`GODOT_AUTOPILOT_ALLOW_MULTI_INSTANCE=1` 可显式豁免；豁免不能消除 Godot 侧 GDExtension 临时副本加载机制的风险。
+插件启动早期（绑定 IPC 之前）检查同一工程是否已有存活实例：进程存活（Windows `OpenProcess` + `GetExitCodeProcess`；POSIX `kill(pid, 0)`）与端点占用两条同时成立才算冲突；陈旧登记不误判。命中即拒绝启动、不写登记，并给出含 pid 与端点、不含令牌的提示（`src/core/storage/instance_guard.cpp` 的 `conflict_message`）。`GDA_ALLOW_MULTI_INSTANCE=1` 可显式豁免；豁免不能消除 Godot 侧 GDExtension 临时副本加载机制的风险。
 
 ## CLI 侧的发现链
 
@@ -104,7 +104,7 @@ resource:
 | 3 | `--project` / cwd + plugin-index | `plugin-index` | `readPluginInstanceIndex` 遍历 `<gda_home>/projects/*/instances/*.json`，按 `project_path` 匹配 |
 | 4 | `--project` / cwd + cli-registry | `cli-registry` | CLI 本地 `cli-instances.json` 按工程路径找存活实例 |
 
-`--port` 与 `GODOT_AUTOPILOT_PORT` 已退役：出现即报用法错误。连接失败时错误信息携带命中的来源与链位，便于回溯。
+`--port` 与 `GDA_PORT` 已退役：出现即报用法错误。连接失败时错误信息携带命中的来源与链位，便于回溯。
 
 ### 存活校验的两级
 
@@ -114,10 +114,10 @@ resource:
 
 | 注册表 | 位置 | 记录者 | 用途 |
 |---|---|---|---|
-| CLI 本地注册表 | `<集中根>/cli/cli-instances.json`（state dir 可由 `GODOT_AUTOPILOT_CLI_HOME` 覆写） | `gda start` | CLI 自己拉起的编辑器实例；注册表文件名由 C++ CLI 的服务层常量定义 |
+| CLI 本地注册表 | `<集中根>/cli/cli-instances.json`（state dir 可由 `GDA_CLI_HOME` 覆写） | 已移除 | 历史遗留的 CLI 自拉实例记录；当前 CLI 不再拉起编辑器 |
 | 插件 per-instance 文件 | `<gda_home>/projects/*/instances/*.json` | 插件 `InstanceRegistry::write` | 所有在跑的插件实例，含 IPC 端点与令牌 |
 
-CLI 读插件侧登记的实现是 C++ CLI 服务层的实例索引读取器，只遍历 `projects/*/instances/*.json`，不读全局汇总文件。CLI 本地注册表的读-改-写纳入 `withRegistryLock()`；`gda stop` 还先做端点存活二次确认，身份不符时回退按 pid 停止并告警。
+CLI 读插件侧登记的实现是 C++ CLI 服务层的实例索引读取器，只遍历 `projects/*/instances/*.json`，不读全局汇总文件。CLI 本地注册表的读-改-写纳入 `withRegistryLock()`；当前 CLI 不再拉起或停止编辑器实例。
 
 ## 与 CLI 控制面的关系
 

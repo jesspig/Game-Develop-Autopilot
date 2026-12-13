@@ -16,13 +16,13 @@ function numberField(record: TraceRecord, key: string): number {
 }
 
 function traceRoot(): string {
-  const override = process.env.GODOT_AUTOPILOT_HOME ?? process.env.GODOT_AUTOPILOT_USERDATA;
+  const override = process.env.GDA_HOME ?? process.env.GDA_USERDATA;
   if (override !== undefined && override.trim() !== "") return path.resolve(override);
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? os.homedir(), "godot-autopilot");
+  if (process.platform === "win32") return path.join(process.env.APPDATA ?? os.homedir(), "game-develop-autopilot");
   if (process.platform === "darwin") {
-    return path.join(os.homedir(), "Library", "Application Support", "godot-autopilot");
+    return path.join(os.homedir(), "Library", "Application Support", "game-develop-autopilot");
   }
-  return path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "godot-autopilot");
+  return path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "game-develop-autopilot");
 }
 
 function readTraceDirectory(directory: string, records: TraceRecord[]): void {
@@ -80,7 +80,6 @@ import { getCanonicalCatalog } from "./tool-audit";
 
 export type HarnessSetupOptions = {
   project: string;
-  headless: boolean;
 };
 
 export type HarnessCoverageOptions = {
@@ -95,7 +94,6 @@ export type HarnessDigestOptions = {
 };
 
 export type StepRunner = (command: string[]) => number;
-export type CaptureRunner = (command: string[]) => { exitCode: number; stdout: string };
 
 export type CoverageTraceRecord = {
   tool: string;
@@ -161,17 +159,13 @@ function defaultStepRunner(command: string[]): number {
   }
 }
 
-export function setupCommandSequence(project: string, headless: boolean): string[][] {
-  const start = ["gda", "start", "--project", project];
-  if (headless) start.push("--headless");
+export function setupCommandSequence(project: string): string[][] {
   return [
     ["bun", "run", "gda-dev-tools", "build"],
     ["bun", "run", "gda-dev-tools", "deploy", "--project", project],
-    start,
-    ["gda", "list", "--project", project],
-    ["gda", "status", "--project", project, "--json"],
-    ["gda", "ping", "--project", project],
-    ["gda", "tools", "list", "--project", project],
+    ["gda", "commands", "--format", "json"],
+    ["gda", "driver", "status", "--project", project],
+    ["gda", "get", "--scene", "Level/Player", "--property", "position", "--project", project],
   ];
 }
 
@@ -179,7 +173,7 @@ export async function runHarnessSetup(
   options: HarnessSetupOptions,
   runner: StepRunner = defaultStepRunner,
 ): Promise<number> {
-  const steps = setupCommandSequence(options.project, options.headless);
+  const steps = setupCommandSequence(options.project);
   for (const command of steps) {
     console.log(`\n$ ${command.join(" ")}`);
     const code = runner(command);
@@ -336,7 +330,6 @@ export function computeCoverage(
 }
 
 export type CoverageDeps = {
-  runner?: CaptureRunner;
   catalog?: string[];
   cliRecords?: TraceRecord[];
 };
@@ -357,14 +350,6 @@ export function runHarnessCoverage(
       console.error(`[ERROR] cannot read trace file ${options.trace}: ${message(error)}`);
       return 1;
     }
-    records = parseTraceJsonl(traceText);
-  } else if (deps.runner !== undefined) {
-    const result = deps.runner(["gda", "trace", "export", "--format", "jsonl"]);
-    if (result.exitCode !== 0) {
-      console.error(`[ERROR] gda trace export failed (exit ${result.exitCode})`);
-      return result.exitCode;
-    }
-    traceText = result.stdout;
     records = parseTraceJsonl(traceText);
   } else {
     records = readRoundCoverageRecords(deps.cliRecords ?? readTraceRecords(), roundStartMs);

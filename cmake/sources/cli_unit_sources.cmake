@@ -6,40 +6,20 @@ set(GDA_CLI_UNIT_BUSINESS_SOURCES
     ${CMAKE_SOURCE_DIR}/src/cli/model/envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/model/payload.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/model/version_output.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/spec/command_spec.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/spec/command_tokens.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/spec/global_flags.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/spec/help.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/spec/parse_options.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/invocation_plan.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/composed_tokens.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/parse_global_options_ext.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/composed_exec.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/driver.cpp
+    ${CMAKE_SOURCE_DIR}/src/cli/app/composed_manifest.cpp
+${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
+${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/app/catalog.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/app/native.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/app/output.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/app/commands/helpers.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/editor.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/project.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/tool.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/batch.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/cache.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/call.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/dispatch.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/docs.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/install.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/lifecycle.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/plugin_install.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/update.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/domain.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/domain_params.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/domain_mapping_table.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/domain_mapping_special.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/debug_sequences.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/job_sequences.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/test_sequences.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/doctor.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/logs.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/monitor.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/shell.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/skills.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/app/commands/trace.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/crypto/sha256.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/docs/api.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/docs/engine.cpp
@@ -81,30 +61,26 @@ set(GDA_CLI_ENTRY_SOURCES
     ${CMAKE_SOURCE_DIR}/src/cli/main.cpp)
 
 set(GDA_CLI_UNIT_TEST_SOURCES
-    ${CMAKE_SOURCE_DIR}/tests/cli/command_spec_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/composed_spec_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/composed_tokens_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/composed_exec_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/driver_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/invocation_plan_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/backend_registry_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/variant_bridge_test.cpp
+${CMAKE_SOURCE_DIR}/tests/cli/capability_guard_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/json_model_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/output_layer_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/platform_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/net_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/process_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/lock_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/parse_options_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/help_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/session_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/target_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/commands_offline_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/call_batch_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/domain_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/store_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/skills_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/archive_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/install_update_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/docs_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/lifecycle_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/update_apply_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/debug_sequence_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/test_sequence_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/cli/job_sequence_test.cpp)
+    ${CMAKE_SOURCE_DIR}/tests/cli/update_apply_test.cpp)
 
 set(GDA_CLI_CONTRACT_TEST_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/cli/contract/version_contract_test.cpp

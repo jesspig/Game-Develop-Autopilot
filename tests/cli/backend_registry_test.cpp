@@ -1,0 +1,50 @@
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <string>
+
+#include "backends/backend.hpp"
+#include "spec/parse_global_options_ext.hpp"
+#include "spec/invocation_plan.hpp"
+
+TEST(BackendRegistry, DefaultBackendIsGodot) {
+  EXPECT_EQ(gda::cli::backends::kDefaultBackend, "godot");
+  EXPECT_EQ(gda::cli::backends::kBackendEnv, "GDA_BACKEND");
+  ASSERT_EQ(gda::cli::backends::kBackendCount, 1u);
+  EXPECT_EQ(std::string(gda::cli::backends::kBackendNames[0]), "godot");
+}
+
+TEST(BackendRegistry, OnlyGodotRegistered) {
+  EXPECT_NE(gda::cli::backends::find_backend("godot"), nullptr);
+  EXPECT_EQ(gda::cli::backends::find_backend("blender"), nullptr);
+}
+
+TEST(BackendRegistry, DescribeIncludesResolvableDimensionsOnly) {
+  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
+  ASSERT_NE(backend, nullptr);
+  const gda::cli::model::JsonValue doc = gda::cli::backends::describe_json(*backend);
+  ASSERT_TRUE(doc.is_object());
+  const gda::cli::model::JsonValue* dims = doc.find("ref_dimensions");
+  ASSERT_NE(dims, nullptr);
+  ASSERT_TRUE(dims->is_array());
+  ASSERT_EQ(dims->size(), 2u);
+  EXPECT_EQ(dims->items()[0].as_string(), "scene");
+  EXPECT_EQ(dims->items()[1].as_string(), "singleton");
+}
+
+TEST(BackendRegistry, EnvironmentOverride) {
+  std::string value;
+  auto set_backend_env = [](const char* v) {
+#if defined(_WIN32)
+    _putenv_s("GDA_BACKEND", v);
+#else
+    ::setenv("GDA_BACKEND", v, 1);
+#endif
+  };
+  EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
+  set_backend_env("godot");
+  EXPECT_TRUE(gda::cli::spec::backend_from_environment(value));
+  EXPECT_EQ(value, "godot");
+  set_backend_env("");
+  EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
+}

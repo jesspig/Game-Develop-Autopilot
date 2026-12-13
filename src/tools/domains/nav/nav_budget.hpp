@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_NAV_BUDGET_HPP
-#define GODOT_AUTOPILOT_NAV_BUDGET_HPP
+#ifndef GDA_NAV_BUDGET_HPP
+#define GDA_NAV_BUDGET_HPP
 
 #include <cmath>
 #include <cstdint>

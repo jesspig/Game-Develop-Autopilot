@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_INPUT_MAP_TOOLS_HPP
-#define GODOT_AUTOPILOT_INPUT_MAP_TOOLS_HPP
+#ifndef GDA_INPUT_MAP_TOOLS_HPP
+#define GDA_INPUT_MAP_TOOLS_HPP
 
 #include <functional>
 #include <initializer_list>

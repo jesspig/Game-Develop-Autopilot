@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_SPEC_HPP
-#define GODOT_AUTOPILOT_TOOL_SPEC_HPP
+#ifndef GDA_TOOL_SPEC_HPP
+#define GDA_TOOL_SPEC_HPP
 
 #include <algorithm>
 #include <chrono>

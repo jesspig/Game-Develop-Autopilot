@@ -6,7 +6,7 @@ tags:
   - 构建
   - CMake
   - 部署
-timestamp: "2026-12-11T17:59:12+08:00"
+timestamp: "2026-12-13T18:35:56+08:00"
 resource:
   - CMakeLists.txt
   - CMakePresets.json
@@ -32,12 +32,12 @@ resource:
 | `bun run gda-dev-tools package --libs-dir <dir>` | 从 `<dir>` 递归收集三平台库合并后打包（CI Release 用该路径；缺失任一平台库即报错退出） |
 | `bun run gda-dev-tools package-check <zip>` | 校验发布包完整性：ZIP 中央目录偏移合法、三平台库齐全、6 个 C# 桥源文件齐全、`.gdextension` 的 `[libraries]` 条目一一对应、包内不含 `.pdb`；失败退出 1。仅适用于三平台发布包，`package --preset` 产出的单平台包会因缺另两平台库而失败 |
 | `bun run gda-dev-tools build --debug` | 显式 Debug（默认即为 Debug） |
-| `bun run gda-dev-tools clean` | 清理指定工程（不传 `--project` 时按 `deploy` 的发现规则）的 `.godot` 与 `addons/godot-autopilot` |
+| `bun run gda-dev-tools clean` | 清理指定工程（不传 `--project` 时按 `deploy` 的发现规则）的 `.godot` 与 `addons/game-develop-autopilot` |
 | `bun run gda-dev-tools test` | 跑测试（全量默认门 = 无过滤 ctest：单元 + 边界 + 集成 + 守卫 + CLI；`--single <用例名>` 单跑，`--preset` 切预设） |
 | `bun run gda-dev-tools jam` | Game Jam 抽题：生成/刷新 `examples/<theme_id>/project/` intake；`jam create` 创建比赛最终项目，`jam e2e` 创建/刷新/重置固定沙盒 `examples/e2e`，`jam list [--projects]` 查看题库/比赛项目，`jam index` 刷新比赛索引。详见 [gamejam.md](gamejam.md) |
 | `bun run gda-dev-tools tui` | 交互式构建控制台（`@clack/prompts`：方向键选择、确认框与路径补全；覆盖构建/部署/打包/清理/测试/状态查看；部署与清理输入 Godot 工程路径；非 TTY 提示并退出 2） |
-| `bun run gda-dev-tools harness setup --project <dir> [--headless]` | 环境装配：按序执行 `build` → `deploy --project <dir>` → `gda start --project <dir>`（默认完整编辑器，仅显式 `--headless` 加该标志）→ `gda list` → `gda status --project <dir> --json` → `gda ping --project <dir>` → `gda tools list`；每步打印命令与退出码，任一步非零即停止并以该码退出，不臆造连接信息 |
-| `bun run gda-dev-tools harness coverage --round <dir> [--trace <path>] [--json]` | 覆盖统计：用 `gda trace export --format jsonl`（或 `--trace` 指定的导出快照）读轨迹，**只统计 canonical 工具名（数量见 [tests.md](./tests.md)「数值核算总表」）**，别名/非 canonical 调用计入 `alias_excluded` 不计入 `used`；`round_start_ms` 从轮目录名 `YYYY-MM-DD_HH-MM`（本地时间）解析本轮起点，轨迹中早于该起点的事件不计入统计，目录名不符该格式时回退取轨迹最小 `wall_end_ms`；在 `<round>` 写 `coverage.json` 与 `trace-snapshot.jsonl`，stdout 含 `catalog_total`（以数值核算总表为准） |
+| `bun run gda-dev-tools harness setup --project <dir>` | 环境装配：按序执行 `build` → `deploy --project <dir>` → `gda commands --format json` → `gda driver status --project <dir>` → `gda get --scene Level/Player --property position --project <dir>`；每步打印命令与退出码，任一步非零即停止并以该码退出，不臆造连接信息 |
+| `bun run gda-dev-tools harness coverage --round <dir> [--trace <path>] [--json]` | 覆盖统计：从 `--trace` 指定的轨迹快照或轮目录内的 `trace-snapshot.jsonl` 读轨迹，**只统计 canonical 工具名（数量见 [tests.md](./tests.md)「数值核算总表」）**，别名/非 canonical 调用计入 `alias_excluded` 不计入 `used`；`round_start_ms` 从轮目录名 `YYYY-MM-DD_HH-MM`（本地时间）解析本轮起点，轨迹中早于该起点的事件不计入统计，目录名不符该格式时回退取轨迹最小 `wall_end_ms`；在 `<round>` 写 `coverage.json` 与 `trace-snapshot.jsonl`，stdout 含 `catalog_total`（以数值核算总表为准） |
 | `bun run gda-dev-tools harness digest --round <dir> [--json]` | 摘要：解析 `<round>/report.md`、`evidence.md`、`coverage.json`，产出 `<round>/digest.json`（Q、S、关卡、因果三元组、覆盖缺口及四字段口径）；**只读不改原报告**，缺文件或解析失败即明确报错退出，不返回空结构冒充成功 |
 | `cmake --preset debug && cmake --build --preset debug` | 手动构建（不部署）。预设名不带 `-portable` 后缀即**固定 Ninja**，须本机 PATH 有 ninja；无 ninja 时改用 `debug-portable` / `release-portable`，或直接用 `bun run gda-dev-tools build` 由脚本自动选路（见「预设」小节） |
 
@@ -63,7 +63,7 @@ resource:
 
 升版：递增规则见 [`AGENTS.md`](../../AGENTS.md)「版本号规则」（固定 `0.y.x`，默认只增 `x`，只有用户明确要求才增 `y`）；只改根 `VERSION`，随后重新 configure（CLI 版本与技能资产均由 C++ 构建/生成管线派生）。去掉 `-dev` 后缀需用户明确许可。
 
-开发期 `VERSION` 可带 `-dev` 后缀（当前正式版 `0.3.8`，无后缀），`GDA_VERSION` 与 `gda --version` 原样显示，用于区分开发版与正式版。`.github/workflows/release.yml` 的 validate 校验 tag 与 `VERSION` 完全一致，带后缀无法发布。
+开发期 `VERSION` 可带 `-dev` 后缀（当前正式版 `0.4.0`），`GDA_VERSION` 与 `gda --version` 原样显示，用于区分开发版与正式版。`.github/workflows/release.yml` 的 validate 校验 tag 与 `VERSION` 完全一致，带后缀无法发布。
 
 ### 版本与 LTO 的单一事实源与 CI 断言
 
@@ -80,7 +80,7 @@ resource:
 `cleanTargets(projects)`（`devtools/commands/clean.ts`）按目标工程逐个删除两类目录，**不触碰 `build/`**：
 
 - `<工程>/.godot` — Godot 引擎缓存
-- `<工程>/addons/godot-autopilot/` — 旧部署产物
+- `<工程>/addons/game-develop-autopilot/` — 旧部署产物
 
 目标由 `resolveProjects()`（`devtools/lib/config.ts`）解析：`--project` 优先，未传入时递归发现 `examples/` 下含 `project.godot` 的最终项目（跳过 `kind=intake` 的 intake），两者都没有则报错退出。清理与部署同口径，否则会留下目标工程已是 Release 库的幽灵态。
 
@@ -107,20 +107,20 @@ resource:
 
 `runDeploy()` 先解析目标工程与 preset，库源目录取 [`devtools/lib/config.ts:artifactDir(preset)`](../../devtools/lib/config.ts) 而非 `BUILD_DIR / preset`，因多配置生成器的产物多一层配置名子目录（见「多配置生成器的产物路径」）：
 
-0. **部署前预检**（`missingDeployArtifacts(binaryDir, hostPlatform())`）：检查当前平台库、Windows 的 `godot-autopilot.pdb`、`BRIDGE_DIR` 下 6 个 C# 桥源（`BRIDGE_SOURCES`）；缺任一即打印 `[ERROR] Deployment aborted; missing artifacts: ...` 与 `Existing addons were left untouched.`，退出码 1，不触碰任何现有 addon。`--release` 也不再预先 `cleanTargets()` 清理目标工程。单测见 `devtools/commands/deploy.test.ts`（3 用例：空目录缺项、不支持平台不触碰文件系统、产物齐全返回空）。
+0. **部署前预检**（`missingDeployArtifacts(binaryDir, hostPlatform())`）：检查当前平台库、Windows 的 `game-develop-autopilot.pdb`、`BRIDGE_DIR` 下 6 个 C# 桥源（`BRIDGE_SOURCES`）；缺任一即打印 `[ERROR] Deployment aborted; missing artifacts: ...` 与 `Existing addons were left untouched.`，退出码 1，不触碰任何现有 addon。`--release` 也不再预先 `cleanTargets()` 清理目标工程。单测见 `devtools/commands/deploy.test.ts`（3 用例：空目录缺项、不支持平台不触碰文件系统、产物齐全返回空）。
 1. 创建部署目录，删除 Godot 热重载遗留的备份库（glob `~*`）；
-2. 生成 `godot-autopilot.gdextension`（见下节）；
-3. 复制平台库（预检已保证存在）；Windows 额外复制 `godot-autopilot.pdb`（存在时，仅 Debug 产出外部 PDB，Release 保持 `Embedded` 无外部符号，详见「产物清单」）；
+2. 生成 `game-develop-autopilot.gdextension`（见下节）；
+3. 复制平台库（预检已保证存在）；Windows 额外复制 `game-develop-autopilot.pdb`（存在时，仅 Debug 产出外部 PDB，Release 保持 `Embedded` 无外部符号，详见「产物清单」）；
 4. `validateAddonIntegrity()`（`devtools/commands/deploy.ts:74`）：解析 gdextension 中当前平台（`windows`/`linux`/`macos` 前缀）的 `[libraries]` 条目，逐个校验 `res://` 对应磁盘文件存在；缺失即报错并以退出码 1 结束（防止宿主工程导出失败）。
 
 逐个工程循环发生在 `deployArtifacts()`；`--project` 未指定时递归发现 `examples/` 下含 `project.godot` 的最终项目并跳过 intake。
 
 ### 5. 打包 `packageAddon(libsDir, preset)`（`devtools/commands/package.ts`）
 
-产出 `dist/godot-autopilot-<version>.zip`（`ADDON_VERSION` 读自根目录 `VERSION` 文件——版本号单一来源，与 `project()` 版本一致）。实现要点：
+产出 `dist/game-develop-autopilot-<version>.zip`（`ADDON_VERSION` 读自根目录 `VERSION` 文件——版本号单一来源，与 `project()` 版本一致）。实现要点：
 
-- **临时暂存目录收集**：从构建产物目录（或 `--libs-dir`）收集内容到 `fs.mkdtempSync(os.tmpdir()/gda-package-)` 下的 `addons/godot-autopilot/` 暂存树，再由 `writeZip()`（`devtools/lib/zip.ts`）打包；不改写任何已部署工程，zip 内前缀固定 `addons/godot-autopilot`（下游按此路径安装，不可变更），临时目录在 `finally` 中清理。
-- **收集内容三件套**（`collectPackageFiles`）：① 平台库（`collectPlatformLibs` 递归取首个匹配）；② C# 桥源码（`collectCSharpBridge`，`BRIDGE_DIR` 下的 6 个 `.cs`，缺失即报错退出）；③ `godot-autopilot.gdextension`（`generateGdextension`）。**`.pdb` 不在收集范围，不随包分发。**
+- **临时暂存目录收集**：从构建产物目录（或 `--libs-dir`）收集内容到 `fs.mkdtempSync(os.tmpdir()/gda-package-)` 下的 `addons/game-develop-autopilot/` 暂存树，再由 `writeZip()`（`devtools/lib/zip.ts`）打包；不改写任何已部署工程，zip 内前缀固定 `addons/game-develop-autopilot`（下游按此路径安装，不可变更），临时目录在 `finally` 中清理。
+- **收集内容三件套**（`collectPackageFiles`）：① 平台库（`collectPlatformLibs` 递归取首个匹配）；② C# 桥源码（`collectCSharpBridge`，`BRIDGE_DIR` 下的 6 个 `.cs`，缺失即报错退出）；③ `game-develop-autopilot.gdextension`（`generateGdextension`）。**`.pdb` 不在收集范围，不随包分发。**
 - **两条分支的差异**（`packageAddon`）：
 
 | 分支 | 平台库来源 | 必需平台库 | 失败行为 |
@@ -139,13 +139,13 @@ resource:
 
 | job | 内容 |
 |---|---|
-| validate | 校验 tag 与根 `VERSION` 一致（`v` 前缀可选：`v0.3.7` / `0.3.7` ↔ `0.3.7`，版本号以根 `VERSION` 为准，当前正式版 `0.3.8`，带 `-dev` 后缀无法发布），不一致 fail |
+| validate | 校验 tag 与根 `VERSION` 一致（`v` 前缀可选：`v0.3.7` / `0.3.7` ↔ `0.3.7`，版本号以根 `VERSION` 为准，当前正式版 `0.4.0`，带 `-dev` 后缀无法发布），不一致 fail |
 | test | `Docs guards` 步骤前置（`wiki_guard` 含自测 + `source_manifest_guard` + `install_docs_guard`，排在 Configure/Build 之前），随后五组测试门（`-L guard` / `-L "unit|boundary"` / `-L integration` / `-L gcp_contract` / `-L cli`）+ `test_inventory_guard` + 数值基线核对，任一失败即中止发布 |
 | build | 同 CI 环境（Ninja/sccache/msvc-dev-cmd，ninja 由 `seanmiddleditch/gha-setup-ninja@v5` 提供，故 `resolvePreset` 恒选 `release`；checkout 带 `submodules: true`，缓存同 CI 改为 `key: submodules-release-${{ runner.os }}-${{ steps.submodules.outputs.shas }}`），Release 构建后按精确文件名上传各平台库 artifact（天然排除 pdb） |
 | cli | 5 个目标的 CMake 构建 C++ 独立二进制（`windows-x64` / `linux-x64` / `linux-x64-musl` / `macos-arm64` / `macos-x64`），macOS 产物 ad-hoc 签名（`codesign --force --sign -`），各自打 zip/tar.gz 后上传 artifact；二进制名带根 `VERSION` |
-| package | 下载全部 artifact → `bun run gda-dev-tools package --libs-dir dist` 合并 → **跑 `bun run gda-dev-tools package-check dist/godot-autopilot-*.zip` 自检（失败即中止发布）** → 重命名为 `addons.zip` → 收集 `cli-dist/` 下二进制并生成 `sha256sums.txt` → softprops/action-gh-release 一并发布（`addons.zip` + `gda-<version>-<platform>.*` + 校验和）。校验和覆盖 `addons.zip` 与全部 CLI 二进制 |
+| package | 下载全部 artifact → `bun run gda-dev-tools package --libs-dir dist` 合并 → **跑 `bun run gda-dev-tools package-check dist/game-develop-autopilot-*.zip` 自检（失败即中止发布）** → 重命名为 `addons.zip` → 收集 `cli-dist/` 下二进制并生成 `sha256sums.txt` → softprops/action-gh-release 一并发布（`addons.zip` + `gda-<version>-<platform>.*` + 校验和）。校验和覆盖 `addons.zip` 与全部 CLI 二进制 |
 
-Release 资产下载对 tag 的 `v` 前缀与无前缀两种形式依次尝试，校验文件固定为 `sha256sums.txt`；`gda install plugin` 与 `scripts/install.*` 共用该口径。安装侧三点行为：① CLI 的 `shouldStopRunningForInstall(archiveReady)`——仅在归档校验通过、确认含 `.gdextension` 后才 `stopForce` 运行中的插件实例（不再安装开始即强停）；② `scripts/install.ps1` / `install.sh` 在校验通过后写自更新 manifest 到 `~/.godot-autopilot/cache/manifests/cli-<version>.json`（含 sha256/size/platform/fetched_at 等字段，跳过校验时不写）；③ 二进制替换失败时恢复旧版本到原路径并报错退出。安装与缓存的详细口径见 [modules/cli.md](./modules/cli.md)。
+Release 资产下载对 tag 的 `v` 前缀与无前缀两种形式依次尝试，校验文件固定为 `sha256sums.txt`；一键安装脚本 `scripts/install.*` 沿用该口径。安装侧三点行为：① CLI 的 `shouldStopRunningForInstall(archiveReady)`——仅在归档校验通过、确认含 `.gdextension` 后才 `stopForce` 运行中的插件实例（不再安装开始即强停）；② `scripts/install.ps1` / `install.sh` 在校验通过后写自更新 manifest 到 `~/.game-develop-autopilot/cache/manifests/cli-<version>.json`（含 sha256/size/platform/fetched_at 等字段，跳过校验时不写）；③ 二进制替换失败时恢复旧版本到原路径并报错退出。安装与缓存的详细口径见 [modules/cli.md](./modules/cli.md)。
 
 macOS runner 为 ARM64，preset 设 `CMAKE_OSX_ARCHITECTURES=x86_64;arm64` 编译 universal 双架构（仅 Apple 平台生效），gdextension 对应条目为 `macos.{debug,release}.universal`。
 
@@ -153,28 +153,28 @@ macOS runner 为 ARM64，preset 设 `CMAKE_OSX_ARCHITECTURES=x86_64;arm64` 编�
 
 | 产物 | 位置 | 说明 |
 |---|---|---|
-| `godot-autopilot.dll` | `build/{debug,release}/`（多配置生成器再套一层 `Debug`/`Release`）→ 部署目录 | Windows 平台库 |
-| `libgodot-autopilot.so` | 同上 | Linux |
-| `libgodot-autopilot.dylib` | 同上 | macOS |
-| `godot-autopilot.pdb` | 同上（Windows，存在时复制） | 调试符号；Debug 构建的外部 PDB（MSVC `/Zi`+`ProgramDatabase`；clang-cl `Embedded` CodeView 经链接器汇总），Release 保持 `Embedded` 无外部符号；**仅部署目录，不进发布包** |
-| `godot-autopilot.gdextension` | 部署目录（每次部署重新生成） | 入口 `entry_symbol = "GDExtensionEntryPoint"`、`compatibility_minimum = "4.7"`、`[libraries]` 6 条平台路径（windows/linux 为 `x86_64`，macos 为 `universal`） |
+| `game-develop-autopilot.dll` | `build/{debug,release}/`（多配置生成器再套一层 `Debug`/`Release`）→ 部署目录 | Windows 平台库 |
+| `libgame-develop-autopilot.so` | 同上 | Linux |
+| `libgame-develop-autopilot.dylib` | 同上 | macOS |
+| `game-develop-autopilot.pdb` | 同上（Windows，存在时复制） | 调试符号；Debug 构建的外部 PDB（MSVC `/Zi`+`ProgramDatabase`；clang-cl `Embedded` CodeView 经链接器汇总），Release 保持 `Embedded` 无外部符号；**仅部署目录，不进发布包** |
+| `game-develop-autopilot.gdextension` | 部署目录（每次部署重新生成） | 入口 `entry_symbol = "GDExtensionEntryPoint"`、`compatibility_minimum = "4.7"`、`[libraries]` 6 条平台路径（windows/linux 为 `x86_64`，macos 为 `universal`） |
 | 6 个 C# 桥 `.cs` | `csharp_bridge/`（`BRIDGE_DIR`）→ 部署目录与发布包内 | `BridgeCall.cs`/`BridgeConvert.cs`/`BridgeEvents.cs`/`BridgeGetSet.cs`/`GdaCSharpBridge.cs`/`GdaCSharpRuntime.cs`（`BRIDGE_SOURCES`）；缺任一即报错退出 |
-| `dist/godot-autopilot-<version>.zip` | `dist/` | `--package` 产物（版本号取自根 `VERSION` 文件）；包内为「三平台库 + 6 个 C# 桥 `.cs` + `.gdextension`」，不含 `.pdb` |
+| `dist/game-develop-autopilot-<version>.zip` | `dist/` | `--package` 产物（版本号取自根 `VERSION` 文件）；包内为「三平台库 + 6 个 C# 桥 `.cs` + `.gdextension`」，不含 `.pdb` |
 
-**构建目录布局随生成器而变**：单配置生成器（Ninja / Unix Makefiles）直接落 `build/debug/godot-autopilot.dll`；多配置生成器（Visual Studio / Xcode / Ninja Multi-Config）**再套一层以配置命名的子目录**。实测（Windows，`CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026`，`CMAKE_CONFIGURATION_TYPES=Debug;Release;MinSizeRel;RelWithDebInfo`）：
+**构建目录布局随生成器而变**：单配置生成器（Ninja / Unix Makefiles）直接落 `build/debug/game-develop-autopilot.dll`；多配置生成器（Visual Studio / Xcode / Ninja Multi-Config）**再套一层以配置命名的子目录**。实测（Windows，`CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026`，`CMAKE_CONFIGURATION_TYPES=Debug;Release;MinSizeRel;RelWithDebInfo`）：
 
 | 产物 | 单配置生成器 | 多配置生成器 |
 |---|---|---|
-| 平台库 | `build/debug/godot-autopilot.dll` | `build/debug/Debug/godot-autopilot.dll`（同目录另有 `.exp`/`.lib`/`.pdb`） |
+| 平台库 | `build/debug/game-develop-autopilot.dll` | `build/debug/Debug/game-develop-autopilot.dll`（同目录另有 `.exp`/`.lib`/`.pdb`） |
 | gtest 测试可执行（单元 + 集成） | `build/debug/tests/gda_unit_tests.exe` / `gda_integration_tests.exe` | `build/debug/tests/Debug/gda_unit_tests.exe` / `gda_integration_tests.exe` |
 
 程序侧一律用 [`devtools/lib/config.ts:artifactDir(preset)`](../../devtools/lib/config.ts) 取平台库源目录，不写死 `BUILD_DIR / preset`（见「devtools/ 模块职责」）。
 
-部署目录为目标 Godot 工程的 `addons/godot-autopilot/`（`--project` 指定或递归发现 `examples/` 下的最终项目；不入库、不参与打包）；CI/Release 直接用 `build/release/` 下的产物，不经过部署步骤。`devtools/` 与 CI/Release 均使用仓库实际目录大小写，大小写敏感平台不会产生分叉目录。
+部署目录为目标 Godot 工程的 `addons/game-develop-autopilot/`（`--project` 指定或递归发现 `examples/` 下的最终项目；不入库、不参与打包）；CI/Release 直接用 `build/release/` 下的产物，不经过部署步骤。`devtools/` 与 CI/Release 均使用仓库实际目录大小写，大小写敏感平台不会产生分叉目录。
 
 ## CMake 目标
 
-`add_library(godot-autopilot SHARED ...)` 共 **111 个 .cpp**（109 个由 `cmake/sources/*.cmake` 清单聚合 + 根 `add_library()` 直列 2，见下）：
+`add_library(game-develop-autopilot SHARED ...)` 共 **111 个 .cpp**（109 个由 `cmake/sources/*.cmake` 清单聚合 + 根 `add_library()` 直列 2，见下）：
 
 | 复算方式 | 命令 |
 |---|---|
@@ -185,11 +185,11 @@ macOS runner 为 ARM64，preset 设 `CMAKE_OSX_ARCHITECTURES=x86_64;arm64` 编�
 
 - **源清单聚合机制（10-21 引入）**：`add_library` 的源清单拆到 `cmake/sources/` 下的若干清单文件，由根 `CMakeLists.txt` 依次 `include` 拼成目标源列表——`gda_core.cmake`（基础业务源）、`api_core.cmake` / `api_contract.cmake` / `api_storage.cmake` / `api_transport.cmake` / `api_cli.cmake`（各并行分支独占维护新增编译单元；空清单已清理）；`tests/CMakeLists.txt` 侧对应 `gda_unit_sources.cmake` 与 `api_unit_*.cmake`。目的是让并行开发同一插件的分支各自登记新增 `.cpp`，避免在同一文件里产生归并冲突。
 
-- **skill 内容嵌入头**：技能正文存于仓库根 `skills/` 标准目录（1 张入口卡 + 4 册领域技能 + 23 篇 references，含 8 个 recipe，共 28 个 .md；`SKILL_COUNT=5` 指技能书册数，**不进 add_library**），`cmake/skill_gen.cmake` 在构建期经 `tools/embed_skills.ts`（Bun 执行）生成 `build/<preset>/generated/skill_content_embedded.h`（gitignore 覆盖）；`add_dependencies(godot-autopilot gda_skill_embed_header)` 保证生成先于编译；
+- **skill 内容嵌入头**：技能正文存于仓库根 `skills/` 标准目录（1 张入口卡 + 4 册领域技能 + 23 篇 references，含 8 个 recipe，共 28 个 .md；`SKILL_COUNT=5` 指技能书册数，**不进 add_library**），`cmake/skill_gen.cmake` 在构建期经 `tools/embed_skills.ts`（Bun 执行）生成 `build/<preset>/generated/skill_content_embedded.h`（gitignore 覆盖）；`add_dependencies(game-develop-autopilot gda_skill_embed_header)` 保证生成先于编译；
 - 私有头文件目录：`${CMAKE_SOURCE_DIR}/src`；
 - 链接库（PRIVATE）：`godot-cpp` 与 GDA 自研本机协议栈（长度前缀 JSON IPC）；
 - MSVC（含 clang-cl）额外 `target_link_options "/WHOLEARCHIVE:$<TARGET_FILE:godot-cpp>"`（`CMakeLists.txt:100`）—— 强制导出 godot-cpp 全部符号，防止 GDExtension 入口符号被链接器裁剪；
-- **Unity 构建已接线生效**：`set_target_properties(godot-autopilot PROPERTIES UNITY_BUILD ${GDA_UNITY_ENABLED} UNITY_BUILD_BATCH_SIZE ${GDA_UNITY_BATCH})`（`CMakeLists.txt`，add_library 之后）——实测 Debug batch=8（16 核）；
+- **Unity 构建已接线生效**：`set_target_properties(game-develop-autopilot PROPERTIES UNITY_BUILD ${GDA_UNITY_ENABLED} UNITY_BUILD_BATCH_SIZE ${GDA_UNITY_BATCH})`（`CMakeLists.txt`，add_library 之后）——实测 Debug batch=8（16 核）；
 - `option(GDA_ENABLE_TESTS ... OFF)`，开启后 `add_subdirectory(tests)`（详见 [tests.md](./tests.md)）。
 - `option(GDA_BUILD_PLUGIN ... ON)`：关闭后不引入 `godot-cpp`、不生成绑定、不注册插件的单元/边界/集成测试目标，只留 CLI 三目标与 GCP 契约目标；用于 CI 的 CLI-only 作业（配置约 11s）。
 
@@ -200,8 +200,8 @@ macOS runner 为 ARM64，preset 设 `CMAKE_OSX_ARCHITECTURES=x86_64;arm64` 编�
 | 文件 | 职责 | 关键变量 |
 |---|---|---|
 | `Platform.cmake` | 架构与 CI 探测 | `GDA_ARCH`（`x86_64`/`x86`，按指针宽度）、`GDA_IS_CI`（进程环境存在 `CI` 即 ON） |
-| `BuildOptimization.cmake` | 硬件感知并行度（核心规则） | `GDA_COMPILE_JOBS`（`-D` 显式值优先；未显式指定时取进程环境变量；两者都没有则自动推算，默认 CACHE 哨兵 `0`）、`GDA_LINK_JOBS`（`-D` 显式值优先、其次 ENV、否则自动推算，默认 CACHE 哨兵 `0`）；推算后 `GDA_COMPILE_JOBS` 与 `CMAKE_BUILD_PARALLEL_LEVEL` 都被回写为 CACHE（`FORCE`），前者供 `buildPreset()` 拼接 `--parallel N`，后者仍通过环境变量对所有生成器生效；`GDA_UNITY_BUILD`（ON 且核数 >1 时启用）、`GDA_UNITY_BATCH_SIZE`（0=auto）、`GDA_MAX_COMPILE_MEM_MB`（默认 1500）、`GDA_MAX_LINK_MEM_MB`（默认 4000）、`GDA_UNITY_MEM_MB`（默认 500）；`gda_compile_pool`/`gda_link_pool` 仅在 `if(CMAKE_GENERATOR MATCHES "Ninja")` 时注册，并由 `gda_apply_job_pools()` 应用到 `godot-autopilot`、`gda_unit_tests`、`gda_boundary_tests`、`gda_integration_tests` 四个目标的 `JOB_POOL_COMPILE`/`JOB_POOL_LINK`（`:90-110`）；非 Ninja 只打印 `[gda] Ninja jobs: N (non-Ninja generator)`，目标不设池属性，其余并行度与 Unity 计算照常 |
-| `CompilerOptions.cmake` | 按编译器分发 flags | Clang/clang-cl 与 MSVC：`/utf-8 /bigobj /W4 /EHsc` + `_CRT_SECURE_NO_WARNINGS`、`_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS`、`_WIN32_WINNT=0x0A00`；**MSVC 分支（`elseif(MSVC)`，即真正的 cl.exe）额外 `/Zc:lambda`**，clang-cl 走的是第一个 `if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")` 分支、不加该开关（见下「MSVC lambda 捕获差异」小节）；**调试信息格式按配置**：MSVC 分支 `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` = Debug `ProgramDatabase`（`/Zi`+外部 PDB）/其余 `Embedded`（`/Z7`）；clang-cl（Windows）分支 Debug 设 `Embedded` CodeView，由链接器 `/debug /pdb:<TARGET_PDB>` 汇总为外部 `godot-autopilot.pdb`；两种情况下 Release 都不新增外部符号；GCC/Clang 非 Windows 非 CI 追加 `-march=native`；`find_package(Threads REQUIRED)`；`CMAKE_POSITION_INDEPENDENT_CODE ON` |
+| `BuildOptimization.cmake` | 硬件感知并行度（核心规则） | `GDA_COMPILE_JOBS`（`-D` 显式值优先；未显式指定时取进程环境变量；两者都没有则自动推算，默认 CACHE 哨兵 `0`）、`GDA_LINK_JOBS`（`-D` 显式值优先、其次 ENV、否则自动推算，默认 CACHE 哨兵 `0`）；推算后 `GDA_COMPILE_JOBS` 与 `CMAKE_BUILD_PARALLEL_LEVEL` 都被回写为 CACHE（`FORCE`），前者供 `buildPreset()` 拼接 `--parallel N`，后者仍通过环境变量对所有生成器生效；`GDA_UNITY_BUILD`（ON 且核数 >1 时启用）、`GDA_UNITY_BATCH_SIZE`（0=auto）、`GDA_MAX_COMPILE_MEM_MB`（默认 1500）、`GDA_MAX_LINK_MEM_MB`（默认 4000）、`GDA_UNITY_MEM_MB`（默认 500）；`gda_compile_pool`/`gda_link_pool` 仅在 `if(CMAKE_GENERATOR MATCHES "Ninja")` 时注册，并由 `gda_apply_job_pools()` 应用到 `game-develop-autopilot`、`gda_unit_tests`、`gda_boundary_tests`、`gda_integration_tests` 四个目标的 `JOB_POOL_COMPILE`/`JOB_POOL_LINK`（`:90-110`）；非 Ninja 只打印 `[gda] Ninja jobs: N (non-Ninja generator)`，目标不设池属性，其余并行度与 Unity 计算照常 |
+| `CompilerOptions.cmake` | 按编译器分发 flags | Clang/clang-cl 与 MSVC：`/utf-8 /bigobj /W4 /EHsc` + `_CRT_SECURE_NO_WARNINGS`、`_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS`、`_WIN32_WINNT=0x0A00`；**MSVC 分支（`elseif(MSVC)`，即真正的 cl.exe）额外 `/Zc:lambda`**，clang-cl 走的是第一个 `if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")` 分支、不加该开关（见下「MSVC lambda 捕获差异」小节）；**调试信息格式按配置**：MSVC 分支 `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` = Debug `ProgramDatabase`（`/Zi`+外部 PDB）/其余 `Embedded`（`/Z7`）；clang-cl（Windows）分支 Debug 设 `Embedded` CodeView，由链接器 `/debug /pdb:<TARGET_PDB>` 汇总为外部 `game-develop-autopilot.pdb`；两种情况下 Release 都不新增外部符号；GCC/Clang 非 Windows 非 CI 追加 `-march=native`；`find_package(Threads REQUIRED)`；`CMAKE_POSITION_INDEPENDENT_CODE ON` |
 | `Cache.cmake` | 编译缓存自动探测 | 优先 sccache（支持 MSVC），回退 ccache（仅 GCC/Clang）；命中则设 `CMAKE_C/CXX_COMPILER_LAUNCHER` |
 | `Dependencies.cmake` | `third_party/` 子模块依赖（纯 `add_subdirectory`，无 FetchContent） | `GDA_THIRD_PARTY_DIR`（`${CMAKE_SOURCE_DIR}/third_party`）、`GDA_SUBMODULE_BIN_DIR`（`${CMAKE_BINARY_DIR}/_sub`）、`gda_require_submodule(<name>)`（子模块缺失即 `FATAL_ERROR` 并提示 `git submodule update --init --recursive`，故意不做网络回退）、`GODOTCPP_API_VERSION "4.7"`（CACHE/FORCE）；`godot-cpp` @ `10.0.0-stable`（commit `507ed9d`）；自研 GCP/IPC 栈仅走环回与 AF_UNIX，无需 TLS 开关 |
 | `Lto.cmake` | 仅 Release 的链接优化 | 优先级 Clang ThinLTO（`-flto=thin`）> MSVC LTCG（`CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE`）> GCC IPO（`CheckIPOSupported`）；非 Release 直接跳过 |
@@ -227,7 +227,7 @@ macOS runner 为 ARM64，preset 设 `CMAKE_OSX_ARCHITECTURES=x86_64;arm64` 编�
 
 - **编译作业数** = `min(总内存/1500MB, 核数-2)`，下限 1；回写 `GDA_COMPILE_JOBS` 与 `CMAKE_BUILD_PARALLEL_LEVEL` 两个 CACHE 条目；`bun run gda-dev-tools build` 在 buildPreset 阶段读出它并显式给 `cmake --build` 传 `--parallel N`；
 - **链接作业数** = `min(总内存/4000MB, 2)`，下限 1（链接内存密集，刻意收紧）；
-- 作业池命名 `gda_compile_pool` / `gda_link_pool`，作业池名带 `gda_` 前缀以避免与通用 `compile_pool`/`link_pool` 重名；Ninja 下四个目标（`godot-autopilot` 与三个 gtest 目标）的编译/链接分别绑定这两个池，configure 日志打印 `[gda] Ninja pools: compile=N, link=M`；
+- 作业池命名 `gda_compile_pool` / `gda_link_pool`，作业池名带 `gda_` 前缀以避免与通用 `compile_pool`/`link_pool` 重名；Ninja 下四个目标（`game-develop-autopilot` 与三个 gtest 目标）的编译/链接分别绑定这两个池，configure 日志打印 `[gda] Ninja pools: compile=N, link=M`；
 - **Unity batch** = `min(总内存/500MB, (核数+1)/2)`，下限 2。
 
 ### 预设（`CMakePresets.json`）
@@ -247,7 +247,7 @@ version 8，**6 个 configure 预设**（2 个 hidden 基座 + 4 个可直接 `-
 - **两条路径共用同一 `binaryDir`**（`build/debug` / `build/release`），不是分开目录；切换生成器时由 AUTO-CLEAN 重建缓存（见「生成器切换」）。
 - **省略 `generator` 的依据**：CMake 官方文档中 `generator` 字段 "If omitted, CMake will fall back to regular generator discovery procedure" —— 无 ninja 的机器因此仍可 configure（Windows → Visual Studio，Linux/macOS → Unix Makefiles）。
 - **选路入口只有一处**：`devtools/lib/config.ts:resolvePreset()` 用 `Bun.which("ninja")` 探测，命中返回 `<preset>`，否则返回 `<preset>-portable`；Windows 上 ninja 通常只存在于 VS 开发环境（DevShell），普通终端探测不到。
-- **命令入口**：`bun run gda-dev-tools build [--release|--debug]` / `deploy [--project <dir>]... [--release|--debug]` / `package [--libs-dir <dir> | --preset debug|release]` / `clean [--project <dir>]...` / `test [--preset debug|release]` / `jam [--theme <id|theme>] [--json]` / `jam create --theme <id|theme> --name <name> [--slug <slug>] [--out <dir>] [--json]` / `jam e2e [--reset] [--theme <id|theme>] [--json]` / `jam list [--projects] [--json]` / `jam index [--json]` / `harness setup --project <dir> [--headless]` / `harness coverage --round <dir> [--trace <path>] [--json]` / `harness digest --round <dir> [--json]` / `tui`；`test --preset` 与 `package --preset` 的可选值只有 `debug` / `release`，实际 preset 名由 `devtools/commands/test.ts` 内部调 `resolvePreset` 解析，`devtools/tui.ts` 同理。手动 `cmake --preset` / `ctest --preset` 绕过脚本，须自己按 ninja 可用性补 `-portable` 后缀。
+- **命令入口**：`bun run gda-dev-tools build [--release|--debug]` / `deploy [--project <dir>]... [--release|--debug]` / `package [--libs-dir <dir> | --preset debug|release]` / `clean [--project <dir>]...` / `test [--preset debug|release]` / `jam [--theme <id|theme>] [--json]` / `jam create --theme <id|theme> --name <name> [--slug <slug>] [--out <dir>] [--json]` / `jam e2e [--reset] [--theme <id|theme>] [--json]` / `jam list [--projects] [--json]` / `jam index [--json]` / `harness setup --project <dir>` / `harness coverage --round <dir> [--trace <path>] [--json]` / `harness digest --round <dir> [--json]` / `tui`；`test --preset` 与 `package --preset` 的可选值只有 `debug` / `release`，实际 preset 名由 `devtools/commands/test.ts` 内部调 `resolvePreset` 解析，`devtools/tui.ts` 同理。手动 `cmake --preset` / `ctest --preset` 绕过脚本，须自己按 ninja 可用性补 `-portable` 后缀。
 - **build / test 预设**：`debug`、`debug-portable`、`release`、`release-portable` 四个，各自 `configurePreset` 关联同名 configure 预设。**`-portable` 的 build 与 test 预设额外声明 `configuration`**（`debug-portable` = `Debug`、`release-portable` = `Release`），Ninja 的 `debug`/`release` 不声明——多配置生成器下 ctest 缺 `-C` 会漏注册测试（见「ctest 在多配置生成器下需要 `-C`」）。
 - 根 [`CMakeLists.txt`](../../CMakeLists.txt) 在 `project()` 前自动探测编译器（Windows 找 `clang-cl` 并加 `--target=x86_64-pc-windows-msvc`；非 Windows 找 `clang++-19/18/17/16`，回退 `clang++`；都找不到交给系统默认），并在命中 `ninja` 但生成器非 Ninja 时给出 `WARNING [gda] Ninja available (...) but generator is '...'. Use -G Ninja for faster builds.`。实测无 DevShell 的普通 PowerShell 中，CMake 能自行发现 Visual Studio 18 并使用 MSVC，无需 vcvars 环境。
 
@@ -263,8 +263,8 @@ version 8，**6 个 configure 预设**（2 个 hidden 基座 + 4 个可直接 `-
 
 #### 多配置生成器的产物路径（已知坑）
 
-- **现象**：在 Visual Studio 生成器下构建成功，但 `deploy` 报 `[WARN] godot-autopilot.dll not found in <dir>`，库根本没复制出去。
-- **根因**：Visual Studio / Xcode / Ninja Multi-Config 等**多配置生成器**会把产物再放进一层**以配置命名的子目录**：实测 `build/debug/Debug/godot-autopilot.dll`、`build/debug/tests/Debug/gda_unit_tests.exe`；单配置生成器（Ninja / Unix Makefiles）直接落 `build/debug/godot-autopilot.dll`。对照表见「产物清单」。
+- **现象**：在 Visual Studio 生成器下构建成功，但 `deploy` 报 `[WARN] game-develop-autopilot.dll not found in <dir>`，库根本没复制出去。
+- **根因**：Visual Studio / Xcode / Ninja Multi-Config 等**多配置生成器**会把产物再放进一层**以配置命名的子目录**：实测 `build/debug/Debug/game-develop-autopilot.dll`、`build/debug/tests/Debug/gda_unit_tests.exe`；单配置生成器（Ninja / Unix Makefiles）直接落 `build/debug/game-develop-autopilot.dll`。对照表见「产物清单」。
 - **修法**：[`devtools/lib/config.ts`](../../devtools/lib/config.ts) 新增 `cachedGenerator(target)`（读 `CMakeCache.txt` 的 `CMAKE_GENERATOR:INTERNAL=`，**类型在首个冒号之后**，须先按 `:` 拆再按 `=` 取值）与 `artifactDir(preset)`；后者按前缀表 `("Visual Studio", "Xcode", "Ninja Multi-Config")` 判定，命中返回 `build/<preset>/Debug|Release`，否则 `build/<preset>`。**判定依据是构建目录里实际记录的生成器，而非预设名** —— 手动 `--preset debug-portable` 而 PATH 恰有 ninja 时，CMake 发现的仍是单配置生成器，产物就在 `build/debug` 根下。`deployArtifacts()` 以 `binaryDir = artifactDir(preset)` 取源目录，不再写死 `BUILD_DIR / preset`；`artifactDir()` 与 `configure()` 共用这一份实现。
 
 #### ctest 在多配置生成器下需要 `-C`（已知坑）
@@ -283,13 +283,13 @@ version 8，**6 个 configure 预设**（2 个 hidden 基座 + 4 个可直接 `-
 | [`jam_projects.ts`](../../devtools/lib/jam_projects.ts) | Game Jam 项目元数据与发现：读取 `jam.json`、判定 `kind=intake`/`kind=e2e`、递归扫描 `examples/` 并跳过 intake、e2e 沙盒与 `.git`/`.godot`/`addons`/`build`/`node_modules` |
 | [`cmake.ts`](../../devtools/lib/cmake.ts) | `configure()` / `buildPreset()`：preset 解析 → 生成器比对、切换时 `purge()` 重配 → `cmake --preset` → 首次失败保留现场（`build/<preset>.failed-<ts>/`）并输出 `[DIAGNOSE]` → 仅生成器仍不一致时 `purge()` 重试一次（详见「构建流水线」）；`run()` 打印命令行并把输出 tee 到 `build/<preset>/{configure,build}.log`，子进程无法启动时打印 `[ERROR]` 并按失败返回；`subprocessEnv()` 前置 Bun 目录到 PATH，Windows 下重定向临时目录 |
 | [`test.ts`](../../devtools/commands/test.ts) | ctest 薄封装（`runTests`：默认全量门 / `--single` 按 `-R` 单跑）；preset 名经 `resolvePreset` 解析，故 `test --preset` 的可选值仍只有 `debug`/`release` 两个 |
-| [`harness.ts`](../../devtools/commands/harness.ts) | 自改进 harness 三命令：`runHarnessSetup` 按序跑 build/deploy/start/list/status/ping/tools list 并逐步报退出码（失败即以该码退出）；`runHarnessCoverage` 经 `gda trace export --format jsonl` 读轨迹，仅按 `getCanonicalCatalog()` 的 canonical 名统计（数量见 [tests.md](./tests.md)「数值核算总表」；别名计入 `alias_excluded` 不计入 `used`），写 `coverage.json` 与 `trace-snapshot.jsonl`；`runHarnessDigest` 只读解析 `report.md`/`evidence.md`/`coverage.json` 产出 `digest.json`（Q、S、关卡、因果三元组、覆盖缺口与四字段口径）。harness 单测在 `devtools/` 对应的 `*.test.ts` |
+| [`harness.ts`](../../devtools/commands/harness.ts) | 自改进 harness 三命令：`runHarnessSetup` 按序跑 build/deploy/commands/driver status/get 并逐步报退出码（失败即以该码退出）；`runHarnessCoverage` 从 `--trace` 快照或轮目录内 `trace-snapshot.jsonl` 读轨迹，仅按 `getCanonicalCatalog()` 的 canonical 名统计（数量见 [tests.md](./tests.md)「数值核算总表」；别名计入 `alias_excluded` 不计入 `used`），写 `coverage.json` 与 `trace-snapshot.jsonl`；`runHarnessDigest` 只读解析 `report.md`/`evidence.md`/`coverage.json` 产出 `digest.json`（Q、S、关卡、因果三元组、覆盖缺口与四字段口径）。harness 单测在 `devtools/` 对应的 `*.test.ts` |
 | [`tool-audit.ts`](../../devtools/commands/tool-audit.ts) | 工具面审计（`runToolAudit`）；另导出 `getCanonicalCatalog(): string[]`——复用 `buildAudit().tool_names` 返回 canonical 名（不含别名，数量见 [tests.md](./tests.md)「数值核算总表」），供 harness coverage 使用，不新增其他职责 |
 | [`jam.ts`](../../devtools/commands/jam.ts) | Game Jam 抽题与项目创建：读 schema v2 题库并校验；按比赛最终项目判定已用主题；每次抽题独立采样 3–5 条关键词与灵感；生成/刷新 `examples/<theme_id>/project/` intake；`jam create` 复制 intake、按 `<slug>-<hash8>` 命名、写入 `jam.json`；`jam e2e` 创建/刷新/重置 `examples/e2e`（`kind=e2e`，拒绝非 e2e 目录）；作品说明文档按 `GAMEJAM.md` 提交要求处理；支持 `list`/`projects`/`index`/`--json`；jam 单测在 `devtools/` 对应的 `*.test.ts` |
 | [`deploy.ts`](../../devtools/commands/deploy.ts) | `runDeploy()` 先经 `missingDeployArtifacts()` 预检平台库/PDB/6 个 C# 桥源（缺项退出 1 且不碰现有 addon，`--release` 亦不再预清理目标工程），再由 `deployArtifacts()` 把 `artifactDir(preset)` 指向的产物（**不是** `BUILD_DIR / preset`，多配置生成器下多一层配置名子目录）复制到 `resolveProjects()` 解析出的目标工程，生成 `.gdextension`，`validateAddonIntegrity()` 逐条校验 res:// 路径存在（库缺失时报错并以退出码 1 结束）；单测见 `deploy.test.ts` |
-| [`package.ts`](../../devtools/commands/package.ts) | 打包本地构建产物（默认 `build/debug`，`--preset release` 用 `build/release`，`--libs-dir` 用外部目录）；`collectPlatformLibs()` 递归收集三平台库、`collectCSharpBridge()` 收集 6 个 C# 桥 `.cs`、`collectPackageFiles()` 汇总「平台库 + C# 桥 + gdextension」到**临时暂存目录**（不含 `.pdb`），再由 `writeZip()` 出 `dist/godot-autopilot-<version>.zip` |
+| [`package.ts`](../../devtools/commands/package.ts) | 打包本地构建产物（默认 `build/debug`，`--preset release` 用 `build/release`，`--libs-dir` 用外部目录）；`collectPlatformLibs()` 递归收集三平台库、`collectCSharpBridge()` 收集 6 个 C# 桥 `.cs`、`collectPackageFiles()` 汇总「平台库 + C# 桥 + gdextension」到**临时暂存目录**（不含 `.pdb`），再由 `writeZip()` 出 `dist/game-develop-autopilot-<version>.zip` |
 | [`package-check.ts`](../../devtools/commands/package-check.ts) | 打包完整性自检：解压 zip 后核对三平台库齐全、`BRIDGE_SOURCES` 6 个 C# 桥源文件齐全、`.gdextension` 的 `[libraries]` 条目逐一有对应文件、包内不含 `.pdb`；通过退出 0，缺项退出 1，参数错误退出 2 |
-| [`clean.ts`](../../devtools/commands/clean.ts) | 按 `resolveProjects()` 解析出的目标工程清 `.godot/` 与 `addons/godot-autopilot/`，**不碰 `build/`** |
+| [`clean.ts`](../../devtools/commands/clean.ts) | 按 `resolveProjects()` 解析出的目标工程清 `.godot/` 与 `addons/game-develop-autopilot/`，**不碰 `build/`** |
 | [`tui.ts`](../../devtools/tui.ts) | 交互式构建控制台（`@clack/prompts`）；覆盖构建/部署/打包/清理/测试/状态表；部署与清理输入 Godot 工程路径，构建类型与测试预设的可选值仍只有 Debug/Release，走同一 `resolvePreset`；非 TTY 提示并退出 2 |
 | [`main.ts`](../../devtools/main.ts) | 参数解析与子命令分发（`build` / `deploy` / `clean` / `package` / `package-check` / `test` / `jam` / `harness`（`setup`/`coverage`/`digest`） / `tui`）；参数错误退出码 2 |
 
@@ -297,11 +297,11 @@ version 8，**6 个 configure 预设**（2 个 hidden 基座 + 4 个可直接 `-
 
 | 变量 | 作用 | 生效方式 |
 |---|---|---|
-| `GODOT_AUTOPILOT_PORT` | 仅被检测并拒绝（`transport_env_refused`），不是端口覆盖；原生调用不使用该变量 | 运行时 `std::getenv`（`src/core/server_context.cpp` 的 `legacy_transport_env_refusal`）；CLI 侧 `rejectLegacyTransportEnv` |
-| `GODOT_AUTOPILOT_HOST` | 仅被检测并拒绝；`ServerContext` 的 host_ 固定 `127.0.0.1` | 运行时 `std::getenv`（`src/core/server_context.cpp` 的 `legacy_transport_env_refusal`）；CLI 侧 `rejectLegacyTransportEnv` |
-| `GODOT_AUTOPILOT_HOME` | 覆写插件数据的家目录集中根（10-21 新增） | 插件侧：`HomeResolver::gda_home()` 的第 1 级来源（形状校验，不做存在性校验）；CLI 侧：`gdaHome()` 的第 1 级来源 |
-| `GODOT_AUTOPILOT_CLI_HOME` | 覆写 CLI 的 state dir（10-21 新增） | CLI 侧：`registry.ts` 的 `stateDir()` 第 1 级来源 |
-| `GODOT_AUTOPILOT_USERDATA` | 覆写 CLI 解析 Godot userdata 目录的位置 | CLI 侧：`platform.ts` 的 `userDataBase()` 第 1 级来源（仅影响 CLI 寻址链的旧路径回退） |
+| `GDA_PORT` | 仅被检测并拒绝（`transport_env_refused`），不是端口覆盖；原生调用不使用该变量 | 运行时 `std::getenv`（`src/core/server_context.cpp` 的 `legacy_transport_env_refusal`）；CLI 侧 `rejectLegacyTransportEnv` |
+| `GDA_HOST` | 仅被检测并拒绝；`ServerContext` 的 host_ 固定 `127.0.0.1` | 运行时 `std::getenv`（`src/core/server_context.cpp` 的 `legacy_transport_env_refusal`）；CLI 侧 `rejectLegacyTransportEnv` |
+| `GDA_HOME` | 覆写插件数据的家目录集中根（10-21 新增） | 插件侧：`HomeResolver::gda_home()` 的第 1 级来源（形状校验，不做存在性校验）；CLI 侧：`gdaHome()` 的第 1 级来源 |
+| `GDA_CLI_HOME` | 覆写 CLI 的 state dir（10-21 新增） | CLI 侧：`registry.ts` 的 `stateDir()` 第 1 级来源 |
+| `GDA_USERDATA` | 覆写 CLI 解析 Godot userdata 目录的位置 | CLI 侧：`platform.ts` 的 `userDataBase()` 第 1 级来源（仅影响 CLI 寻址链的旧路径回退） |
 | `GDA_COMPILE_JOBS` / `GDA_LINK_JOBS` | 强制编译/链接并行度 | `GDA_COMPILE_JOBS`：显式 `-D` 值 > 进程环境变量 > 自动推算（默认 CACHE 哨兵 `0` 表示未指定）；`GDA_LINK_JOBS`：显式 `-D` 值 > 进程环境变量 > 自动推算（默认 CACHE 哨兵 `0`）。配置阶段把结果回写 CACHE，`GDA_COMPILE_JOBS` 供 devtools 拼接 `--parallel N`，`GDA_LINK_JOBS` 仅用于 Ninja 链接池容量；手动 `cmake --build` 不读 cache |
 | `CI` | 存在即 `GDA_IS_CI=ON` | 隐式；关闭 `-march=native` 以保证可复现 |
 | `GDA_UNITY_BUILD` / `GDA_UNITY_BATCH_SIZE` / `GDA_MAX_COMPILE_MEM_MB` / `GDA_MAX_LINK_MEM_MB` / `GDA_UNITY_MEM_MB` | Unity 与内存估算 | 仅 CMake 缓存参数（`-D`），**不支持环境变量** |

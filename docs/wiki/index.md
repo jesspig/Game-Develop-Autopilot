@@ -1,4 +1,4 @@
-# GDA (Godot Autopilot) 项目知识库
+# GDA (Game Develop Autopilot) 项目知识库
 
 本知识库与源码同步维护，所有事实以当前代码为准；数值以运行时统计为准。维护记录见 [log.md](log.md)。
 
@@ -11,15 +11,15 @@
 | [gamejam.md](gamejam.md) | Game Jam 题库 v2、随机抽样、创意约束、intake 与项目创建、固定 e2e 沙盒、本地收藏 | `devtools/commands/jam.ts`、`devtools/data/gamejam/`、`devtools/templates/gamejam/` |
 | [tests.md](tests.md) | 测试体系（程序化四层 + Agent e2e）、守卫清单、数值核算总表 | `tests/` |
 | [engine-behavior-checklist.md](engine-behavior-checklist.md) | 引擎行为验收清单：D-01 蒸馏落点、A 类迁移对照表、e2e 抽查建议 | — |
-| [engine-smoke.md](engine-smoke.md) | T-15 真实 Godot 引擎 Smoke 门禁：夹具、orchestrator、CI 分层、报告判读与边界 | `tests/engine/`、`.github/workflows/engine-smoke.yml` |
 | [conventions.md](conventions.md) | 工程约定：命名、日志、错误模式、线程纪律、添加工具流程、守卫约定 | 全仓库 |
+| [agent_text_governance.md](agent_text_governance.md) | 面向代理文本治理：规则分类、代码化落点与实证结论（`AGENTS.md`、技能册、规格页） | `tests/guard/agent_text_guard.ts`、`AGENTS.md`、`.agents/skills/`、`skills/` |
 | [security_contract.md](security_contract.md) | T0 安全边界与并发契约：CLI 可信调用方、监听范围、高风险工具与 `--confirm`、主线程、队列生命周期、路径/响应大小边界 | `src/core/`、`src/tools/`、`src/main.cpp` |
 | [tool_base_design.md](tool_base_design.md) | ToolSpec 工具数据层与执行管线：SpecTool、dispatch 预算、Args 取参、动态工具、迁移规则与守卫 | `tool_spec.hpp`、`tool_args.hpp`、`tool_pipeline.hpp`、`dynamic_spec_store.hpp`、`autopilot_tools.{hpp,cpp}`、各域 `*_tools.hpp`、`register_all.cpp` |
 | [tool_surface_baseline.md](tool_surface_baseline.md) | 工具面最终基线：catalog、域文件、别名、schema、能力矩阵 | `devtools/commands/tool-audit.ts`、`tests/data/*.json` |
 | [tool_surface_conventions.md](tool_surface_conventions.md) | 工具面别名与 action 约定：隐藏别名、参数适配、结果投影、弃用字段、冲突与搜索排除 | `tool_spec.hpp`、`tool_registry.hpp`、`dispatch.cpp`、`tool_catalog.cpp` |
 | [tool_surface_report.md](tool_surface_report.md) | T-24 工具面压缩审计：前后对比、按域与副作用分布、未验证项 | `devtools/commands/tool-audit.ts`、`tests/data/*.json` |
 | [modules/core.md](modules/core.md) | 核心层：线程模型、端口、埋点门面、日志与本地持久化、配置常量、存储布局、遗留兼容 | `src/core/` |
-| [modules/game_monitor.md](modules/game_monitor.md) | 游戏运行时监视器：逐帧 JSONL、内置 59 项与自定义监控发现、会话调取与分析 | `src/core/observability/`、`src/cli/app/commands/domain.cpp` |
+| [modules/game_monitor.md](modules/game_monitor.md) | 游戏运行时监视器：逐帧 JSONL、内置 59 项与自定义监控发现、会话调取与分析 | `src/core/observability/`、`src/cli/app/commands/composed_exec.cpp` |
 | [modules/entry_runtime.md](modules/entry_runtime.md) | 插件入口、运行时桥接、gda 协议 | `src/main.cpp`、`src/runtime/` |
 | [modules/ports.md](modules/ports.md) | 端口与实例登记：端点复用、解析优先级、实例登记与发现、控制面与实例端口分工 | `src/core/port_resolver.*`、`instance_registry.*`、`project_store.*`、`gda_home.*`、`src/cli/services/target/` |
 | [modules/tools_registry.md](modules/tools_registry.md) | 工具注册管线、meta/full 工具面、别名解析、元工具与动态工具、Tasks/Progress/MRTR/Skills、schema 统计、dispatch 预算 | `src/tools/`（register_all/dispatch/tool_catalog/tool_spec/tool_args/tool_pipeline/confirmation） |
@@ -50,7 +50,7 @@
 | 做法 | 根 `.agents/skills/*/SKILL.md` | **可执行指南**：流程步骤、决策判据、边界与反例、检查清单 | 易漂移的数值（改为指向 wiki 页）、一次性事实 |
 
 - 维护时机：完成功能 / 交付指南 / 提交前。**知识库自我迭代时必须顺带核对受影响的项目级技能**——事实变了而技能里的步骤或判据失效，属于本层未同步，比 wiki 漏更危险（技能会被当作行动依据）。
-- 技能与交付给 CLI 使用者的技能书不是一回事：后者以标准 Agent Skills 目录布局存于 `skills/`、由 skill_gen 构建期嵌入并渲染到当前打开工程的 `res://.agents/skills/godot-autopilot*`，教的是「怎么用这套工具」；前者存于 `.agents/skills/`、教的是「怎么改这个仓库」，两者按目录隔离，互不删除。
+- 技能与交付给 CLI 使用者的技能书不是一回事：后者以标准 Agent Skills 目录布局存于 `skills/`、由 skill_gen 构建期嵌入并渲染到当前打开工程的 `res://.agents/skills/game-develop-autopilot*`，教的是「怎么用这套工具」；前者存于 `.agents/skills/`、教的是「怎么改这个仓库」，两者按目录隔离，互不删除。
 - 归属不确定时按此判据：不写下来 agent 会做错动作 → 技能；写下来只是让人知道现状 → wiki；两者都不需要、但每次会话都要遵守 → `AGENTS.md`。
 
 ## 编写规则

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_IPC_FRAMING_HPP
-#define GODOT_AUTOPILOT_IPC_FRAMING_HPP
+#ifndef GDA_IPC_FRAMING_HPP
+#define GDA_IPC_FRAMING_HPP
 
 #include <cstddef>
 #include <string>

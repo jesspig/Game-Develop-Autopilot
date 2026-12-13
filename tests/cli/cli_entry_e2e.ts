@@ -1,0 +1,149 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const exe = process.argv[2];
+if (!exe) {
+  console.error("usage: cli_entry_e2e.ts <gda-cpp executable>");
+  process.exit(2);
+}
+
+const root = mkdtempSync(join(tmpdir(), "gda-cli-entry-"));
+const env = { ...process.env };
+delete env.GDA_BACKEND;
+env.GDA_CLI_HOME = join(root, "cli-home");
+
+interface Result {
+  code: number;
+  out: string;
+  err: string;
+}
+
+async function run(args: string[], extraEnv: Record<string, string> = {}): Promise<Result> {
+  const proc = Bun.spawn([exe, ...args], {
+    cwd: root,
+    env: { ...env, ...extraEnv },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { code, out, err };
+}
+
+const checks: Array<[string, (r: Result) => boolean, string]> = [
+  [
+    "get argv reaches composed parser",
+    (r) => r.code !== 3 && !r.out.includes("unknown option --scene"),
+    "gda get --scene Level/Player --property position",
+  ],
+  [
+    "driver list stays reachable",
+    (r) => r.code === 0 && r.out.includes("backends"),
+    "gda driver list",
+  ],
+  [
+    "driver list survives GDA_BACKEND injection",
+    (r) => r.code === 0 && r.out.includes("backends"),
+    "gda driver list with GDA_BACKEND",
+  ],
+  [
+    "commands stays reachable",
+    (r) => r.code === 0 && r.out.includes("commands"),
+    "gda commands",
+  ],
+  [
+    "commands survives GDA_BACKEND injection",
+    (r) => r.code === 0 && r.out.includes("commands"),
+    "gda commands with GDA_BACKEND",
+  ],
+  [
+    "high risk verb without confirm exits 4",
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    "gda set --scene Level/Player --property visible --value false",
+  ],
+  [
+    "high risk verb with confirm passes the gate",
+    (r) => r.code !== 4,
+    "gda set --scene Level/Player --property visible --value false --confirm",
+  ],
+  [
+    "illegal type hint exits 3 with usage envelope",
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    "gda set --scene Level/Player --property visible --value false --type-hint NoSuchType --confirm",
+  ],
+  [
+    "driver describe reflects resolvable dimensions only",
+    (r) =>
+      r.code === 0 &&
+      r.out.includes('"scene"') &&
+      r.out.includes('"singleton"') &&
+      !r.out.includes('"monitor"'),
+    "gda driver describe",
+  ],
+];
+
+const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, string>]> = [
+  [
+    "flag backend overrides invalid GDA_BACKEND",
+    ["get", "--backend", "godot", "--scene", "X", "--property", "p"],
+    (r) => r.code !== 3,
+    { GDA_BACKEND: "blender" },
+  ],
+  [
+    "invalid GDA_BACKEND without flag exits 3",
+    ["get", "--scene", "X", "--property", "p"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    { GDA_BACKEND: "blender" },
+  ],
+  [
+    "invalid flag backend exits 3 with envelope",
+    ["get", "--backend", "blender", "--scene", "X"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
+  [
+    "no-instance suggestion excludes deleted commands",
+    ["get", "--scene", "Level/Player", "--property", "position"],
+    (r) =>
+      r.code === 2 &&
+      r.err.includes("gda driver status") &&
+      !r.err.includes("gda start") &&
+      !r.err.includes("gda list"),
+    { GDA_HOME: join(root, "no-instance-home"), GDA_USERDATA: join(root, "no-instance-userdata") },
+  ],
+];
+
+let failed = 0;
+try {
+  for (const [name, argv, accept, extraEnv] of explicit) {
+    const result = await run(argv, extraEnv);
+    const ok = accept(result);
+    console.log((ok ? "PASS " : "FAIL ") + name + " [exit=" + result.code + "]");
+    if (!ok) {
+      failed++;
+      console.log("  stdout: " + result.out.trim());
+      console.log("  stderr: " + result.err.trim());
+    }
+  }
+  for (const [name, accept, label] of checks) {
+    const extra: Record<string, string> = label.includes("GDA_BACKEND") ? { GDA_BACKEND: "godot" } : {};
+    const argv = label.includes("GDA_BACKEND")
+      ? label.replace(" with GDA_BACKEND", "").replace(/^gda /, "").split(" ")
+      : label.replace(/^gda /, "").split(" ");
+    const result = await run(argv, extra);
+    const ok = accept(result);
+    console.log((ok ? "PASS " : "FAIL ") + name + " [exit=" + result.code + "]");
+    if (!ok) {
+      failed++;
+      console.log("  stdout: " + result.out.trim());
+      console.log("  stderr: " + result.err.trim());
+    }
+  }
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}
+process.exit(failed === 0 ? 0 : 1);

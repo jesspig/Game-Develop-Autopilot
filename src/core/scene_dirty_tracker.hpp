@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SCENE_DIRTY_TRACKER_HPP
-#define GODOT_AUTOPILOT_SCENE_DIRTY_TRACKER_HPP
+#ifndef GDA_SCENE_DIRTY_TRACKER_HPP
+#define GDA_SCENE_DIRTY_TRACKER_HPP
 
 namespace godot_autopilot {
 namespace scene_dirty_tracker {

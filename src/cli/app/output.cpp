@@ -6,7 +6,6 @@
 #include "model/exit_codes.hpp"
 #include "model/json_parse.hpp"
 #include "platform/platform.hpp"
-#include "spec/help.hpp"
 
 namespace gda {
 namespace cli {
@@ -44,7 +43,7 @@ void write_payload(const CommandContext& context, model::JsonValue payload, std:
 }
 
 int report_failure(const CommandContext& context, std::string_view command, const std::string& message,
-                   const std::string& suggestion, int exit_code, bool request_sent, bool print_help) {
+                   const std::string& suggestion, int exit_code, bool request_sent, bool) {
   const model::ExitCode code =
       exit_code == 3
           ? model::ExitCode::kUsage
@@ -61,22 +60,6 @@ int report_failure(const CommandContext& context, std::string_view command, cons
     line += suggestion;
     line.push_back('\n');
     gda::cli::platform::write_stderr(line);
-  }
-  if (print_help) {
-    bool found = false;
-    std::string help;
-    const std::string_view path = command;
-    const std::size_t dot = path.find('.');
-    if (dot == std::string_view::npos) {
-      help = gda::cli::spec::help_text_for_tokens({std::string(path)}, found);
-    } else {
-      help = gda::cli::spec::help_text_for_tokens(
-          {std::string(path.substr(0, dot)), std::string(path.substr(dot + 1))}, found);
-    }
-    if (found) {
-      help.push_back('\n');
-      gda::cli::platform::write_stderr(help);
-    }
   }
   return exit_code;
 }

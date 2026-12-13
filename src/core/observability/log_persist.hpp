@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_LOG_PERSIST_HPP
-#define GODOT_AUTOPILOT_LOG_PERSIST_HPP
+#ifndef GDA_LOG_PERSIST_HPP
+#define GDA_LOG_PERSIST_HPP
 
 #include <atomic>
 #include <cstdint>

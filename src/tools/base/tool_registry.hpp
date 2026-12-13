@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_REGISTRY_HPP
-#define GODOT_AUTOPILOT_TOOL_REGISTRY_HPP
+#ifndef GDA_TOOL_REGISTRY_HPP
+#define GDA_TOOL_REGISTRY_HPP
 
 #include <algorithm>
 #include <cstdint>

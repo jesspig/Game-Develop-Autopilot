@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_API_HOST_CONTEXT_HPP
-#define GODOT_AUTOPILOT_API_HOST_CONTEXT_HPP
+#ifndef GDA_API_HOST_CONTEXT_HPP
+#define GDA_API_HOST_CONTEXT_HPP
 
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>

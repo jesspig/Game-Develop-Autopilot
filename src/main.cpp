@@ -167,7 +167,7 @@ void GodotAutopilotPlugin::_enter_tree() {
     log_setup_failure("autopilot tools singleton");
   }
   get_log_system().log(LogLevel::Info, LogCategory::System,
-                       "==== Godot Autopilot plugin starting (version " +
+                       "==== Game Develop Autopilot plugin starting (version " +
                            std::string(GDA_VERSION) + ") ====");
   godot_autopilot::runtime_ops::set_editor_queue(
       &GodotAutopilotPlugin::queue());
@@ -252,7 +252,7 @@ void GodotAutopilotPlugin::_enter_tree() {
                            "Native control plane start failed: " +
                                g_server_ctx->last_error());
       godot::UtilityFunctions::print(
-          godot::String("[Godot Autopilot] Native control plane start failed: ") +
+          godot::String("[Game Develop Autopilot] Native control plane start failed: ") +
           godot::String::utf8(g_server_ctx->last_error().c_str()));
       godot_autopilot::monitor::error_event("server_start_failed", "server",
                                             g_server_ctx->last_error());

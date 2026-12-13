@@ -23,10 +23,10 @@ namespace godot_autopilot {
 
 namespace {
 
-constexpr const char *kStorageRootEnvName = "GODOT_AUTOPILOT_STORAGE_ROOT";
-constexpr const char *kProjectDirEnvName = "GODOT_AUTOPILOT_PROJECT_DIR";
-constexpr const char *kLogDirEnvName = "GODOT_AUTOPILOT_LOG_DIR";
-constexpr const char *kTraceDirEnvName = "GODOT_AUTOPILOT_TRACE_DIR";
+constexpr const char *kStorageRootEnvName = "GDA_STORAGE_ROOT";
+constexpr const char *kProjectDirEnvName = "GDA_PROJECT_DIR";
+constexpr const char *kLogDirEnvName = "GDA_LOG_DIR";
+constexpr const char *kTraceDirEnvName = "GDA_TRACE_DIR";
 
 void append_persist_line(std::string &payload, const std::string &line) {
   payload += line;

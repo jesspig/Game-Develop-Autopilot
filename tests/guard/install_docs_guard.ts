@@ -88,7 +88,7 @@ function contract(root: string): Contract {
     shellMissingManifestFails: /if \[ ! -f "\$sums" \]; then\s*fail "checksum file missing/.test(shell),
     powershellMissingManifestFails: /if \(-not \(Test-Path \$Sums\)\) \{\s*throw "checksum file missing/.test(powershell),
     tuiDeployReplacesAddon:
-      tui.includes("addons/godot-autopilot") &&
+      tui.includes("addons/game-develop-autopilot") &&
       tui.includes("旧版本保留为备份") &&
       !/\.godot 与 addons/.test(tui),
   };
@@ -157,7 +157,7 @@ function runSelfTests(): number {
       "$expected = (Get-FileHash addons.zip -Algorithm SHA256).Hash.ToLower()", "",
     ].join("\n");
     const goodTui = [
-      "message: `Release 部署会替换 addons/godot-autopilot，旧版本保留为备份，继续？`,", "",
+      "message: `Release 部署会替换 addons/game-develop-autopilot，旧版本保留为备份，继续？`,", "",
     ].join("\n");
     fs.writeFileSync(path.join(temp, "scripts", "install.sh"), goodShell, "utf8");
     fs.writeFileSync(path.join(temp, "scripts", "install.ps1"), goodPowershell, "utf8");

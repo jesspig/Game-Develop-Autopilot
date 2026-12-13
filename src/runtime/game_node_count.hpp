@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RUNTIME_GAME_NODE_COUNT_HPP
-#define GODOT_AUTOPILOT_RUNTIME_GAME_NODE_COUNT_HPP
+#ifndef GDA_RUNTIME_GAME_NODE_COUNT_HPP
+#define GDA_RUNTIME_GAME_NODE_COUNT_HPP
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>

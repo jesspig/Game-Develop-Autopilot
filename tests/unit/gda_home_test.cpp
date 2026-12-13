@@ -134,9 +134,9 @@ TEST(HomeResolverTest, ParentDirWalksUpRequestedLevels) {
 }
 
 TEST(HomeResolverTest, EnvironmentOverrideWins) {
-  set_home_env("GODOT_AUTOPILOT_HOME", "C:/gda/home-override");
+  set_home_env("GDA_HOME", "C:/gda/home-override");
   EXPECT_EQ(HomeResolver::gda_home(), "C:/gda/home-override");
-  unset_home_env("GODOT_AUTOPILOT_HOME");
+  unset_home_env("GDA_HOME");
 }
 
 TEST(HomeResolverTest, ValidOverrideIsAccepted) {
@@ -173,11 +173,11 @@ TEST(HomeResolverTest, ShapeInvalidOverrideSkipsBadFallback) {
 TEST(HomeResolverTest, InvalidOverrideEnvFallsBackToEnvironmentHome) {
   const std::string existing_home = godot_autopilot::normalize_path_separators(
       gda_test::test_temp_root().u8string());
-  set_home_env("GODOT_AUTOPILOT_HOME", "C:/");
+  set_home_env("GDA_HOME", "C:/");
   set_home_env("HOME", existing_home.c_str());
   HomeResolver::set_data_dir_provider([]() { return std::string(); });
   EXPECT_EQ(HomeResolver::gda_home(), existing_home);
   HomeResolver::set_data_dir_provider(HomeResolver::DataDirProvider());
-  unset_home_env("GODOT_AUTOPILOT_HOME");
+  unset_home_env("GDA_HOME");
   unset_home_env("HOME");
 }

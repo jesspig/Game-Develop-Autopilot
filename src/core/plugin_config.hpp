@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_PLUGIN_CONFIG_HPP
-#define GODOT_AUTOPILOT_PLUGIN_CONFIG_HPP
+#ifndef GDA_PLUGIN_CONFIG_HPP
+#define GDA_PLUGIN_CONFIG_HPP
 
 #include <string>
 #include <utility>

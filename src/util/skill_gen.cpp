@@ -69,7 +69,7 @@ std::string render_skill_md(const SkillSpec &spec) {
              : spec.description) +
         "\n";
   md += "metadata:\n";
-  md += "  author: godot-autopilot\n";
+  md += "  author: game-develop-autopilot\n";
   md += "  version: \"" + std::string(GDA_VERSION) + "\"\n";
   md += "---\n\n";
   if (!spec.files.empty()) {

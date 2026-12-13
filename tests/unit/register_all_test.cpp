@@ -415,7 +415,7 @@ TEST(ToolNamingConventionTest, RegisteredNamesMatchDocumentedBaseline) {
   const auto registry = godot_autopilot::install_tool_handlers(naming_queue, 9542);
   ASSERT_NE(registry, nullptr);
   static const std::unordered_set<std::string> kAllowedLeads = {
-      "add", "analyze", "apply", "assign", "attach", "animation", "astar",
+      "add", "api", "api_call", "api_list", "analyze", "apply", "assign", "attach", "animation", "astar",
       "audio", "bake", "build", "call", "capture", "click", "code", "create",
       "csharp", "debugger", "delete", "detach", "display", "dotnet",
       "edit", "editor", "erase", "execute", "find", "font", "free",

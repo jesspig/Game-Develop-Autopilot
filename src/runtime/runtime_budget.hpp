@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_RUNTIME_BUDGET_HPP
-#define GODOT_AUTOPILOT_RUNTIME_BUDGET_HPP
+#ifndef GDA_RUNTIME_BUDGET_HPP
+#define GDA_RUNTIME_BUDGET_HPP
 
 #include <cstddef>
 #include <cstdint>

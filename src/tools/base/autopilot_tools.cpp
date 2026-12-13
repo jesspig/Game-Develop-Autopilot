@@ -776,7 +776,7 @@ void AutopilotTools::_bind_methods() {
                               &AutopilotTools::get_tool);
   godot::ClassDB::bind_method(
       godot::D_METHOD("rescan", "directory"), &AutopilotTools::rescan,
-      DEFVAL(godot::String("res://addons/godot-autopilot-tools")));
+      DEFVAL(godot::String("res://addons/game-develop-autopilot-tools")));
   godot::ClassDB::bind_method(godot::D_METHOD("is_enabled"),
                               &AutopilotTools::is_enabled);
   godot::ClassDB::bind_method(godot::D_METHOD("set_enabled", "enabled"),

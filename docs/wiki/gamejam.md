@@ -132,7 +132,7 @@ bun run gda-dev-tools jam index [--json]
 2. 读 `intake_path/GAMEJAM.md` 与 `jam.json`；不要在 intake 中开发或打开 Godot。
 3. 构思 2–3 个项目名与概念，选定展示名和 ASCII slug。
 4. `jam create --theme <theme_id> --name "<项目名>" --slug "<slug>" --json` 生成比赛最终项目。
-5. 立即执行 `build` + `deploy --project <project-dir>`；请用户在 Godot 中打开并启用插件，校验 `gda status --project <project-dir> --json`。
+5. 立即执行 `build` + `deploy --project <project-dir>`；请用户在 Godot 中打开并启用插件，校验 `gda driver status --project <project-dir>`。
 6. 按最终项目里的 `GAMEJAM.md` 提交要求准备作品说明；文件名、格式与内容结构以该模板为准，技能不额外规定。
 7. 开发中遵守 `GAMEJAM.md` 的「创意约束」；它与模板建议冲突时以创意约束为准。
 8. 收尾执行 `jam index`，刷新 `examples/INDEX.md`。
@@ -143,11 +143,11 @@ bun run gda-dev-tools jam index [--json]
 
 1. 每个新轮次先重置：`bun run gda-dev-tools jam e2e --reset --json`；只有用户明确要求续跑时才跳过。
 2. 取返回的 `path` 作为 `<project-dir>`，用固定覆盖任务书（技能内 `assets/fixed-task-brief.md`）覆盖 `GAMEJAM.md`；不抽题。
-3. 环境准备全程自主：`bun run gda-dev-tools harness setup --project <project-dir>`（默认完整编辑器，不请用户打开/关闭工程）；setup 序列中的 `gda list` / `gda tools list` 亦带 `--project`，避免 cwd 回退仓库根后定位失败。
+3. 环境准备全程自主：`bun run gda-dev-tools harness setup --project <project-dir>`（固定 headless，不请用户打开/关闭工程）；setup 序列中的 `gda driver status` / `gda get` 亦带 `--project`，避免 cwd 回退仓库根后定位失败。
 4. 按固定任务书做真实开发操作与组合测试，串起测试—分析—授权修复闭环；覆盖全部 251 个 canonical 工具为硬验收。
 5. 报告写到 `.handoff/report/<YYYY-MM-DD_HH-MM>/`（`report.md` / `evidence.md` / `img/` / `analysis.md`），不再放项目根目录；`harness coverage/digest --round` 指向该目录即可。不执行 `jam index`，`examples/INDEX.md` 只收比赛项目。
 6. 共享改进库为**运行时数据** `.handoff/library/HARNESS_LIBRARY.md`（被 git 忽略，与 `report.md` / `analysis.md` 同生命周期）；技能册中的 `HARNESS_LIBRARY.md` 只保留字段与合并规则模板，分析阶段按 id 增量合并、不重写整库。
-7. 覆盖统计默认经 `gda trace export --format jsonl` 读取 `tool_call` 轨迹；`harness digest --round` 会把 `evidence_rows` / `suspected_gaming` 回写 `coverage.json`。
+7. 覆盖统计默认从 `--trace` 快照或轮目录内 `trace-snapshot.jsonl` 读取 `tool_call` 轨迹；`harness digest --round` 会把 `evidence_rows` / `suspected_gaming` 回写 `coverage.json`。
 
 详细流程见 [e2e-loop 技能](../../.agents/skills/e2e-loop/SKILL.md)。
 

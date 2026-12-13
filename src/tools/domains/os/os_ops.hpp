@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_OS_OPS_HPP
-#define GODOT_AUTOPILOT_OS_OPS_HPP
+#ifndef GDA_OS_OPS_HPP
+#define GDA_OS_OPS_HPP
 
 #include <cstdint>
 #include "util/json_value.hpp"

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_DISPLAY_TOOLS_HPP
-#define GODOT_AUTOPILOT_DISPLAY_TOOLS_HPP
+#ifndef GDA_DISPLAY_TOOLS_HPP
+#define GDA_DISPLAY_TOOLS_HPP
 
 #include <initializer_list>
 #include "util/json_value.hpp"

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_ERROR_UTIL_HPP
-#define GODOT_AUTOPILOT_ERROR_UTIL_HPP
+#ifndef GDA_ERROR_UTIL_HPP
+#define GDA_ERROR_UTIL_HPP
 
 #include <godot_cpp/variant/string.hpp>
 #include "util/json_value.hpp"

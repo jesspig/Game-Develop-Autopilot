@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_BATCH_VERDICT_HPP
-#define GODOT_AUTOPILOT_BATCH_VERDICT_HPP
+#ifndef GDA_BATCH_VERDICT_HPP
+#define GDA_BATCH_VERDICT_HPP
 
 #include "tools/base/tool_spec.hpp"
 

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_INPUT_MAP_OPS_HPP
-#define GODOT_AUTOPILOT_INPUT_MAP_OPS_HPP
+#ifndef GDA_INPUT_MAP_OPS_HPP
+#define GDA_INPUT_MAP_OPS_HPP
 
 #include <godot_cpp/classes/global_constants.hpp>
 #include "util/json_value.hpp"

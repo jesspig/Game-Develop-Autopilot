@@ -1,9 +1,9 @@
-# Godot Autopilot
+# Game Develop Autopilot
 
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/jesspig/Godot-Autopilot)](https://github.com/jesspig/Godot-Autopilot/releases)
-[![Build](https://github.com/jesspig/Godot-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions)
-[![Release workflow](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Godot-Autopilot/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/v/release/jesspig/Game-Develop-Autopilot)](https://github.com/jesspig/Game-Develop-Autopilot/releases)
+[![Build](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions)
+[![Release workflow](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml/badge.svg)](https://github.com/jesspig/Game-Develop-Autopilot/actions/workflows/release.yml)
 ![Godot](https://img.shields.io/badge/Godot-4.7%2B-478CBF?logo=godotengine&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-native-blue)](docs/wiki/modules/cli.md)
@@ -12,7 +12,7 @@
 
 **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-Godot Autopilot (GDA) is a **GDExtension plugin** that runs inside the Godot editor and exposes the live project to an AI agent through a single local `gda` CLI. The agent works at the engine level — scenes and nodes, properties, scripts, resources, physics, rendering, audio, navigation, and the running game — rather than only through UI automation. There is no protocol or endpoint to configure: the plugin registers the project locally, and the CLI discovers it while a graphical editor session is open. No bridge process, no HTTP server, and no copy-pasting errors into chat.
+Game Develop Autopilot (GDA) is a **GDExtension plugin** that runs inside the Godot editor and exposes the live project to an AI agent through a single local `gda` CLI. The agent works at the engine level — scenes and nodes, properties, scripts, resources, physics, rendering, audio, navigation, and the running game — rather than only through UI automation. There is no protocol or endpoint to configure: the plugin registers the project locally, and the CLI discovers it while a graphical editor session is open. No bridge process, no HTTP server, and no copy-pasting errors into chat.
 
 ![Demo 001](assets/demo-001.gif)
 
@@ -22,7 +22,7 @@ Godot Autopilot (GDA) is a **GDExtension plugin** that runs inside the Godot edi
 - **Playtest and debug the running game.** Send input, capture screenshots, evaluate GDScript, and read logs from the game process.
 - **Zero client setup.** The plugin registers the project locally and a single `gda` CLI discovers it. No port, protocol, endpoint, or server to configure.
 - **Safe by default.** Loopback/Unix-socket only, per-instance token auth, `--confirm` for high-risk tools, desensitized logs, and an export guard.
-- **Agent-ready.** Discover tools with `gda tool list`, query engine docs offline, call tools with `gda tool call`, and read JSON envelopes. Bundled skill books teach the protocol. Works with Claude Code, Cursor, Codex, OpenCode, Copilot, and any CLI-capable agent.
+- **Agent-ready.** Read the live command surface with `gda commands`, confirm the target with `gda driver status`, and compose calls such as `gda get --scene Level/Player --property position`. Every command prints a JSON envelope; bundled skill books teach the composed surface. Works with Claude Code, Cursor, Codex, OpenCode, Copilot, and any CLI-capable agent.
 
 ## Quick start
 
@@ -32,20 +32,20 @@ Requires **Godot 4.7+** and a graphical editor session.
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.sh \
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
        | bash -s -- --project "$PWD" --skills
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Godot-Autopilot/master/scripts/install.ps1))) `
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
        -Project (Get-Location).Path -Skills
      ```
 
    The script installs the `gda` CLI, detects `project.godot`, installs the plugin, and optionally installs skill books.
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
-3. **Connect through the CLI** — run `gda ping` and `gda status --format json` to confirm the live project. No port or client configuration is needed; every command prints a JSON envelope. See the [CLI reference](docs/wiki/modules/cli.md).
+3. **Connect through the CLI** — run `gda commands` to list the live command surface and `gda driver status` to confirm the selected backend. Try a read such as `gda get --scene Level/Player --property position`. No port or client configuration is needed; every command prints a JSON envelope. See the [CLI reference](docs/wiki/modules/cli.md).
 4. **Ask for something** — e.g. “create a player character that can run and jump, then playtest it and fix what looks wrong.”
 
 ## Safety notes
@@ -54,12 +54,12 @@ The plugin listens only on loopback or a local Unix socket; each connection auth
 
 ## Documentation
 
-- Pinned source ref: github:jesspig/Godot-Autopilot#0.3.8 — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
+- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.0 — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.
 - [Tool surface](docs/wiki/tool_surface_baseline.md) — tools, aliases, and schemas.
-- [Skills](docs/wiki/modules/skills.md) — bundled skill books and `gda install skills`.
+- [Skills](docs/wiki/modules/skills.md) — bundled skill books; install them with the one-click script's `--skills` / `--skills-project` flags.
 
 ## Development
 

@@ -39,14 +39,14 @@ resource: src/core/
 | `ResourceRegistry` | `resource_registry.cpp/hpp` | 内存资源缓存（oid 键 + `name:` 前缀键），全局 mutex 保护；oid 键可含负号，另存为时清理指向旧实例的 `name:` 键 | 资源类工具 |
 | `SceneDirtyTracker` | `scene_dirty_tracker.cpp/hpp` | 记录"当前编辑场景是否被修改"及根节点实例 ID | `GodotAutopilotPlugin::_get_unsaved_status` |
 | `editor_readiness` | `editor_readiness.cpp/hpp` | 编辑器导入/扫描进行中检测与 retryable 软错误构造，reimport 类工具的门控 | `resource_ops`（reimport/save 类 handler） |
-| `ServerContext` | `server_context.cpp/hpp` | GCP 原生控制面：启停 IPC 传输、装载工具面、写 per-instance 登记；`host_` 固定 `127.0.0.1`、`port_ = GDA_DEFAULT_PORT`（9527），实际端点从 IPC 传输读取；拒绝 `GODOT_AUTOPILOT_PORT` / `GODOT_AUTOPILOT_HOST` | `main.cpp` 入口 |
-| `PluginConfig` | `plugin_config.cpp/hpp` | 全局级 `show_time`/`desensitize`（默认 true）持久化；新路径缺键时**回退读旧 `user://godot_autopilot/config.json`** 并注明来源；写回经 `write_config_value()` 原子落盘，解析失败时拒绝覆盖 | `GdaLogDock`（`load_show_time`/`save_show_time`）、`sanitize_policy::initialize`（无 `GODOT_AUTOPILOT_DESENSITIZE` 时读 `load_desensitize`） |
-| `HomeResolver` | `gda_home.cpp/hpp`（10-21 新增） | 家目录**集中根**解析：显式 `GODOT_AUTOPILOT_HOME` → 平台家目录（Windows `USERPROFILE` / POSIX `HOME`）→ 派生兜底（Windows 由 `%APPDATA%` 上溯两级；POSIX 由 `XDG_DATA_HOME` 或 `$HOME/.local/share` 上溯两级）→ 覆写值仅形状校验、不合法则回退派生候选（以存在性为探针），首个通过者胜出，全不通过返回空串并记 Warning | `ProjectStore::root_dir`、`ServerContext::write_instance_record`（写 `gda_home` 字段） |
-| `ProjectStore` | `project_store.cpp/hpp`（10-21 新增） | 存储布局解析：集中根目录名 `GDA_HOME_DIR_NAME`（`.godot-autopilot`）、工程目录名 `<工程目录名>-<路径 FNV-1a 哈希前 8 位>`（工程名经非法字符替换并截断 40 字符）、全局配置路径、工程级配置路径、工程级实例目录 | `StoragePaths`、`InstanceRegistry` |
+| `ServerContext` | `server_context.cpp/hpp` | GCP 原生控制面：启停 IPC 传输、装载工具面、写 per-instance 登记；`host_` 固定 `127.0.0.1`、`port_ = GDA_DEFAULT_PORT`（9527），实际端点从 IPC 传输读取；拒绝 `GDA_PORT` / `GDA_HOST` | `main.cpp` 入口 |
+| `PluginConfig` | `plugin_config.cpp/hpp` | 全局级 `show_time`/`desensitize`（默认 true）持久化；新路径缺键时**回退读旧 `user://godot_autopilot/config.json`** 并注明来源；写回经 `write_config_value()` 原子落盘，解析失败时拒绝覆盖 | `GdaLogDock`（`load_show_time`/`save_show_time`）、`sanitize_policy::initialize`（无 `GDA_DESENSITIZE` 时读 `load_desensitize`） |
+| `HomeResolver` | `gda_home.cpp/hpp`（10-21 新增） | 家目录**集中根**解析：显式 `GDA_HOME` → 平台家目录（Windows `USERPROFILE` / POSIX `HOME`）→ 派生兜底（Windows 由 `%APPDATA%` 上溯两级；POSIX 由 `XDG_DATA_HOME` 或 `$HOME/.local/share` 上溯两级）→ 覆写值仅形状校验、不合法则回退派生候选（以存在性为探针），首个通过者胜出，全不通过返回空串并记 Warning | `ProjectStore::root_dir`、`ServerContext::write_instance_record`（写 `gda_home` 字段） |
+| `ProjectStore` | `project_store.cpp/hpp`（10-21 新增） | 存储布局解析：集中根目录名 `GDA_HOME_DIR_NAME`（`.game-develop-autopilot`）、工程目录名 `<工程目录名>-<路径 FNV-1a 哈希前 8 位>`（工程名经非法字符替换并截断 40 字符）、全局配置路径、工程级配置路径、工程级实例目录 | `StoragePaths`、`InstanceRegistry` |
 | `StoragePaths` | `storage_paths.cpp/hpp`（10-21 新增） | 语义化存储路径门面：全局配置、工程目录、工程配置、`logs/`、`traces/`、`captures/` 六个目录的绝对路径 | `LogPersist`（日志/轨迹落盘）、`capture_ops`（截图落盘）、`PluginConfig` |
 | `InstanceRegistry` | `instance_registry.cpp/hpp`（10-21 新增） | per-instance 登记：`InstanceRegistry::write` 写 `<gda_home>/projects/<项目>/instances/<实例 ID>.json`，字段 `instance_id`/`port`/`pid`/`project_path`/`endpoints.ipc`/`gda_home`/`started_at`/`version`；写盘走 `write_file_atomically()`，POSIX 下再 chmod 0600 | `ServerContext::write_instance_record` / `remove_instance_record`、CLI 侧发现链 |
 | `LegacyStore` | `legacy_store.cpp/hpp`（10-21 新增） | 遗留数据兼容：旧目录 `user://godot_autopilot` 定位、配置项**回退选取**（新路径缺键时取旧路径并标记来源）、按相对路径分类（全局配置 / 日志 / 轨迹 / 截图） | `PluginConfig`（回退读取） |
-| `InstanceGuard` | `instance_guard.cpp/hpp`（10-21 新增） | 同工程实例守卫：启动前（**绑定端口之前**）判定「同一工程是否已有存活实例」——进程存活（Windows `OpenProcess` + `GetExitCodeProcess`，权限不足时保守判存活；POSIX `kill(pid, 0)`）与端口占用（临时套接字 `bind`，不设 `SO_REUSEADDR`）**两条同时成立**才算冲突；命中即拒绝启动（不监听端口、不写登记）并给出含端口/进程号与豁免开关 `GODOT_AUTOPILOT_ALLOW_MULTI_INSTANCE=1` 的提示（`conflict_message`，不含令牌等敏感信息）；工程路径比较忽略分隔符风格与尾斜杠，Windows 下忽略大小写 | `ServerContext` 启动前检查 |
+| `InstanceGuard` | `instance_guard.cpp/hpp`（10-21 新增） | 同工程实例守卫：启动前（**绑定端口之前**）判定「同一工程是否已有存活实例」——进程存活（Windows `OpenProcess` + `GetExitCodeProcess`，权限不足时保守判存活；POSIX `kill(pid, 0)`）与端口占用（临时套接字 `bind`，不设 `SO_REUSEADDR`）**两条同时成立**才算冲突；命中即拒绝启动（不监听端口、不写登记）并给出含端口/进程号与豁免开关 `GDA_ALLOW_MULTI_INSTANCE=1` 的提示（`conflict_message`，不含令牌等敏感信息）；工程路径比较忽略分隔符风格与尾斜杠，Windows 下忽略大小写 | `ServerContext` 启动前检查 |
 | `TransportLifecycle` | `transport_lifecycle.hpp`（header-only，10-21 新增） | 线程退出契约的纯逻辑判定：阶段先判完成再执行、停止标志阻断新任务、预算比较为独占、超预算 worker 在优雅关闭时挂起、终态关闭改为 join 而非挂起、只收割已完成的 worker、挂起容器收割后清空 | 纯逻辑判定，不再由 HTTP 传输层调用 |
 | `PortRecovery` | `port_recovery.hpp`（header-only，10-21 新增） | 同工程残留登记的甄别与提示：同工程路径比较（忽略分隔符风格）、区分陈旧与存活记录、跳过当前进程自己的记录、生成不含令牌的残留提示 | `InstanceGuard` 绑定前的残留清理 |
 | 版本宏 | `version.hpp.in`（configure_file 模板，生成 `<build>/generated/version.hpp`） | 定义 `GDA_VERSION` 字符串宏，取自根 `VERSION` 文件单一来源 | `register_all.cpp`（`system_status.version`）、`log_persist.cpp`（trace `session_start` 头的 `gda_version`） |
@@ -119,7 +119,7 @@ resource: src/core/
 ### sanitize_policy（命名空间函数，09-20 新增）
 
 - `bool enabled()` / `void set_enabled(bool)` — 进程内原子缓存，热路径（`SpecTool::execute`/`tool_invoke`/`LogPersist::store_trace_image`）直接读取
-- `void initialize()` — 解析优先级：`GODOT_AUTOPILOT_DESENSITIZE` 环境变量（`0`/`false`/`off` 判为关闭，其余非空值判为开启）> `PluginConfig::load_desensitize()`（`desensitize` 键，缺省 true）> 默认 `true`；仅在 `_enter_tree` 调用一次，运行期无面板开关，改环境变量或配置需重启编辑器生效
+- `void initialize()` — 解析优先级：`GDA_DESENSITIZE` 环境变量（`0`/`false`/`off` 判为关闭，其余非空值判为开启）> `PluginConfig::load_desensitize()`（`desensitize` 键，缺省 true）> 默认 `true`；仅在 `_enter_tree` 调用一次，运行期无面板开关，改环境变量或配置需重启编辑器生效
 
 ### monitor（统一埋点门面，09-21 新增）
 
@@ -138,8 +138,8 @@ resource: src/core/
 ### perf_sampler（`perf_sampler`，09-21 新增）
 
 - `set_queue(const CommandQueue*)` — 由 `main.cpp` 注入队列，用于读 `CommandQueue::stats()`（队列深度/拒绝数/锁等待）
-- `tick(delta)` — 主线程每帧调用，按周期（默认 5s，env `GODOT_AUTOPILOT_PERF_INTERVAL_MS`）采合并写一条 `kind=perf` 事件：帧时间均值/最大、FPS、近似 `cpu_frame_time_ms`、内存、对象/节点数、队列深度/拒绝数/锁等待、吞吐/错误率/平均延迟
-- 请求超时看门狗：对已 `begin_request` 但超时（默认 60s，env `GODOT_AUTOPILOT_REQUEST_TIMEOUT_MS`）未 `end_request` 的请求发 `kind=execution_state, state=timed_out`
+- `tick(delta)` — 主线程每帧调用，按周期（默认 5s，env `GDA_PERF_INTERVAL_MS`）采合并写一条 `kind=perf` 事件：帧时间均值/最大、FPS、近似 `cpu_frame_time_ms`、内存、对象/节点数、队列深度/拒绝数/锁等待、吞吐/错误率/平均延迟
+- 请求超时看门狗：对已 `begin_request` 但超时（默认 60s，env `GDA_REQUEST_TIMEOUT_MS`）未 `end_request` 的请求发 `kind=execution_state, state=timed_out`
 
 ### ModeDetector
 
@@ -175,7 +175,7 @@ resource: src/core/
 
 ### ServerContext
 
-- 构造：持有 `CommandQueue&`，创建 `ToolCatalog` 与 `Bm25Index`；`host_` 固定 `127.0.0.1`、`port_ = GDA_DEFAULT_PORT`（9527），`legacy_transport_env_refusal()` 检测 `GODOT_AUTOPILOT_PORT` / `GODOT_AUTOPILOT_HOST` 并以 `transport_env_refused` 拒绝；实际 IPC 端点从 `ipc_transport` 读取并写入 per-instance 登记。
+- 构造：持有 `CommandQueue&`，创建 `ToolCatalog` 与 `Bm25Index`；`host_` 固定 `127.0.0.1`、`port_ = GDA_DEFAULT_PORT`（9527），`legacy_transport_env_refusal()` 检测 `GDA_PORT` / `GDA_HOST` 并以 `transport_env_refused` 拒绝；实际 IPC 端点从 `ipc_transport` 读取并写入 per-instance 登记。
 - `bool start()` — 非环回绑定直接拒绝；装配 IPC 帧/鉴权上限，启动 IPC 传输、装载工具面并写实例登记；成功后发 `server_ready` lifecycle 与 trace。
 - `void stop()` — 幂等关闭传输，清空 dispatch handler 与 active registry；析构函数对非空资源兜底调用。
 - `int get_port()` / `bool is_running()` / `const std::string& last_error()`
@@ -189,27 +189,27 @@ resource: src/core/
 
 ## 数据存储布局（集中根与工程目录，10-21 新增）
 
-插件数据从 `user://godot_autopilot/`（Godot 用户数据目录内）迁到**家目录集中根**。根目录名固定为 `.godot-autopilot`（常量 `GDA_HOME_DIR_NAME`）。
+插件数据从 `user://godot_autopilot/`（Godot 用户数据目录内）迁到**家目录集中根**。根目录名固定为 `.game-develop-autopilot`（常量 `GDA_HOME_DIR_NAME`）。
 
 ### 集中根解析（四级来源）
 
 | 级 | 来源 | 平台 | 说明 |
 |---|---|---|---|
-| 1 | 显式覆写环境变量 `GODOT_AUTOPILOT_HOME` | 全平台 | 直接采用；形状不合法（非空、非文件系统根）时记 Warning 但仍返回该值 |
+| 1 | 显式覆写环境变量 `GDA_HOME` | 全平台 | 直接采用；形状不合法（非空、非文件系统根）时记 Warning 但仍返回该值 |
 | 2 | 平台环境变量 | Windows `USERPROFILE` / POSIX `HOME` | 首选的平台家目录（实现按 `HOME` → `USERPROFILE` 的顺序入候选，`HOME` 有值时先试它） |
 | 3 | 派生兜底 | Windows：`%APPDATA%` 上溯两级；POSIX：数据目录（`XDG_DATA_HOME`，未设则 `$HOME/.local/share`）上溯两级 | 家目录推不出来时的兜底 |
 | 4 | 结果校验 | 全平台 | 形状校验（非空、不是文件系统根）+ **必须是已存在目录**；按 1→3 顺序取**首个通过校验**的候选，全不通过则返回空串并记一条 Warning（`Unable to resolve the GDA home directory`） |
 
 **校验口径（当前实现）**：
 
-- **覆写值取形状校验通过者，不通过则回退**。`HomeResolver::resolve_override()`（`src/core/storage/gda_home.cpp`）仅在 `GODOT_AUTOPILOT_HOME` 非空且 `validate_shape()` 通过时直接采用（不做存在性校验，集中根下的目录由后续落盘按需创建）；形状不合法时不再返回该值，而是按第 2/3 级派生候选经 `validate_exists()` 探针取首个可用者，全不通过才返回空串并记 Warning。
+- **覆写值取形状校验通过者，不通过则回退**。`HomeResolver::resolve_override()`（`src/core/storage/gda_home.cpp`）仅在 `GDA_HOME` 非空且 `validate_shape()` 通过时直接采用（不做存在性校验，集中根下的目录由后续落盘按需创建）；形状不合法时不再返回该值，而是按第 2/3 级派生候选经 `validate_exists()` 探针取首个可用者，全不通过才返回空串并记 Warning。
 - **存在性校验只用于派生候选**。第 2/3 级由插件自行推断家目录，推错会把配置、per-instance 登记与日志写到错误位置；「是否为已存在目录」是识别推错的最小手段（`resolve()` 经 `pick_valid_candidate()` 以 `validate_exists()` 为探针）。
-- **CLI 侧只有两级、不做存在性校验**。CLI 解析链为「`GODOT_AUTOPILOT_HOME` 覆写 → `os.homedir()`」（C++ CLI 的 `gdaHome()`）；`os.homedir()` 由运行时保证可用，不存在插件侧「自行推断、可能推错」的派生层，该存在性校验没有适用对象。两侧正常环境指向同一目录，差异见 [端口与实例登记](ports.md)「已知限制」。
+- **CLI 侧只有两级、不做存在性校验**。CLI 解析链为「`GDA_HOME` 覆写 → `os.homedir()`」（C++ CLI 的 `gdaHome()`）；`os.homedir()` 由运行时保证可用，不存在插件侧「自行推断、可能推错」的派生层，该存在性校验没有适用对象。两侧正常环境指向同一目录，差异见 [端口与实例登记](ports.md)「已知限制」。
 
 ### 目录布局
 
 ```
-<集中根>/                                  # 例：~/.godot-autopilot/（Windows: %USERPROFILE%\.godot-autopilot\）
+<集中根>/                                  # 例：~/.game-develop-autopilot/（Windows: %USERPROFILE%\.game-develop-autopilot\）
 ├── config.json                           # 全局配置（show_time / desensitize）
 ├── cli/                                  # CLI 自有状态目录（cli-instances.json / instances.lock / logs/）
 │   └── ...
@@ -245,7 +245,7 @@ flowchart LR
 - IPC 线程绝不直接触碰 Godot API：领域工具经 `dispatch::call_handler` 判断——非主线程时经 `run_on_main_thread_with_budget`（`submit_tracked` + 按 flags 决策的等待预算 + 超时取消 + 结构化 `main_thread_timeout` 错误）投递主线程并等待。
 - 排空点唯一：`GodotAutopilotPlugin::_process(double)` 先 `perf_sampler::tick(delta)`，再 `LogPersist::instance().flush_on_main_thread()`，再 `s_queue.drain()`，随后轮询 `GdaLogDock`。
 - `drain()` 首次执行时把当前线程记为主线程，此后 `is_main_thread()` 据此判定。
-- 主线程等待预算（`dispatch.cpp`）：`kLongBlocking`（`code_execute`）29000ms（env `GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS`，钳制 `[1000, 29000]`）；`kHealthProbe`（`system_status` / `ping`）5000ms；其余默认 27000ms。超时先 `cancel(id)` 再返回结构化 `main_thread_timeout`，并直写 trace 与 Transport Warning；队列满/关闭返回 `queue_unavailable`。数值口径见 [测试体系](../tests.md)。
+- 主线程等待预算（`dispatch.cpp`）：`kLongBlocking`（`code_execute`）29000ms（env `GDA_LONG_BLOCKING_TIMEOUT_MS`，钳制 `[1000, 29000]`）；`kHealthProbe`（`system_status` / `ping`）5000ms；其余默认 27000ms。超时先 `cancel(id)` 再返回结构化 `main_thread_timeout`，并直写 trace 与 Transport Warning；队列满/关闭返回 `queue_unavailable`。数值口径见 [测试体系](../tests.md)。
 ## 生命周期（插件 ↔ ServerContext）
 
 1. `GDExtensionEntryPoint`（`main.cpp`）：`MODULE_INITIALIZATION_LEVEL_SCENE` 在非编辑器进程调用 `game_bridge::register_listener()`（桥接类注册与消息捕获）；`MODULE_INITIALIZATION_LEVEL_EDITOR` 先 `debugger_ops::register_classes()`（2 个调试器捕获类）、再依次 `ClassDB::register_class` 注册 4 个类（`GdaLogDock`、`AutopilotTools`、`ExportGuard`、`GodotAutopilotPlugin`，`main.cpp:431-434`），最后 `EditorPlugins::add_by_type<GodotAutopilotPlugin>()`
@@ -259,13 +259,13 @@ flowchart LR
 
 ## 环境变量与原生端点
 
-- `GODOT_AUTOPILOT_PORT` / `GODOT_AUTOPILOT_HOST`：`ServerContext::legacy_transport_env_refusal()` 只检测并拒绝这两个变量（错误码 `transport_env_refused`），CLI 侧 `rejectLegacyTransportEnv` 同样拒绝；它们不是端口覆盖，也不再触发端口分配。
+- `GDA_PORT` / `GDA_HOST`：`ServerContext::legacy_transport_env_refusal()` 只检测并拒绝这两个变量（错误码 `transport_env_refused`），CLI 侧 `rejectLegacyTransportEnv` 同样拒绝；它们不是端口覆盖，也不再触发端口分配。
 - IPC Windows 端点绑定 `127.0.0.1:0`，实际端口由 OS 分配；POSIX 使用 AF_UNIX socket。CLI 从 per-instance 登记的 `endpoints.ipc` 读取 `kind` / `path` 或 `host`+`port` / `token` / `protocol="gcp-native"` / `framing="length-prefixed-json"` / `auth="token"` / `version=1` 等字段，或用 `--socket` 显式指定。
 - `GDA_FORCE_HEADLESS`：值为 `1` 时禁用 cmdline 模式（强制建 UI/启服务器，语义与变量名相反）。
-- `GODOT_AUTOPILOT_HOME`：家目录集中根的显式覆写；仅形状合法时直接采用，形状不合法时回退派生候选（见「集中根解析」）。
-- `GODOT_AUTOPILOT_DESENSITIZE`：脱敏开关的最高优先级来源，`0`/`false`/`off` 关闭、其余非空值开启；未设置时读全局级 `config.json` 的 `desensitize` 键，再默认开启。
-- `GODOT_AUTOPILOT_PERF_INTERVAL_MS`（默认 5000）、`GODOT_AUTOPILOT_REQUEST_TIMEOUT_MS`（默认 60000）：`perf_sampler` 采样周期与请求超时看门狗阈值。
-- `GODOT_AUTOPILOT_DISPATCH_TIMEOUT_MS`（默认 27000）、`GODOT_AUTOPILOT_HEALTH_TIMEOUT_MS`（默认 5000）、`GODOT_AUTOPILOT_LONG_BLOCKING_TIMEOUT_MS`（回退 29000，钳制 `[1000,29000]`）：dispatch 主线程等待预算；`code_execute` 的 `timeout_ms` 上界取 `min(27000, 生效长阻塞预算)`。
+- `GDA_HOME`：家目录集中根的显式覆写；仅形状合法时直接采用，形状不合法时回退派生候选（见「集中根解析」）。
+- `GDA_DESENSITIZE`：脱敏开关的最高优先级来源，`0`/`false`/`off` 关闭、其余非空值开启；未设置时读全局级 `config.json` 的 `desensitize` 键，再默认开启。
+- `GDA_PERF_INTERVAL_MS`（默认 5000）、`GDA_REQUEST_TIMEOUT_MS`（默认 60000）：`perf_sampler` 采样周期与请求超时看门狗阈值。
+- `GDA_DISPATCH_TIMEOUT_MS`（默认 27000）、`GDA_HEALTH_TIMEOUT_MS`（默认 5000）、`GDA_LONG_BLOCKING_TIMEOUT_MS`（回退 29000，钳制 `[1000,29000]`）：dispatch 主线程等待预算；`code_execute` 的 `timeout_ms` 上界取 `min(27000, 生效长阻塞预算)`。
 - 帧与鉴权常量见 `src/core/transport/ipc_framing.hpp` 与 `src/core/protocol/gcp_envelope.hpp`；安全边界见 [T0 安全边界与并发契约](../security_contract.md)。
 
 ## config.hpp 常量全表
@@ -273,7 +273,7 @@ flowchart LR
 | 常量 | 值 | 类型 | 主要用途 |
 |---|---|---|---|
 | `GDA_DEFAULT_PORT` | `9527` | `int` | `ServerContext` 的 `port_` 默认常量；实际 IPC 端点从传输层读取，不作为连接端口配置 |
-| `GDA_HOME_DIR_NAME` | `".godot-autopilot"` | `const char *` | 家目录集中根的目录名 |
+| `GDA_HOME_DIR_NAME` | `".game-develop-autopilot"` | `const char *` | 家目录集中根的目录名 |
 | `GDA_PROJECT_HASH_LENGTH` | `8` | `int` | 工程目录名中路径哈希的十六进制位数 |
 | `GDA_HEALTHY_ACTIVITY_THRESHOLD_MS` | `3000` | `int64_t` | `get_game_status` 健康判定阈值 |
 | `GDA_DEFAULT_TIMEOUT_MS` | `5000` | `int64_t` | 默认操作超时 |

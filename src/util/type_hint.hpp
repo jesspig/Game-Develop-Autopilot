@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TYPE_HINT_HPP
-#define GODOT_AUTOPILOT_TYPE_HINT_HPP
+#ifndef GDA_TYPE_HINT_HPP
+#define GDA_TYPE_HINT_HPP
 
 #include "error_util.hpp"
 

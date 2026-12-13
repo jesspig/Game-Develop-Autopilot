@@ -40,11 +40,11 @@ TEST(EnvelopeContract, PrettySuccessBytesAreFrozen) {
 TEST(EnvelopeContract, TransportFailureBytesAreFrozen) {
   EnvelopeMeta meta;
   const JsonValue envelope = gda::cli::model::failure_envelope(
-      "editor.status", ExitCode::kTransport, "no running Godot Autopilot instance", false, "start the editor",
+      "editor.status", ExitCode::kTransport, "no running Game Develop Autopilot instance", false, "start the editor",
       nullptr, meta);
   EXPECT_EQ(gda::cli::model::render_json(envelope, false),
             "{\"schema_version\":1,\"ok\":false,\"command\":\"editor.status\",\"data\":null,"
-            "\"error\":{\"code\":\"TRANSPORT_FAILURE\",\"message\":\"no running Godot Autopilot instance\","
+            "\"error\":{\"code\":\"TRANSPORT_FAILURE\",\"message\":\"no running Game Develop Autopilot instance\","
             "\"retryable\":true,\"request_sent\":false,\"suggestion\":\"start the editor\"},"
             "\"meta\":{\"request_id\":\"\",\"instance_id\":\"\",\"project\":\"\",\"duration_ms\":0},"
             "\"warnings\":[]}");

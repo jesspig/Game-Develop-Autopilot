@@ -26,40 +26,20 @@ set(GDA_CLI_FOUNDATION_SOURCES
     src/cli/model/envelope.cpp
     src/cli/model/payload.cpp
     src/cli/model/version_output.cpp
-    src/cli/spec/command_spec.cpp
-    src/cli/spec/command_tokens.cpp
     src/cli/spec/global_flags.cpp
-    src/cli/spec/help.cpp
     src/cli/spec/parse_options.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/invocation_plan.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/composed_tokens.cpp
+${CMAKE_SOURCE_DIR}/src/cli/spec/parse_global_options_ext.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/composed_exec.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/composed_manifest.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/driver.cpp
+${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
+${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     src/cli/app/catalog.cpp
     src/cli/app/native.cpp
     src/cli/app/output.cpp
     src/cli/app/commands/helpers.cpp
-    src/cli/app/commands/editor.cpp
-    src/cli/app/commands/project.cpp
-    src/cli/app/commands/tool.cpp
-    src/cli/app/commands/batch.cpp
-    src/cli/app/commands/cache.cpp
-    src/cli/app/commands/call.cpp
-    src/cli/app/commands/dispatch.cpp
-    src/cli/app/commands/docs.cpp
-    src/cli/app/commands/install.cpp
-    src/cli/app/commands/lifecycle.cpp
-    src/cli/app/commands/plugin_install.cpp
-    src/cli/app/commands/update.cpp
-    src/cli/app/commands/domain.cpp
-    src/cli/app/commands/domain_params.cpp
-    src/cli/app/commands/domain_mapping_table.cpp
-    src/cli/app/commands/domain_mapping_special.cpp
-    src/cli/app/commands/debug_sequences.cpp
-    src/cli/app/commands/job_sequences.cpp
-    src/cli/app/commands/test_sequences.cpp
-    src/cli/app/commands/doctor.cpp
-    src/cli/app/commands/logs.cpp
-    src/cli/app/commands/monitor.cpp
-    src/cli/app/commands/shell.cpp
-    src/cli/app/commands/skills.cpp
-    src/cli/app/commands/trace.cpp
     src/cli/services/crypto/sha256.cpp
     src/cli/services/docs/api.cpp
     src/cli/services/docs/engine.cpp

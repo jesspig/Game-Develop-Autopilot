@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_INVOKE_HPP
-#define GODOT_AUTOPILOT_TOOL_INVOKE_HPP
+#ifndef GDA_TOOL_INVOKE_HPP
+#define GDA_TOOL_INVOKE_HPP
 
 #include <cstdint>
 #include "util/json_value.hpp"

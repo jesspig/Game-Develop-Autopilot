@@ -29,7 +29,7 @@ std::string repo_skills_root() {
   for (int level = 0; level < 5; ++level) {
     const std::string candidate = gda::cli::platform::path_join(directory, "skills");
     if (gda::cli::platform::fs_exists(
-            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "godot-autopilot"), "SKILL.md"))) {
+            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "gda-bootstrap"), "SKILL.md"))) {
       return candidate;
     }
     directory = gda::cli::platform::path_parent(directory);
@@ -63,39 +63,20 @@ TEST(SkillsAsset, MatchesTheEmbeddedAssetDigests) {
   SkillAsset asset;
   std::string error;
   ASSERT_TRUE(load_skill_asset(skills_root, asset, error)) << error;
-  EXPECT_EQ(asset.files.size(), 28u);
+  EXPECT_EQ(asset.files.size(), 20u);
   EXPECT_FALSE(asset.version.empty());
 
   const std::string repo_root = gda::cli::platform::path_parent(skills_root);
-  const std::string golden_file = gda::cli::platform::path_join(
-      gda::cli::platform::path_join(gda::cli::platform::path_join(repo_root, "tests"), "data/cli_golden"),
-      "golden.jsonl");
+  const std::string fixture_file = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(gda::cli::platform::path_join(repo_root, "tests"), "data"),
+      "skills_asset_digest.json");
   std::string text;
-  ASSERT_TRUE(gda::cli::platform::fs_read_file(golden_file, text, error)) << error;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(fixture_file, text, error)) << error;
   gda::cli::model::JsonValue document;
   std::string parse_error;
-  bool found = false;
-  std::size_t start = 0;
-  while (start <= text.size() && !found) {
-    const std::size_t end = text.find('\n', start);
-    const std::string line = end == std::string::npos ? text.substr(start) : text.substr(start, end - start);
-    if (line.find("\"cmd.install.skills.base\"") != std::string::npos) {
-      found = gda::cli::model::parse_json(line, document, parse_error);
-      break;
-    }
-    if (end == std::string::npos) break;
-    start = end + 1;
-  }
-  ASSERT_TRUE(found) << "cmd.install.skills.base golden not found";
-  const gda::cli::model::JsonValue* stdout_field = document.find("stdout");
-  ASSERT_NE(stdout_field, nullptr);
-  gda::cli::model::JsonValue envelope;
-  std::string envelope_error;
-  ASSERT_TRUE(gda::cli::model::parse_json(stdout_field->as_string(), envelope, envelope_error)) << envelope_error;
-  const gda::cli::model::JsonValue* payload = envelope.find("data");
-  ASSERT_NE(payload, nullptr);
-  const gda::cli::model::JsonValue* digest = payload->find("content_digest");
-  const gda::cli::model::JsonValue* tree = payload->find("tree_digest");
+  ASSERT_TRUE(gda::cli::model::parse_json(text, document, parse_error)) << parse_error;
+  const gda::cli::model::JsonValue* digest = document.find("content_digest");
+  const gda::cli::model::JsonValue* tree = document.find("tree_digest");
   ASSERT_NE(digest, nullptr);
   ASSERT_NE(tree, nullptr);
   EXPECT_EQ(asset.content_digest, digest->as_string());
@@ -135,7 +116,7 @@ TEST_F(SkillsTest, PrunesRetiredBooksOnlyWhenAsked) {
   std::string error;
   ASSERT_TRUE(load_skill_asset(skills_root, asset, error)) << error;
   const std::string target = gda::cli::platform::path_join(root_, "installed");
-  const std::string retired = gda::cli::platform::path_join(target, "godot-autopilot-tools");
+  const std::string retired = gda::cli::platform::path_join(target, "game-develop-autopilot-tools");
   ASSERT_TRUE(gda::cli::platform::fs_make_directories(retired, error)) << error;
   ASSERT_TRUE(gda::cli::platform::fs_write_file(gda::cli::platform::path_join(retired, "SKILL.md"), "old", error))
       << error;
@@ -153,5 +134,5 @@ TEST_F(SkillsTest, PrunesRetiredBooksOnlyWhenAsked) {
   ASSERT_TRUE(apply_install(pruned, asset, pruned_result)) << pruned_result.error;
   EXPECT_FALSE(gda::cli::platform::fs_exists(retired));
   ASSERT_EQ(pruned_result.retired_removed.size(), 1u);
-  EXPECT_EQ(pruned_result.retired_removed[0], "godot-autopilot-tools");
+  EXPECT_EQ(pruned_result.retired_removed[0], "game-develop-autopilot-tools");
 }

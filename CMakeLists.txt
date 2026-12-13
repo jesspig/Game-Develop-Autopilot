@@ -37,7 +37,7 @@ if(GDA_VERSION_NUMERIC STREQUAL "")
     message(FATAL_ERROR "[gda] VERSION must start with major.minor.patch: ${GDA_VERSION}")
 endif()
 
-project(Godot-Autopilot VERSION ${GDA_VERSION_NUMERIC} LANGUAGES C CXX)
+project(Game-Develop-Autopilot VERSION ${GDA_VERSION_NUMERIC} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC OFF)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,7 +64,7 @@ include(Lto)
 include(skill_gen)
 
 # ====================================================================
-# godot-autopilot — SHARED (GDExtension)
+# game-develop-autopilot — SHARED (GDExtension)
 # ====================================================================
 configure_file(src/core/version.hpp.in "${CMAKE_BINARY_DIR}/generated/version.hpp" @ONLY)
 
@@ -76,7 +76,7 @@ include(cmake/sources/api_storage.cmake)
 include(cmake/sources/api_transport.cmake)
 include(cmake/sources/api_instance_guard.cmake)
 
-add_library(godot-autopilot SHARED
+add_library(game-develop-autopilot SHARED
     ${GDA_CORE_SOURCES}
     ${GDA_API_CONTRACT_SOURCES}
     ${GDA_API_STORAGE_SOURCES}
@@ -85,24 +85,24 @@ add_library(godot-autopilot SHARED
     src/tools/domains/image/image_ops.cpp
     src/tools/domains/mesh/mesh_ops.cpp)
 
-add_dependencies(godot-autopilot gda_skill_embed_header)
+add_dependencies(game-develop-autopilot gda_skill_embed_header)
 
-set_target_properties(godot-autopilot PROPERTIES
+set_target_properties(game-develop-autopilot PROPERTIES
     UNITY_BUILD ${GDA_UNITY_ENABLED}
     UNITY_BUILD_BATCH_SIZE ${GDA_UNITY_BATCH})
 
-gda_apply_job_pools(godot-autopilot)
+gda_apply_job_pools(game-develop-autopilot)
 
-target_include_directories(godot-autopilot PRIVATE
+target_include_directories(game-develop-autopilot PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_BINARY_DIR}/generated)
 
-target_link_libraries(godot-autopilot PRIVATE godot-cpp)
+target_link_libraries(game-develop-autopilot PRIVATE godot-cpp)
 if(WIN32)
-    target_link_libraries(godot-autopilot PRIVATE ws2_32)
+    target_link_libraries(game-develop-autopilot PRIVATE ws2_32)
 endif()
 if(MSVC)
-    target_link_options(godot-autopilot PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:godot-cpp>")
+    target_link_options(game-develop-autopilot PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:godot-cpp>")
 endif()
 
 endif()

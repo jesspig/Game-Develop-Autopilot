@@ -346,7 +346,7 @@ bool load_docs_index(const std::string& plugin_root, std::string_view key, ApiIn
                      std::string* raw_text) {
   DocsBucket bucket;
   if (!read_docs_bucket(plugin_root, key, bucket)) {
-    error = "no cached docs for engine " + std::string(key) + " (run 'gda docs sync')";
+    error = "no cached docs for engine " + std::string(key) + ".";
     return false;
   }
   if (raw_text != nullptr) *raw_text = bucket.text;

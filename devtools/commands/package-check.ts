@@ -5,7 +5,7 @@ import { errorMessage } from "../lib/cmake";
 import { GDEXTENSION_NAME, librariesEntries } from "../lib/gdextension";
 import { readZip, validateZipLayout, type ZipArchiveEntry } from "../lib/zip";
 
-const ADDON_SUBPATH = "addons/godot-autopilot";
+const ADDON_SUBPATH = "addons/game-develop-autopilot";
 const RES_PREFIX = "res://";
 
 function collectProblems(entries: ZipArchiveEntry[]): string[] {

@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TILESET_OPS_HPP
-#define GODOT_AUTOPILOT_TILESET_OPS_HPP
+#ifndef GDA_TILESET_OPS_HPP
+#define GDA_TILESET_OPS_HPP
 
 #include "util/json_value.hpp"
 

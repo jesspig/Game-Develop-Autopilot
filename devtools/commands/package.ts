@@ -18,8 +18,8 @@ import { selectUniqueArtifact } from "../lib/artifact-selection";
 import { generateGdextension } from "../lib/gdextension";
 import { writeZip, type ZipSourceEntry } from "../lib/zip";
 
-const ADDON_SUBPATH = path.join("addons", "godot-autopilot");
-const ADDON_ARCHIVE_PREFIX = "addons/godot-autopilot";
+const ADDON_SUBPATH = path.join("addons", "game-develop-autopilot");
+const ADDON_ARCHIVE_PREFIX = "addons/game-develop-autopilot";
 
 function findAllFiles(dir: string): string[] {
   let entries: Dirent[];
@@ -133,7 +133,7 @@ function packageAddon(libsDir: string | null, preset: "debug" | "release"): void
     const stageAddon = path.join(stageRoot, ADDON_SUBPATH);
     fs.mkdirSync(stageAddon, { recursive: true });
     collectPackageFiles(libDir, stageAddon, requiredLibs, preset);
-    const zipPath = path.join(distDir, `godot-autopilot-${ADDON_VERSION}.zip`);
+    const zipPath = path.join(distDir, `game-develop-autopilot-${ADDON_VERSION}.zip`);
     const entries: ZipSourceEntry[] = [
       {
         name: `${ADDON_ARCHIVE_PREFIX}/`,

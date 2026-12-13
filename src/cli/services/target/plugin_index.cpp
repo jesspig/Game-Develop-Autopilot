@@ -51,11 +51,11 @@ bool valid_port(std::int64_t value) { return value >= 1 && value <= 65535; }
 
 std::string plugin_index_root() {
   std::string home;
-  if (!gda::cli::platform::env_get_non_empty("GODOT_AUTOPILOT_HOME", home)) {
+  if (!gda::cli::platform::env_get_non_empty("GDA_HOME", home)) {
     home = gda::cli::platform::env_home_directory();
   }
   if (home.empty()) return std::string();
-  return gda::cli::platform::path_join(home, ".godot-autopilot");
+  return gda::cli::platform::path_join(home, ".game-develop-autopilot");
 }
 
 bool parse_plugin_instance_document(std::string_view text, PluginInstanceRecord& out) {

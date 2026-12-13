@@ -1,5 +1,5 @@
 {
-  "name": "godot-autopilot-dev",
+  "name": "game-develop-autopilot-dev",
   "private": true,
   "scripts": {
     "gda-dev-tools": "bun devtools/main.ts",

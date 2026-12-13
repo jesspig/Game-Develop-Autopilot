@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_SCENE_PATH_HPP
-#define GODOT_AUTOPILOT_SCENE_PATH_HPP
+#ifndef GDA_SCENE_PATH_HPP
+#define GDA_SCENE_PATH_HPP
 
 #include "error_util.hpp"
 

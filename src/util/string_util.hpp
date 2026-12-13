@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_STRING_UTIL_HPP
-#define GODOT_AUTOPILOT_STRING_UTIL_HPP
+#ifndef GDA_STRING_UTIL_HPP
+#define GDA_STRING_UTIL_HPP
 
 #include <cstdio>
 #include <string>

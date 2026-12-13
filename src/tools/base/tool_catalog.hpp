@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_TOOL_CATALOG_HPP
-#define GODOT_AUTOPILOT_TOOL_CATALOG_HPP
+#ifndef GDA_TOOL_CATALOG_HPP
+#define GDA_TOOL_CATALOG_HPP
 
 #include <mutex>
 #include <optional>

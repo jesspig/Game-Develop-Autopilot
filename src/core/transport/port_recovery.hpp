@@ -1,5 +1,5 @@
-#ifndef GODOT_AUTOPILOT_PORT_RECOVERY_HPP
-#define GODOT_AUTOPILOT_PORT_RECOVERY_HPP
+#ifndef GDA_PORT_RECOVERY_HPP
+#define GDA_PORT_RECOVERY_HPP
 
 #include <filesystem>
 #include <string>

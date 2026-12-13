@@ -45,7 +45,7 @@ class ApplyTest : public ::testing::Test {
     root_ = gda::cli::platform::path_join(
         temp_root(), "gda-update-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
                          std::to_string(gda::cli::platform::clock_now_millis()));
-    plugin_root_ = gda::cli::platform::path_join(root_, ".godot-autopilot");
+    plugin_root_ = gda::cli::platform::path_join(root_, ".game-develop-autopilot");
     std::string error;
     ASSERT_TRUE(gda::cli::platform::fs_make_directories(plugin_root_, error)) << error;
     const std::string helper = helper_path();
