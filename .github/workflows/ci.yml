@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - develop
-      - master
     tags:
       - "v*"
   pull_request:
@@ -68,18 +67,67 @@ jobs:
       - name: Agent text guard self-test
         run: bun tests/guard/agent_text_guard.ts --self-test
 
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.changes.outputs.heavy }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: changes
+        shell: bash
+        run: |
+          heavy=true
+          if [[ "${{ github.ref_type }}" != "tag" ]]; then
+            if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+              base="$(git merge-base "origin/${{ github.base_ref }}" "${{ github.sha }}" 2>/dev/null || true)"
+            else
+              base="${{ github.event.before }}"
+            fi
+            if [[ -n "${base}" && "${base}" != "0000000000000000000000000000000000000000" ]]; then
+              files="$(git diff --name-only "${base}" "${{ github.sha }}" 2>/dev/null || true)"
+              if [[ -n "${files}" ]]; then
+                heavy=false
+                while IFS= read -r f; do
+                  if [[ "${f}" == docs/* ]]; then
+                    :
+                  elif [[ "${f}" != */* && "${f}" == *.md ]]; then
+                    :
+                  else
+                    heavy=true
+                    break
+                  fi
+                done <<< "${files}"
+              fi
+            fi
+          fi
+          echo "heavy=${heavy}" >> "$GITHUB_OUTPUT"
+
   build:
-    needs: docs-guards
+    needs: [docs-guards, changes]
+    if: ${{ needs.changes.outputs.heavy == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022]
+        include:
+          - os: ubuntu-latest
+            compile_jobs: "4"
+          - os: macos-latest
+            compile_jobs: "2"
+          - os: windows-2022
+            compile_jobs: "4"
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
 
     env:
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: "3G"
+      GDA_COMPILE_JOBS: ${{ matrix.compile_jobs }}
 
     steps:
       - uses: actions/checkout@v4
@@ -103,7 +151,16 @@ jobs:
         uses: seanmiddleditch/gha-setup-ninja@v5
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.8
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Restore sccache directory
+        uses: actions/cache@v4
+        with:
+          path: .sccache
+          key: sccache-${{ matrix.os }}-build-debug-v1-${{ github.run_id }}
+          restore-keys: |
+            sccache-${{ matrix.os }}-build-debug-v1-
+          save-always: true
 
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows'
@@ -196,12 +253,23 @@ jobs:
           bun tests/guard/source_manifest_guard.ts
           bun tests/guard/wiki_guard.ts --root "$GITHUB_WORKSPACE"
 
+      - name: sccache stats
+        if: always()
+        shell: bash
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
+
   tests-linux:
+    needs: changes
+    if: ${{ needs.changes.outputs.heavy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     env:
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: "3G"
+      GDA_COMPILE_JOBS: "4"
 
     steps:
       - uses: actions/checkout@v4
@@ -217,7 +285,16 @@ jobs:
         uses: seanmiddleditch/gha-setup-ninja@v5
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.8
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Restore sccache directory
+        uses: actions/cache@v4
+        with:
+          path: .sccache
+          key: tl-debug-v1-${{ github.run_id }}
+          restore-keys: |
+            tl-debug-v1-
+          save-always: true
 
       - name: Resolve submodule commits
         id: submodules
@@ -250,7 +327,16 @@ jobs:
       - name: CLI golden compare
         run: bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp
 
+      - name: sccache stats
+        if: always()
+        shell: bash
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
+
   gcp-contract:
+    needs: changes
+    if: ${{ needs.changes.outputs.heavy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -284,17 +370,25 @@ jobs:
   # CLI 三平台构建与契约测试：CMake 构建单二进制，再跑 CLI 单测与契约用例。
   # 发布产物由 release.yml 的 cli / cli-musl 作业构建（含 macOS ad-hoc 签名与校验和）。
   cli-cpp:
+    needs: changes
+    if: ${{ needs.changes.outputs.heavy == 'true' }}
     strategy:
       fail-fast: false
       # macOS 的 CLI 用例并入 build(macos) 作业：单次 macOS 占用减半，也不再重复编译一遍。
       matrix:
-        os: [ubuntu-latest, windows-2022]
+        include:
+          - os: ubuntu-latest
+            compile_jobs: "4"
+          - os: windows-2022
+            compile_jobs: "4"
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     env:
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: "3G"
+      GDA_COMPILE_JOBS: ${{ matrix.compile_jobs }}
 
     steps:
       # CLI 作业只建命令行二进制与测试：不检出 godot-cpp，也不生成 2000+ 绑定文件，
@@ -316,7 +410,16 @@ jobs:
         uses: seanmiddleditch/gha-setup-ninja@v5
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.8
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Restore sccache directory
+        uses: actions/cache@v4
+        with:
+          path: .sccache
+          key: ccpp-v1-${{ matrix.os }}-${{ github.run_id }}
+          restore-keys: |
+            ccpp-v1-${{ matrix.os }}-
+          save-always: true
 
       - name: Configure (Debug)
         shell: bash
@@ -343,14 +446,25 @@ jobs:
           GDA_TEST_TMPDIR: "${{ github.workspace }}/build/cli-test-tmp"
         run: ctest --test-dir build/debug -L "cli_unit|cli_contract" --output-on-failure
 
+      - name: sccache stats
+        if: always()
+        shell: bash
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
+
   # Linux 侧额外跑一次 ASan/UBSan：捕获 CLI 解析、解压与进程控制里的内存问题。
   # 泄漏检测关闭（子进程与 gtest 自身的分配会制造噪声），错误仍然 fatal。
   cli-sanitizers:
+    needs: changes
+    if: ${{ needs.changes.outputs.heavy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     env:
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: "3G"
+      GDA_COMPILE_JOBS: "4"
 
     steps:
       - uses: actions/checkout@v4
@@ -370,7 +484,16 @@ jobs:
         uses: seanmiddleditch/gha-setup-ninja@v5
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.8
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Restore sccache directory
+        uses: actions/cache@v4
+        with:
+          path: .sccache
+          key: san-v1-${{ github.run_id }}
+          restore-keys: |
+            san-v1-
+          save-always: true
 
       - name: Configure (ASan + UBSan)
         shell: bash
@@ -391,3 +514,10 @@ jobs:
           UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1"
           GDA_TEST_TMPDIR: "${{ github.workspace }}/build/asan-test-tmp"
         run: ctest --test-dir build/asan -L "cli_unit|cli_contract" --output-on-failure
+
+      - name: sccache stats
+        if: always()
+        shell: bash
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
