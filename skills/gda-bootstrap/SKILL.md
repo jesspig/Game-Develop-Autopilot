@@ -35,7 +35,7 @@ description: "GDA 组合式 CLI 总入口；第一次使用、需要校验 CLI �
 | 运行、调试、输入、视觉取证、导出 | `gda-runtime-verification` |
 | 高风险操作、确认门、幂等与回滚 | `gda-safe-operations` |
 | 限时交付、验收清单、收尾 | `gda-game-jam-delivery` |
-| Blender 建模、改几何、导出模型到 Godot | `gda-blender-modeling` |
+| Blender 外部建模、导出模型到 Godot | `gda-blender-modeling` |
 
 高风险任务在目标册之外叠加 `gda-safe-operations` 先判门禁；不属表中任何一类时，只在本册做只读诊断并报告，不臆测命令继续。
 
