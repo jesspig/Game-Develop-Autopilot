@@ -15,11 +15,12 @@ namespace {
 
 using namespace godot_autopilot::skill_gen;
 
-constexpr size_t kSkillCount = 6;
-constexpr size_t kSkillFileCount = 20;
+constexpr size_t kSkillCount = 7;
+constexpr size_t kSkillFileCount = 25;
 const char *const kExpectedSkillNames[kSkillCount] = {
     "gda-bootstrap", "gda-command-composition", "gda-game-jam-delivery",
-    "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations"};
+    "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations",
+    "gda-blender-modeling"};
 
 const char *const kManualWhitelist[] = {
     "default_backend", "get_method_list", "get_property_list", "get_signal_list", "api_call", "api_list", "callv", "set_indexed", "get_indexed",
@@ -80,6 +81,7 @@ const char *const kManualWhitelist[] = {
     "restart_required", "runtime_error", "target_framework", "csproj_ref_exists",
     "engine_version", "is_dotnet_editor",
     "captured_frame", "saved_path", "when_satisfied_frame", "gda_capture_",
+    "mesh_surface", "multimesh",
 
     "register_tool", "unregister_tool", "has_tool", "list_tools", "get_tool",
     "is_enabled", "set_enabled", "rescan", "register_autopilot_tools",

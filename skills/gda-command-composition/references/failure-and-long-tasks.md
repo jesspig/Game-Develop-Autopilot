@@ -14,6 +14,8 @@
 | business | `ok=false` 且 `request_sent=true` | 按业务错误处理，不重复提交 |
 | unknown | `request_sent` 缺失或不明确 | 查只读状态与 read-back，不重发 |
 
+失败类别与退出码对应：传输类对应 environment（退出码 2），需确认对应 confirmation（退出码 4），用法对应 usage（退出码 3），业务失败对应 business（退出码 1），中断对应 unknown（退出码 130）。只有传输类失败标记为可重试；退出码 1 且 `request_sent=true` 时不重发，先读回确认副作用。命令面没有 job 查询命令，结果未知只能用只读动词读回状态。
+
 ## 大输出
 
 先用字段过滤、`--limit` 或 `--tail` 缩小。需要续读时用 `--cursor`。只把结论字段带进上下文，不贴完整日志。

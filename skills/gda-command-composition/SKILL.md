@@ -1,11 +1,11 @@
 ---
 name: gda-command-composition
-description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大输出、watch 计时、失败分类或“命令报错”时使用；不负责场景构建。"
+description: "GDA 组合式命令构造与失败信封判读；仅当问题在参数拼装、--args-file、大输出、watch 计时或失败分类时使用，不负责场景构建与运行取证。"
 ---
 
 # 组合式 CLI 使用法
 
-统一形式：`gda [--backend godot] <verb> --<dimension> value [flags]`。先按入口册的方法校验身份与 `surface=composed`；本册只处理如何把调用写对。
+统一形式：`gda [--backend godot] <verb> --<dimension> value [flags]`。先自检身份：`gda --version` 与 `gda commands --format json`，确认 `surface=composed`；本册只处理如何把调用写对。
 
 ## 构造调用
 
@@ -19,6 +19,7 @@ description: "GDA 组合式命令用法；gda 命令怎么写、args-file、大�
 
 - `gda list --docs` 查诊断与文档入口。
 - `gda list --class <class> --what methods` 查反射成员；`gda list --group <name> ...` 查分组能力。
+- 目标选择：缺省按当前目录解析工程；多实例时用 `--id` 消歧，或用 `--project`/`--socket` 显式指定，三者只用其一。
 - `gda call --singleton <name> --method <method>` 是通用逃生口，不是默认入口。
 - 工具名、成员名、维度名以现场契约为依据，不背列表。
 

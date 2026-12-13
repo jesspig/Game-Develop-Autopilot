@@ -2,7 +2,7 @@
 
 ## 动词与维度选择
 
-从 `gda commands --format json` 读取动词、定位维度与参数 schema。选择顺序：先用最小只读动词 `get/list/tree` 建立基线，再用写动词 `set/resource/file/call/txn` 实施，最后用只读动词读回。
+从 `gda commands --format json` 读取动词、定位维度与参数 schema。选择顺序：先用最小只读动词 `get/list/tree` 建立基线，再用写动词 `set/resource/file/call/signal/exec/txn` 实施，最后用只读动词读回。
 
 不要把现场契约中的维度名翻译成自定义别名；不要沿用旧工具名、旧命令族或别名映射。
 

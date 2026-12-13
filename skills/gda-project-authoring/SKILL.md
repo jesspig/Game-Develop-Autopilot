@@ -1,6 +1,6 @@
 ---
 name: gda-project-authoring
-description: "用 GDA 搭 Godot 场景、节点、资源、脚本与项目设置；涉及建工程、资源装配、脚本生成或保存失败时使用；不处理运行时取证。"
+description: "用 GDA 搭建或改写 Godot 场景、节点、资源、脚本与项目设置；仅当目标是改工程内容且尚未运行验证时使用，不处理运行、调试与画面取证；删除、覆盖、移动等高风险写入先过安全门禁。"
 ---
 
 # 工程与内容构建
@@ -9,7 +9,7 @@ description: "用 GDA 搭 Godot 场景、节点、资源、脚本与项目设置
 
 ## 工作流
 
-1. 确认目标工程与后端：`gda driver status`；必要时 `gda driver use --backend godot`。
+1. 确认目标工程与后端：`gda driver status`；必要时 `gda driver use godot` 固定后端；目标工程不在当前目录或存在多个存活实例时，用 `--id` 或 `--project` 显式指定。
 2. 读现状：`gda tree --scene <path>`、`gda get --scene <path> --property <name>` 或 `gda list --resource <path>`。
 3. 查能力：`gda list --docs`，用 `gda list --class <class> --what methods` 反射成员。
 4. 改：用 `set/resource/file/call/txn` 组合；多步关联改动用 `txn`，不要拆成无核对的连续写。

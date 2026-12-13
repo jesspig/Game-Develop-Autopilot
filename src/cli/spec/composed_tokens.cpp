@@ -134,7 +134,7 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
   if (backend == nullptr) { result.error = "unknown backend: " + effective_backend; return result; }
   if (!backends::supports(*backend, verb_name(plan.verb), plan.ref.dimension)) {
     result.error = "backend " + plan.backend + " does not support " + verb_name(plan.verb) + " on " + plan.ref.dimension;
-    result.suggestion = "run gda driver describe --backend " + effective_backend;
+    result.suggestion = "run gda driver describe " + effective_backend;
     return result;
   }
   if (!plan.type_hint.empty() && !plan.value.is_null()) {
