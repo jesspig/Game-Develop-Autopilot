@@ -1,8 +1,12 @@
 # 维护日志摘要
 
-> 详细记录见 `changelog/<YYYY-MM-DD>-log.md`，每条记录 `<YYYY-MM-DD-HH>` 精确到小时；本摘要仅保留最近 7 天（按有变更的日期段计，最新一段 2026-12-11；更早的批次留档在 changelog 目录，如 [2026-10-10-log.md](changelog/2026-10-10-log.md)）。
+> 详细记录见 `changelog/<YYYY-MM-DD>-log.md`，每条记录 `<YYYY-MM-DD-HH>` 精确到小时；本摘要仅保留最近 7 天（按有变更的日期段计，最新一段 2026-12-13；更早的批次留档在 changelog 目录，如 [2026-10-10-log.md](changelog/2026-10-10-log.md)）。
 >
 > changelog 内的相对链接指向记录当时的源码路径；部分目标已随后续重构删除或迁移，按历史记录阅读，不代表当前文件布局。
+
+## 2026-12-13
+
+- **0.4.0 发布收口**：根 `VERSION` 去 `-dev` 后缀为 `0.4.0`，`generated/version.hpp` 的 `GDA_VERSION` 由重新 configure 派生；README 版本钉同步为 `0.4.0`。新增发布说明 [release-notes/0.4.0.md](../release-notes/0.4.0.md)，汇总组合式命令面全面切换、后端注册表与驱动动词、项目与产物更名、技能体系重建为组合式六册、引擎冒烟收敛为无头门禁与 CI/CD 提速。`build.md` / `tool_surface_report.md` / `modules/ports.md` 的“当前版本”表述与 `timestamp` 同步；黄金样本重采 19 例并同步 `cli_version`。本轮只更新版本与文档，发布动作另行执行。详见 [changelog/2026-12-13-log.md](changelog/2026-12-13-log.md)。
 
 ## 2026-12-11
 

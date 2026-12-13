@@ -495,10 +495,24 @@ jobs:
           sha256sum addons.zip >> cli-dist/sha256sums.txt
           cat cli-dist/sha256sums.txt
 
+      - name: Resolve release notes
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          notes="docs/release-notes/${version}.md"
+          if [[ ! -f "${notes}" ]]; then
+            echo "::error::release notes not found: ${notes}"
+            exit 1
+          fi
+          echo "RELEASE_NOTES=${notes}" >> "$GITHUB_ENV"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
+          body_path: ${{ env.RELEASE_NOTES }}
           files: |
             addons.zip
             cli-dist/gda-*
