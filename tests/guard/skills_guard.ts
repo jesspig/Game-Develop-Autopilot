@@ -85,6 +85,7 @@ const BOOKS = [
   "gda-runtime-verification",
   "gda-safe-operations",
   "gda-game-jam-delivery",
+  "gda-blender-modeling",
 ];
 
 const RECIPE_IDS: string[] = [];

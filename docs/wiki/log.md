@@ -7,6 +7,7 @@
 ## 2026-12-13
 
 - **0.4.0 发布收口**：根 `VERSION` 去 `-dev` 后缀为 `0.4.0`，`generated/version.hpp` 的 `GDA_VERSION` 由重新 configure 派生；README 版本钉同步为 `0.4.0`。新增发布说明 [release-notes/0.4.0.md](../release-notes/0.4.0.md)，汇总组合式命令面全面切换、后端注册表与驱动动词、项目与产物更名、技能体系重建为组合式六册、引擎冒烟收敛为无头门禁与 CI/CD 提速。`build.md` / `tool_surface_report.md` / `modules/ports.md` 的“当前版本”表述与 `timestamp` 同步；黄金样本重采 19 例并同步 `cli_version`。本轮只更新版本与文档，发布动作另行执行。详见 [changelog/2026-12-13-log.md](changelog/2026-12-13-log.md)。
+- **用户侧技能优化与 Blender 建模册**：实测确认 driver 子命令只认位置参数，六册统一改写并同步 CLI 建议文案与黄金样本；删除无命令源的「查 job」路径，补目标选择语义与退出码六态桥接；新增 [gda-blender-modeling](../../skills/gda-blender-modeling/SKILL.md) 技能册（一次性脚本建模回路），技能计数同步为 7 册 25 文件。详见 [changelog/2026-12-13-log.md](changelog/2026-12-13-log.md)。
 
 ## 2026-12-11
 
