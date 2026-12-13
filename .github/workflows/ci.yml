@@ -209,7 +209,7 @@ jobs:
       - name: Build CLI test targets (macOS)
         if: matrix.os == 'macos-latest'
         shell: bash
-        run: cmake --build --preset debug --target gda_cli_tests gda_cli_contract_tests
+        run: cmake --build --preset debug --target gda_cli gda_cli_tests gda_cli_contract_tests
 
       # 打包完整性自检：单平台 CI 无法交叉编译，用本地产物复制成三平台库名
       # 验证打包收集逻辑（三平台库齐备、6 个 C# 桥 .cs 入包、.pdb 不入包、
@@ -505,7 +505,7 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build CLI tests
-        run: cmake --build build/asan --target gda_cli_tests gda_cli_contract_tests
+        run: cmake --build build/asan --target gda_cli gda_cli_tests gda_cli_contract_tests
 
       - name: CLI tests under sanitizers
         shell: bash
