@@ -460,7 +460,7 @@ LedgerOwner GcpDispatcher::ledger_owner(
 DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                                                const gcp::GcpEnvelope &request) {
   const LedgerOwner owner = ledger_owner(connection_id, request);
-  if (service_.ledger().was_written_any(request.id, wall_clock_ms())) {
+  if (service_.ledger().was_written(owner, request.id, wall_clock_ms())) {
     return fail(request, gcp::ErrorCode::result_unknown,
                 "request already written; result unknown",
                 DispatchState::duplicate_rejected);
@@ -765,8 +765,7 @@ DispatchResult GcpDispatcher::handle_frame(std::uint64_t connection_id,
                                  "malformed JSON text",
                                  DispatchState::decode_failed);
     result.connection_id = connection_id;
-    service_.ledger().mark_written(LedgerOwner{connection_id, std::string(), 0},
-                                   "decode-error", wall_clock_ms());
+
     return result;
   }
   return handle_frame(connection_id, doc);
@@ -789,15 +788,12 @@ DispatchResult GcpDispatcher::handle_frame(
         request, gcp::ErrorCode::result_unknown, error,
         DispatchState::decode_failed);
     result.connection_id = connection_id;
-    service_.ledger().mark_written(
-        ledger_owner(connection_id, request),
-        request.id.empty() ? std::string("decode-error") : request.id,
-        wall_clock_ms());
+
     return result;
   }
   DispatchResult result = dispatch_request(connection_id, request);
   result.connection_id = connection_id;
-  if (!result.response_text.empty()) {
+  if (result.state == DispatchState::terminal) {
     service_.ledger().complete(ledger_owner(connection_id, request), request.id,
                                wall_clock_ms());
   }

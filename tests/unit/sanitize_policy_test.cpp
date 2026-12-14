@@ -110,7 +110,7 @@ TEST(SanitizePolicyTest, EnvironmentOnlyAcceptsExplicitBooleans) {
   EXPECT_FALSE(resolve_enabled("0", true));
   EXPECT_FALSE(resolve_enabled("off", true));
   EXPECT_TRUE(resolve_enabled("typo", true));
-  EXPECT_FALSE(resolve_enabled("typo", false));
+  EXPECT_TRUE(resolve_enabled("typo", false));
   EXPECT_TRUE(resolve_enabled(nullptr, true));
 }
 

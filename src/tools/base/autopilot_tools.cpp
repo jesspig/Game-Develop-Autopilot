@@ -394,9 +394,10 @@ int64_t AutopilotTools::register_tool(const godot::Dictionary &definition,
     }
   }
   if (auto registry = get_active_registry()) {
-    if (registry->find_any(name) != nullptr) {
+    if (registry->find_any(name) != nullptr ||
+        registry->resolve_alias(name).has_value()) {
       return reject_registration("register_tool: tool '" + name +
-                                 "' collides with a built-in tool");
+                                 "' collides with a built-in tool or alias");
     }
   }
 
@@ -463,7 +464,6 @@ int64_t AutopilotTools::register_tool(const godot::Dictionary &definition,
     return reject_registration("register_tool: invalid params: " + params_error);
   }
 
-  spec.flags = tool_flags::kDynamic;
 
   auto target = std::make_shared<DynamicTarget>();
   target->callable = callable;
@@ -489,6 +489,16 @@ int64_t AutopilotTools::register_tool(const godot::Dictionary &definition,
     return run_dynamic_handler(target, args);
   };
 
+  spec = ToolSpec::builder()
+             .name(spec.name)
+             .desc(spec.description)
+             .category(spec.category)
+             .tags(spec.tags)
+             .side_effect(spec.side_effect)
+             .params(spec.params)
+             .handler(spec.handler)
+             .flags(tool_flags::kDynamic)
+             .build();
   const int64_t handle = next_handle().fetch_add(1);
   const std::string registration_detail =
       "tool=" + name + " handle=" + std::to_string(handle) +

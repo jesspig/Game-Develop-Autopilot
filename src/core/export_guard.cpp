@@ -105,6 +105,7 @@ bool ExportGuard::is_exporting() {
 
 void ExportGuard::_export_begin(const godot::PackedStringArray &, bool,
                                  const godot::String &, uint32_t) {
+  export_scopes_.clear();
   export_scopes_.push_back(std::make_unique<ExportState::Scope>(state_));
 }
 
