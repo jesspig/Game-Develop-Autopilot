@@ -248,6 +248,38 @@ TEST(GcpDispatcherTest, DuplicateRequestIsResultUnknownWithoutRedispatch) {
   EXPECT_TRUE(dispatcher.was_written("call-3"));
 }
 
+TEST(GcpDispatcherTest, SameRequestIdAcrossConnectionsIsNotDuplicate) {
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const std::string request =
+      fixture::make_request_json("call.start", "call-x", "inst-1",
+                                 {{"tool", "scene"}});
+
+  const DispatchResult first = dispatcher.handle_frame(9, request);
+  EXPECT_EQ(first.state, DispatchState::terminal);
+  const DispatchResult other_connection = dispatcher.handle_frame(10, request);
+  EXPECT_EQ(other_connection.state, DispatchState::terminal);
+  EXPECT_EQ(sink.call_count(), 2u);
+}
+
+TEST(GcpDispatcherTest, ValidationFailureDoesNotBlockCorrectedRetry) {
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const std::string wrong =
+      fixture::make_request_json("call.start", "call-y", "wrong-inst",
+                                 {{"tool", "scene"}});
+  const DispatchResult rejected = dispatcher.handle_frame(9, wrong);
+  EXPECT_EQ(rejected.state, DispatchState::validation_failed);
+  EXPECT_EQ(sink.call_count(), 0u);
+  const std::string corrected =
+      fixture::make_request_json("call.start", "call-y", "inst-1",
+                                 {{"tool", "scene"}});
+  const DispatchResult retry = dispatcher.handle_frame(9, corrected);
+  EXPECT_EQ(retry.state, DispatchState::terminal);
+  EXPECT_EQ(sink.call_count(), 1u);
+}
 TEST(GcpDispatcherTest, TokenStaysOutOfEnvelopeTraceAndErrors) {
   ControlService service;
   RecordingSink sink;

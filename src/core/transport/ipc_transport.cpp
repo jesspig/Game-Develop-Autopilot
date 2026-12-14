@@ -790,11 +790,19 @@ void IpcTransport::service_connections() {
       const int got = ::recv(to_native(connection.handle), buffer,
                              static_cast<int>(want), 0);
       if (got > 0) {
-        const std::size_t room = kMaxIpcConnectionBuffer > connection.buffer.size()
-                                     ? kMaxIpcConnectionBuffer - connection.buffer.size()
+        const std::size_t buffer_limit =
+            ipc_framing::max_frame_bytes(true) + ipc_framing::kLengthPrefixBytes;
+        const std::size_t room = buffer_limit > connection.buffer.size()
+                                     ? buffer_limit - connection.buffer.size()
                                      : 0;
-        connection.buffer.append(
-            buffer, std::min<std::size_t>(static_cast<std::size_t>(got), room));
+        if (static_cast<std::size_t>(got) > room) {
+          if (connection.state != ConnectionState::kAuthenticated) {
+            ++stats_.unauthenticated_rejected;
+          }
+          closed = true;
+          break;
+        }
+        connection.buffer.append(buffer, static_cast<std::size_t>(got));
         connection.last_activity = now;
         stats_.bytes_read += static_cast<std::uint64_t>(got);
         read_budget -= static_cast<std::size_t>(got);

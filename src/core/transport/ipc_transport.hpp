@@ -50,7 +50,7 @@ std::chrono::milliseconds auth_failure_backoff();
 inline util::ParseLimits ipc_parse_limits() {
   util::ParseLimits limits;
   limits.max_nodes = 10000;
-  limits.max_bytes = ipc_framing::kMaxFrameBytes;
+  limits.max_bytes = ipc_framing::max_frame_bytes(true);
   limits.max_depth = 128;
   return limits;
 }
