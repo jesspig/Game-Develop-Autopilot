@@ -1,8 +1,12 @@
 # 维护日志摘要
 
-> 详细记录见 `changelog/<YYYY-MM-DD>-log.md`，每条记录 `<YYYY-MM-DD-HH>` 精确到小时；本摘要仅保留最近 7 天（按有变更的日期段计，最新一段 2026-12-13；更早的批次留档在 changelog 目录，如 [2026-10-10-log.md](changelog/2026-10-10-log.md)）。
+> 详细记录见 `changelog/<YYYY-MM-DD>-log.md`，每条记录 `<YYYY-MM-DD-HH>` 精确到小时；本摘要仅保留最近 7 天（按有变更的日期段计，最新一段 2026-12-14；更早的批次留档在 changelog 目录，如 [2026-10-10-log.md](changelog/2026-10-10-log.md)）。
 >
 > changelog 内的相对链接指向记录当时的源码路径；部分目标已随后续重构删除或迁移，按历史记录阅读，不代表当前文件布局。
+
+## 2026-12-14
+
+- **0.4.1-dev 开发周期启动**：根 `VERSION` 由 `0.4.0` 升为 `0.4.1-dev`，`README.md` 版本钉同步为 `0.4.1-dev`，`generated/version.hpp` 的 `GDA_VERSION` 由重新 configure 派生；`build.md`（版本规则与 release validate 表两处）/ `tool_surface_report.md` 的“当前版本”表述与 `timestamp` 同步为开发版；黄金样本 `cli_version` 与 `root.version` 同步为 `0.4.1-dev`。未打 tag / 推送 / 发布。详见 [changelog/2026-12-14-log.md](changelog/2026-12-14-log.md)。
 
 ## 2026-12-13
 
