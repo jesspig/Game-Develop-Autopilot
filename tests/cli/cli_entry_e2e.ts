@@ -84,6 +84,74 @@ const checks: Array<[string, (r: Result) => boolean, string]> = [
       !r.out.includes('"monitor"'),
     "gda driver describe",
   ],
+  [
+    "composed get offline carries transport envelope shape",
+    (r) =>
+      r.code === 2 &&
+      r.out.includes('"command":"get"') &&
+      r.out.includes("TRANSPORT_FAILURE") &&
+      r.out.includes('"request_sent":false') &&
+      !(r.out + r.err).toLowerCase().includes("stack overflow"),
+    "gda get --scene Level/Player --property position",
+  ],
+  [
+    "batch top-level exits 3 with usage envelope and no stack overflow",
+    (r) =>
+      r.code === 3 &&
+      r.out.includes("USAGE_ERROR") &&
+      r.out.includes("unknown verb: batch") &&
+      !(r.out + r.err).toLowerCase().includes("stack overflow") &&
+      !(r.out + r.err).includes("terminate called"),
+    "gda batch --help",
+  ],
+  [
+    "session top-level exits 3 with usage envelope and no stack overflow",
+    (r) =>
+      r.code === 3 &&
+      r.out.includes("USAGE_ERROR") &&
+      r.out.includes("unknown verb: session") &&
+      !(r.out + r.err).toLowerCase().includes("stack overflow") &&
+      !(r.out + r.err).includes("terminate called"),
+    "gda session --help",
+  ],
+  [
+    "composed txn without confirm exits 4",
+    (r) =>
+      r.code === 4 &&
+      r.out.includes("CONFIRMATION_REQUIRED") &&
+      r.out.includes("confirmation required for txn") &&
+      !(r.out + r.err).toLowerCase().includes("stack overflow"),
+    "gda txn --scene Level/Player",
+  ],
+  [
+    "composed txn with confirm reaches session target resolution offline",
+    (r) =>
+      r.code === 2 &&
+      r.out.includes('"command":"txn"') &&
+      r.out.includes("TRANSPORT_FAILURE") &&
+      r.out.includes('"request_sent":false') &&
+      !(r.out + r.err).toLowerCase().includes("stack overflow"),
+    "gda txn --scene Level/Player --confirm",
+  ],
+  [
+    "driver status reports default backend envelope",
+    (r) =>
+      r.code === 0 &&
+      r.out.includes('"command":"driver.status"') &&
+      r.out.includes('"default_backend"'),
+    "gda driver status",
+  ],
+  [
+    "commands manifest pins composed surface verbs",
+    (r) =>
+      r.code === 0 &&
+      r.out.includes('"surface":"composed"') &&
+      r.out.includes('"get"') &&
+      r.out.includes('"txn"') &&
+      !r.out.includes('"batch"') &&
+      !r.out.includes('"session"'),
+    "gda commands",
+  ],
 ];
 
 const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, string>]> = [

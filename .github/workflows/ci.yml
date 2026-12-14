@@ -67,6 +67,12 @@ jobs:
       - name: Agent text guard self-test
         run: bun tests/guard/agent_text_guard.ts --self-test
 
+      # devtools 单测（commands 下 clean、deploy、harness 与 lib 共 7 个 *.test.ts）：
+      # 与守卫同作业秒级失败。finding-evidence 两例依赖仓库外 .handoff/STATE.md，
+      # 全新检出不存在时由测试自身 skipIf 跳过；本地主工作区存在该文件时才断言关闭状态。
+      - name: Devtools unit tests
+        run: bun test devtools/
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -142,9 +148,9 @@ jobs:
       - name: Install CLI dependencies
         run: bun install --frozen-lockfile
 
-      # typecheck 为纯静态检查，三平台结果一致，仅 ubuntu 执行省时
+      # typecheck 三平台都跑：上方 bun install 已在三平台装配 tsc 依赖，
+      # 每平台各跑一次可检出平台相关类型/路径差异，也避免只看单平台结果误判。
       - name: CLI typecheck
-        if: matrix.os == 'ubuntu-latest'
         run: bun run typecheck
 
       - name: Install Ninja
@@ -210,6 +216,21 @@ jobs:
         if: matrix.os == 'macos-latest'
         shell: bash
         run: cmake --build --preset debug --target gda_cli gda_cli_tests gda_cli_contract_tests
+
+      # 平台子集门（Windows/macOS）：插件编译成功后只构建 gda_unit_tests 与
+      # gda_cli_tests，并以 -R 筛选平台相关套件在本平台真实运行——
+      # EditorOutputDecode 的 ACP/GBK 解码路径在 Windows 是真实实现（POSIX
+      # 分支在 macOS 亦由此覆盖），Platform*/NetPrimitives 走各平台原生实现；
+      # 全量 unit/boundary 仍只在 Linux tests-linux 作业跑，不在此复制。
+      - name: Build platform subset test targets (Windows/macOS)
+        if: matrix.os != 'ubuntu-latest'
+        shell: bash
+        run: cmake --build --preset debug --target gda_unit_tests gda_cli_tests
+
+      - name: Platform subset tests (Windows/macOS)
+        if: matrix.os != 'ubuntu-latest'
+        shell: bash
+        run: ctest --preset debug -R "^(EditorOutputDecode|Platform|NetPrimitives)" --output-on-failure
 
       # 打包完整性自检：单平台 CI 无法交叉编译，用本地产物复制成三平台库名
       # 验证打包收集逻辑（三平台库齐备、6 个 C# 桥 .cs 入包、.pdb 不入包、
