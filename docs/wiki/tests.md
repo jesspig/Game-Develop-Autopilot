@@ -33,7 +33,7 @@ resource: tests/
 
 **回归属性**不是独立 ctest 目标，而是分布在单元 / 集成 / 脚本项内的基线断言组，钉住注册面、错误面、wire 形状与技能面，防工具集与协议漂移；清单与更新 SOP 见「回归属性清单」。
 
-**Agent e2e**：依赖真实编辑器 / Godot 进程的行为验证（GDScript 编译执行、游戏进程通道、端到端 IPC 往返、编辑器态错误文案）已无仓库内引擎轨，移交 `e2e-loop` 闭环执行（测试→分析→授权修复，根 `.agents/skills/`）；固定沙盒 `examples/e2e` + 固定覆盖任务书，不抽题，以覆盖全部 251 个 canonical 工具为硬验收。程序化测试（单元/集成/守卫）不依赖 `jam` 抽题或 `examples/` 生成物，生成器单测在临时目录自覆盖；仓库测试基建（configure + build + ctest）无 Godot 进程路径。
+**Agent e2e**：依赖真实编辑器 / Godot 进程的行为验证（GDScript 编译执行、游戏进程通道、端到端 IPC 往返、编辑器态错误文案）已无仓库内引擎轨，移交 `e2e-loop` 闭环执行（测试→分析→授权修复，根 `.agents/skills/`）；固定沙盒 `examples/e2e` + 固定覆盖任务书，不抽题，以覆盖全部 253 个 canonical 工具为硬验收。程序化测试（单元/集成/守卫）不依赖 `jam` 抽题或 `examples/` 生成物，生成器单测在临时目录自覆盖；仓库测试基建（configure + build + ctest）无 Godot 进程路径。
 
 ## 构建与运行
 
@@ -332,13 +332,13 @@ bun run gda-dev-tools test --single migration_guard   # 单跑（ctest -R）
 
 | 条目 | 当前数值 | 复算命令 | 结论 |
 |---|---|---|---|
-| 域工具 | 247（36 个域） | `bun run gda-dev-tools audit-tools --json` 取 `domain_total` / `domain_count`（基线 JSON 同名）；`Get-ChildItem src/tools/domains -Directory | Measure-Object` 复核域目录数 | 一致 |
+| 域工具 | 249（37 个域） | `bun run gda-dev-tools audit-tools --json` 取 `domain_total` / `domain_count`（基线 JSON 同名）；`Get-ChildItem src/tools/domains -Directory | Measure-Object` 复核域目录数 | 一致 |
 | 工具类别 | 29 | `bun run gda-dev-tools audit-tools --json` 统计 `tools[]` 的 `category` 去重；归并口径见 [overview.md](overview.md)「GCP 工具面」 | 一致 |
-| catalog 条目 | 251（= 247 域 + 3 元 + `system_status`） | 读取 `tests/data/tool_catalog_baseline.json` 的 `catalog_total` / `domain_total` / `meta_total` / `system_total`（`Get-Content -Raw ... \| ConvertFrom-Json`） | 一致 |
+| catalog 条目 | 253（= 249 域 + 3 元 + `system_status`） | 读取 `tests/data/tool_catalog_baseline.json` 的 `catalog_total` / `domain_total` / `meta_total` / `system_total`（`Get-Content -Raw ... \| ConvertFrom-Json`） | 一致 |
 | 工具调用入口 | CLI 用 `call.start(tool, 参数, confirm)` 发起、`call.get(task_id)` 取回；元工具为 `search_tools` / `get_tool_detail` / `code_execute`，`system_status` 仅 catalog 条目可按名调用 | 源码 `src/core/control/gcp_dispatcher.cpp`、`src/tools/base/register_all.cpp` | 一致 |
 | 生产别名 | 317（不占 catalog、不进 `search_tools`，由 `dispatch::resolve_alias_canonical` / `ToolSurface` 解析） | 读取 `tests/data/tool_catalog_baseline.json` 的 `alias_count`：`Get-Content -Raw tests/data/tool_catalog_baseline.json \| ConvertFrom-Json \| Select-Object alias_count` | 一致 |
-| schema 基线 | 234 非空 + 17 空 | `bun run gda-dev-tools audit-tools --json` 取 `schema_non_empty` / `schema_empty` | 一致 |
-| 能力矩阵 | 562 域行 / 566 catalog 行；mapped 315 / kept 251 / missing 0 | `bun run gda-dev-tools audit-tools --target` 后读取 `tests/data/capability_matrix.json` 的 `row_count` / `catalog_row_count` / `mapped_count` / `kept_count` / `domain_missing_count` | 一致 |
+| schema 基线 | 236 非空 + 17 空 | `bun run gda-dev-tools audit-tools --json` 取 `schema_non_empty` / `schema_empty` | 一致 |
+| 能力矩阵 | 564 域行 / 568 catalog 行；mapped 315 / kept 253 / missing 0 | `bun run gda-dev-tools audit-tools --target` 后读取 `tests/data/capability_matrix.json` 的 `row_count` / `catalog_row_count` / `mapped_count` / `kept_count` / `domain_missing_count` | 一致 |
 | 域 flags | 按 baseline JSON 逐项统计 | 复算：`bun run gda-dev-tools audit-tools --json` 输出中统计 `tools[]` 的 `flags` 字段分布；以逐项统计为准 | 一致 |
 | 副作用逐项分布 | 按 baseline JSON 逐项统计 | 复算：`bun run gda-dev-tools audit-tools --json` 输出中统计 `tools[]` / `meta_tools[]` / `system_tools[]` 的 `side_effect` 分布；高风险四类为 Destructive / Process / CodeExecute / GameRuntime，默认安全姿态不放宽 | 一致 |
 | 顶层汇总字段口径差异 | 存在 | 复算：对比 `bun run gda-dev-tools audit-tools --json` 的顶部汇总字段与逐项 `tools[]`；口径以逐项数组为准，勿照抄顶层汇总 | 差异已标注 |

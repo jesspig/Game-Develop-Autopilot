@@ -43,10 +43,10 @@ const PATH_ROOTS = [
 
 const EXPECTED = {
   aliasCount: 317,
-  catalogRowCount: 566,
-  matrixRowCount: 562,
+  catalogRowCount: 568,
+  matrixRowCount: 564,
   srcCppCount: 170,
-  catalogTotal: 251,
+  catalogTotal: 253,
   metaTotal: 3,
 } as const;
 const HISTORICAL_REFERENCES: Array<{ path: string; reason: string }> = [
@@ -409,8 +409,8 @@ function checkNumbers(root: string, violations: Violation[]): { baseline: Baseli
   if (baseline.rowsLength !== baseline.matrixRowCount) {
     violations.push({ file: "tests/data/capability_matrix.json", line: 1, rule: "numeric-drift", message: `rows 长度 ${baseline.rowsLength} 与 row_count ${baseline.matrixRowCount} 不一致` });
   }
-  if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogRowCount !== EXPECTED.catalogRowCount) {
-    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_row_count=${baseline.catalogRowCount}` });
+  if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogRowCount !== EXPECTED.catalogRowCount || baseline.catalogTotal !== EXPECTED.catalogTotal || baseline.metaTotal !== EXPECTED.metaTotal) {
+    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_row_count=${baseline.catalogRowCount}, catalog_total=${baseline.catalogTotal}, meta_total=${baseline.metaTotal}` });
   }
   return { baseline, srcCppCount };
 }

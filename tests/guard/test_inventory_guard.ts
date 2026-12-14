@@ -101,8 +101,8 @@ function writeBaseline(counts: Counts): void {
 
 function evaluate(counts: Counts, baseline: Baseline): string[] {
   const errors: string[] = [];
-  if (counts.total < baseline.total) {
-    errors.push("total " + counts.total + " dropped below runtime baseline " + baseline.total);
+  if (counts.total !== baseline.total) {
+    errors.push("total " + counts.total + " differs from runtime baseline " + baseline.total);
   }
   let sum = 0;
   for (const layer of LAYERS) {
@@ -114,7 +114,7 @@ function evaluate(counts: Counts, baseline: Baseline): string[] {
     sum += count;
     const expected = baseline.layers[layer.name];
     if (expected === undefined) errors.push(layer.name + " has no runtime baseline");
-    else if (count < expected) errors.push(layer.name + " " + count + " dropped below runtime baseline " + expected);
+    else if (count !== expected) errors.push(layer.name + " " + count + " differs from runtime baseline " + expected);
   }
   if (sum !== counts.total) errors.push("layer sum " + sum + " != ctest total " + counts.total);
   for (const group of GROUPS) {
@@ -127,8 +127,8 @@ function evaluate(counts: Counts, baseline: Baseline): string[] {
     }
     const expected = baseline.groups[group.name];
     if (expected === undefined) errors.push(group.name + " has no runtime baseline");
-    else if (unionCount !== undefined && unionCount < expected) {
-      errors.push(group.name + " " + unionCount + " dropped below runtime baseline " + expected);
+    else if (unionCount !== undefined && unionCount !== expected) {
+      errors.push(group.name + " " + unionCount + " differs from runtime baseline " + expected);
     }
   }
   return errors;
@@ -163,7 +163,7 @@ function selfTest(): boolean {
   const deleted = new Map(counts.layers);
   deleted.set("unit", 1);
   const deletionErrors = evaluate({ total: 8, layers: deleted, groups: new Map(counts.groups) }, baseline);
-  if (!deletionErrors.some((error) => error.includes("unit 1 dropped below runtime baseline 2"))) {
+  if (!deletionErrors.some((error) => error.includes("unit 1 differs from runtime baseline 2"))) {
     console.error("self-test deleted-case expectation failed: " + deletionErrors.join("; "));
     return false;
   }

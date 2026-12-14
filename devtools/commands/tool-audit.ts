@@ -47,6 +47,7 @@ const MATRIX_PATH = path.join(DATA_DIR, "capability_matrix.json");
 
 const DOMAIN_LABELS: Record<string, string> = {
   analyze: "Analysis",
+  api: "Api",
   animation: "Animation",
   audio: "Audio",
   capture: "Capture",
@@ -86,6 +87,7 @@ const DOMAIN_LABELS: Record<string, string> = {
 
 const DOMAIN_TARGETS: Record<string, DomainTarget> = {
   Analysis: { target: 1, plan_target: 1, merge_groups: ["analyze_project"] },
+  Api: { target: 2, plan_target: 2, merge_groups: ["api_call", "api_list"] },
   Animation: {
     target: 6,
     plan_target: 6,
@@ -1136,13 +1138,14 @@ function buildAudit() {
 
   const registerText = fs.readFileSync(REGISTER_ALL, "utf8");
   aliasMappings.push(...parseAliasMappings(registerText));
-  const uniqueAliasMappings = [
-    ...new Map(aliasMappings.map((mapping) => [mapping.name, mapping])).values(),
-  ];
-  const aliasNames = uniqueAliasMappings.map((mapping) => mapping.name);
   const { meta, system } = parseSystemSpecs(registerText);
   const allTools = [...domainTools, ...system, ...meta];
   const names = allTools.map((tool) => tool.name);
+  const toolNameSet = new Set(names);
+  const uniqueAliasMappings = [
+    ...new Map(aliasMappings.map((mapping) => [mapping.name, mapping])).values(),
+  ].filter((mapping) => !toolNameSet.has(mapping.name));
+  const aliasNames = uniqueAliasMappings.map((mapping) => mapping.name);
   const duplicateNames = names.filter((name, index) => names.indexOf(name) !== index);
   if (duplicateNames.length > 0) {
     throw new Error(`duplicate tool names: ${[...new Set(duplicateNames)].join(", ")}`);

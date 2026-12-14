@@ -8,10 +8,11 @@
   "domain_total": 249,
   "meta_total": 3,
   "system_total": 1,
-  "domain_count": 36,
+  "domain_count": 37,
   "by_domain": {
     "Analysis": 1,
     "Animation": 10,
+    "Api": 2,
     "Audio": 5,
     "Capture": 2,
     "Config": 8,
@@ -50,6 +51,7 @@
   "by_category": {
     "Analysis": 1,
     "Animation": 10,
+    "Meta": 4,
     "Audio": 5,
     "Capture": 2,
     "Config": 8,
@@ -64,6 +66,7 @@
     "Group": 1,
     "Resources": 18,
     "Input": 10,
+    "System": 3,
     "Monitor": 1,
     "Navigation": 14,
     "OS": 11,
@@ -74,12 +77,12 @@
     "SpriteFrames": 1,
     "Testing": 1,
     "Text": 3,
-    "Theme": 3,
-    "Meta": 4
+    "Theme": 3
   },
   "domain_by_category": {
     "Analysis": 1,
     "Animation": 10,
+    "Meta": 2,
     "Audio": 5,
     "Capture": 2,
     "Config": 8,
@@ -94,6 +97,7 @@
     "Group": 1,
     "Resources": 18,
     "Input": 10,
+    "System": 1,
     "Monitor": 1,
     "Navigation": 14,
     "OS": 11,
@@ -107,7 +111,7 @@
     "Theme": 3
   },
   "by_side_effect": {
-    "None": 145,
+    "None": 147,
     "WritesScene": 29,
     "Destructive": 7,
     "ModifiesWindow": 20,
@@ -119,7 +123,7 @@
     "GameRuntime": 7
   },
   "domain_by_side_effect": {
-    "None": 142,
+    "None": 144,
     "WritesScene": 29,
     "Destructive": 7,
     "ModifiesWindow": 20,
@@ -178,15 +182,10 @@
     "create_primitive_mesh",
     "create_render_camera",
     "create_render_canvas_item",
-    "create_render_decal",
     "create_render_fog_volume",
     "create_render_light",
-    "create_render_material",
     "create_render_mesh",
     "create_render_particles",
-    "create_render_reflection_probe",
-    "create_render_shader",
-    "create_render_sky",
     "create_render_texture_from_image",
     "create_render_viewport",
     "create_resource",
@@ -274,7 +273,6 @@
     "get_os_system_fonts",
     "get_os_system_info",
     "get_os_unix_time",
-    "get_particles_state",
     "get_resource_dependencies",
     "get_resource_dir_files",
     "get_resource_extensions",
@@ -346,7 +344,6 @@
     "rename_scene_node",
     "reparent_node",
     "request_display_window_attention",
-    "restart_particles",
     "restart_render_particles",
     "run_editor_shortcut",
     "run_gdscript_test_files",
@@ -394,7 +391,6 @@
     "set_input_map_action_deadzone",
     "set_mesh_surface_material",
     "set_os_environment",
-    "set_particles_params",
     "set_project_settings",
     "set_properties_batch",
     "set_render_camera_orthogonal",
@@ -686,11 +682,6 @@
       "action": "create"
     },
     {
-      "name": "create_render_decal",
-      "canonical": "render_decal",
-      "action": "create"
-    },
-    {
       "name": "create_render_fog_volume",
       "canonical": "render_fog_volume",
       "action": "create"
@@ -701,11 +692,6 @@
       "action": "create"
     },
     {
-      "name": "create_render_material",
-      "canonical": "render_material",
-      "action": "create"
-    },
-    {
       "name": "create_render_mesh",
       "canonical": "render_mesh",
       "action": "create"
@@ -713,21 +699,6 @@
     {
       "name": "create_render_particles",
       "canonical": "render_particles",
-      "action": "create"
-    },
-    {
-      "name": "create_render_reflection_probe",
-      "canonical": "render_reflection_probe",
-      "action": "create"
-    },
-    {
-      "name": "create_render_shader",
-      "canonical": "render_shader",
-      "action": "create"
-    },
-    {
-      "name": "create_render_sky",
-      "canonical": "render_sky",
       "action": "create"
     },
     {
@@ -1166,11 +1137,6 @@
       "action": "unix_time"
     },
     {
-      "name": "get_particles_state",
-      "canonical": "render_particles",
-      "action": "get_state"
-    },
-    {
       "name": "get_resource_dependencies",
       "canonical": "resource_query",
       "action": "deps"
@@ -1526,11 +1492,6 @@
       "action": ""
     },
     {
-      "name": "restart_particles",
-      "canonical": "render_particles",
-      "action": "restart"
-    },
-    {
       "name": "restart_render_particles",
       "canonical": "render_particles",
       "action": "restart"
@@ -1764,11 +1725,6 @@
       "name": "set_os_environment",
       "canonical": "os_environment",
       "action": "set"
-    },
-    {
-      "name": "set_particles_params",
-      "canonical": "render_particles",
-      "action": "set_params"
     },
     {
       "name": "set_project_settings",
@@ -2100,6 +2056,8 @@
     "set_animation_track_bundle",
     "animation_runtime",
     "animation_tree",
+    "api_call",
+    "api_list",
     "audio_bus",
     "audio_player",
     "audio_device",
@@ -2510,6 +2468,32 @@
       "line": 276
     },
     {
+      "name": "api_call",
+      "category": "Meta",
+      "domain": "Api",
+      "side_effect": "None",
+      "flags": [
+        "kNone"
+      ],
+      "param_count": 4,
+      "has_action_schema": false,
+      "source": "src/tools/domains/api/api_tools.hpp",
+      "line": 22
+    },
+    {
+      "name": "api_list",
+      "category": "Meta",
+      "domain": "Api",
+      "side_effect": "None",
+      "flags": [
+        "kNone"
+      ],
+      "param_count": 4,
+      "has_action_schema": false,
+      "source": "src/tools/domains/api/api_tools.hpp",
+      "line": 32
+    },
+    {
       "name": "audio_bus",
       "category": "Audio",
       "domain": "Audio",
@@ -2520,7 +2504,7 @@
       "param_count": 8,
       "has_action_schema": true,
       "source": "src/tools/domains/audio/audio_tools.hpp",
-      "line": 244
+      "line": 241
     },
     {
       "name": "audio_player",
@@ -2533,7 +2517,7 @@
       "param_count": 6,
       "has_action_schema": true,
       "source": "src/tools/domains/audio/audio_tools.hpp",
-      "line": 315
+      "line": 312
     },
     {
       "name": "audio_device",
@@ -2546,7 +2530,7 @@
       "param_count": 1,
       "has_action_schema": true,
       "source": "src/tools/domains/audio/audio_tools.hpp",
-      "line": 349
+      "line": 346
     },
     {
       "name": "audio_capture",
@@ -2559,7 +2543,7 @@
       "param_count": 7,
       "has_action_schema": true,
       "source": "src/tools/domains/audio/audio_tools.hpp",
-      "line": 383
+      "line": 380
     },
     {
       "name": "remove_audio_bus_effect",
@@ -2573,7 +2557,7 @@
       "param_count": 2,
       "has_action_schema": false,
       "source": "src/tools/domains/audio/audio_tools.hpp",
-      "line": 405
+      "line": 402
     },
     {
       "name": "capture_editor_viewport",
@@ -2614,7 +2598,7 @@
       "param_count": 2,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 157
+      "line": 154
     },
     {
       "name": "update_project_settings",
@@ -2628,7 +2612,7 @@
       "param_count": 2,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 180
+      "line": 177
     },
     {
       "name": "get_editor_settings",
@@ -2641,7 +2625,7 @@
       "param_count": 1,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 202
+      "line": 199
     },
     {
       "name": "update_editor_settings",
@@ -2655,7 +2639,7 @@
       "param_count": 2,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 225
+      "line": 222
     },
     {
       "name": "get_engine_state",
@@ -2668,7 +2652,7 @@
       "param_count": 0,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 244
+      "line": 241
     },
     {
       "name": "update_engine_state",
@@ -2682,7 +2666,7 @@
       "param_count": 2,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 271
+      "line": 268
     },
     {
       "name": "get_autoloads",
@@ -2695,7 +2679,7 @@
       "param_count": 0,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 293
+      "line": 290
     },
     {
       "name": "update_autoloads",
@@ -2709,7 +2693,7 @@
       "param_count": 4,
       "has_action_schema": true,
       "source": "src/tools/domains/config/config_tools.hpp",
-      "line": 310
+      "line": 307
     },
     {
       "name": "csharp_member",
@@ -3562,7 +3546,7 @@
       "param_count": 1,
       "has_action_schema": true,
       "source": "src/tools/domains/input_map/input_map_tools.hpp",
-      "line": 260
+      "line": 257
     },
     {
       "name": "set_input_map_action",
@@ -3576,7 +3560,7 @@
       "param_count": 4,
       "has_action_schema": true,
       "source": "src/tools/domains/input_map/input_map_tools.hpp",
-      "line": 310
+      "line": 307
     },
     {
       "name": "erase_input_map",
@@ -3590,7 +3574,7 @@
       "param_count": 2,
       "has_action_schema": true,
       "source": "src/tools/domains/input_map/input_map_tools.hpp",
-      "line": 364
+      "line": 361
     },
     {
       "name": "save_input_map",
@@ -3604,7 +3588,7 @@
       "param_count": 1,
       "has_action_schema": false,
       "source": "src/tools/domains/input_map/input_map_tools.hpp",
-      "line": 395
+      "line": 392
     },
     {
       "name": "get_game_log_entries",
@@ -5114,7 +5098,7 @@
       "param_count": 4,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 288
+      "line": 290
     },
     {
       "name": "resource_query",
@@ -5127,7 +5111,7 @@
       "param_count": 10,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 317
+      "line": 319
     },
     {
       "name": "resource_create",
@@ -5140,7 +5124,7 @@
       "param_count": 11,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 355
+      "line": 357
     },
     {
       "name": "resource_mesh",
@@ -5154,7 +5138,7 @@
       "param_count": 3,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 385
+      "line": 387
     },
     {
       "name": "resource_property",
@@ -5168,7 +5152,7 @@
       "param_count": 7,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 404
+      "line": 406
     },
     {
       "name": "resource_file",
@@ -5182,7 +5166,7 @@
       "param_count": 7,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 425
+      "line": 427
     },
     {
       "name": "resource_save",
@@ -5196,7 +5180,7 @@
       "param_count": 7,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 452
+      "line": 454
     },
     {
       "name": "resource_uid_set",
@@ -5210,7 +5194,7 @@
       "param_count": 4,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 469
+      "line": 471
     },
     {
       "name": "resource_import",
@@ -5221,10 +5205,10 @@
         "kMutating",
         "kNone"
       ],
-      "param_count": 3,
+      "param_count": 5,
       "has_action_schema": true,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 487
+      "line": 489
     },
     {
       "name": "assign_mesh_to_instance",
@@ -5239,7 +5223,7 @@
       "param_count": 2,
       "has_action_schema": false,
       "source": "src/tools/domains/resource/resource_tools.hpp",
-      "line": 508
+      "line": 510
     },
     {
       "name": "create_scene_node",
@@ -5704,24 +5688,6 @@
       "has_action_schema": true,
       "source": "src/tools/domains/tween/tween_tools.hpp",
       "line": 139
-    },
-    {
-      "name": "api_call",
-      "category": "Meta",
-      "side_effect": "None",
-      "param_count": 3,
-      "has_action_schema": false,
-      "flags": [],
-      "domain": "API"
-    },
-    {
-      "name": "api_list",
-      "category": "Meta",
-      "side_effect": "None",
-      "param_count": 2,
-      "has_action_schema": false,
-      "flags": [],
-      "domain": "API"
     }
   ],
   "meta_tools": [
@@ -5736,7 +5702,7 @@
       "param_count": null,
       "has_action_schema": false,
       "source": "src/tools/base/register_all.cpp",
-      "line": 703
+      "line": 710
     },
     {
       "name": "get_tool_detail",
@@ -5749,7 +5715,7 @@
       "param_count": null,
       "has_action_schema": false,
       "source": "src/tools/base/register_all.cpp",
-      "line": 765
+      "line": 772
     },
     {
       "name": "code_execute",
@@ -5764,7 +5730,7 @@
       "param_count": null,
       "has_action_schema": false,
       "source": "src/tools/base/register_all.cpp",
-      "line": 783
+      "line": 790
     }
   ],
   "system_tools": [
@@ -5779,7 +5745,7 @@
       "param_count": null,
       "has_action_schema": false,
       "source": "src/tools/base/register_all.cpp",
-      "line": 596
+      "line": 602
     }
   ],
   "side_effect_review": [

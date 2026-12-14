@@ -13,29 +13,29 @@ resource: src/tools/
 
 # 工具注册表（src/tools/ 注册管线）
 
-> 审计日期：2026-12-03（工具面 251 = 247 域 + 3 元 + `system_status`；36 个域文件、29 个 category、317 个生产别名；schema 234 非空 / 17 空；能力矩阵 562 域行 / 566 catalog 行，mapped 315 / kept 251 / missing 0。数值统一引用 [测试体系](../tests.md)「数值核算总表」）
-> 覆盖范围：`register_all.cpp/hpp`、`dispatch.cpp/hpp`、`tool_catalog.cpp/hpp`、`schema_builder.cpp/hpp`、`tool_spec.hpp`、`tool_args.cpp/hpp`、`tool_pipeline.cpp/hpp`、`tool_base.hpp`、`tool_registry.hpp`、`dynamic_spec_store.hpp`、`autopilot_tools.cpp/hpp`、`side_effect_policy.hpp`、`confirmation.hpp`、36 个域 `*_tools.hpp`，对照 `tests/unit/register_all_test.cpp`、`tests/unit/tool_registry_test.cpp`、`tests/unit/confirmation_test.cpp`、`tests/unit/tool_verdict_test.cpp`、`tests/guard/` 与仓库根 `AGENTS.md`。
+> 审计日期：2026-12-03（工具面 253 = 249 域 + 3 元 + `system_status`；37 个域文件、29 个 category、317 个生产别名；schema 236 非空 / 17 空；能力矩阵 564 域行 / 568 catalog 行，mapped 315 / kept 253 / missing 0。数值统一引用 [测试体系](../tests.md)「数值核算总表」）
+> 覆盖范围：`register_all.cpp/hpp`、`dispatch.cpp/hpp`、`tool_catalog.cpp/hpp`、`schema_builder.cpp/hpp`、`tool_spec.hpp`、`tool_args.cpp/hpp`、`tool_pipeline.cpp/hpp`、`tool_base.hpp`、`tool_registry.hpp`、`dynamic_spec_store.hpp`、`autopilot_tools.cpp/hpp`、`side_effect_policy.hpp`、`confirmation.hpp`、37 个域 `*_tools.hpp`，对照 `tests/unit/register_all_test.cpp`、`tests/unit/tool_registry_test.cpp`、`tests/unit/confirmation_test.cpp`、`tests/unit/tool_verdict_test.cpp`、`tests/guard/` 与仓库根 `AGENTS.md`。
 > 相关页面：[ToolSpec 数据层与执行管线](../tool_base_design.md) · [别名约定](../tool_surface_conventions.md) · [测试体系](../tests.md) · [端口与实例登记](ports.md) · [工具实现 A 组](tools_ops_a.md) · [工具实现 B 组](tools_ops_b.md) · [入口与运行时](entry_runtime.md) · [架构总览](../overview.md)
 
 ## 注册管线流程
 
-工具注册发生在 `register_all_tools()`（`src/tools/base/register_all.cpp`），唯一来源是 `ToolRegistry`：**247 个域工具 + 3 个元工具 + `system_status` = catalog 251 条**，全部为 `ToolSpec` 数据记录（`make_spec_tool` → `SpecTool`，见 [ToolSpec 数据层与执行管线](../tool_base_design.md)）。域工具定义在 `src/tools/domains/<域>/<域>_tools.hpp`（36 个域文件，共 247 条 `ToolSpec`），每域 `make_tools()` 返回 `vector<unique_ptr<ToolBase>>`；每个工具 = `const std::vector<ParamSpec>` 参数表 + 一行 `make_spec_tool(ToolSpec{...})`。
+工具注册发生在 `register_all_tools()`（`src/tools/base/register_all.cpp`），唯一来源是 `ToolRegistry`：**249 个域工具 + 3 个元工具 + `system_status` = catalog 253 条**，全部为 `ToolSpec` 数据记录（`make_spec_tool` → `SpecTool`，见 [ToolSpec 数据层与执行管线](../tool_base_design.md)）。域工具定义在 `src/tools/domains/<域>/<域>_tools.hpp`（37 个域文件，共 249 条 `ToolSpec`），每域 `make_tools()` 返回 `vector<unique_ptr<ToolBase>>`；每个工具 = `const std::vector<ParamSpec>` 参数表 + 一行 `make_spec_tool(ToolSpec{...})`。
 
-`build_registry()` 的注册顺序固定：先 add `system_status`（`kHealthProbe`，仅在 catalog 中登记、可按名调用），再逐域注册 36 个 `make_tools()`，再 add 3 个元工具（`flags = kMeta` 自动归入 meta 表），最后追加 `dynamic_specs::store()` 中的用户脚本工具（`kDynamic`）。注册末尾调 `audit_destructive_declarations(*registry)`（`src/tools/base/register_all.cpp`）：用 `side_effect_policy::destructive_suspects()` 扫描 `all_any()`，对「名字/描述像破坏性但未声明 `Destructive`」的工具写一条 Tools Warning 并记 `destructive_declaration_audit` lifecycle 事件（带 `suspects` 计数），命中即说明声明与实际语义可能不符；现有豁免见 `side_effect_policy.hpp` 的 `kDestructiveExemptions`。`refresh_derived()` 从 registry 派生 catalog、BM25 索引与 dispatch handlers。
+`build_registry()` 的注册顺序固定：先 add `system_status`（`kHealthProbe`，仅在 catalog 中登记、可按名调用），再逐域注册 37 个 `make_tools()`，再 add 3 个元工具（`flags = kMeta` 自动归入 meta 表），最后追加 `dynamic_specs::store()` 中的用户脚本工具（`kDynamic`）。注册末尾调 `audit_destructive_declarations(*registry)`（`src/tools/base/register_all.cpp`）：用 `side_effect_policy::destructive_suspects()` 扫描 `all_any()`，对「名字/描述像破坏性但未声明 `Destructive`」的工具写一条 Tools Warning 并记 `destructive_declaration_audit` lifecycle 事件（带 `suspects` 计数），命中即说明声明与实际语义可能不符；现有豁免见 `side_effect_policy.hpp` 的 `kDestructiveExemptions`。`refresh_derived()` 从 registry 派生 catalog、BM25 索引与 dispatch handlers。
 
 ```mermaid
 flowchart TD
     A["register_all_tools"] --> B["build_registry: 新建 ToolRegistry"]
     B --> C["add SpecTool: system_status"]
-    B --> D["add 36 域 make_tools: 247 个 SpecTool"]
+    B --> D["add 37 域 make_tools: 249 个 SpecTool"]
     B --> E["add SpecTool kMeta: 3 个元工具"]
     B --> F["add 动态 spec: user tools 0..N"]
     C --> H["refresh_derived"]
     D --> H
     E --> H
-    H --> I["catalog.replace_tools(all_any): 251"]
-    H --> J["BM25 index.replace_entries(all_any): 251"]
-    H --> K["dispatch::replace_handlers(247 + 3)"]
+    H --> I["catalog.replace_tools(all_any): 253"]
+    H --> J["BM25 index.replace_entries(all_any): 253"]
+    H --> K["dispatch::replace_handlers(249 + 3)"]
     H --> L["g_active_registry = registry"]
     F -. "register/unregister 后" .-> M["refresh_dynamic_tools: 重建 registry + 上述派生"]
 ```
@@ -51,9 +51,9 @@ flowchart TD
 
 | 层 | 载体 | 数量 | 内容 |
 |---|---|---|---|
-| 单一来源层 | `ToolRegistry`（`g_active_registry`） | **251** | `all()`=247（域工具）+ `all_meta()`=3 + `system_status` 1 |
-| 目录层 | `ToolCatalog`（派生） | **251** | 247 域 + 3 元 + `system_status` |
-| 分发层 | `dispatch::g_handlers` + `g_meta_handlers`（派生） | **251** | 247 域/系统 + 3 元 |
+| 单一来源层 | `ToolRegistry`（`g_active_registry`） | **253** | `all()`=249（域工具）+ `all_meta()`=3 + `system_status` 1 |
+| 目录层 | `ToolCatalog`（派生） | **253** | 249 域 + 3 元 + `system_status` |
+| 分发层 | `dispatch::g_handlers` + `g_meta_handlers`（派生） | **253** | 249 域/系统 + 3 元 |
 
 `ToolCatalog` 由 `refresh_derived` 对 `all_any()` 逐一 `make_tool_info` 派生，`dynamic` / `mutating` 字段来自 `tool_flags`。CLI 的命令面经 `gda commands` 暴露，引擎能力经 `gda list --docs` 等只读维度发现；工具数量、schema 与别名不写死在技能或文档中，以运行时为准。
 
@@ -83,7 +83,7 @@ CLI 与插件之间只有 GCP 原生 IPC：长度前缀 JSON 帧（4 字节大�
 | `get_tool_detail` | 获取单个 canonical 工具的完整 schema；传别名返回 canonical 详情并附弃用字段 |
 | `code_execute` | 执行任意 GDScript；支持 `function_name`、`timeout_ms`、`auto_owner`、`confirm` |
 
-- `system_status` 是 `SpecTool`、非元工具，仅在 catalog 登记，可按名调用；返回 `version` / `port` / `uptime_seconds` / `running` / `tool_count`（251）/ `queue_depth` 与 `main_thread` 对象（`last_drain_age_ms` / `queue_depth` / `queue_cancelled` / `queue_rejected_full` / `oldest_pending_ms`）。`ping` 是其别名。
+- `system_status` 是 `SpecTool`、非元工具，仅在 catalog 登记，可按名调用；返回 `version` / `port` / `uptime_seconds` / `running` / `tool_count`（253）/ `queue_depth` 与 `main_thread` 对象（`last_drain_age_ms` / `queue_depth` / `queue_cancelled` / `queue_rejected_full` / `oldest_pending_ms`）。`ping` 是其别名。
 - 元工具处理器用请求 id 建立 `monitor::RequestScope` 并经 `tools::RequestSpanGuard` 压入请求 span，使「原生请求 → 工具调用」trace 端到端关联。
 - 截图定型按工具名判定，仅 `capture_game_viewport` / `capture_editor_viewport` 走 `finalize_capture_response`，不再以结果含 `path` 推断。直连工具回调也会在 `dispatch::has_deferred_marker()` 命中时统一 `resolve_deferred_wait()`（含 `csharp_build` → `editor_ops::wait_csharp_build` 分支）。
 
@@ -97,8 +97,8 @@ CLI 与插件之间只有 GCP 原生 IPC：长度前缀 JSON 帧（4 字节大�
 
 ## Schema 统计口径
 
-- 非空判定：`input_schema.properties` 存在且为非空对象；空 schema 仍保留空 `properties` 对象。当前基线 **251 = 234 非空 + 17 空**（`tests/data/tool_catalog_baseline.json` 的 `catalog_total` / `schema_non_empty` / `schema_empty`，由 `tests/support/tool_catalog_baseline.cpp` 读取，`register_all_test.cpp` 的 `SchemaStatisticsBaseline` 断言）；复算命令见 [测试体系](../tests.md)「数值核算总表」。
-- 能力矩阵：`tests/data/capability_matrix.json` 记录 562 域行 / 566 catalog 行，mapped 315、kept 251、missing 0；该数值由守卫静态核对，不在本页另立口径。
+- 非空判定：`input_schema.properties` 存在且为非空对象；空 schema 仍保留空 `properties` 对象。当前基线 **253 = 236 非空 + 17 空**（`tests/data/tool_catalog_baseline.json` 的 `catalog_total` / `schema_non_empty` / `schema_empty`，由 `tests/support/tool_catalog_baseline.cpp` 读取，`register_all_test.cpp` 的 `SchemaStatisticsBaseline` 断言）；复算命令见 [测试体系](../tests.md)「数值核算总表」。
+- 能力矩阵：`tests/data/capability_matrix.json` 记录 564 域行 / 568 catalog 行，mapped 315、kept 253、missing 0；该数值由守卫静态核对，不在本页另立口径。
 - 全部 schema 由 `SpecTool` 构造期生成：域工具与 `system_status` 经 `schema::build_schema(params)`；`search_tools` / `code_execute` 手写 JSON 存 `raw_schema`。schema_builder API 面为 `ParamDef`、`build_schema(initializer_list<ParamDef>)`、`build_schema(const std::vector<ParamDef>&)`、`add_required_flag`。
 - `search_tools` 的 `limit`：默认 **20**（空 query 与 BM25 结果都受限），`limit:0` 返回全量，负值或非整数返回 `invalid parameter: limit must be a non-negative integer`；遍历/契约测试必须显式传 `limit:0`。
 - `ParamSpec` 的 `type` 支持 `string` / `number` / `integer` / `boolean` / `object` / `array` / `json`。`json` 表示接受任意 JSON 值（标量、数组、对象、null）：`schema::build_schema` 对该参数不写 `type`（只保留 `description`），值是否合法由 handler 自行校验。
