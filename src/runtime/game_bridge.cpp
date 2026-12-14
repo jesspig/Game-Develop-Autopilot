@@ -953,7 +953,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
   if (planned_size.width != final_width ||
       planned_size.height != final_height) {
     image->resize(planned_size.width, planned_size.height,
-                  scale_applied ? godot::Image::INTERPOLATE_NEAREST
+                  (request.scale > 1) ? godot::Image::INTERPOLATE_NEAREST
                                 : godot::Image::INTERPOLATE_BILINEAR);
     final_width = planned_size.width;
     final_height = planned_size.height;
