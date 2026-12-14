@@ -114,7 +114,7 @@ resource:
 
 - 目标由 `--id` / `--socket` / `--project` 或当前工作目录解析，来源为插件 per-instance 登记（`endpoints.ipc`）与 CLI 自有 `cli-instances.json`；`--port` 与 `GDA_PORT` / `GDA_HOST` 均不被接受（由 C++ CLI 的目标解析链实现）。
 - 帧为 4 字节大端长度前缀的 JSON（单帧上限 4 MiB）；连接后先发 `auth` 帧携带 `endpoints.ipc.token`，插件回 `auth_response`，随后才发 `request` 帧。响应只做 JSON 解析，永不求值或执行。
-- 写盘只有两处：`--save-images DIR` 内的解码图片（自生成文件名）与 CLI 自身的 state dir（实例登记表与日志，见 §3.4）；`--args-file` 只读 JSON，不写盘。
+- 写盘只有两处：`--save-images DIR` 内的解码图片（自生成文件名）与 CLI 自身的 state dir（实例登记表与日志，见 §3.4）。
 - 技能文档禁手写协议请求：技能文档的全部 .md 不得出现 `curl -` 与 `Invoke-WebRequest`（单元测试逐文件断言），调用统一走 GDA CLI；无 CLI 可用则停止自动化、按 `manual-fallback.md` 出手动指南，不得编造请求。
 - 工具发现用 `catalog.list` / `catalog.search` / `catalog.describe`，调用用 `call.start(tool, params, confirm)` 取得 `task_id`、再用 `call.get(task_id)` 取结果；事件用 `events.subscribe` / `events.resume`。
 - 本节不改变默认安全姿态：监听仍仅环回（§2）、高风险工具仍要求 `confirm=true`（§3）、脱敏仍默认开启（§3.2）。

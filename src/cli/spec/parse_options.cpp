@@ -122,6 +122,24 @@ bool parse_global_options(const std::vector<std::string>& argv, OptionsView& out
       value.name = name;
       value.type = type;
       value.boolean = true;
+      if (eq != std::string::npos) {
+        const std::string raw = token.substr(eq + 1);
+        std::string lowered = raw;
+        for (char &ch : lowered) {
+          if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        }
+        if (lowered == "false" || lowered == "0" || lowered == "no" ||
+            lowered == "off") {
+          value.boolean = false;
+        } else if (lowered == "true" || lowered == "1" || lowered == "yes" ||
+                   lowered == "on" || lowered.empty()) {
+          value.boolean = true;
+        } else {
+          failure.message =
+              "option " + name + " requires a boolean value (true/false)";
+          return false;
+        }
+      }
       out.add_flag(value);
       const std::string_view key = flag_option_key(name);
       if (!key.empty()) out.add_keyed(key, value);

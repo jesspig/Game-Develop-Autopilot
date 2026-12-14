@@ -51,6 +51,27 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
       const std::size_t eq = token.find('=');
       std::string name = eq == std::string::npos ? token : token.substr(0, eq);
       if (name.size() > 2 && name[0] == '-' && name[1] == '-') name = name.substr(2);
+      if (name == "confirm") {
+        if (eq == std::string::npos) {
+          plan.confirm = true;
+          continue;
+        }
+        std::string lowered = token.substr(eq + 1);
+        for (char &ch : lowered) {
+          if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        }
+        if (lowered == "false" || lowered == "0" || lowered == "no" ||
+            lowered == "off") {
+          plan.confirm = false;
+        } else if (lowered == "true" || lowered == "1" || lowered == "yes" ||
+                   lowered == "on" || lowered.empty()) {
+          plan.confirm = true;
+        } else {
+          result.error = "invalid boolean for --confirm: " + lowered;
+          return result;
+        }
+        continue;
+      }
       std::string text;
       if (eq != std::string::npos) text = token.substr(eq + 1);
       else if (i + 1 < argv.size() && (argv[i + 1].empty() || argv[i + 1][0] != '-')) text = argv[++i];
@@ -102,7 +123,7 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
         }
         continue;
       }
-      if (name == "confirm") { plan.confirm = true; continue; }
+
       plan.flags.push_back(token);
       continue;
     }
