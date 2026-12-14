@@ -21,18 +21,31 @@ std::string curl_executable() {
           gda::cli::platform::path_join(gda::cli::platform::path_join(root, "System32"), "curl.exe");
       if (gda::cli::platform::fs_exists(candidate)) return candidate;
     }
-    return "curl.exe";
+    return std::string();
   }
   return "curl";
 }
+
+constexpr int64_t kMaxDownloadBytes = 512LL * 1024 * 1024;
 
 DownloadResult attempt(const std::string& url, const std::string& target_path, int connect_timeout_sec,
                        int max_time_sec) {
   DownloadResult result;
   result.attempts = 1;
+  if (url.rfind("https://", 0) != 0) {
+    result.error = "download URL must use https";
+    return result;
+  }
+  const std::string curl = curl_executable();
+  if (curl.empty()) {
+    result.error = "System32 curl not found";
+    return result;
+  }
   gda::cli::platform::ProcessLaunch launch;
-  launch.executable = curl_executable();
-  launch.arguments = {"-fsSL", "--connect-timeout", std::to_string(connect_timeout_sec), "--max-time",
+  launch.executable = curl;
+  launch.arguments = {"-fsSL", "--proto-redir", "https", "--max-redirs", "5",
+                      "--max-filesize", std::to_string(kMaxDownloadBytes),
+                      "--connect-timeout", std::to_string(connect_timeout_sec), "--max-time",
                       std::to_string(max_time_sec), "-o", target_path, url};
   const gda::cli::platform::ProcessStart started = gda::cli::platform::process_launch(launch);
   if (!started.started) {

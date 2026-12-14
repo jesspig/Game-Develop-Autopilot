@@ -22,6 +22,22 @@ constexpr char kManifestName[] = ".gda-skills-manifest.json";
 
 std::string iso_now() { return gda::cli::platform::clock_format_iso_millis(gda::cli::platform::clock_now_millis()); }
 
+bool safe_relative_path(const std::string& relative) {
+  if (relative.empty()) return false;
+  if (relative.front() == '/' || relative.front() == '\\') return false;
+  if (relative.size() >= 2 && relative[1] == ':') return false;
+  std::size_t start = 0;
+  while (start <= relative.size()) {
+    const std::size_t end = relative.find_first_of("/\\", start);
+    const std::string segment = end == std::string::npos
+                                  ? relative.substr(start)
+                                  : relative.substr(start, end - start);
+    if (segment == "..") return false;
+    if (end == std::string::npos) break;
+    start = end + 1;
+  }
+  return true;
+}
 std::string book_of(const std::string& relative) {
   const std::size_t slash = relative.find('/');
   return slash == std::string::npos ? relative : relative.substr(0, slash);
@@ -171,7 +187,8 @@ bool plan_install(const std::string& target, const SkillAsset& asset, bool force
   std::vector<std::string> books;
   for (const SkillFile& file : plan.writes) {
     const std::string book = book_of(file.relative);
-    if (book.empty() || book == file.relative) {
+    if (!safe_relative_path(file.relative) || book.empty() || book == ".." ||
+        book == file.relative) {
       error = "skill asset declares an out-of-scope path: " + file.relative;
       return false;
     }
@@ -191,6 +208,10 @@ bool plan_install(const std::string& target, const SkillAsset& asset, bool force
     plan.has_old_version = true;
     plan.old_version = manifest.version;
     for (const std::string& relative : manifest.files) {
+      if (!safe_relative_path(relative)) {
+        error = "installed manifest declares an out-of-scope path: " + relative;
+        return false;
+      }
       const bool desired = std::any_of(plan.writes.begin(), plan.writes.end(),
                                        [&relative](const SkillFile& file) { return file.relative == relative; });
       if (!desired) plan.deletes.push_back(relative);
@@ -201,6 +222,10 @@ bool plan_install(const std::string& target, const SkillAsset& asset, bool force
     std::string walk_error;
     walk_markdown(gda::cli::platform::path_join(target, book), book, found, walk_error);
     for (const std::string& relative : found) {
+      if (!safe_relative_path(relative)) {
+        error = "installed skills declare an out-of-scope path: " + relative;
+        return false;
+      }
       const bool desired = std::any_of(plan.writes.begin(), plan.writes.end(),
                                        [&relative](const SkillFile& file) { return file.relative == relative; });
       if (desired) continue;
@@ -225,6 +250,18 @@ bool plan_install(const std::string& target, const SkillAsset& asset, bool force
 }
 
 bool apply_install(const InstallPlan& plan, const SkillAsset& asset, InstallResult& result) {
+  for (const SkillFile& file : plan.writes) {
+    if (!safe_relative_path(file.relative)) {
+      result.error = "refusing to write out-of-scope path: " + file.relative;
+      return false;
+    }
+  }
+  for (const std::string& relative : plan.deletes) {
+    if (!safe_relative_path(relative)) {
+      result.error = "refusing to delete out-of-scope path: " + relative;
+      return false;
+    }
+  }
   result = InstallResult();
   std::string error;
   if (!gda::cli::platform::fs_make_directories(plan.target, error)) {

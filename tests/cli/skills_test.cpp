@@ -136,3 +136,30 @@ TEST_F(SkillsTest, PrunesRetiredBooksOnlyWhenAsked) {
   ASSERT_EQ(pruned_result.retired_removed.size(), 1u);
   EXPECT_EQ(pruned_result.retired_removed[0], "game-develop-autopilot-tools");
 }
+
+TEST_F(SkillsTest, AssetPathTraversalRejected) {
+  SkillAsset asset;
+  asset.version = "0.4.0";
+  asset.files.push_back(SkillFile{"../../evil.md", "x"});
+  const std::string target = gda::cli::platform::path_join(root_, "installed");
+  InstallPlan plan;
+  std::string error;
+  EXPECT_FALSE(plan_install(target, asset, false, false, plan, error));
+  EXPECT_NE(error.find("out-of-scope"), std::string::npos);
+}
+
+TEST_F(SkillsTest, ManifestPathTraversalRejected) {
+  const std::string target = gda::cli::platform::path_join(root_, "installed");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(target, error)) << error;
+  const std::string manifest_text =
+      "{\"schema_version\":1,\"version\":\"0.4.0\",\"content_digest\":\"x\","
+      "\"tree_digest\":\"y\",\"files\":[\"../../evil.md\"],\"installed_at\":\"\"}";
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(manifest_path(target), manifest_text, error)) << error;
+  SkillAsset asset;
+  asset.version = "0.4.0";
+  asset.files.push_back(SkillFile{"gda-bootstrap/SKILL.md", "x"});
+  InstallPlan plan;
+  EXPECT_FALSE(plan_install(target, asset, false, false, plan, error));
+  EXPECT_NE(error.find("out-of-scope"), std::string::npos);
+}
