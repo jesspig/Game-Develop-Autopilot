@@ -70,6 +70,7 @@ class ApplyTest : public ::testing::Test {
     value.source = source_;
     value.target = target_;
     value.expected_version = expected;
+    value.expected_sha256 = read_hex(source_);
     return value;
   }
 
@@ -79,6 +80,20 @@ class ApplyTest : public ::testing::Test {
   std::string source_;
 };
 
+
+TEST_F(ApplyTest, RejectsSourceShaMismatch) {
+  ApplyFlags bad = flags("4.7");
+  bad.expected_sha256 = read_hex(target_);
+  const std::string before = read_hex(target_);
+  EXPECT_EQ(gda::cli::services::update::apply_update(bad, plugin_root_, target_, 0), 2);
+  EXPECT_EQ(read_hex(target_), before);
+}
+
+TEST_F(ApplyTest, RejectsMissingExpectedSha) {
+  ApplyFlags missing = flags("4.7");
+  missing.expected_sha256.clear();
+  EXPECT_EQ(gda::cli::services::update::apply_update(missing, plugin_root_, target_, 0), 2);
+}
 }  // namespace
 
 TEST_F(ApplyTest, ReplacesTheBinaryAndVerifiesTheVersion) {
