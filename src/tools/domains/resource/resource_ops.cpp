@@ -895,6 +895,24 @@ godot_autopilot::util::JsonValue handle_save(const godot_autopilot::util::JsonVa
     return util::error_detail("path rejected", "dest_path", dest_error,
                               "save only inside the res:// project namespace");
   dest_path = normalized_dest_path;
+  {
+    const bool dest_existed = godot::FileAccess::file_exists(
+        godot::String(dest_path.c_str()));
+    const auto *overwrite_p = args.Find("overwrite");
+    const bool overwrite = overwrite_p != nullptr && overwrite_p->IsBool() &&
+                             overwrite_p->GetBool();
+    const auto *confirm_p = args.Find("confirm");
+    const bool confirm_save = confirm_p != nullptr && confirm_p->IsBool() &&
+                                confirm_p->GetBool();
+    if (dest_existed && dest_path != path && !(overwrite && confirm_save)) {
+      godot_autopilot::util::JsonValue e = util::error_json(
+          "destination already exists: " + dest_path +
+          " - pass overwrite=true and confirm=true to replace it");
+      e["code"] = godot_autopilot::util::JsonValue("file_exists");
+      e["path"] = godot_autopilot::util::JsonValue(dest_path);
+      return e;
+    }
+  }
 
   int flags = 0;
   auto *fl = args.Find("flags");
@@ -1006,9 +1024,7 @@ godot_autopilot::util::JsonValue handle_save(const godot_autopilot::util::JsonVa
       static_cast<godot::BitField<godot::ResourceSaver::SaverFlags>>(flags));
   if (err != godot::Error::OK)
     return util::engine_error_json(static_cast<int64_t>(err), "resource_save");
-  if (err == godot::OK) {
-    sync_editor_and_uid_after_save(path, dest_path);
-  }
+
   bool verified = false;
   if (err == godot::OK) {
     auto *loader = godot::ResourceLoader::get_singleton();
@@ -1032,6 +1048,9 @@ godot_autopilot::util::JsonValue handle_save(const godot_autopilot::util::JsonVa
     details["io_error"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(err));
     e["structured_error"] = std::move(details);
     return e;
+  }
+  if (err == godot::OK && verified) {
+    sync_editor_and_uid_after_save(path, dest_path);
   }
   if (err == godot::OK && verified && has_oid) {
     const std::vector<std::string> preserved_names =

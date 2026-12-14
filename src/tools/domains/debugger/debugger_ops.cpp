@@ -659,15 +659,24 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
   std::string msg = p_message.utf8().ptr();
 
   if (msg == std::string(godot_autopilot::GDA_MSG_READY)) {
-    bool scene_ready = true;
+    bool scene_ready = false;
+    godot_autopilot::util::JsonValue ready_body;
+    bool have_ready_body = false;
     if (p_data.size() >= 1) {
       const std::string ready_text =
           std::string(godot::String(p_data[0]).utf8().ptr());
-      const godot_autopilot::util::JsonValue ready_body = godot_autopilot::util::JsonValue::Parse(ready_text);
-      if (const godot_autopilot::util::JsonValue *flag =
-              ready_body.Find(godot_autopilot::GDA_FIELD_SCENE_READY)) {
-        if (flag->IsBool()) {
-          scene_ready = flag->GetBool();
+      try {
+        ready_body = godot_autopilot::util::JsonValue::Parse(ready_text);
+        have_ready_body = ready_body.IsObject();
+      } catch (...) {
+        have_ready_body = false;
+      }
+      if (have_ready_body) {
+        if (const godot_autopilot::util::JsonValue *flag =
+                ready_body.Find(godot_autopilot::GDA_FIELD_SCENE_READY)) {
+          if (flag->IsBool()) {
+            scene_ready = flag->GetBool();
+          }
         }
       }
     }
@@ -683,9 +692,7 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
       entry.extension_responded = true;
       entry.ready = true;
       entry.scene_ready = scene_ready;
-      if (p_data.size() >= 1) {
-        const godot_autopilot::util::JsonValue ready_body =
-            godot_autopilot::util::JsonValue::Parse(util::to_std(godot::String(p_data[0])));
+      if (have_ready_body) {
         if (const godot_autopilot::util::JsonValue *bridge =
                 ready_body.Find(std::string("csharp_bridge"))) {
           if (bridge->IsString())

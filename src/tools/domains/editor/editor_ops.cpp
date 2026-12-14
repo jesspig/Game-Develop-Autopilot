@@ -769,6 +769,16 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
       return e;
     }
   }
+  {
+    const util::ProjectPath checked =
+        util::normalize_project_path(scene_path, false, false);
+    if (!checked.valid())
+      return util::error_detail("path rejected", "scene_path", checked.error,
+                                "use a res:// path below the project root");
+    scene_path = checked.value;
+  }
+  if (!scene_safety::is_scene_file(scene_path))
+    return util::error_json("parameter 'scene_path' must end with .tscn or .scn");
   godot::String target_path(scene_path.c_str());
   godot::PackedStringArray open_scenes = editor->get_open_scenes();
   bool is_open = false;
@@ -815,6 +825,17 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
       arr.PushBack(godot_autopilot::util::JsonValue(util::to_std(unsaved[i])));
     e["unsaved_scenes"] = std::move(arr);
     return e;
+  }
+  if (target_unsaved) {
+    auto *current_root = editor->get_edited_scene_root();
+    const bool target_is_current =
+        current_root != nullptr &&
+        same_scene_path(current_root->get_scene_file_path(), target_path);
+    if (!target_is_current) {
+      return util::error_json(
+          "cannot snapshot unsaved non-current scene: " + scene_path +
+          " - save it first, or reload the current scene");
+    }
   }
   std::string snapshot_path;
   std::string snapshot_error;
@@ -865,6 +886,9 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
         }
       }
     }
+  }
+  if (target_unsaved && !snapshot_error.empty()) {
+    return util::error_json("snapshot failed, reload aborted: " + snapshot_error);
   }
   editor->reload_scene_from_path(target_path);
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -1179,9 +1203,31 @@ godot_autopilot::util::JsonValue handle_set_main_scene(const godot_autopilot::ut
     e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
     return e;
   }
+  {
+    const util::ProjectPath checked =
+        util::normalize_project_path(path, false, false);
+    if (!checked.valid())
+      return util::error_detail("path rejected", "path", checked.error,
+                                "use a res:// path below the project root");
+    path = checked.value;
+  }
+  if (!scene_safety::is_scene_file(path))
+    return util::error_json("parameter 'path' must end with .tscn or .scn");
+  if (!godot::FileAccess::file_exists(
+          godot::String::utf8(path.c_str())))
+    return util::error_json("main scene does not exist: " + path);
   ps->set_setting("application/run/main_scene",
                   godot::Variant(godot::String(path.c_str())));
-  ps->save();
+  const godot::Error save_err = ps->save();
+  if (save_err != godot::OK) {
+    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    e["error"] = godot_autopilot::util::JsonValue(
+        "project settings save failed (error code " +
+        std::to_string(static_cast<int64_t>(save_err)) + ")");
+    e["error_code"] =
+        godot_autopilot::util::JsonValue(static_cast<int64_t>(save_err));
+    return e;
+  }
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
   r["result"] = godot_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -1603,6 +1649,16 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
     return e;
   }
   std::string path = pp->GetString();
+  {
+    const util::ProjectPath checked =
+        util::normalize_project_path(path, false, false);
+    if (!checked.valid())
+      return util::error_detail("path rejected", "path", checked.error,
+                                "use a res:// path below the project root");
+    path = checked.value;
+  }
+  if (!scene_safety::is_scene_file(path))
+    return util::error_json("parameter 'path' must end with .tscn or .scn");
   bool reload_if_open = false;
   auto *reload_p = args.Find("reload_if_open");
   if (reload_p) {

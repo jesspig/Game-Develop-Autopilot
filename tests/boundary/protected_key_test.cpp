@@ -16,7 +16,11 @@ TEST(ProtectedKeyTest, CaseVariantsProtected) {
   EXPECT_TRUE(setting_key_is_protected("AuToLoAd/Player"));
 }
 
+TEST(ProtectedKeyTest, MainSceneKeyProtected) {
+  EXPECT_TRUE(setting_key_is_protected("application/run/main_scene"));
+}
+
 TEST(ProtectedKeyTest, UnrelatedKeysNotProtected) {
-  EXPECT_FALSE(setting_key_is_protected("application/run/main_scene"));
+  EXPECT_FALSE(setting_key_is_protected("application/config/name"));
   EXPECT_FALSE(setting_key_is_protected("autoload"));
 }

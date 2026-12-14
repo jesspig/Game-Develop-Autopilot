@@ -31,7 +31,8 @@ namespace config_ops {
 
 namespace {
 
-constexpr const char *kProtectedSettingPrefixes[] = {"autoload/"};
+constexpr const char *kProtectedSettingPrefixes[] = {
+    "autoload/", "application/run/main_scene"};
 
 bool canonicalize_viewport_key(std::string &key) {
   const std::string prefix = "display/window/size/";

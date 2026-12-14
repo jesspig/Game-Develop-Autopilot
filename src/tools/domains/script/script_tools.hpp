@@ -18,6 +18,7 @@ namespace {
 const std::vector<ParamSpec> kExecuteScriptParams = {
     {"expression", "string", "GDScript expression or code to execute; a single expression auto-returns its value. Pass exactly one of expression or source_code (aliases — providing both is rejected)", false},
     {"source_code", "string", "Alias of expression: GDScript code to execute in the editor process; a single expression auto-returns its value. Pass exactly one of expression or source_code (aliases — providing both is rejected)", false},
+    {"timeout_ms", "integer", "Execution timeout in milliseconds (default 5000, clamped to the long-blocking budget); on expiry returns an exec timeout error instead of blocking the editor indefinitely", false},
 };
 
 const std::vector<ParamSpec> kCreateScriptParams = {
@@ -78,11 +79,11 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   v.reserve(10);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("execute_script")
-      .desc("Execute arbitrary GDScript synchronously in the editor process. Pass the code as either expression or source_code — they are aliases, pass exactly one; providing both is rejected with invalid parameter, and providing neither reports missing required parameter: expression or source_code. Single-expression input returns its value automatically, while multi-line code needs an explicit return statement; this auto-return is editor-side only — execute_game_script never auto-returns a single bare expression and needs an explicit return for a value. print() output appears in the output field, errors in the errors field. Compilation errors include line mapping and the wrapped source. There is no timeout — long code blocks the editor. The environment exposes SceneRoot (edited scene root) for node access; for the running game process use execute_game_script instead.")
+      .desc("Execute arbitrary GDScript synchronously in the editor process. Pass the code as either expression or source_code — they are aliases, pass exactly one; providing both is rejected with invalid parameter, and providing neither reports missing required parameter: expression or source_code. Single-expression input returns its value automatically, while multi-line code needs an explicit return statement; this auto-return is editor-side only — execute_game_script never auto-returns a single bare expression and needs an explicit return for a value. print() output appears in the output field, errors in the errors field. Compilation errors include line mapping and the wrapped source. Execution is bounded by timeout_ms (default 5000, clamped to the long-blocking budget); on expiry it returns an exec timeout error, though a single native call cannot be interrupted. The environment exposes SceneRoot (edited scene root) for node access; for the running game process use execute_game_script instead.")
       .category("Scripts")
       .tags({"script", "execute", "gdscript"})
       .side_effect(SideEffect::CodeExecute)
-      .flags(tool_flags::kNone)
+      .flags(tool_flags::kLongBlocking)
       .params(kExecuteScriptParams)
       .handler(script_ops::handle_execute_gdscript)
       .build()));

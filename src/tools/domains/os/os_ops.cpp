@@ -315,6 +315,13 @@ JV handle_os_create_process(const JV &args) {
   }
 
   int32_t pid = os->create_process(godot::String(path.c_str()), ps_args);
+  if (pid <= 0) {
+    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    e["error"] = godot_autopilot::util::JsonValue(
+        "failed to create process: " + path);
+    e["path"] = godot_autopilot::util::JsonValue(path);
+    return e;
+  }
 
   JV r(JV::object_tag);
   r["result"] = JV(static_cast<int64_t>(pid));

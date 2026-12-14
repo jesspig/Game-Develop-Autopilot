@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "source": "ctest --preset debug -N",
-  "total": 1541,
+  "total": 1542,
   "layers": {
-    "boundary": 386,
+    "boundary": 387,
     "cli_contract": 9,
     "cli_unit": 147,
     "gcp_contract": 20,
@@ -12,6 +12,6 @@
     "unit": 844
   },
   "groups": {
-    "unit|boundary": 1230
+    "unit|boundary": 1231
   }
 }

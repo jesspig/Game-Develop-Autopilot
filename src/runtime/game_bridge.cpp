@@ -1996,6 +1996,16 @@ JV op_tween_create(const JV &params) {
       tween->kill();
     return error_result(message);
   };
+  if (auto *trans_v = params.Find("trans"); trans_v &&
+      (!trans_v->IsInt() || trans_v->GetInt() < 0 || trans_v->GetInt() > 10))
+    return error_result("tween trans must be an integer between 0 and 10");
+  if (auto *ease_v = params.Find("ease"); ease_v &&
+      (!ease_v->IsInt() || ease_v->GetInt() < 0 || ease_v->GetInt() > 3))
+    return error_result("tween ease must be an integer between 0 and 3");
+  if (auto *loops_v = params.Find("loops"); loops_v &&
+      (!loops_v->IsInt() || loops_v->GetInt() < 0 ||
+       loops_v->GetInt() > 2147483647))
+    return error_result("tween loops must be a non-negative integer");
   if (const JV *trans = params.Find("trans"))
     tween->set_trans(
         static_cast<godot::Tween::TransitionType>(trans->GetInt()));
@@ -2196,6 +2206,7 @@ public:
     }
 
     JV body;
+    try {
     if (op == GDA_OP_STATUS) {
       body = op_status();
     } else if (op == GDA_OP_PING) {
@@ -2243,6 +2254,11 @@ public:
       body = op_tween_list(params);
     } else {
       body = error_result("unknown op: " + op);
+    }
+    } catch (const std::exception &error) {
+      body = error_result(std::string("game bridge internal error: ") + error.what());
+    } catch (...) {
+      body = error_result("game bridge internal error");
     }
 
     if (body.Contains("error")) {

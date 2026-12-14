@@ -70,7 +70,7 @@ std::string unknown_field(const JV &value,
   return {};
 }
 
-std::string inject_step(const JV &step);
+std::string inject_step(const JV &step, int64_t request_id = 0);
 
 class GameBridgeInputWatcher : public godot::Node {
   GDCLASS(GameBridgeInputWatcher, godot::Node)
@@ -200,6 +200,7 @@ class GameBridgeDelayedRelease : public godot::Node {
   bool keep_pressed_ = false;
   uint64_t start_physics_frame_ = 0;
   int64_t duration_frames_ = 0;
+  int64_t cancel_request_id_ = 0;
 
 protected:
   static void _bind_methods() {}
@@ -230,11 +231,26 @@ public:
     set_physics_process(true);
   }
 
+  void set_cancel_request_id(int64_t request_id) {
+    cancel_request_id_ = request_id;
+  }
+
+  void force_release() {
+    if (cancel_request_id_ > 0) {
+      unregister_cancel_handler(cancel_request_id_);
+    }
+    do_release();
+    queue_free();
+  }
+
   void _physics_process(double delta) override {
     (void)delta;
     if (godot::Engine::get_singleton()->get_physics_frames() -
             start_physics_frame_ >=
         static_cast<uint64_t>(duration_frames_)) {
+      if (cancel_request_id_ > 0) {
+        unregister_cancel_handler(cancel_request_id_);
+      }
       do_release();
       queue_free();
     } else if (keep_pressed_) {
@@ -263,11 +279,32 @@ private:
 void schedule_release(const std::string &type, const godot::Key &key,
                       int64_t button_index, const godot::Vector2 &position,
                       bool has_position, const godot::StringName &action,
-                      bool mode_api, int64_t duration_ms, bool keep_pressed) {
+                      bool mode_api, int64_t duration_ms, bool keep_pressed,
+                      int64_t request_id = 0) {
   GameBridgeDelayedRelease *release = memnew(GameBridgeDelayedRelease);
   int type_code = (type == "key") ? 0 : (type == "mouse_button") ? 1 : 2;
+  std::string node_name;
+  if (request_id > 0) {
+    node_name = "GDA_HeldRelease_" + std::to_string(request_id);
+    release->set_name(godot::StringName(node_name.c_str()));
+    release->set_cancel_request_id(request_id);
+  }
   release->setup(type_code, key, button_index, position, has_position, action,
                  mode_api, duration_ms / 1000.0, keep_pressed);
+  if (request_id > 0) {
+    register_cancel_handler(request_id, [node_name]() {
+      godot::SceneTree *tree = godot::SceneTree::get_singleton();
+      if (tree == nullptr || tree->get_root() == nullptr) {
+        return;
+      }
+      godot::Node *found = tree->get_root()->get_node_or_null(
+          godot::NodePath(godot::String(node_name.c_str())));
+      auto *held = godot::Object::cast_to<GameBridgeDelayedRelease>(found);
+      if (held != nullptr) {
+        held->force_release();
+      }
+    });
+  }
 }
 
 class GameBridgeClickPair : public godot::Node {
@@ -501,7 +538,7 @@ std::string step_type(const JV &step) {
   return "";
 }
 
-std::string inject_step(const JV &step) {
+std::string inject_step(const JV &step, int64_t request_id) {
   std::string type = step_type(step);
   if (type.empty()) {
     return "input requires kind "
@@ -682,7 +719,7 @@ std::string inject_step(const JV &step) {
 
   if (pressed && duration_ms > 0 && !release_type.empty()) {
     schedule_release(release_type, key, button_index, pos, has_pos, action,
-                     mode_api, duration_ms, keep_pressed);
+                     mode_api, duration_ms, keep_pressed, request_id);
   }
   return "";
 }
@@ -874,8 +911,8 @@ JV op_input(const JV &params, int64_t request_id) {
       double_click && !double_click->IsBool())
     return error_result("input double_click must be a boolean");
   if (auto *duration = params.Find("duration_ms"); duration &&
-      (!duration->IsInt() || duration->GetInt() < 0))
-    return error_result("input duration_ms must be a non-negative integer");
+      (!duration->IsInt() || duration->GetInt() < 0 || duration->GetInt() > GDA_SEQUENCE_MAX_STEP_MS))
+    return error_result("input duration_ms must be an integer between 0 and 1000");
   if (auto *mode = params.Find("mode"); mode &&
       (!mode->IsString() || (mode->GetString() != "event" &&
                              mode->GetString() != "api" && mode->GetString() != "hold")))
@@ -901,7 +938,7 @@ JV op_input(const JV &params, int64_t request_id) {
     if (!extract_vec2(*relative, relative_value))
       return error_result("input relative must contain numeric x and y");
   }
-  std::string step_err = inject_step(params);
+  std::string step_err = inject_step(params, request_id);
   if (!step_err.empty())
     return error_result(step_err);
 
