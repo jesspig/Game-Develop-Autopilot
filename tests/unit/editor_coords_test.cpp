@@ -97,6 +97,22 @@ TEST(EditorCoordsTest, ScaleSizeThenFitWithinCapsLongestSide) {
   EXPECT_EQ(480, small.height);
 }
 
+TEST(EditorCoordsTest, PlanCaptureSizeScalesThenFitsWithinCap) {
+  const ImageSize planned = plan_capture_size(ImageSize{1920, 1080}, 8, 4096);
+  EXPECT_EQ(4096, planned.width);
+  EXPECT_EQ(2304, planned.height);
+}
+
+TEST(EditorCoordsTest, PlanCaptureSizeExceedsCapWithoutFit) {
+  const ImageSize planned = plan_capture_size(ImageSize{1920, 1080}, 8, 0);
+  EXPECT_EQ(15360, planned.width);
+  EXPECT_GT(planned.width, 4096);
+}
+
+TEST(EditorCoordsTest, PlanCaptureSizeInvalidScaleReturnsZero) {
+  EXPECT_EQ(0, plan_capture_size(ImageSize{640, 480}, 9, 0).width);
+}
+
 TEST(EditorCoordsTest, DiffSampleIdenticalImages) {
   const std::vector<uint8_t> a = solid_image(4, 4, 3, 100);
   const std::vector<uint8_t> b = solid_image(4, 4, 3, 100);

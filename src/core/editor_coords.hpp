@@ -19,6 +19,7 @@ godot::Vector2 viewport_rect_center_to_window(const godot::Transform2D &screen_t
 struct ImageSize { int width = 0; int height = 0; };
 ImageSize fit_within(ImageSize src, int max_dimension);
 ImageSize scale_size(ImageSize src, int scale);
+ImageSize plan_capture_size(ImageSize src, int scale, int max_dimension);
 
 struct Rect { double x = 0.0; double y = 0.0; double w = 0.0; double h = 0.0; };
 struct DiffResult { bool comparable = false; double changed_ratio = 0.0; bool has_bbox = false; Rect bbox{}; };

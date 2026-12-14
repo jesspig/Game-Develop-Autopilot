@@ -14,6 +14,7 @@ struct ApplyFlags {
   std::string source;
   std::string target;
   std::string expected_version;
+  std::string expected_sha256;
   std::string log_path;
   std::int64_t parent_pid = 0;
   bool skip_verify = false;

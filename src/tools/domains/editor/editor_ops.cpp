@@ -657,6 +657,20 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
                                     generated_path);
       const editor_ops_detail::FileStamp before =
           editor_ops_detail::file_stamp(generated_path);
+      if (before.exists) {
+        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        e["error"] =
+            godot_autopilot::util::JsonValue(
+                "refusing to overwrite existing scene \"" + generated_path +
+                "\" - use save_editor_scene_as with an explicit path");
+        e["path"] = godot_autopilot::util::JsonValue(generated_path);
+        e["code"] = godot_autopilot::util::JsonValue("file_exists");
+        LogSystem::instance().log(LogLevel::Error, LogCategory::Tools,
+                                  "save_editor_scene refused to overwrite " +
+                                      generated_path);
+        return e;
+      }
+
       editor->save_scene_as(godot::String(generated_path.c_str()));
       const editor_ops_detail::FileStamp after =
           editor_ops_detail::file_stamp(generated_path);

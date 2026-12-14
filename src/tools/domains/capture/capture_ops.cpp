@@ -955,42 +955,31 @@ godot_autopilot::util::JsonValue handle_capture_viewport(const godot_autopilot::
   int final_width = img->get_width();
   int final_height = img->get_height();
   bool scaled = false;
-  if (scale > 1) {
-    const coords::ImageSize scaled_size = coords::scale_size(
-        coords::ImageSize{final_width, final_height},
-        static_cast<int>(scale));
-    if (scaled_size.width <= 0 || scaled_size.height <= 0) {
-      return capture_limit_error(
-          "capture_dimensions_exceeded",
-          "scaled capture exceeds the image pixel limit (" +
-              std::to_string(final_width) + "x" + std::to_string(final_height) +
-              " x" + std::to_string(scale) + ")");
-    }
-    img->resize(scaled_size.width, scaled_size.height,
-                godot::Image::INTERPOLATE_NEAREST);
-    final_width = scaled_size.width;
-    final_height = scaled_size.height;
-    scaled = true;
+  coords::ImageSize planned_size = coords::plan_capture_size(
+      coords::ImageSize{final_width, final_height}, scale > 1 ? static_cast<int>(scale) : 1, static_cast<int>(max_dimension));
+  if (scale > 1 &&
+      (planned_size.width <= 0 || planned_size.height <= 0)) {
+    return capture_limit_error(
+        "capture_dimensions_exceeded",
+        "scaled capture exceeds the image pixel limit (" +
+            std::to_string(final_width) + "x" + std::to_string(final_height) +
+            " x" + std::to_string(scale > 1 ? static_cast<int>(scale) : 1) + ")");
   }
-  if (max_dimension > 0) {
-    const coords::ImageSize fitted =
-        coords::fit_within(coords::ImageSize{final_width, final_height},
-                           static_cast<int>(max_dimension));
-    if (fitted.width != final_width || fitted.height != final_height) {
-      img->resize(fitted.width, fitted.height,
-                  godot::Image::INTERPOLATE_BILINEAR);
-      final_width = fitted.width;
-      final_height = fitted.height;
-      scaled = true;
-    }
-  }
-
-  if (final_width > GDA_CAPTURE_MAX_DIMENSION ||
-      final_height > GDA_CAPTURE_MAX_DIMENSION) {
+  if (planned_size.width > GDA_CAPTURE_MAX_DIMENSION ||
+      planned_size.height > GDA_CAPTURE_MAX_DIMENSION) {
     return capture_limit_error(
         "capture_dimensions_exceeded",
         "viewport dimensions exceed the capture limit of " +
             std::to_string(GDA_CAPTURE_MAX_DIMENSION) + " pixels per side");
+  }
+  if (planned_size.width != final_width ||
+      planned_size.height != final_height) {
+    img->resize(planned_size.width, planned_size.height,
+                scale > 1 ? godot::Image::INTERPOLATE_NEAREST
+                          : godot::Image::INTERPOLATE_BILINEAR);
+    final_width = planned_size.width;
+    final_height = planned_size.height;
+    scaled = true;
   }
 
   std::vector<editor_ui_ops::Element> annotate_elements;

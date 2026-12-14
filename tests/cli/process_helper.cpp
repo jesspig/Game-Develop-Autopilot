@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
   }
   const std::string mode(argv[1]);
   if (mode == "--version") {
-    std::fputs("4.7.stable.official.helper\n", stdout);
+    std::fputs("{\"ok\":true,\"data\":{\"version\":\"4.7\"}}\n", stdout);
     std::fflush(stdout);
     return 0;
   }

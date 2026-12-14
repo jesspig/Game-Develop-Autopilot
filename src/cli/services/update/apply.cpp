@@ -7,6 +7,7 @@
 
 #include <version.hpp>
 
+#include "model/json_parse.hpp"
 #include "model/json_value.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
@@ -85,20 +86,76 @@ bool wait_for_parent(std::int64_t parent_pid) {
   return true;
 }
 
+std::string strip_version_prefix(std::string value) {
+  if (!value.empty() && value.front() == 'v') value.erase(value.begin());
+  return value;
+}
+
+std::string lower_ascii(std::string value) {
+  for (char& ch : value) {
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+  }
+  return value;
+}
+
+bool capture_version_output(const std::string& path, std::string& output, std::string& error) {
+  const std::string directory = gda::cli::platform::path_parent(path);
+  const std::string stamp = std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                            std::to_string(gda::cli::platform::clock_now_millis());
+  const std::string log_path =
+      gda::cli::platform::path_join(directory, ".gda-version-" + stamp + ".out");
+  gda::cli::platform::ProcessLaunch launch;
+  launch.executable = path;
+  launch.arguments = {"--version"};
+  launch.log_path = log_path;
+  const gda::cli::platform::ProcessStart started = gda::cli::platform::process_launch(launch);
+  if (!started.started) {
+    error = started.error;
+    return false;
+  }
+  int exit_code = -1;
+  if (!gda::cli::platform::process_wait_for(started.pid, 30000, exit_code)) {
+    gda::cli::platform::process_terminate(started.pid, false);
+    error = "timed out waiting for --version";
+    return false;
+  }
+  if (exit_code != 0) {
+    error = "updated binary --version exited with code " + std::to_string(exit_code);
+    return false;
+  }
+  if (!gda::cli::platform::fs_read_file(log_path, output, error)) {
+    return false;
+  }
+  std::string ignored;
+  gda::cli::platform::fs_remove_file(log_path, ignored);
+  return true;
+}
+
 bool verify_binary(const std::string& path, const std::string& expected, std::string& error) {
-  gda::cli::services::docs::ApiHeader version;
-  if (!gda::cli::services::docs::read_godot_version(path, version, error)) {
+  std::string output;
+  if (!capture_version_output(path, output, error)) {
     error = "updated binary failed --version: " + error;
     return false;
   }
-  const std::string reported = version.has_full_name ? version.full_name : std::to_string(version.major);
-  if (reported.find(expected) == std::string::npos) {
+  JsonValue document;
+  std::string parse_error;
+  if (!gda::cli::model::parse_json(output, document, parse_error)) {
+    error = "updated binary --version output is not a JSON envelope: " + parse_error;
+    return false;
+  }
+  const JsonValue* data = document.find("data");
+  const JsonValue* version = data != nullptr ? data->find("version") : nullptr;
+  if (version == nullptr || !version->is_string()) {
+    error = "updated binary --version output has no data.version";
+    return false;
+  }
+  const std::string reported = strip_version_prefix(version->as_string());
+  if (reported != strip_version_prefix(expected)) {
     error = "updated binary reports '" + reported + "', expected " + expected;
     return false;
   }
   return true;
 }
-
 }  // namespace
 
 std::string update_result_path(const std::string& plugin_root) {
@@ -125,6 +182,7 @@ bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, st
     if (value("--source", out.source)) continue;
     if (value("--target", out.target)) continue;
     if (value("--expected-version", out.expected_version)) continue;
+    if (value("--expected-sha256", out.expected_sha256)) continue;
     if (value("--log", out.log_path)) continue;
     std::string parent;
     if (value("--parent-pid", parent)) {
@@ -190,10 +248,11 @@ int cleanup_stale_new_files(const std::string& target) {
 int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
                  const std::string& current_executable, std::int64_t parent_pid) {
   const std::int64_t effective_parent = parent_pid > 0 ? parent_pid : flags.parent_pid;
-  if (flags.source.empty() || flags.target.empty() || flags.expected_version.empty()) {
+  if (flags.source.empty() || flags.target.empty() || flags.expected_version.empty() ||
+      flags.expected_sha256.empty()) {
     write_result(plugin_root,
-                 result_document(false, false, "", "apply-update requires --source, --target, and "
-                                                   "--expected-version",
+                 result_document(false, false, "", "apply-update requires --source, --target, --expected-version, and "
+                                                   "--expected-sha256",
                                  flags.expected_version));
     return 2;
   }
@@ -227,8 +286,23 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
   std::string error;
   std::string bytes;
   if (!gda::cli::platform::fs_make_directories(directory, error) ||
-      !gda::cli::platform::fs_read_file(flags.source, bytes, error) ||
-      !gda::cli::platform::fs_write_file(temp, bytes, error) ||
+      !gda::cli::platform::fs_read_file(flags.source, bytes, error)) {
+    write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
+    return 1;
+  }
+  {
+    const std::string actual_sha = lower_ascii(gda::cli::services::crypto::sha256_hex(bytes));
+    const std::string expected_sha = lower_ascii(flags.expected_sha256);
+    const bool well_formed = expected_sha.size() == 64 &&
+        expected_sha.find_first_not_of("0123456789abcdef") == std::string::npos;
+    if (!well_formed || actual_sha != expected_sha) {
+      write_result(plugin_root, result_document(false, false, "",
+                                               "source sha256 does not match --expected-sha256",
+                                               flags.expected_version));
+      return 2;
+    }
+  }
+  if (!gda::cli::platform::fs_write_file(temp, bytes, error) ||
       !gda::cli::platform::fs_make_executable(temp, error)) {
     write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
     return 1;
