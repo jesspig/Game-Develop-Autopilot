@@ -1,65 +1,45 @@
-# GDA (Game Develop Autopilot) 项目知识库
+---
+type: wiki
+title: "页面导航与维护规则"
+description: "本轮交付页面导航表与文档维护规则。"
+tags: [wiki, index]
+timestamp: 2026-12-15T00:20:20+08:00
+resource: []
+---
 
-本知识库与源码同步维护，所有事实以当前代码为准；数值以运行时统计为准。维护记录见 [log.md](log.md)。
+# 页面导航与维护规则
 
-## 页面索引
+## 交付页面导航
 
-| 页面 | 内容 | 对应代码 |
-|---|---|---|
-| [overview.md](overview.md) | 项目定位、整体架构、技术栈、目录结构、命名体系 | 全仓库 |
-| [build.md](build.md) | 构建/部署/打包流程、CMake 模块、产物清单、环境变量、CI/Release | `CMakeLists.txt`、`cmake/`、`devtools/`、`.github/workflows/` |
-| [gamejam.md](gamejam.md) | Game Jam 题库 v2、随机抽样、创意约束、intake 与项目创建、固定 e2e 沙盒、本地收藏 | `devtools/commands/jam.ts`、`devtools/data/gamejam/`、`devtools/templates/gamejam/` |
-| [tests.md](tests.md) | 测试体系（程序化四层 + Agent e2e）、守卫清单、数值核算总表 | `tests/` |
-| [engine-behavior-checklist.md](engine-behavior-checklist.md) | 引擎行为验收清单：D-01 蒸馏落点、A 类迁移对照表、e2e 抽查建议 | — |
-| [conventions.md](conventions.md) | 工程约定：命名、日志、错误模式、线程纪律、添加工具流程、守卫约定 | 全仓库 |
-| [agent_text_governance.md](agent_text_governance.md) | 面向代理文本治理：规则分类、代码化落点与实证结论（`AGENTS.md`、技能册、规格页） | `tests/guard/agent_text_guard.ts`、`AGENTS.md`、`.agents/skills/`、`skills/` |
-| [security_contract.md](security_contract.md) | T0 安全边界与并发契约：CLI 可信调用方、监听范围、高风险工具与 `--confirm`、主线程、队列生命周期、路径/响应大小边界 | `src/core/`、`src/tools/`、`src/main.cpp` |
-| [tool_base_design.md](tool_base_design.md) | ToolSpec 工具数据层与执行管线：SpecTool、dispatch 预算、Args 取参、动态工具、迁移规则与守卫 | `tool_spec.hpp`、`tool_args.hpp`、`tool_pipeline.hpp`、`dynamic_spec_store.hpp`、`autopilot_tools.{hpp,cpp}`、各域 `*_tools.hpp`、`register_all.cpp` |
-| [tool_surface_baseline.md](tool_surface_baseline.md) | 工具面最终基线：catalog、域文件、别名、schema、能力矩阵 | `devtools/commands/tool-audit.ts`、`tests/data/*.json` |
-| [tool_surface_conventions.md](tool_surface_conventions.md) | 工具面别名与 action 约定：隐藏别名、参数适配、结果投影、弃用字段、冲突与搜索排除 | `tool_spec.hpp`、`tool_registry.hpp`、`dispatch.cpp`、`tool_catalog.cpp` |
-| [tool_surface_report.md](tool_surface_report.md) | T-24 工具面压缩审计：前后对比、按域与副作用分布、未验证项 | `devtools/commands/tool-audit.ts`、`tests/data/*.json` |
-| [modules/core.md](modules/core.md) | 核心层：线程模型、端口、埋点门面、日志与本地持久化、配置常量、存储布局、遗留兼容 | `src/core/` |
-| [modules/game_monitor.md](modules/game_monitor.md) | 游戏运行时监视器：逐帧 JSONL、内置 59 项与自定义监控发现、会话调取与分析 | `src/core/observability/`、`src/cli/app/commands/composed_exec.cpp` |
-| [modules/entry_runtime.md](modules/entry_runtime.md) | 插件入口、运行时桥接、gda 协议 | `src/main.cpp`、`src/runtime/` |
-| [modules/ports.md](modules/ports.md) | 端口与实例登记：端点复用、解析优先级、实例登记与发现、控制面与实例端口分工 | `src/core/port_resolver.*`、`instance_registry.*`、`project_store.*`、`gda_home.*`、`src/cli/services/target/` |
-| [modules/tools_registry.md](modules/tools_registry.md) | 工具注册管线、meta/full 工具面、别名解析、元工具与动态工具、Tasks/Progress/MRTR/Skills、schema 统计、dispatch 预算 | `src/tools/`（register_all/dispatch/tool_catalog/tool_spec/tool_args/tool_pipeline/confirmation） |
-| [modules/tools_ops_a.md](modules/tools_ops_a.md) | 领域工具 A 组：场景/属性/输入/物理/导航/资源/脚本/配置/编辑器等域，action 表与旧名别名 | `src/tools/domains/*/*_ops.cpp` |
-| [modules/tools_ops_b.md](modules/tools_ops_b.md) | 领域工具 B 组：调试/显示/OS/运行时/音频/渲染/图像/网格/瓦片等域，action 表与旧名别名 | `src/tools/domains/*/*_ops.cpp` |
-| [modules/support.md](modules/support.md) | 编辑器 UI、技能书与工具库 | `src/ui/`、`src/util/`、`skills/` |
-| [modules/skills.md](modules/skills.md) | 技能卡与 references：目录结构、词数预算、构建管线、guard 规则、资源面、安装与 `--prune` | `skills/`、`src/cli/services/skills/`、`tests/guard/skills_guard.ts` |
-| [modules/cli.md](modules/cli.md) | CLI 载体（gda）：C++ 分层、命令表与契约、平台层、服务层、生命周期、测试门禁与已知限制 | `src/cli/`、`cmake/sources/cli_foundation.cmake` |
-| [plans/roadmap.md](plans/roadmap.md) | 竞品对齐路线图：竞品定位与 P0–P3 批次交付状态 | 全仓库 |
-| [.agents/skills/](../../.agents/skills/) | 项目级可执行技能：怎么做、何时停、做错的表现 | 全仓库流程与纪律 |
+本节清单即本轮交付的页面集合，共 21 页，页数以本节清单为准，各页正文措辞不在本节规定范围内。
 
-## 关键数值速查
+| 页面 |
+| --- |
+| [overview.md](overview.md) |
+| [index.md](index.md) |
+| [security_contract.md](security_contract.md) |
+| [build.md](build.md) |
+| [tests.md](tests.md) |
+| [conventions.md](conventions.md) |
+| [agent_text_governance.md](agent_text_governance.md) |
+| [tool_base_design.md](tool_base_design.md) |
+| [tool_surface_conventions.md](tool_surface_conventions.md) |
+| [tool_surface_baseline.md](tool_surface_baseline.md) |
+| [gamejam.md](gamejam.md) |
+| [modules/cli.md](modules/cli.md) |
+| [modules/skills.md](modules/skills.md) |
+| [modules/support.md](modules/support.md) |
+| [modules/core.md](modules/core.md) |
+| [modules/ports.md](modules/ports.md) |
+| [modules/entry_runtime.md](modules/entry_runtime.md) |
+| [modules/game_monitor.md](modules/game_monitor.md) |
+| [modules/tools_registry.md](modules/tools_registry.md) |
+| [modules/tools_ops_a.md](modules/tools_ops_a.md) |
+| [modules/tools_ops_b.md](modules/tools_ops_b.md) |
 
-全套数值（工具总数、schema 基线、单元/集成用例数、ctest 注册点、CLI 单测数等）的**唯一权威落点**是 [tests.md](tests.md) 的「数值核算总表」小节——本页不复制数值，避免两处并存漂移。
 
-## 维护入口
+## 数字与计数方法
 
-代码改动后：更新受影响页面 → 同步页头审计日期（仅带日期行的页面：overview / build / tests / security_contract / modules/tools_registry / modules/tools_ops_a / modules/support / modules/skills / modules/core / modules/cli；无日期头的页面不新增）→ 更新 frontmatter 的 `timestamp`（真实系统时间，ISO 8601）→ 重核数值（唯一口径为 [tests.md](tests.md) 的「数值核算总表」）→ 追加 `changelog/<YYYY-MM-DD>-log.md`（按小时记录；[log.md](log.md) 仅留最近 7 天）→ 按 [项目级技能](../../.agents/skills/) 的分工核对是否同步技能（见下「三层文档分工」）→ 需要时才改 [AGENTS.md](../../AGENTS.md)。
+规格中的每个数字都应可由其计数方法独立复算；更新数字时须同步更新计数方法，禁止手抄计数方法的结论而无方法记录，复算工具不在本节规定范围内。权威数据页可以写数值并注明计数方法，其余页面引用权威页数值，不复写计数结论。
 
-## 三层文档分工
 
-同一个知识只允许有一个权威落点，不得两处并存写详细版本；发现并存时把细节留在权威落点、其它位置改成引用。
-
-| 层 | 位置 | 承载 | 不承载 |
-|---|---|---|---|
-| 入口 | 根 `AGENTS.md` | 每次会话都必须在场的**最小**事实：命令、硬约束、分工规则、索引 | 架构细节、批次历史、计数、流程步骤 |
-| 事实 | `docs/wiki/`（本页为入口） | **陈述性事实**：架构、模块行为、数值口径（`tests.md` 数值核算总表为唯一权威）、已知坑与历史结论 | 可执行的分步流程、检查清单 |
-| 做法 | 根 `.agents/skills/*/SKILL.md` | **可执行指南**：流程步骤、决策判据、边界与反例、检查清单 | 易漂移的数值（改为指向 wiki 页）、一次性事实 |
-
-- 维护时机：完成功能 / 交付指南 / 提交前。**知识库自我迭代时必须顺带核对受影响的项目级技能**——事实变了而技能里的步骤或判据失效，属于本层未同步，比 wiki 漏更危险（技能会被当作行动依据）。
-- 技能与交付给 CLI 使用者的技能书不是一回事：后者以标准 Agent Skills 目录布局存于 `skills/`、由 skill_gen 构建期嵌入并渲染到当前打开工程的 `res://.agents/skills/game-develop-autopilot*`，教的是「怎么用这套工具」；前者存于 `.agents/skills/`、教的是「怎么改这个仓库」，两者按目录隔离，互不删除。
-- 归属不确定时按此判据：不写下来 agent 会做错动作 → 技能；写下来只是让人知道现状 → wiki；两者都不需要、但每次会话都要遵守 → `AGENTS.md`。
-
-## 编写规则
-
-- 语言简体中文；事实来源限本仓库代码、文档化行为与用户明确讨论结果，**禁止推测**。
-- 更新前以 `git diff HEAD` 核查实际变更范围（`git status` 的 CRLF 伪变更不作依据）；无法核实的论断标 `> [!todo] 待补充`，不要写成结论。
-- frontmatter 必含 `type`/`title`/`description`/`tags`/`timestamp`/`resource`，例外页仅 `index.md`、`log.md`、`changelog/*-log.md`。
-- 每页至少 1 条相对链接指向仓库内真实文件；`changelog/*` 是历史记录页，只保证「新增条目至少 1 条相对链接」，不回溯补链。
-- 只改受影响页；被取代的描述直接删除，不留「已废弃」「formerly」之类标记。
-- 不记录 git 工作树与远端状态（未提交 / 未推送 / 未打 tag）；它们随操作必然变化，不构成可复用知识，任何位置都不写。
-- 数值一律以运行时统计为准，口径以 [tests.md](tests.md) 的「数值核算总表」为准。
-- 各页的「与 AGENTS.md 对照」表属审计记录，其中引用的 AGENTS.md 条目是 **2026-09-25 精简前**的版本；现行 `AGENTS.md` 只保留最小入口内容，遇到此类表格按「历史结论」读、以当前源码与本页正文为准。

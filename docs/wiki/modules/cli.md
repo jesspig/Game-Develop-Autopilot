@@ -1,38 +1,86 @@
-# CLI 载体（`src/cli/`，命令 `gda`）
+---
+type: wiki
+title: "命令行载体契约"
+description: "命令行动词、引用维度、后端、退出码、清单与全局选项的契约说明"
+tags: [cli, contract]
+timestamp: 2026-12-15T00:20:20+08:00
+resource: docs/wiki/modules/cli.md
+---
 
-> 本节描述 0.4.0 起的组合式命令面。CLI 是零依赖 C++17 单可执行文件，通过 `--backend` 选择目标软件；当前仅 `godot` 后端。
+# 命令行载体契约
 
-## 命令形式
+本页说明命令行载体的动词、引用、后端、退出码与清单契约。计数结论以本页各节为准；测试层计数以[测试体系与计数基线](../tests.md)为准，本页不复写。
 
-```bash
-gda [--backend <backend>] <verb> --<ref-dimension> <value> [flags]
-gda get --scene Level/Player --property position
-gda set --scene Level/Player --property visible --value false --confirm
-gda call --singleton Engine --method get_version_info
-gda list --class Node2D --what methods
-gda driver list
-```
+## 动词清单
 
-动词集合：`get`、`set`、`list`、`call`、`signal`、`tree`、`resource`、`file`、`exec`、`txn`、`watch`。定位维度：`--scene`、`--resource`、`--object-id`、`--memory`、`--class`、`--singleton`、`--monitor`、`--group`、`--logs`、`--debugger`、`--docs`、`--process`。
+动词共 11 个：`get`、`set`、`list`、`call`、`signal`、`tree`、`resource`、`file`、`exec`、`txn`、`watch`。未知动词为用法错误。动词的实现分工不在本页钉定的范围内。
 
-## 分层
+## 高风险动词与确认门
 
-| 层 | 目录 | 职责 |
-| --- | --- | --- |
-| 入口 | `src/cli/main.cpp` | 全局 flag、driver、组合解析与执行 |
-| 规格 | `src/cli/spec/` | `InvocationPlan`、组合词法、全局选项 |
-| 后端 | `src/cli/backends/` | 后端注册、能力协商、Variant 桥 |
-| 服务 | `src/cli/services/` | IPC、目标寻址、缓存、文档、更新 |
-| 平台 | `src/cli/platform/` | Win32/POSIX 隔离 |
+`set`、`call`、`signal`、`exec`、`txn` 共 5 个高风险动词须走确认门，其余 6 个动词不设确认门。确认的交互形式不在本页钉定的范围内；强行类开关能否替代确认，只以[安全契约](../security_contract.md)的 confirm 条件为准。
 
-## 能力与分层
+## 引用维度与调用计划
 
-引擎自身能力经 Godot API 反射获取，CLI 只把 flag 变为 `callv`/`set_indexed` 参数。日志与错误历史使用薄 Logger 适配；GDA 自有日志、轨迹、IPC 与注册表保留自研。
+引用维度共 12 个：`scene`、`resource`、`object-id`、`memory`、`class`、`singleton`、`monitor`、`group`、`logs`、`debugger`、`docs`、`process`。调用计划须含 `backend`、`verb` 与 `ref` 三要素；缺要素时给出指出缺失项的错误。各维度的值域不在本页钉定的范围内。
 
-## 信封与退出码
+## 驱动子命令
 
-统一信封字段：`schema_version`、`ok`、`command`、`data`、`error`、`meta`、`warnings`。退出码：0/1/2/3/4/130。
+`driver` 下共 4 个子命令：`list`、`describe`、`status`、`use`。
 
-## 验证
+- `use` 无参数或未知后端为用法错误。
+- `status` 报告默认后端。
+- 未知子命令提示期望清单。
 
-`ctest --preset debug` 全量；`tests/cli/golden` 按新面重采；守卫覆盖 skills、源清单、跨语言契约与可靠性。
+驱动的内部转发不在本页钉定的范围内。
+
+## 后端面
+
+仅 1 个后端 `godot` 为默认后端。环境变量 `GDA_BACKEND` 可选其名，未知后端被拒绝，后端清单只有一个元素。未来后端不在本页钉定的范围内。
+
+## 退出码
+
+退出码共 6 类：
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 成功 |
+| 1 | 工具失败 |
+| 2 | 传输失败 |
+| 3 | 用法错误 |
+| 4 | 需确认 |
+| 130 | 中断 |
+
+协议错误码到退出码有固定映射表。错误文案不在本页钉定的范围内。
+
+## 清单计数
+
+顶层可达组含 `driver` 组与 11 个动词；组合清单 `commands` 与契约 `actions` 同为该 11 个动词；`flag_migrations` 含 `--tool` 到 `--backend` 与 `--json` 到 `--format json` 两条。清单的 `flags` 数组含重复项，不作计数依据。清单的版本演进不在本页钉定的范围内。
+
+## 全局选项
+
+全局选项表共 60 项，含布尔型与字符串型两类。`--include` 与 `--tag` 可重复出现，`--port` 为已退役选项；未声明选项被拒绝。各选项的完整语义矩阵不在本页钉定的范围内。
+
+## 特殊选项行为
+
+特殊选项行为如下：
+
+- `--format json` 为统一输出格式开关。
+- `--pretty` 与 `--raw` 为输出变体。
+- `--confirm` 为布尔确认开关。
+- `--force-stop`、`--force-any`、`--force-clear`、`--force-install` 为强行类开关。
+
+强行类开关与 `--confirm` 是不同开关；能否替代确认只以[安全契约](../security_contract.md)的 confirm 条件为准，不以本页文字另行推定。强行开关的内部作用域不在本页钉定的范围内。
+
+## 黄金样本
+
+清单命令 15 条，即 11 个动词加 `driver` 四个子命令；样本 19 行含错误路径 7 行。样本跳过 6 条高代价命令，并推迟 1 条确认样本；跳过项须在清单中留痕。样本的采集命令不在本页钉定的范围内。
+
+## 版本查询
+
+`--version` 输出的版本与根 `VERSION` 一致。子命令错误不得伪装为成功信封。帮助文本的措辞不在本页钉定的范围内。
+
+## 目标选择参数
+
+`--project`、`--id`、`--socket` 三类参数决定连接哪个实例，缺失时按登记表自动选择。指定不存在实例为传输类错误。选择算法的平局规则不在本页钉定的范围内。
+
+测试计数见[测试体系与计数基线](../tests.md)，构建入口见[构建、部署、打包与流水线](../build.md)。
