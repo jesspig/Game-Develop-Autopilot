@@ -39,6 +39,40 @@ class IntegrationHarness : public ::testing::Test {
   godot_autopilot::util::JsonValue call(const std::string &name, const godot_autopilot::util::JsonValue &args) {
     return godot_autopilot::dispatch::call_handler(name, args);
   }
+
+  static godot_autopilot::util::JsonValue empty_args() {
+    return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  }
+
+  static void expect_error_exact(const godot_autopilot::util::JsonValue &result,
+                                 const std::string &expected) {
+    const auto *error = result.Find("error");
+    ASSERT_NE(error, nullptr) << result.Dump();
+    ASSERT_TRUE(error->IsString()) << result.Dump();
+    EXPECT_EQ(error->GetString(), expected);
+  }
+
+  static void expect_error_code(const godot_autopilot::util::JsonValue &result,
+                                const std::string &code) {
+    const auto *actual = result.Find("code");
+    ASSERT_NE(actual, nullptr) << result.Dump();
+    ASSERT_TRUE(actual->IsString()) << result.Dump();
+    EXPECT_EQ(actual->GetString(), code);
+  }
+
+  static void expect_confirmation_required(const godot_autopilot::util::JsonValue &result,
+                                           const std::string &code = "confirmation_required") {
+    expect_error_code(result, code);
+    const auto *error = result.Find("error");
+    ASSERT_NE(error, nullptr) << result.Dump();
+    ASSERT_TRUE(error->IsString()) << result.Dump();
+    EXPECT_FALSE(error->GetString().empty());
+  }
+
+  static godot_autopilot::util::JsonValue with_confirm(godot_autopilot::util::JsonValue args) {
+    args["confirm"] = godot_autopilot::util::JsonValue(true);
+    return args;
+  }
 };
 
 class IntegrationHarnessWithAllow : public IntegrationHarness {
