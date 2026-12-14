@@ -239,12 +239,25 @@ class GodotTextWriteFs final : public TextWriteFs {
           std::filesystem::u8path(target_global.utf8().get_data());
       std::error_code target_exists;
       if (std::filesystem::exists(target_fs, target_exists) && !target_exists) {
-        std::error_code remove_error;
-        std::filesystem::remove(target_fs, remove_error);
-        if (!remove_error) {
+        const std::filesystem::path backup_fs = std::filesystem::u8path(
+            target_global.utf8().get_data() +
+            std::string(".gda-backup-") +
+            std::to_string(next_text_write_serial()));
+        std::error_code backup_error;
+        std::filesystem::rename(target_fs, backup_fs, backup_error);
+        if (!backup_error) {
           std::filesystem::rename(
               std::filesystem::u8path(staged_global.utf8().get_data()),
               target_fs, rename_error);
+          if (!rename_error) {
+            std::error_code ignored_error;
+            std::filesystem::remove(backup_fs, ignored_error);
+          } else {
+            std::error_code restore_error;
+            std::filesystem::rename(backup_fs, target_fs, restore_error);
+          }
+        } else {
+          rename_error = backup_error;
         }
       }
     }
