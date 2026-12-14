@@ -57,7 +57,7 @@ function check(root: string): string[] {
   const errors: string[] = [];
   const fixtureDir = path.join(root, "tests", "contract", "fixtures");
   const cppFiles = walk(path.join(root, "tests"), ".cpp");
-  const tsFiles = walk(path.join(root, "tests", "cli"), ".cpp");
+  const cliCppFiles = walk(path.join(root, "tests", "cli"), ".cpp");
   const docs = new Map<string, Doc>();
   for (const name of FIXTURE_NAMES) {
     const file = path.join(fixtureDir, name);
@@ -74,9 +74,9 @@ function check(root: string): string[] {
     }
     docs.set(name, doc);
     const cppConsumers = cppFiles.filter((file) => fs.readFileSync(file, "utf8").includes(name)).length;
-    const tsConsumers = tsFiles.filter((file) => fs.readFileSync(file, "utf8").includes(name)).length;
+    const cliCppConsumers = cliCppFiles.filter((file) => fs.readFileSync(file, "utf8").includes(name)).length;
     if (cppConsumers === 0) errors.push(name + ": no C++ test consumes this fixture");
-    if (tsConsumers === 0) errors.push(name + ": no CLI test consumes this fixture");
+    if (cliCppConsumers === 0) errors.push(name + ": no CLI C++ test consumes this fixture");
   }
 
   const required = ["auth_request.json", "auth_response.json", "auth_reject.json", "call_start.json", "result_ok.json", "result_error.json", "catalog_entry.json", "error_codes.json", "protocol.json"];
@@ -104,6 +104,27 @@ function check(root: string): string[] {
     if (protocolCodes === null || typeof protocolCodes !== "object") errors.push("protocol.json: error_codes is missing");
     else if ((protocolCodes as Doc).confirmation_required !== errorCode) errors.push("result_error.json: error differs from protocol.json confirmation_required");
     if (codes[String(errorCode)] === undefined) errors.push("error_codes.json: missing code " + String(errorCode));
+    const outcomeText = fs.readFileSync(path.join(root, "src", "util", "tool_outcome.hpp"), "utf8");
+    const enumMatch = /enum class ErrorCode \{([\s\S]*?)\};/.exec(outcomeText);
+    if (enumMatch === null) {
+      errors.push("tool_outcome.hpp: ErrorCode enum not found");
+    } else {
+      const enumCodes = new Map<string, number>();
+      for (const entry of enumMatch[1].matchAll(/(\w+)\s*=\s*(\d+)/g)) {
+        enumCodes.set(entry[1], Number(entry[2]));
+      }
+      for (const [codeName, codeValue] of Object.entries(protocolCodes as Doc)) {
+        if (enumCodes.get(codeName) !== codeValue) {
+          errors.push("protocol.json: error_code " + codeName + " differs from tool_outcome.hpp");
+        }
+      }
+      for (const [codeName, codeValue] of enumCodes) {
+        if (codeName === "none" || codeName === "internal_error") continue;
+        if ((protocolCodes as Doc)[codeName] !== codeValue) {
+          errors.push("tool_outcome.hpp: ErrorCode " + codeName + " missing or differs in protocol.json");
+        }
+      }
+    }
     if (text(authResponse, "status") !== "ok" || numeric(authResponse, "error") !== 0) errors.push("auth_response.json: status or error is not ok");
     if (text(authRequest, "kind") !== "auth") errors.push("auth_request.json: kind is not auth");
     const authParams = field(authRequest, "params");
@@ -144,7 +165,7 @@ function negativeSample(): boolean {
     const errors = check(temp);
     const expected = [
       "protocol.json: no C++ test consumes this fixture",
-      "protocol.json: no CLI test consumes this fixture",
+      "protocol.json: no CLI C++ test consumes this fixture",
       "call_start.json: envelope version differs from protocol.json",
       "result_ok.json: status or error is not ok",
     ];

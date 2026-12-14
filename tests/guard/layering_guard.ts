@@ -67,10 +67,10 @@ function scanAll(): Violation[] {
   if (!isDirectory(SRC)) return [];
   const violations: Violation[] = [];
   for (const file of walkFiles(SRC)) {
-    if (!file.endsWith(".cpp") && !file.endsWith(".hpp")) continue;
+    if (!file.endsWith(".cpp") && !file.endsWith(".hpp") && !file.endsWith(".h")) continue;
     const rel = relOf(file);
     const text = readSource(file);
-    if (text === null) continue;
+    if (text === null) { violations.push(["decode-failed", rel, 1, file]); continue; }
     violations.push(...scanSource(rel, text));
   }
   return violations;

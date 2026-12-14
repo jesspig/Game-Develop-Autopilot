@@ -92,7 +92,7 @@ resource:
 ## Guard 与测试
 
 - [`tests/guard/skills_guard.ts`](../../../tests/guard/skills_guard.ts)：`--self-test` 验证负例样本逐条被拒；普通模式用 `gda commands --format json` 的契约块对 `skills/` 全量检查，并校验 7 册书名、references/assets 一跳可达与 0 个 recipes。
-- [`tests/unit/skill_gen_test.cpp`](../../../tests/unit/skill_gen_test.cpp)：校验嵌入技能文件数为 20、组合式命令面与无旧协议词。
+- [`tests/unit/skill_gen_test.cpp`](../../../tests/unit/skill_gen_test.cpp)：校验嵌入技能文件数为 25、组合式命令面与无旧协议词。
 - 常用验证：`bun tests/guard/skills_guard.ts --self-test`、`bun tests/guard/skills_guard.ts --exe build/debug/gda-cpp`、`ctest --preset debug -R "Skill|skills_guard"`。
 
 ## 维护步骤（改结构时）
