@@ -32,9 +32,9 @@ Game-Develop-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godo
 
 传输面只有 GCP 原生 IPC：4 字节大端长度前缀的 JSON 帧（单帧上限 4 MiB），Windows 为 loopback TCP、POSIX 为 AF_UNIX。首帧为 `{v:1,kind:"auth",id,params:{gda_token}}`，插件回 `auth_response`；其后请求为 `{v:1,kind:"request",id,instance_id,method,params:[{key,value,typed_value?}],trace,deadline_ms}`。方法面为 `hello`、`capabilities.get`、`catalog.list`、`catalog.search`、`catalog.describe`、`call.start`、`call.get`、`events.subscribe`、`events.resume`。插件只写 per-instance 记录 `<gda_home>/projects/<项目>/instances/*.json`，其 `endpoints.ipc` 给出 kind/path|host+port/token/protocol/framing/auth/version 等字段；CLI 从该记录取真实端点，用 `--id` / `--socket` / `--project` 或 cwd 选择目标，`--port` 只报用法错误。实现见 `src/core/control/gcp_dispatcher.cpp`、`src/core/protocol/gcp_envelope.cpp`、`src/core/transport/ipc_transport.cpp`、`src/core/transport/ipc_framing.cpp`、`src/core/transport/ipc_endpoint.cpp`。
 
-### 工具面：catalog 251 = 247 域工具 + 3 元工具 + `system_status`
+### 工具面：catalog 253 = 249 域工具 + 3 元工具 + `system_status`
 
-数值以 `src/tools/base/tool_spec.hpp`（`ToolSpec` 数据层）、`src/tools/base/tool_registry.hpp`（`ToolRegistry` 单一来源）与 `src/tools/domains/*/*_tools.hpp`（247 个域工具的 `make_tools()`，每工具一份 `ToolSpec`）为准；catalog/index 251 条目由 `src/tools/base/register_all.cpp` 从 registry 派生；`get_active_registry()` 暴露活跃 registry，数量随插件版本变化，运行时可经 `catalog.list` / `catalog.search` / `catalog.describe` 确认。工具名遵循 `<动词>_<类别>_<维度>_<对象>_<修饰>`（动词置首，snake_case）；合并后的 action 工具用 `action` 参数区分动作，单工具最多 8 个 action。
+数值以 `src/tools/base/tool_spec.hpp`（`ToolSpec` 数据层）、`src/tools/base/tool_registry.hpp`（`ToolRegistry` 单一来源）与 `src/tools/domains/*/*_tools.hpp`（249 个域工具的 `make_tools()`，每工具一份 `ToolSpec`）为准；catalog/index 253 条目由 `src/tools/base/register_all.cpp` 从 registry 派生；`get_active_registry()` 暴露活跃 registry，数量随插件版本变化，运行时可经 `catalog.list` / `catalog.search` / `catalog.describe` 确认。工具名遵循 `<动词>_<类别>_<维度>_<对象>_<修饰>`（动词置首，snake_case）；合并后的 action 工具用 `action` 参数区分动作，单工具最多 8 个 action。
 
 **3 个元工具**（`SpecTool` + `tool_flags::kMeta`，见 `src/tools/base/register_all.cpp`）：
 
@@ -44,7 +44,7 @@ Game-Develop-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godo
 | `get_tool_detail` | 获取单个 canonical 工具的完整 schema；传别名返回 canonical 详情并附 `deprecated_alias` / `canonical_name` |
 | `code_execute` | 执行任意 GDScript（临时 Node + `_run()`，可选 `function_name` 多函数模式） |
 
-**247 个领域工具**（经 `call.start(tool, 参数, confirm)` 调用、`call.get(task_id)` 取回，`g_handlers` 映射分发；36 个域文件，29 个 category），按 category 分布如下（两列合计 251，含 3 元与 `system_status`；`Image`/`Mesh` 两个新域的工具归 Resources 类，`C#` 域归 Scripts 类，`GridMap`/`Tileset` 归 TileMap 类，`SceneTree` 归 Scene 类，故 category 数少于域文件数）：
+**249 个领域工具**（经 `call.start(tool, 参数, confirm)` 调用、`call.get(task_id)` 取回，`g_handlers` 映射分发；37 个域文件，29 个 category），按 category 分布如下（两列合计 253，含 3 元与 `system_status`；`Image`/`Mesh` 两个新域的工具归 Resources 类，`C#` 域归 Scripts 类，`GridMap`/`Tileset` 归 TileMap 类，`SceneTree` 归 Scene 类，故 category 数少于域文件数）：
 
 | 类别 | 数量 | 类别 | 数量 |
 |---|---:|---|---:|
@@ -59,14 +59,14 @@ Game-Develop-Autopilot 以 **GDExtension 插件**形式**进程内加载到 Godo
 | Audio | 5 | System | 3 |
 | Debugger | 4 | Text | 3 |
 | Theme | 3 | Capture | 2 |
-| Meta | 2 | Analysis | 1 |
+| Meta | 4 | Analysis | 1 |
 | Docs | 1 | Group | 1 |
 | SpriteFrames | 1 | Testing | 1 |
 | Monitor | 1 |  |  |
 
-（`System` 3 = `code_execute` + `system_status` + `get_game_log_entries`（Log 域，归 System 类），`Meta` 2 = `search_tools`/`get_tool_detail`；域文件口径的 36 个域计数见 [tool_surface_report.md](./tool_surface_report.md)「按域计数」。）
+（`System` 3 = `code_execute` + `system_status` + `get_game_log_entries`（Log 域，归 System 类），`Meta` 4 = `search_tools`/`get_tool_detail` + Api 域的 `api_call`/`api_list`（归 Meta 类）；域文件口径的 37 个域计数见 [tool_surface_report.md](./tool_surface_report.md)「按域计数」。）
 
-**生产别名 317** 不占 catalog、不进 `search_tools`，由 `dispatch::resolve_alias_canonical` 与 `ToolSurface` 解析到 canonical，响应顶层附 `deprecated_alias` / `canonical_name` 等字段；schema 统计 234 非空 + 17 空（空 = 无参数且无 action schema）；能力矩阵 562 域行 / 566 catalog 行，mapped 315、kept 251、missing 0。`system_status`（版本/运行时长等，仅 catalog 条目，可按名调用）；`ping` 是其别名。只读工具回显 `"none"`（`side_effect_name(SideEffect::None)`）；`code_execute` 声明为 `code_execute`（`SideEffect::CodeExecute`）。内部 `__gda_job_task` 只是 deferred 标记，对外的任务生命周期是 `call.start` / `call.get`。
+**生产别名 317** 不占 catalog、不进 `search_tools`，由 `dispatch::resolve_alias_canonical` 与 `ToolSurface` 解析到 canonical，响应顶层附 `deprecated_alias` / `canonical_name` 等字段；schema 统计 236 非空 + 17 空（空 = 无参数且无 action schema）；能力矩阵 564 域行 / 568 catalog 行，mapped 315、kept 253、missing 0。`system_status`（版本/运行时长等，仅 catalog 条目，可按名调用）；`ping` 是其别名。只读工具回显 `"none"`（`side_effect_name(SideEffect::None)`）；`code_execute` 声明为 `code_execute`（`SideEffect::CodeExecute`）。内部 `__gda_job_task` 只是 deferred 标记，对外的任务生命周期是 `call.start` / `call.get`。
 
 
 
@@ -126,7 +126,7 @@ Game-Develop-Autopilot/
 │   ├── core/                   # 基础设施：CommandQueue(header-only)、config、LogSystem、ModeDetector、
 │   │                           #   ResourceRegistry、SceneDirtyTracker、ExportGuard、ServerContext、PluginConfig、EditorReadiness、EditorCoords、LogPersist、TraceRecorder、SanitizePolicy、Monitor、MonitorEnv、PerfSampler；控制面在 core/control（GCP 派发/目录/调用/任务/事件）、协议在 core/protocol
 │   ├── tools/                  # 领域工具：当前按 `Get-ChildItem src/tools -Recurse -File -Filter *.cpp | Measure-Object` 复算（domains/*/*_ops + base/register_all、dispatch、tool_args、tool_pipeline 等）、
-│   │                           #   36 个域 _tools.hpp（247 条 ToolSpec，317 个别名）+ tool_spec.hpp / tool_registry.hpp / dynamic_spec_store.hpp /
+│   │                           #   37 个域 _tools.hpp（249 条 ToolSpec，317 个别名）+ tool_spec.hpp / tool_registry.hpp / dynamic_spec_store.hpp /
 │   │                           #   ready_policy.hpp（游戏通道就绪决策，header-only）/ autopilot_tools.{hpp,cpp}（用户脚本动态工具 API）；header-only helper：batch_verdict（批量结果判定）、call_depth_guard（调用深度）、job_wait（deferred 标记）
 │   ├── runtime/                # 游戏运行时桥接：game_bridge(±input/eval/verify) + gda_protocol.hpp
 │   ├── csharp_bridge/          # C# 反射桥源码（6 个 .cs）：GdaCSharpBridge / GdaCSharpRuntime / BridgeCall / BridgeGetSet / BridgeConvert / BridgeEvents；静态 Interlocked token 分配、unsubscribeAll() 与 _ExitTree() 解绑

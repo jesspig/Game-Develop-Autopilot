@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "source": "src/tools/domains/*/*_tools.hpp",
-  "catalog_current": 251,
-  "catalog_target": 278,
-  "catalog_expected": 278,
+  "catalog_current": 253,
+  "catalog_target": 280,
+  "catalog_expected": 280,
   "catalog_target_range": [
-    250,
-    306
+    252,
+    308
   ],
-  "domain_current_total": 247,
-  "domain_target_total": 266,
-  "planned_domain_target_total": 267,
+  "domain_current_total": 249,
+  "domain_target_total": 268,
+  "planned_domain_target_total": 269,
   "net_new_total": 6,
   "strict_prune_count": 32,
   "meta_current": 3,
@@ -44,6 +44,16 @@
         "animation_track",
         "animation_player",
         "animation_tree"
+      ]
+    },
+    {
+      "name": "Api",
+      "current": 2,
+      "target": 2,
+      "plan_target": 2,
+      "merge_groups": [
+        "api_call",
+        "api_list"
       ]
     },
     {
@@ -762,7 +772,7 @@
   ],
   "notes": [
     "Debug 源码实测 6；裁剪 6 项后有效目标 9（计划目标 10）。",
-    "域目标合计 266 加净新增 6、system 1、meta 5 推导 catalog_expected=278。",
-    "catalog_target 与 catalog_expected 均由计算值生成，当前为 278；执行期允许 250–306。"
+    "域目标合计 268 加净新增 6、system 1、meta 5 推导 catalog_expected=280。",
+    "catalog_target 与 catalog_expected 均由计算值生成，当前为 280；执行期允许 252–308。"
   ]
 }

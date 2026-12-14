@@ -15,7 +15,7 @@ resource: src/tools/
 
 # ToolSpec 工具数据层与执行管线（设计定稿 + 全量迁移）
 
-> **当前 API 面（2026-12-05 复核：注册共 36 域 247 工具 + 3 元 + `system_status`，catalog 共 251；`SideEffect` 10 值；高风险工具要求 `confirm=true`，`main_thread_timeout` 的 `retryable` 为 false）**
+> **当前 API 面（2026-12-05 复核：注册共 37 域 249 工具 + 3 元 + `system_status`，catalog 共 253；`SideEffect` 10 值；高风险工具要求 `confirm=true`，`main_thread_timeout` 的 `retryable` 为 false）**
 > 管线分层：`tool_spec.hpp`（`ToolSpec`/`ParamSpec`/`tool_flags`/`SpecTool`/`make_spec_tool`）→ `dispatch.hpp/cpp`（主线程路由与预算）→ `tool_args.hpp/cpp`（`Args`/`ToolArgError`）→ `tool_pipeline.hpp/cpp`（`pipeline::run_post`）；注册见 `register_all.hpp/cpp`（`build_registry`/`refresh_derived`/`refresh_dynamic_tools`/`get_active_registry`）；动态工具见 `dynamic_spec_store.hpp` + `autopilot_tools.{hpp,cpp}`；对外调用经 GCP 原生 IPC 的 `catalog.*` / `call.start` / `call.get`，trace 见 `monitor.hpp/cpp`。下文分节展开。
 
 ## 目录布局
@@ -25,7 +25,7 @@ resource: src/tools/
 | 位置 | 内容 |
 |---|---|
 | `src/tools/base/` | 32 个文件：`ToolSpec`/参数/schema/注册/分发/确认/就绪策略等管线实现，外加元工具（`autopilot_tools`、`code_exec_ops`）与跨域共享件（`debugger_access`、`runtime_ops`）；含 `batch_verdict.hpp` / `call_depth_guard.hpp` 两个纯逻辑头（分别抽离 batch 成功判定与调用深度阈值，便于单测） |
-| `src/tools/domains/<域>/` | 36 个域目录：每个域一个目录，内含 `<域>_tools.hpp`（ToolSpec 规格）与 `<域>_ops.{hpp,cpp}`（handler 实现，大域可拆 `<域>_*_ops.cpp`） |
+| `src/tools/domains/<域>/` | 37 个域目录：每个域一个目录，内含 `<域>_tools.hpp`（ToolSpec 规格）与 `<域>_ops.{hpp,cpp}`（handler 实现，大域可拆 `<域>_*_ops.cpp`） |
 
 增删文件的路径约定：新增域建 `domains/<域名>/`，放 `<域名>_tools.hpp` 与实现；仅跨域共享的管线件放 `base/`。`tests/CMakeLists.txt` 与 `source_manifest_guard.ts` 用递归 glob（`domains/*/*_ops.cpp` + `base/*_ops.cpp`）收集实现，域内 `*_ops.cpp` 无需登记即纳入。
 

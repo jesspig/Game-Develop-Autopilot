@@ -33,7 +33,7 @@ resource:
 - 传输面是 GCP 原生 IPC：长度前缀 JSON 帧（4 字节大端长度，单帧上限 4 MiB），Windows 为 loopback TCP、POSIX 为 AF_UNIX。CLI 连上后先发 `{v:1,kind:"auth",id,params:{gda_token}}`，插件回 `auth_response`；请求帧为 `{v:1,kind:"request",id,instance_id,method,params:[{key,value,typed_value?}],trace,deadline_ms}`。方法名为 `hello`、`capabilities.get`、`catalog.list`、`catalog.search`、`catalog.describe`、`call.start`、`call.get`、`events.subscribe`、`events.resume`。令牌只经实例登记 `endpoints.ipc.token` 分发给 CLI，没有令牌文件与 Bearer 路径。
 - 保留 `side_effect` 元数据，可由 `get_tool_detail` / `catalog.describe` 读取。高风险工具（`destructive` / `process` / `code_execute` / `game_runtime`）每次调用都必须带 `arguments.confirm=true`，否则返回 `confirmation_required`；CLI 用 `call.start(tool, params, confirm)` 传入确认并拿到 `task_id`，再以 `call.get(task_id)` 取结果。`os_file_write` 的 `action=trash` 也要求 `confirm=true`（`src/tools/domains/os/trash_confirm.hpp`）。
 - `confirm` 不是安全边界；它只阻止误触，调用方仍需自行审查目标与参数。审计仍记录工具、`side_effect`、结果与错误。`SpecTool::execute` 的 confirm 门是唯一执行门禁；判定只看工具声明的 `side_effect`，别名解析（`dispatch::resolve_alias_canonical`）不会绕过它。
-- 工具发现经 `catalog.list` / `catalog.search` / `catalog.describe`，catalog 共 251 条（247 域工具 + 3 元工具 `search_tools` / `get_tool_detail` / `code_execute` + `system_status`）；251 条均按名由 `call.start` 调用，`system_status` 仅作为 catalog 条目。导出期拒绝、`confirm`、参数校验、trace 脱敏、环回绑定、主线程派发对全部条目生效，不新增线程、不绕过 `ExportGuard`。
+- 工具发现经 `catalog.list` / `catalog.search` / `catalog.describe`，catalog 共 253 条（249 域工具 + 3 元工具 `search_tools` / `get_tool_detail` / `code_execute` + `system_status`）；253 条均按名由 `call.start` 调用，`system_status` 仅作为 catalog 条目。导出期拒绝、`confirm`、参数校验、trace 脱敏、环回绑定、主线程派发对全部条目生效，不新增线程、不绕过 `ExportGuard`。
 
 ## 1. 可信客户端模型
 
@@ -175,7 +175,7 @@ gda CLI（C++17 单二进制，详见 [CLI 载体](modules/cli.md)）是技能�
 - [ ] 每个高风险工具都能通过 `get_tool_detail.side_effect` 或本页补充规则识别；**任何**工具的 `side_effect` 都非空（无副作用者为字面量 `"none"`）；破坏性工具声明 `destructive`。
 - [ ] 高风险工具（`destructive` / `process` / `code_execute` / `game_runtime`）缺 `arguments.confirm=true` 时返回 `confirmation_required`，带 `confirm=true` 时进入 handler；元工具 `code_execute` 同样受控。
 - [ ] 破坏类落档符合 §3.1：销毁宿主内既有对象的工具声明 `destructive`；删除磁盘文件 / 目录归写类；防漂移守卫对「带销毁语义却未声明 `destructive`」的工具失败并列出工具名，白名单 3 条豁免显式登记且写明理由。
-- [ ] `catalog.list` / `catalog.search` / `catalog.describe` 暴露 251 条（247 域 + 3 元 + `system_status`），均按名由 `call.start` 调用；导出期拒绝、`confirm`、参数校验、trace 脱敏、环回绑定与主线程派发继续生效。
+- [ ] `catalog.list` / `catalog.search` / `catalog.describe` 暴露 253 条（249 域 + 3 元 + `system_status`），均按名由 `call.start` 调用；导出期拒绝、`confirm`、参数校验、trace 脱敏、环回绑定与主线程派发继续生效。
 - [ ] `call.start` 调用高风险工具时按目标 `side_effect` 要求 `confirm=true`；`os_file_write` 的 `action=trash` 缺 confirm 返回 `confirmation_required`。
 - [ ] `res://` 经 globalize + 符号链接解析后的越界路径被拒；实例登记与插件配置为原子写入，失败保留旧目标；IPC 认证失败不降级、请求发出后不重发。
 

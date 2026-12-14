@@ -1,7 +1,7 @@
 ---
 type: 模块文档
 title: 领域工具模块（A 组）
-description: A 组 15 个域、133 个 canonical 工具（场景/属性/输入/物理/导航/资源/脚本/配置/编辑器/分析/截图）的 action 表与别名归属
+description: A 组 16 个域、135 个 canonical 工具（场景/属性/输入/物理/导航/资源/脚本/配置/编辑器/分析/截图）的 action 表与别名归属
 tags:
   - 模块
   - 领域工具
@@ -11,9 +11,9 @@ timestamp: "2026-12-05T16:22:00+08:00"
 resource: src/tools/domains/
 ---
 
-# 领域工具模块（src/tools/domains/，A 组 15 域 133 工具）
+# 领域工具模块（src/tools/domains/，A 组 16 域 135 工具）
 
-> 审计日期：2026-12-05（按当前源码与 `tests/data/tool_catalog_baseline.json` 复算）。本页覆盖 15 个域、133 个 canonical 工具的 action 表与别名归属；catalog 总数、生产别名、schema 与能力矩阵等全局数值以 [测试体系](../tests.md)「数值核算总表」为唯一口径，副作用列按源码 `side_effect` 声明复算。
+> 审计日期：2026-12-05（按当前源码与 `tests/data/tool_catalog_baseline.json` 复算）。本页覆盖 16 个域、135 个 canonical 工具的 action 表与别名归属；catalog 总数、生产别名、schema 与能力矩阵等全局数值以 [测试体系](../tests.md)「数值核算总表」为唯一口径，副作用列按源码 `side_effect` 声明复算。
 
 ## 口径与别名窗口
 
@@ -205,6 +205,13 @@ resource: src/tools/domains/
 |---|---|---|---|
 | `capture_editor_viewport` | 截图（编辑器视口或 `target=game` 游戏视口），支持区域/缩放/标注/差分/落盘 | WritesFile | `capture_game_viewport` |
 | `review_scene_visually` | 一次返回编辑器截图、游戏截图、节点屏坐标表与视口映射；game 子调用返回 pending 时自动等待并回传，异常响应附截断诊断 | WritesFile | — |
+
+## Api（2）
+
+| 工具 | 说明 | 副作用 | 旧名（别名） |
+|---|---|---|---|
+| `api_call` | 按 locator（scene:/resource:/singleton:）反射调用任意可定位 Godot 对象的方法，参数为 `args` 数组 | None | — |
+| `api_list` | 列出可定位对象的 properties / methods / signals（由 `what` 指定） | None | — |
 
 ## 调用示例
 
