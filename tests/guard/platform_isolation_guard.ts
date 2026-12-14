@@ -6,14 +6,14 @@ const SCAN_ROOT = path.join(ROOT, "src", "cli");
 const PLATFORM_PREFIX = "src/cli/platform/";
 
 const RULES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
-  { name: "win32-header", pattern: /#\s*include\s*[<"](?:windows|shellapi|tlhelp32|winsock2|winbase)\.h[>"]/ },
+  { name: "win32-header", pattern: /#\s*include\s*[<"](?:windows|shellapi|tlhelp32|winsock2|winbase|winhttp|process|io)\.h[>"]/i },
   { name: "posix-header", pattern: /#\s*include\s*<(?:unistd|dirent|limits|pthread)\.h>/ },
   { name: "posix-header", pattern: /#\s*include\s*<sys\/[a-z0-9_]+\.h>/ },
   { name: "win32-macro", pattern: /\b(?:_WIN32|_WIN64|_MSC_VER|WIN32_LEAN_AND_MEAN|NOMINMAX|__declspec|__cdecl|WINAPI|CALLBACK)\b/ },
   { name: "platform-macro", pattern: /\b(?:__APPLE__|__linux__|__MACH__|__unix__|__FreeBSD__)\b/ },
   { name: "conditional-compilation", pattern: /^\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b/ },
-  { name: "win32-api", pattern: /\b(?:CreateProcessW|CreateFileW|CreateDirectoryW|GetModuleFileNameW|GetEnvironmentVariableW|MoveFileExW|ReplaceFileW|EnumWindows|PostMessageW|TerminateProcess|OpenProcess|HMODULE|LPCWSTR|DWORD)\b/ },
-  { name: "posix-api", pattern: /\b(?:fork|execve|execvpe|setsid|killpg|nanosleep|readlink|waitpid|opendir|closedir)\s*\(/ },
+  { name: "win32-api", pattern: /\b(?:CreateProcess(?:W|A)|CreateFile(?:W|A)|CreateDirectory(?:W|A)|GetModuleFileName(?:W|A)|GetEnvironmentVariable(?:W|A)|MoveFileEx(?:W|A)|ReplaceFile(?:W|A)|EnumWindows|PostMessage(?:W|A)|TerminateProcess|OpenProcess|HMODULE|LPCWSTR|DWORD)\b/ },
+  { name: "posix-api", pattern: /\b(?:fork|execl|execle|execlp|execv|execve|execvp|execvpe|setsid|killpg|nanosleep|readlink|waitpid|opendir|closedir)\s*\(/ },
 ];
 
 export function isPlatformIsolated(relative: string): boolean {
@@ -51,6 +51,9 @@ function runSelfTests(): number {
     ["src/cli/model/json_text.cpp", "#include <unistd.h>"],
     ["src/cli/spec/command_spec.cpp", "DWORD count = 0;"],
     ["src/cli/model/payload.cpp", "  #endif"],
+    ["src/cli/model/envelope.cpp", '#include <Windows.h>'],
+    ["src/cli/model/json_text.cpp", 'CreateProcessA("x")'],
+    ["src/cli/model/payload.cpp", 'execlp("x")'],
   ];
   for (const [relative, text] of negatives) {
     if (scanSource(relative, text).length < 1) {
