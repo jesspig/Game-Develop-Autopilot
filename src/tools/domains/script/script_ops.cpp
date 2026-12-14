@@ -1,4 +1,6 @@
 #include "tools/domains/script/script_ops.hpp"
+#include "core/config.hpp"
+#include "tools/base/dispatch.hpp"
 #include "util/scene_path.hpp"
 #include "core/observability/log_system.hpp"
 #include "core/scene_dirty_tracker.hpp"
@@ -22,6 +24,7 @@
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/resource_saver.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -29,6 +32,8 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
+#include <algorithm>
+#include <chrono>
 #include <string>
 
 namespace godot_autopilot {
@@ -216,6 +221,27 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
         "close_editor_scene tool instead");
   }
 
+  int timeout_ms = 5000;
+  {
+    const int64_t budget = dispatch::dispatch_wait_long_blocking_ms();
+    const int max_timeout = static_cast<int>(
+        std::min<int64_t>(budget, GDA_CODE_EXEC_MAX_TIMEOUT_MS));
+    if (auto *tm = args.Find("timeout_ms")) {
+      if (!tm->IsInt() || tm->GetInt() <= 0 || tm->GetInt() > max_timeout)
+        return util::error_json("timeout_ms must be an integer between 1 and " +
+                                 std::to_string(max_timeout));
+      timeout_ms = static_cast<int>(tm->GetInt());
+    }
+    if (timeout_ms <= 0) timeout_ms = 5000;
+    timeout_ms = std::min(timeout_ms, max_timeout);
+  }
+  godot::Time *time_singleton = godot::Time::get_singleton();
+  if (time_singleton == nullptr) {
+    return util::error_json(
+        "Time singleton unavailable; cannot compute the execution deadline");
+  }
+  const int64_t deadline_ms =
+      static_cast<int64_t>(time_singleton->get_ticks_msec()) + timeout_ms;
   std::string cleaned = gdscript_wrap::strip_extends_lines(expression);
 
   std::string wrapped;
@@ -252,6 +278,32 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
     return e;
   }
 
+  {
+    gdscript_wrap::DeadlineTransform deadline_transform =
+        gdscript_wrap::inject_deadline_checks(wrapped);
+    if (!deadline_transform.ok) {
+      return util::error_json(deadline_transform.error);
+    }
+    wrapped = deadline_transform.source;
+    const std::string scene_root_line =
+        "var SceneRoot := EditorInterface.get_edited_scene_root()";
+    const size_t scene_root_pos = wrapped.find(scene_root_line);
+    if (scene_root_pos == std::string::npos) {
+      return util::error_json("failed to build script wrapper deadline");
+    }
+    const size_t insert_at = scene_root_pos + scene_root_line.size();
+    wrapped.insert(insert_at,
+                   "\n" + gdscript_wrap::deadline_declaration(deadline_ms) + "\n" +
+                       gdscript_wrap::timeout_sentinel_declaration());
+    wrap_offset += 2;
+    const int64_t lines_before_entry =
+        static_cast<int64_t>(gdscript_wrap::split_lines(wrapped).size());
+    wrapped = gdscript_wrap::insert_entry_check(
+        wrapped, "_run", gdscript_wrap::deadline_check_line());
+    wrap_offset += static_cast<int>(static_cast<int64_t>(
+                        gdscript_wrap::split_lines(wrapped).size()) -
+                    lines_before_entry);
+  }
   script->set_source_code(godot::String::utf8(wrapped.c_str()));
   size_t compile_log_before = debugger_ops::capture_log_count();
   godot::Error parse_err2 = script->reload();
@@ -306,7 +358,12 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
   }
 
   size_t log_before = debugger_ops::capture_log_count();
+  const auto exec_started = std::chrono::steady_clock::now();
   godot::Variant result = temp_node->call(fn_name);
+  const int64_t execution_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now() - exec_started)
+          .count();
   std::string new_output_text =
       debugger_ops::capture_new_output_text(log_before);
   std::string new_error_text = debugger_ops::capture_new_error_text(log_before);
@@ -315,6 +372,15 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
     temp_node->get_parent()->remove_child(temp_node);
   memdelete(temp_node);
 
+  {
+    const bool timeout_sentinel =
+        result.get_type() == godot::Variant::STRING &&
+        gdscript_wrap::is_timeout_sentinel_text(
+            util::to_std(result.operator godot::String()));
+    if (timeout_sentinel || execution_ms >= timeout_ms) {
+      return dispatch::exec_timeout_result(timeout_ms, execution_ms);
+    }
+  }
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
   r["result"] = VariantJson::serialize(result);
   if (!new_output_text.empty()) {
