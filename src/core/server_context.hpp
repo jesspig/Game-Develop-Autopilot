@@ -62,7 +62,7 @@ private:
 
   void register_tools();
   void rollback_start();
-  void write_instance_record();
+  bool write_instance_record();
   void remove_instance_record();
   static bool legacy_transport_env_set();
   static std::string legacy_transport_env_refusal();

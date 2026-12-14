@@ -364,9 +364,7 @@ bool ServerContext::start() {
     endpoint = host_ + ":" + std::to_string(port_);
     ipc_token_ = api_token::generate_token();
     if (ipc_token_.empty()) {
-      LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                                "IPC token generation failed; IPC will be "
-                                "disabled");
+      return reject_start("IPC token generation failed");
     }
     if (!ipc_token_.empty()) {
 #ifdef _WIN32
@@ -379,9 +377,7 @@ bool ServerContext::start() {
                 std::to_string(
                     ipc_transport::ipc_transport_instance().port()));
       } else {
-        LogSystem::instance().log(
-            LogLevel::Warning, LogCategory::Transport,
-            "IPC transport unavailable: " + ipc_error);
+        return reject_start("IPC transport unavailable: " + ipc_error);
       }
 #else
       const std::string project_root = util::api_host_project_root();
@@ -406,8 +402,7 @@ bool ServerContext::start() {
         LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
                                   "IPC transport listening: " + socket_path);
       } else {
-        LogSystem::instance().log(LogLevel::Warning, LogCategory::Transport,
-                                  "IPC transport unavailable: " + ipc_error);
+        return reject_start("IPC transport unavailable: " + ipc_error);
       }
 #endif
     }
@@ -516,7 +511,20 @@ bool ServerContext::start() {
     }
     port_recovery::cleanup_stale_for_start(util::api_host_project_root(),
                                            util::api_host_process_id());
-    write_instance_record();
+    if (!write_instance_record()) {
+      rollback_start();
+      return reject_start("instance registry write failed");
+    }
+    if (!InstanceGuard::multi_instance_allowed()) {
+      const InstanceConflict post_conflict = InstanceGuard::detect(
+          util::api_host_project_root(), util::api_host_process_id());
+      if (post_conflict.conflict) {
+        const std::string message =
+            InstanceGuard::conflict_message(post_conflict);
+        rollback_start();
+        return reject_start(message);
+      }
+    }
 
     running_ = true;
     instance_started_ = true;
@@ -583,7 +591,7 @@ void ServerContext::rollback_start() {
   ipc_token_.clear();
 }
 
-void ServerContext::write_instance_record() {
+bool ServerContext::write_instance_record() {
   const std::string project_path = util::api_host_project_root();
   const int pid = util::api_host_process_id();
   const int64_t started_at = now_epoch_ms();
@@ -617,9 +625,10 @@ void ServerContext::write_instance_record() {
     LogSystem::instance().log(LogLevel::Error, LogCategory::System,
                               "Instance registry write failed for instance " +
                                   record.instance_id);
-    return;
+    return false;
   }
   instance_id_ = record.instance_id;
+  return true;
 }
 
 void ServerContext::remove_instance_record() {

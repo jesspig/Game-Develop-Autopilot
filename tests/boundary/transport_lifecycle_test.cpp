@@ -4,6 +4,7 @@
 #include "tools/base/dispatch.hpp"
 #include "core/storage/instance_registry.hpp"
 #include "core/transport/ipc_endpoint.hpp"
+#include "core/transport/api_token.hpp"
 #include "core/transport/ipc_transport.hpp"
 #include "core/transport/ipc_waiters.hpp"
 #include "core/transport/port_recovery.hpp"
@@ -275,6 +276,33 @@ TEST(ServerContextRefusalTest, LegacyTransportEnvIsRejectedWithStructuredError) 
   std::filesystem::remove_all(home);
 }
 
+TEST(ServerContextRefusalTest, TokenGenerationFailureRefusesStart) {
+  const std::filesystem::path home =
+      std::filesystem::temp_directory_path() /
+      ("gda-token-fail-" +
+       std::to_string(std::chrono::steady_clock::now()
+                          .time_since_epoch()
+                          .count()));
+  std::filesystem::remove_all(home);
+  ScopedEnv home_env("GDA_HOME", home.string());
+  ScopedEnv multi_env("GDA_ALLOW_MULTI_INSTANCE", "1");
+  godot_autopilot::ipc_transport::ipc_transport_instance().stop();
+  godot_autopilot::dispatch::clear_handlers();
+  godot_autopilot::clear_active_registry();
+  godot_autopilot::api_token::register_random_bytes(
+      [](uint8_t *, size_t) { return false; });
+  godot_autopilot::CommandQueue queue;
+  godot_autopilot::ServerContext context(queue);
+  const bool started = context.start();
+  godot_autopilot::api_token::register_random_bytes(
+      godot_autopilot::api_token::RandomBytesFn{});
+  EXPECT_FALSE(started);
+  EXPECT_FALSE(context.is_running());
+  EXPECT_FALSE(
+      godot_autopilot::ipc_transport::ipc_transport_instance().is_listening());
+  context.stop();
+  std::filesystem::remove_all(home);
+}
 TEST(PortRecoveryTest, SameProjectPathIgnoresSeparatorStyle) {
   EXPECT_TRUE(godot_autopilot::port_recovery::same_project_path(
       "C:/proj/app", "C:\\proj\\app"));
