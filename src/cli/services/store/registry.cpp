@@ -164,23 +164,21 @@ RegistryStatus registry_load(const std::string& cli_home, RegistryData& data, st
     error = lock.error.empty() ? std::string("registry lock failed") : lock.error;
     return RegistryStatus::kError;
   }
-  const RegistryStatus status = read_document(cli_home, data, error);
+  RegistryStatus status = read_document(cli_home, data, error);
+  if (status == RegistryStatus::kOk) {
+    std::vector<RegistryEntry> alive;
+    for (RegistryEntry& entry : data.instances) {
+      if (entry.pid > 0 && !gda::cli::platform::process_is_alive(entry.pid)) continue;
+      alive.push_back(entry);
+    }
+    if (alive.size() != data.instances.size()) {
+      data.instances = alive;
+      status = write_document(cli_home, data, error);
+    }
+  }
   gda::cli::platform::lock_release(registry_lock_path(cli_home));
-  if (status != RegistryStatus::kOk) return status;
-
-  std::vector<RegistryEntry> alive;
-  for (RegistryEntry& entry : data.instances) {
-    if (entry.pid > 0 && !gda::cli::platform::process_is_alive(entry.pid)) continue;
-    alive.push_back(entry);
-  }
-  if (alive.size() != data.instances.size()) {
-    data.instances = alive;
-    const RegistryStatus rewrite = registry_save(cli_home, data, error);
-    if (rewrite != RegistryStatus::kOk) return rewrite;
-  }
-  return RegistryStatus::kOk;
+  return status;
 }
-
 RegistryStatus registry_save(const std::string& cli_home, RegistryData& data, std::string& error) {
   if (!gda::cli::platform::fs_make_directories(cli_home, error)) return RegistryStatus::kError;
   const gda::cli::platform::LockAttempt lock =

@@ -287,7 +287,7 @@ TEST_F(ArchiveTest, StagedExtractionReplacesTheDestination) {
                                              std::to_string(gda::cli::platform::process_current_pid())));
 }
 
-TEST_F(ArchiveTest, DownloadsThroughTheSystemCurl) {
+TEST_F(ArchiveTest, RejectsNonHttpsDownloadUrls) {
   const std::string source = gda::cli::platform::path_join(root_, "source.bin");
   std::string error;
   ASSERT_TRUE(gda::cli::platform::fs_write_file(source, "downloaded-bytes", error)) << error;
@@ -295,12 +295,10 @@ TEST_F(ArchiveTest, DownloadsThroughTheSystemCurl) {
   for (const char ch : source) url.push_back(ch == '\\' ? '/' : ch);
   const std::string target = gda::cli::platform::path_join(root_, "target.bin");
   const DownloadResult result = download_url(url, target, 5, 20);
-  ASSERT_TRUE(result.ok) << result.error;
-  std::string content;
-  ASSERT_TRUE(gda::cli::platform::fs_read_file(target, content, error)) << error;
-  EXPECT_EQ(content, "downloaded-bytes");
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("https"), std::string::npos);
+  EXPECT_FALSE(gda::cli::platform::fs_exists(target));
 }
-
 TEST_F(ArchiveTest, ReportsDownloadFailures) {
   const std::string target = gda::cli::platform::path_join(root_, "missing.bin");
   const DownloadResult result = download_url("file:///definitely/not/here.bin", target, 2, 5);

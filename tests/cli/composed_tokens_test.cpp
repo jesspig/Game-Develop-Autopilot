@@ -118,3 +118,30 @@ TEST(ComposedTokens, RejectsValueMismatchingTypeHint) {
   EXPECT_FALSE(result.ok);
   EXPECT_NE(result.error.find("Vector2"), std::string::npos);
 }
+
+TEST(ComposedTokens, ConfirmFalseValueDoesNotConfirm) {
+  std::vector<std::string> argv = {"set", "--scene", "Level/Player",
+                                   "--property", "visible", "--value", "true",
+                                   "--confirm=false"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_FALSE(result.plan.confirm);
+}
+
+TEST(ComposedTokens, ConfirmRejectsInvalidBooleanValue) {
+  std::vector<std::string> argv = {"set", "--scene", "Level/Player",
+                                   "--property", "visible", "--value", "true",
+                                   "--confirm=banana"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("invalid boolean"), std::string::npos);
+}
+
+TEST(ComposedTokens, BareConfirmDoesNotConsumeNextToken) {
+  std::vector<std::string> argv = {"--confirm", "get", "--scene", "Level/Player",
+                                   "--property", "position"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_TRUE(result.plan.confirm);
+  EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kGet);
+}

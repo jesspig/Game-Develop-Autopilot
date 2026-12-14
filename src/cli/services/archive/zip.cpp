@@ -94,6 +94,10 @@ bool read_zip_directory(std::string_view bytes, std::vector<ZipEntry>& out, std:
   }
   const std::size_t directory_offset = static_cast<std::size_t>(eocd);
   const std::uint16_t entry_count = read_u16(bytes, directory_offset + 10);
+  if (entry_count > 10000) {
+    error = "zip archive has too many entries";
+    return false;
+  }
   const std::uint32_t directory_size = read_u32(bytes, directory_offset + 12);
   const std::uint32_t directory_start = read_u32(bytes, directory_offset + 16);
   if (entry_count == 0xFFFFu || directory_size == 0xFFFFFFFFu || directory_start == 0xFFFFFFFFu) {
@@ -138,6 +142,7 @@ bool extract_zip(std::string_view bytes, const std::string& destination, std::st
   std::vector<ZipEntry> entries;
   if (!read_zip_directory(bytes, entries, error)) return false;
   if (!gda::cli::platform::fs_make_directories(destination, error)) return false;
+  std::uint64_t total_uncompressed = 0;
   for (const ZipEntry& entry : entries) {
     if (!is_safe_archive_entry(entry.name)) {
       error = "zip entry escapes the destination: " + entry.name;
@@ -146,6 +151,11 @@ bool extract_zip(std::string_view bytes, const std::string& destination, std::st
     const std::string relative = normalize_name(entry.name);
     if (!is_safe_archive_entry(relative)) {
       error = "zip entry escapes the destination: " + entry.name;
+      return false;
+    }
+    total_uncompressed += entry.uncompressed_size;
+    if (total_uncompressed > (std::uint64_t{1} << 30)) {
+      error = "zip archive total uncompressed size exceeds limit";
       return false;
     }
     const std::string target = gda::cli::platform::path_join(destination, relative);
