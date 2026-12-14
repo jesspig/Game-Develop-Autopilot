@@ -321,6 +321,9 @@ jobs:
       - name: Integration tests
         run: ctest --preset debug -L integration --output-on-failure
 
+      - name: Source guards
+        run: ctest --preset debug -L guard --output-on-failure
+
       - name: Test inventory guard
         run: bun tests/guard/test_inventory_guard.ts --preset debug
 
