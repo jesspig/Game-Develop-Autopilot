@@ -23,7 +23,7 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 - 一键脚本未识别到 Godot 工程时只安装 CLI，不安装插件；此时传入 `--project <工程目录>`。
 - 安装后用 `gda commands` 读取现场命令面、用 `gda driver status` 确认当前后端；无需配置客户端或 HTTP 端口。
 - 退出码是六态：`0` 成功、`1` 工具失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 `gda --help`。
-- 技能书为 20 个 Markdown 文件（6 册技能书的 SKILL.md + 13 篇 references + 1 个模板），无 recipes 目录。
+- 技能书为 25 个 Markdown 文件（7 册技能书的 SKILL.md + 17 篇 references + 1 个模板），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
 
@@ -379,7 +379,7 @@ ctest --preset debug -R "cli_unit|cli_contract"
 bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp.exe
 ```
 
-The golden comparison must report 280/280; the guard label (`ctest --preset debug -L guard`) covers the command contract and skill books.
+The golden comparison must report 19/19 (the fixture count in `tests/data/cli_golden/manifest.json`); the guard label (`ctest --preset debug -L guard`) covers the command contract and skill books.
 
 A source build contains only the host platform library. Use the release pipeline when you need Windows, Linux, and macOS libraries in one package.
 
@@ -442,7 +442,7 @@ curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4
 
 - The CLI binary is replaced in `~/.game-develop-autopilot/bin`.
 - The plugin is replaced in `<project>/addons/game-develop-autopilot`; the installer keeps a timestamped backup.
-- Skill books are overwritten because the script passes `--force`; the installed set contains 24 Markdown files.
+- Skill books are overwritten because the script passes `--force`; the installed set contains 25 Markdown files.
 - Re-read the connection record after the upgrade. The IPC endpoint is authoritative only after the editor restarts.
 
 For manual upgrades, replace the CLI binary and repeat the B2 manual plugin step.
