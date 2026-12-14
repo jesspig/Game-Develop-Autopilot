@@ -371,8 +371,9 @@ godot_autopilot::util::JsonValue handle_game_input(const godot_autopilot::util::
       double_click && !double_click->IsBool())
     return error_json("double_click must be a boolean");
   if (auto *duration = args.Find("duration_ms"); duration &&
-      (!duration->IsInt() || duration->GetInt() < 0))
-    return error_json("duration_ms must be a non-negative integer");
+      (!duration->IsInt() || duration->GetInt() < 0 ||
+       duration->GetInt() > 1000))
+    return error_json("duration_ms must be an integer between 0 and 1000");
   if (auto *mode = args.Find("mode"); mode &&
       (!mode->IsString() || (mode->GetString() != "event" &&
                              mode->GetString() != "api" && mode->GetString() != "hold")))
