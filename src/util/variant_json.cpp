@@ -4,6 +4,7 @@
 #include "util/input_guards.hpp"
 #include "util/owned_exception.hpp"
 #include <cctype>
+#include <cmath>
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
@@ -163,8 +164,14 @@ double as_double(const godot_autopilot::util::JsonValue &j, double def = 0.0) {
 int64_t as_int64(const godot_autopilot::util::JsonValue &j, int64_t def = 0) {
   if (j.IsInt())
     return j.GetInt();
-  if (j.IsDouble())
-    return static_cast<int64_t>(j.GetDouble());
+  if (j.IsDouble()) {
+    const double value = j.GetDouble();
+    if (!std::isfinite(value) || value < -9223372036854775808.0 ||
+        value >= 9223372036854775808.0) {
+      return def;
+    }
+    return static_cast<int64_t>(value);
+  }
   return def;
 }
 
@@ -655,6 +662,18 @@ const godot_autopilot::util::JsonValue *strict_number_field(const godot_autopilo
   return v;
 }
 
+int64_t strict_int64_value(const godot_autopilot::util::JsonValue &v,
+                           const char *type_name, const char *path) {
+  if (v.IsInt())
+    return v.GetInt();
+  const double value = v.GetDouble();
+  if (!std::isfinite(value) || value < -9223372036854775808.0 ||
+      value >= 9223372036854775808.0) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": '" + path +
+                       "' must be an integer in int64 range");
+  }
+  return static_cast<int64_t>(value);
+}
 const godot_autopilot::util::JsonValue *strict_required_number(const godot_autopilot::util::JsonValue &obj,
                                              const char *key,
                                              const char *type_name,
@@ -726,9 +745,9 @@ godot::Variant deserialize_rect2_strict(const godot_autopilot::util::JsonValue &
   }
   if (int_semantics) {
     return godot::Variant(godot::Rect2i(
-        godot::Vector2i(px_j ? as_int64(*px_j) : 0,
-                        py_j ? as_int64(*py_j) : 0),
-        godot::Vector2i(as_int64(*sx_j), as_int64(*sy_j))));
+        godot::Vector2i(px_j ? strict_int64_value(*px_j, "Rect2i", "position.x") : 0,
+                        py_j ? strict_int64_value(*py_j, "Rect2i", "position.y") : 0),
+        godot::Vector2i(strict_int64_value(*sx_j, "Rect2i", "size.x"), strict_int64_value(*sy_j, "Rect2i", "size.y"))));
   }
   return godot::Variant(godot::Rect2(
       godot::Vector2(px_j ? as_double(*px_j) : 0.0,
@@ -752,7 +771,7 @@ godot::Variant deserialize_vector2_strict(const godot_autopilot::util::JsonValue
   const godot_autopilot::util::JsonValue *y_j =
       strict_number_field(j, "y", "y", type_name, example);
   if (int_semantics) {
-    return godot::Variant(godot::Vector2i(as_int64(*x_j), as_int64(*y_j)));
+    return godot::Variant(godot::Vector2i(strict_int64_value(*x_j, "Vector2i", "x"), strict_int64_value(*y_j, "Vector2i", "y")));
   }
   return godot::Variant(godot::Vector2(as_double(*x_j), as_double(*y_j)));
 }
@@ -896,7 +915,7 @@ godot::Variant deserialize_vector3_strict(const godot_autopilot::util::JsonValue
       strict_required_number(j, "z", type_name, example, missing);
   if (int_semantics) {
     return godot::Variant(
-        godot::Vector3i(as_int64(*x_j), as_int64(*y_j), as_int64(*z_j)));
+        godot::Vector3i(strict_int64_value(*x_j, "Vector3i", "x"), strict_int64_value(*y_j, "Vector3i", "y"), strict_int64_value(*z_j, "Vector3i", "z")));
   }
   return godot::Variant(
       godot::Vector3(as_double(*x_j), as_double(*y_j), as_double(*z_j)));
@@ -919,8 +938,8 @@ godot::Variant deserialize_vector4_strict(const godot_autopilot::util::JsonValue
   const godot_autopilot::util::JsonValue *w_j =
       strict_required_number(j, "w", type_name, example, missing);
   if (int_semantics) {
-    return godot::Variant(godot::Vector4i(as_int64(*x_j), as_int64(*y_j),
-                                          as_int64(*z_j), as_int64(*w_j)));
+    return godot::Variant(godot::Vector4i(strict_int64_value(*x_j, "Vector4i", "x"), strict_int64_value(*y_j, "Vector4i", "y"),
+                                          strict_int64_value(*z_j, "Vector4i", "z"), strict_int64_value(*w_j, "Vector4i", "w")));
   }
   return godot::Variant(godot::Vector4(as_double(*x_j), as_double(*y_j),
                                        as_double(*z_j), as_double(*w_j)));
@@ -1130,6 +1149,10 @@ godot::Variant deserialize_typed_strict(const godot_autopilot::util::JsonValue &
     return deserialize_projection_strict(j);
   case godot::Variant::COLOR:
     return deserialize_color_strict(j);
+  case godot::Variant::INT:
+    if (!j.IsNumber())
+      throw RuntimeError("invalid int: expected a number");
+    return godot::Variant(strict_int64_value(j, "int", "value"));
   default:
     return deserialize_typed(j, type);
   }

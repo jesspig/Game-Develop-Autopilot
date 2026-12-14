@@ -231,3 +231,14 @@ TEST(VariantJsonStrictTest, ColorRejectsNonNumericAlpha) {
                std::runtime_error);
 }
 
+TEST(VariantJsonStrictTest, Vector2iRejectsOutOfRangeDouble) {
+  EXPECT_THROW(strict_parse(R"({"x":1e30,"y":0})", "Vector2i"),
+               std::runtime_error);
+  EXPECT_THROW(strict_parse(R"({"x":0,"y":-1e30})", "Vector2i"),
+               std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, IntRejectsOutOfRangeDouble) {
+  EXPECT_THROW(strict_parse("1e30", "int"), std::runtime_error);
+}
+
