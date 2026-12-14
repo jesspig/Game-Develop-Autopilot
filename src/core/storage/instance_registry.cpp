@@ -11,6 +11,11 @@
 
 #ifndef _WIN32
 #include <sys/stat.h>
+#else
+#include <aclapi.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#undef GetObject
 #endif
 
 #include "core/observability/log_system.hpp"
@@ -27,19 +32,66 @@ std::string registry_instance_file_name(const std::string &instance_id) {
   return sanitize_path_component(instance_id) + kRegistryJsonSuffix;
 }
 
-bool write_registry_file(const std::string &path, const std::string &content) {
-  if (!write_file_atomically(path, content)) {
-    LogSystem::instance().log(LogLevel::Error, LogCategory::System,
-                               "Instance registry write failed: " + path);
+#ifdef _WIN32
+bool restrict_file_to_owner(const std::string &path) {
+  const std::filesystem::path fs_path = to_fs_path(path);
+  const std::wstring wide_path = fs_path.wstring();
+  HANDLE token = nullptr;
+  if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) {
     return false;
   }
-#ifndef _WIN32
-  if (::chmod(to_fs_path(path).c_str(), S_IRUSR | S_IWUSR) != 0) {
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::System,
-        "Instance registry permission hardening failed: " + path);
+  DWORD needed = 0;
+  ::GetTokenInformation(token, ::TokenUser, nullptr, 0, &needed);
+  std::vector<BYTE> buffer(needed);
+  bool ok = needed > 0 &&
+            ::GetTokenInformation(token, ::TokenUser, buffer.data(), needed, &needed) != 0;
+  PSID sid = nullptr;
+  if (ok) {
+    sid = reinterpret_cast<TOKEN_USER *>(buffer.data())->User.Sid;
   }
+  ::CloseHandle(token);
+  if (!ok || sid == nullptr) {
+    return false;
+  }
+  EXPLICIT_ACCESS_W access{};
+  access.grfAccessPermissions = GENERIC_ALL;
+  access.grfAccessMode = SET_ACCESS;
+  access.grfInheritance = NO_INHERITANCE;
+  access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+  access.Trustee.TrusteeType = TRUSTEE_IS_USER;
+  access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(sid);
+  PACL acl = nullptr;
+  if (::SetEntriesInAclW(1, &access, nullptr, &acl) != ERROR_SUCCESS) {
+    return false;
+  }
+  const DWORD result = ::SetNamedSecurityInfoW(
+      const_cast<LPWSTR>(wide_path.c_str()), SE_FILE_OBJECT,
+      DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr,
+      nullptr, acl, nullptr);
+  ::LocalFree(acl);
+  return result == ERROR_SUCCESS;
+}
 #endif
+bool write_registry_file(const std::string &path, const std::string &content) {
+  if (!write_file_atomically(path, content, true)) {
+    LogSystem::instance().log(LogLevel::Error, LogCategory::System,
+                              "Instance registry write failed: " + path);
+    return false;
+  }
+#ifdef _WIN32
+  const bool hardened = restrict_file_to_owner(path);
+#else
+  const bool hardened =
+      ::chmod(to_fs_path(path).c_str(), S_IRUSR | S_IWUSR) == 0;
+#endif
+  if (!hardened) {
+    LogSystem::instance().log(
+        LogLevel::Error, LogCategory::System,
+        "Instance registry permission hardening failed; removing file: " + path);
+    std::error_code remove_ec;
+    std::filesystem::remove(to_fs_path(path), remove_ec);
+    return false;
+  }
   return true;
 }
 

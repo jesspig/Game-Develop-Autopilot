@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #ifndef _WIN32
+#include <fcntl.h>
 #include <unistd.h>
 #else
 #include <io.h>
@@ -119,7 +120,8 @@ inline std::string atomic_temp_path(const std::string &path, uint64_t serial) {
 }
 
 inline bool write_file_atomically(const std::string &path,
-                                  const std::string &content) {
+                                  const std::string &content,
+                                  bool owner_only = false) {
   if (path.empty()) {
     return false;
   }
@@ -127,7 +129,13 @@ inline bool write_file_atomically(const std::string &path,
   const std::filesystem::path fs_target = to_fs_path(path);
   const std::filesystem::path fs_temp = to_fs_path(temp_path);
   {
+#ifndef _WIN32
+    const int fd = ::open(fs_temp.c_str(), O_CREAT | O_EXCL | O_WRONLY,
+                          owner_only ? 0600 : 0666);
+    FILE *handle = fd >= 0 ? ::fdopen(fd, "w") : nullptr;
+#else
     FILE *handle = std::fopen(fs_temp.u8string().c_str(), "wbx");
+#endif
     if (handle == nullptr) {
       return false;
     }
@@ -165,7 +173,6 @@ inline bool write_file_atomically(const std::string &path,
   std::filesystem::remove(fs_temp, cleanup_ec);
   return false;
 }
-
 } // namespace godot_autopilot
 
 #endif
