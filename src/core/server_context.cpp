@@ -157,12 +157,21 @@ public:
         ipc_transport::ipc_transport_instance().queue_line(connection_id,
                                                            std::move(frame));
       }
-      queue->submit([jobs, task_id, instance_id, generation, release_once]() {
+      auto completion = [jobs, task_id, instance_id, generation, release_once]() {
         const gda::control::TaskKey key{instance_id, generation, task_id};
         jobs->fail(key, gda::gcp::ErrorCode::result_unknown,
                    "GCP worker exception", now_epoch_ms());
         release_once();
-      });
+      };
+      auto submitted = queue->submit(completion);
+      if (submitted.wait_for(std::chrono::seconds(0)) ==
+          std::future_status::ready) {
+        try {
+          submitted.get();
+        } catch (...) {
+          completion();
+        }
+      }
     };
     try {
       spawned = waiters_->spawn(
@@ -203,7 +212,7 @@ public:
               final.payload = outcome.to_json().Dump();
             }
             final.task_id = task_id;
-            queue->submit([jobs, task_id, instance_id, generation,
+            auto completion = [jobs, task_id, instance_id, generation,
                            final = std::move(final), release_once]() {
               const gda::control::TaskKey key{instance_id, generation, task_id};
               const std::int64_t now = now_epoch_ms();
@@ -214,7 +223,16 @@ public:
                 jobs->fail(key, final.error, final.error_message, now);
               }
               release_once();
-            });
+            };
+            auto submitted = queue->submit(completion);
+            if (submitted.wait_for(std::chrono::seconds(0)) ==
+                std::future_status::ready) {
+              try {
+                submitted.get();
+              } catch (...) {
+                completion();
+              }
+            }
           }, on_exception);
     } catch (...) {
       spawned = false;
