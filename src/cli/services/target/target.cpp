@@ -174,7 +174,7 @@ TargetResult resolve_by_project(const TargetSelector& selector, const TargetCont
       scoped ? gda::cli::platform::path_absolute(selector.project) : std::string(cwd);
   const std::string source = scoped ? "project" : "cwd";
   const PluginInstanceRecord* record = find_plugin_record_by_project(records, project_path);
-  if (record != nullptr && record->has_native_endpoint()) {
+  if (record != nullptr && live_record(*record) && record->has_native_endpoint()) {
     result.ok = true;
     result.target = resolved_target(record->native_port(), source, "plugin-index", record);
     return result;

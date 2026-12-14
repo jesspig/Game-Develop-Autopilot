@@ -72,7 +72,16 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
 }
 
 void lock_release(std::string_view path) {
+  std::string content;
   std::string error;
+  if (!fs_read_file(path, content, error)) {
+    return;
+  }
+  std::int64_t holder = 0;
+  if (!parse_lock_owner(content, holder) ||
+      holder != process_current_pid()) {
+    return;
+  }
   fs_remove_file(path, error);
 }
 
