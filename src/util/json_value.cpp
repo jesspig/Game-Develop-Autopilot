@@ -327,6 +327,7 @@ class BuildHandler : public rapidjson::BaseReaderHandler<rapidjson::UTF8<>, Buil
     return true;
   }
   bool StartObject() {
+    CountNode();
     Push(true);
     return true;
   }
@@ -347,6 +348,7 @@ class BuildHandler : public rapidjson::BaseReaderHandler<rapidjson::UTF8<>, Buil
     return true;
   }
   bool StartArray() {
+    CountNode();
     Push(false);
     return true;
   }

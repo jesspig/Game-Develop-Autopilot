@@ -603,8 +603,51 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
   const int depth = tools::invoke_depth();
   const SanitizeResult sanitized =
       TraceRecorder::sanitize_args(args.Dump(), sanitize_policy::enabled());
+  const auto emit_failure = [&](const godot_autopilot::util::JsonValue &failure) {
+    const spec_detail::ToolVerdict failure_verdict = spec_detail::verdict_of(failure);
+    TraceEvent event;
+    event.trace_id = trace_id;
+    event.span_id = span_id;
+    event.parent_span = parent_span;
+    event.session_id = LogPersist::instance().session_id();
+    event.tool = spec_.name;
+    event.category = spec_.category;
+    event.flags = spec_.flags;
+    event.side_effect = static_cast<int>(spec_.side_effect);
+    event.depth = depth;
+    event.thread = thread;
+    event.queue_wait_ms = queue_wait;
+    event.duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now() - steady_start)
+                              .count();
+    event.wall_start_ms = wall_start;
+    event.wall_end_ms = TraceRecorder::wall_now_ms();
+    event.auth = "ok";
+    event.ok = false;
+    event.error_code = failure_verdict.error_code;
+    event.args_digest = sanitized.text;
+    event.args_truncated = sanitized.truncated;
+    const std::string failure_dump = failure.Dump();
+    event.result_size = static_cast<int64_t>(failure_dump.size());
+    event.result_hash = TraceRecorder::fnv1a_hex(failure_dump);
+    event.args_hash = TraceRecorder::fnv1a_hex(sanitized.text);
+    event.dispatch_wait_ms = queue_wait;
+    event.exec_ms = event.duration_ms;
+    event.confirm = confirmation::provided(args);
+    event.name = spec_.name;
+    event.request_id = monitor::current_request_id();
+    event.thread_id = TraceRecorder::current_thread_id();
+    event.monotonic_ns = TraceRecorder::monotonic_now_ns();
+    spec_detail::emit_tool_call(
+        std::move(event), event.duration_ms,
+        spec_detail::error_text_of(failure), std::string(),
+        spec_detail::bool_field(failure, "retryable"));
+  };
   if (confirmation::required(spec_.name, spec_.side_effect, args)) {
-    return risk::ack_required(spec_.name, spec_.side_effect, args);
+    godot_autopilot::util::JsonValue ack =
+        risk::ack_required(spec_.name, spec_.side_effect, args);
+    emit_failure(ack);
+    return ack;
   }
   godot_autopilot::util::JsonValue call_args = args;
   bool declares_confirm = false;
@@ -621,6 +664,7 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
   const godot_autopilot::util::JsonValue validation =
       spec_detail::validate_arguments(call_args, spec_.params, arg_rules_);
   if (validation.Find("error") != nullptr) {
+    emit_failure(validation);
     return validation;
   }
   godot_autopilot::util::JsonValue result = spec_.handler(call_args);

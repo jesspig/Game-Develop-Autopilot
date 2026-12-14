@@ -96,8 +96,12 @@ TEST(JsonDepthTest, ParseLimitsNodeQuotaRejected) {
                        SmallLimits()),
       JsonError);
   EXPECT_NO_THROW(
-      JsonValue::Parse("[1,2,3]", godot_autopilot::util::DuplicateKeyPolicy::compat,
+      JsonValue::Parse("[1,2]", godot_autopilot::util::DuplicateKeyPolicy::compat,
                        SmallLimits()));
+  EXPECT_THROW(
+      JsonValue::Parse("[[],[],[]]", godot_autopilot::util::DuplicateKeyPolicy::compat,
+                       SmallLimits()),
+      JsonError);
 }
 
 TEST(JsonDepthTest, ParseLimitsByteQuotaRejected) {
@@ -109,13 +113,15 @@ TEST(JsonDepthTest, ParseLimitsByteQuotaRejected) {
 }
 
 TEST(JsonDepthTest, ParseLimitsDepthRejected) {
+  godot_autopilot::util::ParseLimits depth_limits = SmallLimits();
+  depth_limits.max_nodes = 100;
   EXPECT_THROW(
       JsonValue::Parse(MakeNestedArray(5),
                        godot_autopilot::util::DuplicateKeyPolicy::compat,
-                       SmallLimits()),
+                       depth_limits),
       JsonError);
   EXPECT_NO_THROW(
       JsonValue::Parse(MakeNestedArray(4),
                        godot_autopilot::util::DuplicateKeyPolicy::compat,
-                       SmallLimits()));
+                       depth_limits));
 }
