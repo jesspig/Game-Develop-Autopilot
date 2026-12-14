@@ -34,14 +34,14 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
    - macOS/Linux：
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
        | bash -s -- --project "$PWD" --skills
      ```
 
    - Windows PowerShell：
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1))) `
        -Project (Get-Location).Path -Skills
      ```
 

@@ -119,7 +119,7 @@ Include:
 Run from the Godot project root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
   | bash -s -- --project "$PWD" --skills
 ```
 
@@ -128,7 +128,7 @@ Use `--skills-project` instead of `--skills` for project-only skill books.
 ### Windows PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1))) `
   -Project (Get-Location).Path -Skills
 ```
 
@@ -138,7 +138,7 @@ If you prefer to review the script before running it:
 
 ```powershell
 $script = Join-Path $env:TEMP "gda-install.ps1"
-irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1 -OutFile $script
+irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1 -OutFile $script
 notepad $script
 & $script -Project (Get-Location).Path -Skills
 ```
@@ -436,7 +436,7 @@ If a composed verb fails, open the graphical editor first and retry. If it still
 The installer is idempotent. Re-run the same one-click command to replace the CLI and plugin:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
   | bash -s -- --project "$PWD" --skills
 ```
 
