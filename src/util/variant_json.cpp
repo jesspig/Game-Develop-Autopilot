@@ -206,6 +206,30 @@ int64_t nested_int64(const godot_autopilot::util::JsonValue &j, const char *oute
   return field_int64(*o, inner, def);
 }
 
+double element_double(const godot_autopilot::util::JsonValue &j, std::size_t index, double def = 0.0) {
+  if (!j.IsArray()) return def;
+  const auto &arr = j.GetArray();
+  if (index >= arr.size()) return def;
+  return as_double(arr[index], def);
+}
+
+int64_t element_int64(const godot_autopilot::util::JsonValue &j, std::size_t index, int64_t def = 0) {
+  if (!j.IsArray()) return def;
+  const auto &arr = j.GetArray();
+  if (index >= arr.size()) return def;
+  return as_int64(arr[index], def);
+}
+
+double component_double(const godot_autopilot::util::JsonValue &j, const char *key, std::size_t index) {
+  if (j.IsArray()) return element_double(j, index);
+  return field_double(j, key);
+}
+
+int64_t component_int64(const godot_autopilot::util::JsonValue &j, const char *key, std::size_t index) {
+  if (j.IsArray()) return element_int64(j, index);
+  return field_int64(j, key);
+}
+
 std::string get_string_or_dump(const godot_autopilot::util::JsonValue &j) {
   if (j.IsString())
     return j.GetString();
@@ -311,10 +335,10 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
   }
 
   case Variant::VECTOR2:
-    return Variant(Vector2(field_double(j, "x"), field_double(j, "y")));
+    return Variant(Vector2(component_double(j, "x", 0), component_double(j, "y", 1)));
 
   case Variant::VECTOR2I:
-    return Variant(Vector2i(field_int64(j, "x"), field_int64(j, "y")));
+    return Variant(Vector2i(component_int64(j, "x", 0), component_int64(j, "y", 1)));
 
   case Variant::RECT2:
     return Variant(Rect2(
@@ -329,12 +353,12 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
         Vector2i(nested_int64(j, "size", "x"), nested_int64(j, "size", "y"))));
 
   case Variant::VECTOR3:
-    return Variant(Vector3(field_double(j, "x"), field_double(j, "y"),
-                           field_double(j, "z")));
+    return Variant(Vector3(component_double(j, "x", 0), component_double(j, "y", 1),
+                           component_double(j, "z", 2)));
 
   case Variant::VECTOR3I:
-    return Variant(Vector3i(field_int64(j, "x"), field_int64(j, "y"),
-                            field_int64(j, "z")));
+    return Variant(Vector3i(component_int64(j, "x", 0), component_int64(j, "y", 1),
+                            component_int64(j, "z", 2)));
 
   case Variant::TRANSFORM2D: {
     Vector2 cols[3];
@@ -354,12 +378,12 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
   }
 
   case Variant::VECTOR4:
-    return Variant(Vector4(field_double(j, "x"), field_double(j, "y"),
-                           field_double(j, "z"), field_double(j, "w")));
+    return Variant(Vector4(component_double(j, "x", 0), component_double(j, "y", 1),
+                           component_double(j, "z", 2), component_double(j, "w", 3)));
 
   case Variant::VECTOR4I:
-    return Variant(Vector4i(field_int64(j, "x"), field_int64(j, "y"),
-                            field_int64(j, "z"), field_int64(j, "w")));
+    return Variant(Vector4i(component_int64(j, "x", 0), component_int64(j, "y", 1),
+                            component_int64(j, "z", 2), component_int64(j, "w", 3)));
 
   case Variant::PLANE: {
     Vector3 normal;
@@ -375,8 +399,8 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
   }
 
   case Variant::QUATERNION:
-    return Variant(Quaternion(field_double(j, "x"), field_double(j, "y"),
-                              field_double(j, "z"), field_double(j, "w")));
+    return Variant(Quaternion(component_double(j, "x", 0), component_double(j, "y", 1),
+                              component_double(j, "z", 2), component_double(j, "w", 3)));
 
   case Variant::AABB:
     return Variant(::godot::AABB(Vector3(nested_double(j, "position", "x"),
