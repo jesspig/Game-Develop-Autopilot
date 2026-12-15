@@ -85,11 +85,8 @@ godot_autopilot::util::JsonValue capture_viewport_unavailable_error(const std::s
   if (viewport) {
     if (godot::Ref<godot::ViewportTexture> texture = viewport->get_texture();
         !texture.is_null()) {
-      if (godot::Ref<godot::Image> image = texture->get_image();
-          !image.is_null()) {
-        width = image->get_width();
-        height = image->get_height();
-      }
+      width = texture->get_width();
+      height = texture->get_height();
     }
   }
   const std::string message =
@@ -171,14 +168,15 @@ usable_viewport_texture(godot::Viewport *viewport) {
   texture = viewport->get_texture();
   if (texture.is_null())
     return texture;
-  const godot::Ref<godot::Image> image = texture->get_image();
-  if (image.is_null()) {
+  const int32_t tex_w = texture->get_width();
+  const int32_t tex_h = texture->get_height();
+  if (tex_w <= 0 || tex_h <= 0) {
     texture.unref();
     return texture;
   }
   const godot::Vector2 visible = viewport->get_visible_rect().size;
   if (viewport_capture_is_degenerate(
-          image->get_width(), image->get_height(),
+          tex_w, tex_h,
           static_cast<int>(std::lround(visible.x)),
           static_cast<int>(std::lround(visible.y)))) {
     texture.unref();
@@ -1433,7 +1431,7 @@ godot_autopilot::util::JsonValue handle_capture_viewport(const godot_autopilot::
 
   std::string saved_path;
   if (save_options.save) {
-    godot_autopilot::util::JsonValue save_result = save_capture_image(img, save_options);
+    godot_autopilot::util::JsonValue save_result = save_capture_bytes(png_buffer, save_options);
     if (save_result.Contains("error"))
       return save_result;
     if (auto *path_p = save_result.Find("saved_path");

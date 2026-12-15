@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <exception>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <godot_cpp/classes/camera2d.hpp>
 #include <godot_cpp/classes/camera3d.hpp>
@@ -79,6 +80,12 @@ struct TreeDetailOptions {
   bool include_scene_file_path = false;
 };
 
+struct SnapshotContext {
+  godot::Node *edited_root = nullptr;
+  bool root_resolved = false;
+  std::unordered_map<std::string, godot::Variant> defaults_cache;
+};
+
 bool bool_arg(const godot_autopilot::util::JsonValue &args, const char *key) {
   const godot_autopilot::util::JsonValue *value = args.Find(key);
   return value != nullptr && value->IsBool() && value->GetBool();
@@ -116,16 +123,17 @@ int property_summary_key_weight(const std::string &name) {
   return 0;
 }
 
-void collect_property_summary(godot::Node *node, godot_autopilot::util::JsonValue &j) {
+void collect_property_summary(godot::Node *node, SnapshotContext &ctx,
+                              godot_autopilot::util::JsonValue &j) {
   godot::TypedArray<godot::Dictionary> props = node->get_property_list();
   godot::ClassDBSingleton *cdbs = godot::ClassDBSingleton::get_singleton();
   const godot::StringName cls = node->get_class();
+  const std::string cls_str = util::to_std(godot::String(cls));
   struct Candidate {
     std::string name;
     godot::Variant value;
-    int tier;
   };
-  std::vector<Candidate> cands;
+  std::vector<Candidate> tiers[4];
   for (int i = 0; i < props.size(); i++) {
     godot::Dictionary prop = props[i];
     godot::Variant name_v = prop["name"];
@@ -145,8 +153,17 @@ void collect_property_summary(godot::Node *node, godot_autopilot::util::JsonValu
     godot::Variant current = node->get(prop_name);
     bool is_default = false;
     if (cdbs) {
-      godot::Variant def =
-          cdbs->class_get_property_default_value(cls, prop_name);
+      std::string cache_key = cls_str;
+      cache_key += '/';
+      cache_key += name_str;
+      godot::Variant def;
+      const auto cached_def = ctx.defaults_cache.find(cache_key);
+      if (cached_def != ctx.defaults_cache.end()) {
+        def = cached_def->second;
+      } else {
+        def = cdbs->class_get_property_default_value(cls, prop_name);
+        ctx.defaults_cache.emplace(std::move(cache_key), def);
+      }
       if (def.get_type() == godot::Variant::NIL)
         is_default = current.get_type() == godot::Variant::NIL;
       else
@@ -158,51 +175,62 @@ void collect_property_summary(godot::Node *node, godot_autopilot::util::JsonValu
       tier = weight > 0 ? 0 : 1;
     else if (weight > 0)
       tier = 2;
-    cands.push_back(Candidate{name_str, current, tier});
+    tiers[tier].push_back(Candidate{name_str, current});
   }
-  std::stable_sort(cands.begin(), cands.end(),
-                   [](const Candidate &a, const Candidate &b) {
-                     return a.tier < b.tier;
-                   });
   int count = 0;
-  for (const Candidate &c : cands) {
-    if (count >= MAX_PROPERTY_COUNT)
-      break;
-    j[c.name] = VariantJson::serialize(c.value);
-    count++;
+  for (int tier = 0; tier < 4 && count < MAX_PROPERTY_COUNT; ++tier) {
+    for (const Candidate &c : tiers[tier]) {
+      if (count >= MAX_PROPERTY_COUNT)
+        break;
+      j[c.name] = VariantJson::serialize(c.value);
+      count++;
+    }
   }
 }
 
 void node_to_json(godot::Node *node, int remaining_depth,
-                  const TreeDetailOptions &options, godot_autopilot::util::JsonValue &j) {
+                  const TreeDetailOptions &options, godot_autopilot::util::JsonValue &j,
+                  SnapshotContext *ctx = nullptr,
+                  const std::string *path_hint = nullptr) {
   if (!node)
     return;
   j["name"] = godot_autopilot::util::JsonValue(util::to_std(node->get_name()));
   j["type"] = godot_autopilot::util::JsonValue(util::to_std(node->get_class()));
 
-  godot::Node *root =
-      godot::EditorInterface::get_singleton()
-          ? godot::EditorInterface::get_singleton()->get_edited_scene_root()
-          : nullptr;
-  godot::Node *n = node;
-  std::vector<std::string> parts;
-  while (n && n != root) {
-    parts.push_back(util::to_std(n->get_name()));
-    n = n->get_parent();
+  SnapshotContext local_ctx;
+  if (ctx == nullptr) {
+    ctx = &local_ctx;
   }
-  std::reverse(parts.begin(), parts.end());
+  if (!ctx->root_resolved) {
+    ctx->edited_root = godot::EditorInterface::get_singleton()
+        ? godot::EditorInterface::get_singleton()->get_edited_scene_root()
+        : nullptr;
+    ctx->root_resolved = true;
+  }
+  godot::Node *root = ctx->edited_root;
   std::string path;
-  for (size_t i = 0; i < parts.size(); i++) {
-    if (i > 0)
-      path += "/";
-    path += parts[i];
+  if (path_hint != nullptr) {
+    path = *path_hint;
+  } else {
+    godot::Node *n = node;
+    std::vector<std::string> parts;
+    while (n && n != root) {
+      parts.push_back(util::to_std(n->get_name()));
+      n = n->get_parent();
+    }
+    std::reverse(parts.begin(), parts.end());
+    for (size_t i = 0; i < parts.size(); i++) {
+      if (i > 0)
+        path += "/";
+      path += parts[i];
+    }
+    if (path.empty())
+      path = util::to_std(node->get_name());
   }
-  if (path.empty())
-    path = util::to_std(node->get_name());
   j["path"] = godot_autopilot::util::JsonValue(path);
   if (options.include_properties) {
     godot_autopilot::util::JsonValue props(godot_autopilot::util::JsonValue::object_tag);
-    collect_property_summary(node, props);
+    collect_property_summary(node, *ctx, props);
     j["properties"] = std::move(props);
   }
   if (options.include_groups) {
@@ -231,7 +259,11 @@ void node_to_json(godot::Node *node, int remaining_depth,
     auto *child = godot::Object::cast_to<godot::Node>(children[i]);
     if (child) {
       godot_autopilot::util::JsonValue child_j(godot_autopilot::util::JsonValue::object_tag);
-      node_to_json(child, remaining_depth - 1, options, child_j);
+      const std::string child_name = util::to_std(child->get_name());
+      const std::string child_path =
+          node == root ? child_name : path + "/" + child_name;
+      node_to_json(child, remaining_depth - 1, options, child_j, ctx,
+                   &child_path);
       j["children"].PushBack(std::move(child_j));
     }
   }

@@ -17,6 +17,11 @@
 #include "util/scene_path.hpp"
 #include "util/type_hint.hpp"
 #include "util/variant_json.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <system_error>
+#include <unordered_map>
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/config_file.hpp>
@@ -1438,6 +1443,87 @@ void collect_matching_files_budget(const std::string &dir,
   da->list_dir_end();
 }
 
+constexpr size_t kTextScanCacheMaxBytes = 32 * 1024 * 1024;
+
+struct CachedTextFile {
+  uint64_t mtime_ticks = 0;
+  size_t bytes = 0;
+  godot::String content;
+};
+
+thread_local std::unordered_map<std::string, CachedTextFile> g_text_scan_cache;
+thread_local size_t g_text_scan_cache_bytes = 0;
+
+struct CachedTextHit {
+  bool hit = false;
+  size_t bytes = 0;
+  godot::String content;
+};
+
+bool stat_cached_text_file(const std::string &fp, size_t &out_bytes,
+                           uint64_t &out_ticks) {
+  auto *settings = godot::ProjectSettings::get_singleton();
+  if (settings == nullptr) {
+    return false;
+  }
+  const std::string global = util::to_std(
+      settings->globalize_path(godot::String::utf8(fp.c_str())));
+  std::error_code ec;
+  const std::filesystem::path path = std::filesystem::u8path(global);
+  const auto sz = std::filesystem::file_size(path, ec);
+  if (ec) {
+    return false;
+  }
+  const auto mt = std::filesystem::last_write_time(path, ec);
+  if (ec) {
+    return false;
+  }
+  out_bytes = static_cast<size_t>(sz);
+  out_ticks = static_cast<uint64_t>(mt.time_since_epoch().count());
+  return true;
+}
+
+CachedTextHit lookup_cached_text(const std::string &fp) {
+  CachedTextHit out;
+  size_t bytes = 0;
+  uint64_t ticks = 0;
+  if (!stat_cached_text_file(fp, bytes, ticks)) {
+    return out;
+  }
+  const auto it = g_text_scan_cache.find(fp);
+  if (it == g_text_scan_cache.end() || it->second.bytes != bytes ||
+      it->second.mtime_ticks != ticks) {
+    return out;
+  }
+  out.hit = true;
+  out.bytes = bytes;
+  out.content = it->second.content;
+  return out;
+}
+
+void store_cached_text(const std::string &fp, size_t bytes,
+                       const godot::String &content) {
+  if (bytes > kTextScanCacheMaxBytes) {
+    return;
+  }
+  size_t stat_bytes = 0;
+  uint64_t ticks = 0;
+  if (!stat_cached_text_file(fp, stat_bytes, ticks) || stat_bytes != bytes) {
+    return;
+  }
+  const auto existing = g_text_scan_cache.find(fp);
+  if (existing != g_text_scan_cache.end()) {
+    g_text_scan_cache_bytes -= existing->second.bytes;
+    existing->second = CachedTextFile{ticks, bytes, content};
+  } else {
+    if (g_text_scan_cache_bytes + bytes > kTextScanCacheMaxBytes) {
+      g_text_scan_cache.clear();
+      g_text_scan_cache_bytes = 0;
+    }
+    g_text_scan_cache.emplace(fp, CachedTextFile{ticks, bytes, content});
+  }
+  g_text_scan_cache_bytes += bytes;
+}
 RefHit scan_reference_tokens(const godot::String &content,
                              const std::string &target_path,
                              const std::string &target_uid,
@@ -1494,15 +1580,27 @@ godot_autopilot::util::JsonValue collect_reference_hits_budget(const std::string
   godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::array_tag);
   for (const std::string &fp : text_files) {
     if (out_truncated) break;
-    godot::Ref<godot::FileAccess> fa = godot::FileAccess::open(
-        godot::String(fp.c_str()), godot::FileAccess::READ);
-    if (fa.is_null()) continue;
-    int64_t len = fa->get_length();
-    size_t file_bytes = len > 0 ? static_cast<size_t>(len) : 0;
-    if (out_budget.hit_limit(file_bytes, 0)) { out_truncated = true; break; }
-    out_budget.files_scanned++;
-    out_budget.bytes_scanned += file_bytes;
-    const godot::String content = fa->get_as_text();
+    godot::String content;
+    const CachedTextHit cached = lookup_cached_text(fp);
+    size_t file_bytes = 0;
+    if (cached.hit) {
+      file_bytes = cached.bytes;
+      if (out_budget.hit_limit(file_bytes, 0)) { out_truncated = true; break; }
+      out_budget.files_scanned++;
+      out_budget.bytes_scanned += file_bytes;
+      content = cached.content;
+    } else {
+      godot::Ref<godot::FileAccess> fa = godot::FileAccess::open(
+          godot::String(fp.c_str()), godot::FileAccess::READ);
+      if (fa.is_null()) continue;
+      int64_t len = fa->get_length();
+      file_bytes = len > 0 ? static_cast<size_t>(len) : 0;
+      if (out_budget.hit_limit(file_bytes, 0)) { out_truncated = true; break; }
+      out_budget.files_scanned++;
+      out_budget.bytes_scanned += file_bytes;
+      content = fa->get_as_text();
+      store_cached_text(fp, file_bytes, content);
+    }
     const RefHit hit =
         scan_reference_tokens(content, target_path, target_uid, target_class);
     if (hit.path || hit.uid || hit.klass) {
@@ -2021,28 +2119,43 @@ godot_autopilot::util::JsonValue apply_path_rewrite_transaction(const std::strin
     if (scan_must_abort(scan_budget, scan_truncated)) {
       break;
     }
-    godot::Ref<godot::FileAccess> fa = godot::FileAccess::open(
-        godot::String(fp.c_str()), godot::FileAccess::READ);
-    if (fa.is_null()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("failed to scan dependency: " + fp);
-      e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
-      return e;
-    }
-    int64_t len = fa->get_length();
-    size_t file_bytes = len > 0 ? static_cast<size_t>(len) : 0;
-    if (scan_budget.hit_limit(file_bytes, 0)) {
-      scan_truncated = true;
-      break;
-    }
-    scan_budget.files_scanned++;
-    scan_budget.bytes_scanned += file_bytes;
-    const godot::String content = fa->get_as_text();
-    if (fa->get_error() != godot::OK && fa->get_error() != godot::ERR_FILE_EOF) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("failed to read dependency: " + fp);
-      e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
-      return e;
+    godot::String content;
+    const CachedTextHit cached = lookup_cached_text(fp);
+    size_t file_bytes = 0;
+    if (cached.hit) {
+      file_bytes = cached.bytes;
+      if (scan_budget.hit_limit(file_bytes, 0)) {
+        scan_truncated = true;
+        break;
+      }
+      scan_budget.files_scanned++;
+      scan_budget.bytes_scanned += file_bytes;
+      content = cached.content;
+    } else {
+      godot::Ref<godot::FileAccess> fa = godot::FileAccess::open(
+          godot::String(fp.c_str()), godot::FileAccess::READ);
+      if (fa.is_null()) {
+        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        e["error"] = godot_autopilot::util::JsonValue("failed to scan dependency: " + fp);
+        e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
+        return e;
+      }
+      int64_t len = fa->get_length();
+      file_bytes = len > 0 ? static_cast<size_t>(len) : 0;
+      if (scan_budget.hit_limit(file_bytes, 0)) {
+        scan_truncated = true;
+        break;
+      }
+      scan_budget.files_scanned++;
+      scan_budget.bytes_scanned += file_bytes;
+      content = fa->get_as_text();
+      if (fa->get_error() != godot::OK && fa->get_error() != godot::ERR_FILE_EOF) {
+        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        e["error"] = godot_autopilot::util::JsonValue("failed to read dependency: " + fp);
+        e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
+        return e;
+      }
+      store_cached_text(fp, file_bytes, content);
     }
     const RefHit hit =
         scan_reference_tokens(content, from, old_uid_str, std::string());
@@ -2060,28 +2173,43 @@ godot_autopilot::util::JsonValue apply_path_rewrite_transaction(const std::strin
     if (scan_must_abort(scan_budget, scan_truncated)) {
       break;
     }
-    godot::Ref<godot::FileAccess> fa = godot::FileAccess::open(
-        godot::String(fp.c_str()), godot::FileAccess::READ);
-    if (fa.is_null()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("failed to scan binary dependency: " + fp);
-      e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
-      return e;
-    }
-    int64_t len = fa->get_length();
-    size_t file_bytes = len > 0 ? static_cast<size_t>(len) : 0;
-    if (scan_budget.hit_limit(file_bytes, 0)) {
-      scan_truncated = true;
-      break;
-    }
-    scan_budget.files_scanned++;
-    scan_budget.bytes_scanned += file_bytes;
-    const godot::String content = fa->get_as_text();
-    if (fa->get_error() != godot::OK && fa->get_error() != godot::ERR_FILE_EOF) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("failed to read binary dependency: " + fp);
-      e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
-      return e;
+    godot::String content;
+    const CachedTextHit cached = lookup_cached_text(fp);
+    size_t file_bytes = 0;
+    if (cached.hit) {
+      file_bytes = cached.bytes;
+      if (scan_budget.hit_limit(file_bytes, 0)) {
+        scan_truncated = true;
+        break;
+      }
+      scan_budget.files_scanned++;
+      scan_budget.bytes_scanned += file_bytes;
+      content = cached.content;
+    } else {
+      godot::Ref<godot::FileAccess> fa = godot::FileAccess::open(
+          godot::String(fp.c_str()), godot::FileAccess::READ);
+      if (fa.is_null()) {
+        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        e["error"] = godot_autopilot::util::JsonValue("failed to scan binary dependency: " + fp);
+        e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
+        return e;
+      }
+      int64_t len = fa->get_length();
+      file_bytes = len > 0 ? static_cast<size_t>(len) : 0;
+      if (scan_budget.hit_limit(file_bytes, 0)) {
+        scan_truncated = true;
+        break;
+      }
+      scan_budget.files_scanned++;
+      scan_budget.bytes_scanned += file_bytes;
+      content = fa->get_as_text();
+      if (fa->get_error() != godot::OK && fa->get_error() != godot::ERR_FILE_EOF) {
+        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        e["error"] = godot_autopilot::util::JsonValue("failed to read binary dependency: " + fp);
+        e["code"] = godot_autopilot::util::JsonValue("transaction_failed");
+        return e;
+      }
+      store_cached_text(fp, file_bytes, content);
     }
     const RefHit hit =
         scan_reference_tokens(content, from, old_uid_str, std::string());

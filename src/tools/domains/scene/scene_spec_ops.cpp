@@ -58,12 +58,14 @@ std::string spec_relative_path(godot::Node *node, godot::Node *scene_root) {
 bool spec_prop_is_object_typed(const godot::Node *node,
                                const std::string &prop_name,
                                const godot_autopilot::util::JsonValue &raw_value) {
+  const godot::StringName target =
+      godot::StringName(godot::String::utf8(prop_name.c_str()));
   godot::TypedArray<godot::Dictionary> props = node->get_property_list();
   for (int64_t i = 0; i < props.size(); i++) {
     godot::Dictionary dict = props[i];
     if (!dict.has("name") || !dict.has("type"))
       continue;
-    if (util::to_std(dict["name"].operator godot::String()) != prop_name)
+    if (dict["name"].operator godot::StringName() != target)
       continue;
     return static_cast<godot::Variant::Type>(static_cast<int>(dict["type"])) ==
            godot::Variant::OBJECT;

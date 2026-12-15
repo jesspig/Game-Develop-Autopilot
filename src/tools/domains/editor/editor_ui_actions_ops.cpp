@@ -222,7 +222,9 @@ godot_autopilot::util::JsonValue handle_type_editor_element_text(const godot_aut
         " (use get_editor_ui_elements or hit_test_editor_point to list valid "
         "element paths)");
   }
-  godot::Control *control = editor_ui_ops::find_control_by_path(path);
+  godot::Control *control = element.control;
+  if (!control)
+    control = editor_ui_ops::find_control_by_path(path);
   if (!control)
     return util::error_json("editor UI control not found: " + path);
 
