@@ -6,7 +6,11 @@ namespace godot_autopilot {
 
 void ToolCatalog::add_tool(const ToolInfo &info) {
   std::lock_guard<std::mutex> lock(mutex_);
+  const bool is_new = tools_.find(info.name) == tools_.end();
   tools_[info.name] = info;
+  if (is_new) {
+    size_.fetch_add(1, std::memory_order_relaxed);
+  }
 }
 
 std::optional<ToolInfo> ToolCatalog::get_tool(const std::string &name) const {
@@ -47,6 +51,7 @@ void ToolCatalog::replace_tools(std::vector<ToolInfo> tools) {
   }
   std::lock_guard<std::mutex> lock(mutex_);
   tools_ = std::move(replacement);
+  size_.store(tools_.size(), std::memory_order_relaxed);
   aliases_.clear();
 }
 
@@ -81,8 +86,7 @@ std::vector<std::string> ToolCatalog::get_categories() const {
 }
 
 size_t ToolCatalog::size() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return tools_.size();
+  return size_.load(std::memory_order_relaxed);
 }
 
 } // namespace godot_autopilot

@@ -1,6 +1,7 @@
 #ifndef GDA_BM25_INDEX_HPP
 #define GDA_BM25_INDEX_HPP
 
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -83,6 +84,7 @@ private:
 
   std::vector<Document> docs_;
   mutable std::mutex mutex_;
+  mutable std::atomic<size_t> docs_size_{0};
   std::mutex prepared_cache_mutex_;
   std::unordered_map<std::string, std::shared_ptr<const PreparedTokens>>
       prepared_cache_;

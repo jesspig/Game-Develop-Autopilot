@@ -2,6 +2,7 @@
 #define GDA_TOOL_CATALOG_HPP
 
 #include <memory>
+#include <atomic>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -39,6 +40,7 @@ public:
 private:
   mutable std::mutex mutex_;
   std::unordered_map<std::string, ToolInfo> tools_;
+  mutable std::atomic<size_t> size_{0};
   std::unordered_map<std::string, std::string> aliases_;
 };
 

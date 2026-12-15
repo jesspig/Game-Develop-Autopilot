@@ -173,6 +173,7 @@ void Bm25Index::add_entry(const std::string &name,
   prepare_document(doc, combined);
 
   docs_.push_back(std::move(doc));
+  docs_size_.fetch_add(1, std::memory_order_relaxed);
 }
 
 std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
@@ -310,6 +311,7 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
 void Bm25Index::clear() {
   std::lock_guard<std::mutex> lock(mutex_);
   docs_.clear();
+  docs_size_.store(0, std::memory_order_relaxed);
 }
 
 void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
@@ -329,11 +331,11 @@ void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
   }
   std::lock_guard<std::mutex> lock(mutex_);
   docs_ = std::move(replacement);
+  docs_size_.store(docs_.size(), std::memory_order_relaxed);
 }
 
 size_t Bm25Index::size() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return docs_.size();
+  return docs_size_.load(std::memory_order_relaxed);
 }
 
 double Bm25Index::compute_bm25(
