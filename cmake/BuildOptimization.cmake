@@ -1,7 +1,7 @@
 # ====================================================================
 # BuildOptimization — memory + CPU + file-count aware
 #
-# Ninja jobs:   min(memory_per_job, cpu_cores - 2)
+# Ninja jobs:   min(memory_per_job, cpu_cores - reserve)  (reserve: CI=0, else 2)
 # Unity batch:  min(memory_per_batch, cpu_cores / 2)
 # Link jobs:    min(memory_per_link, 4) — linking is memory-heavy
 #
@@ -39,30 +39,34 @@ set(GDA_UNITY_MEM_MB "500" CACHE STRING
     "Memory allowance per unity-batch file (MB)")
 
 # ── 3. Compute compile pool (Ninja -j) ──
-#     bounds: [1, cpu-2]
-if(GDA_COMPILE_JOBS STREQUAL "0")
-    if(DEFINED ENV{GDA_COMPILE_JOBS})
-        set(_compile_jobs "$ENV{GDA_COMPILE_JOBS}")
-    else()
-        math(EXPR _from_mem "${_mem_mb} / ${GDA_MAX_COMPILE_MEM_MB}")
-        math(EXPR _from_cpu "${_cpu} - 2")
-        if(_from_cpu LESS 1)
-            set(_from_cpu 1)
-        endif()
-        if(_from_mem LESS _from_cpu)
-            set(_compile_jobs ${_from_mem})
-        else()
-            set(_compile_jobs ${_from_cpu})
-        endif()
-        if(_compile_jobs LESS 1)
-            set(_compile_jobs 1)
-        endif()
-    endif()
-else()
+#     precedence: env GDA_COMPILE_JOBS > cache GDA_COMPILE_JOBS (!=0) > auto
+#     auto bound: max(1, min(memory bound, cpu - reserve))
+if(DEFINED ENV{GDA_COMPILE_JOBS} AND NOT "$ENV{GDA_COMPILE_JOBS}" STREQUAL "0")
+    set(_compile_jobs "$ENV{GDA_COMPILE_JOBS}")
+elseif(NOT GDA_COMPILE_JOBS STREQUAL "0")
     set(_compile_jobs "${GDA_COMPILE_JOBS}")
+else()
+    if(DEFINED GDA_IS_CI AND GDA_IS_CI)
+        set(_reserve 0)
+    else()
+        set(_reserve 2)
+    endif()
+    math(EXPR _from_mem "${_mem_mb} / ${GDA_MAX_COMPILE_MEM_MB}")
+    math(EXPR _from_cpu "${_cpu} - ${_reserve}")
+    if(_from_cpu LESS 1)
+        set(_from_cpu 1)
+    endif()
+    if(_from_mem LESS _from_cpu)
+        set(_compile_jobs ${_from_mem})
+    else()
+        set(_compile_jobs ${_from_cpu})
+    endif()
+    if(_compile_jobs LESS 1)
+        set(_compile_jobs 1)
+    endif()
 endif()
-set(GDA_COMPILE_JOBS "${_compile_jobs}" CACHE STRING
-    "Max parallel compile jobs (auto)" FORCE)
+set(GDA_COMPILE_JOBS_EFFECTIVE "${_compile_jobs}" CACHE STRING
+    "Effective compile jobs (auto)" FORCE)
 set(CMAKE_BUILD_PARALLEL_LEVEL "${_compile_jobs}" CACHE STRING
     "Max parallel build jobs (auto)" FORCE)
 
@@ -70,10 +74,10 @@ set(CMAKE_BUILD_PARALLEL_LEVEL "${_compile_jobs}" CACHE STRING
 #     linking needs more memory and blocks the linker, cap at 4
 set(GDA_LINK_JOBS "0" CACHE STRING
     "Max parallel link jobs (0 = auto)")
-if(NOT GDA_LINK_JOBS STREQUAL "0")
-    set(_link_jobs "${GDA_LINK_JOBS}")
-elseif(DEFINED ENV{GDA_LINK_JOBS})
+if(DEFINED ENV{GDA_LINK_JOBS} AND NOT "$ENV{GDA_LINK_JOBS}" STREQUAL "0")
     set(_link_jobs "$ENV{GDA_LINK_JOBS}")
+elseif(NOT GDA_LINK_JOBS STREQUAL "0")
+    set(_link_jobs "${GDA_LINK_JOBS}")
 else()
     math(EXPR _from_mem_link "${_mem_mb} / ${GDA_MAX_LINK_MEM_MB}")
     if(_from_mem_link LESS 1)

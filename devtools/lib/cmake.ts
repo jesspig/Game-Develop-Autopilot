@@ -425,7 +425,11 @@ export async function configure(preset: string): Promise<boolean> {
 }
 
 function buildParallel(cache: string): string | null {
-  for (const key of ["GDA_COMPILE_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL"]) {
+  for (const key of [
+    "GDA_COMPILE_JOBS_EFFECTIVE",
+    "GDA_COMPILE_JOBS",
+    "CMAKE_BUILD_PARALLEL_LEVEL",
+  ]) {
     const value = cacheEntry(cache, key);
     if (value === null) continue;
     if (!/^[1-9][0-9]*$/.test(value)) {
