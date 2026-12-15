@@ -4,6 +4,7 @@
 #include "core/export_guard.hpp"
 #include "core/observability/log_system.hpp"
 #include "core/observability/monitor.hpp"
+#include "util/hash_util.hpp"
 #include "util/input_guards.hpp"
 #include <version.hpp>
 #include "tools/base/code_exec_ops.hpp"
@@ -257,16 +258,36 @@ void clear_tool_surface() {
 }
 
 static void audit_destructive_declarations(const ToolRegistry &registry) {
-  std::vector<side_effect_policy::ToolDeclaration> declarations;
+  static std::unordered_map<std::string, bool> audit_verdict_cache;
+  static std::mutex audit_verdict_mutex;
+  std::vector<std::string> suspects;
   for (const auto &tool : registry.all_any()) {
-    side_effect_policy::ToolDeclaration entry;
-    entry.name = tool->meta().name;
-    entry.description = tool->meta().description;
-    entry.destructive = side_effect_of(*tool) == SideEffect::Destructive;
-    declarations.push_back(std::move(entry));
+    if (side_effect_of(*tool) == SideEffect::Destructive) {
+      continue;
+    }
+    const std::string cache_key =
+        tool->meta().name + "|" +
+        std::to_string(godot_autopilot::util::fnv1a64(tool->meta().description));
+    bool suspect = false;
+    {
+      std::lock_guard<std::mutex> lock(audit_verdict_mutex);
+      const auto cached = audit_verdict_cache.find(cache_key);
+      if (cached != audit_verdict_cache.end()) {
+        suspect = cached->second;
+      } else {
+        side_effect_policy::ToolDeclaration declaration;
+        declaration.name = tool->meta().name;
+        declaration.description = tool->meta().description;
+        declaration.destructive = false;
+        suspect = side_effect_policy::looks_destructive(declaration) &&
+                  side_effect_policy::find_exemption(declaration.name) == nullptr;
+        audit_verdict_cache.emplace(cache_key, suspect);
+      }
+    }
+    if (suspect) {
+      suspects.push_back(tool->meta().name);
+    }
   }
-  const std::vector<std::string> suspects =
-      side_effect_policy::destructive_suspects(declarations);
   if (suspects.empty()) {
     return;
   }
@@ -528,6 +549,12 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
     }
 
     auto gcp_catalog = std::make_shared<std::vector<gda::control::CatalogEntry>>();
+    std::unordered_map<std::string, std::vector<std::string>>
+        aliases_by_canonical;
+    aliases_by_canonical.reserve(derived.aliases.size());
+    for (const auto& alias : derived.aliases) {
+        aliases_by_canonical[alias.second].push_back(alias.first);
+    }
     for (const ToolInfo& info : derived.catalog_tools) {
         gda::control::CatalogEntry entry;
         entry.name = info.name;
@@ -540,10 +567,9 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
             effect = side_effect_of(*tool);
         }
         entry.high_risk = confirmation::required_for(effect);
-        for (const auto& alias : derived.aliases) {
-            if (alias.second == info.name) {
-                entry.aliases.push_back(alias.first);
-            }
+        const auto found_aliases = aliases_by_canonical.find(info.name);
+        if (found_aliases != aliases_by_canonical.end()) {
+            entry.aliases = found_aliases->second;
         }
         gcp_catalog->push_back(std::move(entry));
     }
