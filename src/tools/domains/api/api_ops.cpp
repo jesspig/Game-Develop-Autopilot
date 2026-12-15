@@ -1,6 +1,7 @@
 #include "tools/domains/api/api_ops.hpp"
 
 #include <godot_cpp/classes/editor_interface.hpp>
+#include <godot_cpp/godot.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
@@ -17,11 +18,15 @@ namespace api_ops {
 namespace {
 
 godot::Object *resolve_object(const util::JsonValue &args, util::JsonValue &error) {
+  error = util::JsonValue(util::JsonValue::object_tag);
   Args checked(args, {});
   const std::string locator = checked.get_string("locator", "");
+  godot::Engine *engine = nullptr;
+  if (godot::gdextension_interface::get_proc_address != nullptr) engine = godot::Engine::get_singleton();
   if (locator.rfind("scene:", 0) == 0) {
+    if (engine == nullptr) { error["error"] = util::JsonValue("engine singleton unavailable"); return nullptr; }
     const std::string path = locator.substr(6);
-    godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
+    godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(engine->get_main_loop());
     godot::Node *root = tree != nullptr ? tree->get_edited_scene_root() : nullptr;
     if (root == nullptr) { error["error"] = util::JsonValue("no edited scene root"); return nullptr; }
     godot::Node *node = root->get_node_or_null(godot::NodePath(path.c_str()));
@@ -29,8 +34,9 @@ godot::Object *resolve_object(const util::JsonValue &args, util::JsonValue &erro
     return node;
   }
   if (locator.rfind("singleton:", 0) == 0) {
+    if (engine == nullptr) { error["error"] = util::JsonValue("engine singleton unavailable"); return nullptr; }
     const std::string name = locator.substr(10);
-    godot::Object *object = godot::Engine::get_singleton()->get_singleton(godot::StringName(name.c_str()));
+    godot::Object *object = engine->get_singleton(godot::StringName(name.c_str()));
     if (object == nullptr) { error["error"] = util::JsonValue("singleton not found: " + name); return nullptr; }
     return object;
   }
@@ -47,17 +53,23 @@ util::JsonValue failure(const std::string &message) {
 } // namespace
 
 util::JsonValue handle_call(const util::JsonValue &args) {
-  util::JsonValue error;
+  util::JsonValue error(util::JsonValue::object_tag);
   godot::Object *object = resolve_object(args, error);
   if (object == nullptr) return error;
   Args checked(args, {});
   const std::string method = checked.get_string("method", "");
   if (method.empty()) return failure("missing method");
   if (!object->has_method(godot::StringName(method.c_str()))) return failure("method not found: " + method);
+  const std::string type_hint = checked.get_string("type_hint", "");
   godot::Array call_args;
   const util::JsonValue *items = args.Find("args");
   if (items != nullptr && items->IsArray()) {
-    for (const util::JsonValue &item : items->GetArray()) call_args.append(VariantJson::deserialize(item));
+    const auto &elements = items->GetArray();
+    for (int i = 0; i < static_cast<int>(elements.size()); ++i) {
+      const bool hinted = !type_hint.empty() && i + 1 == static_cast<int>(elements.size());
+      call_args.append(hinted ? VariantJson::deserialize(elements[i], type_hint)
+                              : VariantJson::deserialize(elements[i]));
+    }
   }
   godot::Variant result = object->callv(godot::StringName(method.c_str()), call_args);
   util::JsonValue out(util::JsonValue::object_tag);
@@ -66,7 +78,7 @@ util::JsonValue handle_call(const util::JsonValue &args) {
 }
 
 util::JsonValue handle_list(const util::JsonValue &args) {
-  util::JsonValue error;
+  util::JsonValue error(util::JsonValue::object_tag);
   godot::Object *object = resolve_object(args, error);
   if (object == nullptr) return error;
   Args checked(args, {});

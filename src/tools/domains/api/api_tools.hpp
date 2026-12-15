@@ -14,10 +14,11 @@ namespace api_tools {
 inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
   std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> result;
   const std::vector<ParamSpec> params = {
-      {"locator", "string", "Object locator: scene:<path>, resource:<res-path>, singleton:<name>", true},
+      {"locator", "string", "Object locator: scene:<path relative to the edited root, '.' for the root itself>, singleton:<name>", true},
       {"method", "string", "Method name for api_call", false},
       {"args", "array", "Variant arguments encoded as JSON array", false},
       {"what", "string", "Member list for api_list: properties, methods, signals", false},
+      {"type_hint", "string", "Variant type name applied to the last element of 'args' when deserializing it (for example Vector2); ignored by api_list", false},
   };
   result.push_back(make_spec_tool(ToolSpec::builder()
       .name("api_call")
