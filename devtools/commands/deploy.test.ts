@@ -11,7 +11,7 @@ import {
   PLATFORM_LIBS,
   addonDir,
 } from "../lib/config";
-import { GDEXTENSION_NAME } from "../lib/gdextension";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME } from "../lib/gdextension";
 import { readOwnedFilesManifest } from "../lib/owned-files";
 
 const tempDirs: string[] = [];
@@ -155,7 +155,7 @@ describe("deployArtifacts ownership", () => {
       expect(readOwnedFilesManifest(addon)).toEqual({
         schema: 1,
         version: "9.9.9",
-        files: ["BridgeCall.cs", GDEXTENSION_NAME, artifacts.library].sort(),
+        files: ["BridgeCall.cs", GDEXTENSION_NAME, EDITOR_PLUGIN_SCRIPT_NAME, artifacts.library].sort(),
       });
       expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("User.cs"))).toBe(true);
       expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("~editor.tmp"))).toBe(true);

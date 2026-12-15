@@ -242,3 +242,27 @@ TEST(VariantJsonStrictTest, IntRejectsOutOfRangeDouble) {
   EXPECT_THROW(strict_parse("1e30", "int"), std::runtime_error);
 }
 
+TEST(VariantJsonStrictTest, CallableRejectsNonObject) {
+  EXPECT_THROW(strict_parse("[1,2]", "Callable"), std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, CallableRejectsMissingMethod) {
+  EXPECT_THROW(strict_parse(R"({"object_id":123})", "Callable"), std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, CallableRejectsMissingObjectId) {
+  EXPECT_THROW(strict_parse(R"({"method":"hide"})", "Callable"), std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, SignalRejectsNonObject) {
+  EXPECT_THROW(strict_parse("\"resized\"", "Signal"), std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, SignalRejectsMissingSignal) {
+  EXPECT_THROW(strict_parse(R"({"object_id":123})", "Signal"), std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, SignalRejectsMissingObjectId) {
+  EXPECT_THROW(strict_parse(R"({"signal":"resized"})", "Signal"), std::runtime_error);
+}
+
