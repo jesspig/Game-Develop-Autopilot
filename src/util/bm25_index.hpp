@@ -66,7 +66,6 @@ private:
 
   struct Document {
     std::string name;
-    std::string description;
     std::string category;
     std::vector<std::string> tags;
     std::shared_ptr<const PreparedTokens> prepared;

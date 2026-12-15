@@ -168,7 +168,6 @@ void Bm25Index::add_entry(const std::string &name,
 
   Document doc;
   doc.name = name;
-  doc.description = description;
   doc.category = category;
   doc.tags = tags;
   prepare_document(doc, combined);
@@ -323,7 +322,6 @@ void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
     }
     Document doc;
     doc.name = entry.name;
-    doc.description = entry.description;
     doc.category = entry.category;
     doc.tags = entry.tags;
     prepare_document(doc, combined);
