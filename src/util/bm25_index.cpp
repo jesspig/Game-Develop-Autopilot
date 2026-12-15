@@ -2,6 +2,7 @@
 #include "util/input_guards.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <unordered_set>
@@ -73,13 +74,35 @@ std::string compact_for_search(const std::string &source) {
   }
   return out;
 }
+constexpr std::array<bool, 256> make_ascii_alnum_table() {
+  std::array<bool, 256> table{};
+  for (int i = 0; i < 256; ++i) {
+    table[i] = (i >= '0' && i <= '9') || (i >= 'a' && i <= 'z') ||
+               (i >= 'A' && i <= 'Z');
+  }
+  return table;
+}
+
+constexpr std::array<char, 256> make_ascii_lower_table() {
+  std::array<char, 256> table{};
+  for (int i = 0; i < 256; ++i) {
+    table[i] = (i >= 'A' && i <= 'Z') ? static_cast<char>(i - 'A' + 'a')
+                                      : static_cast<char>(i);
+  }
+  return table;
+}
+
+constexpr std::array<bool, 256> kAsciiAlnum = make_ascii_alnum_table();
+constexpr std::array<char, 256> kAsciiLower = make_ascii_lower_table();
 } // namespace
 
 namespace godot_autopilot {
 
 std::vector<std::string> Bm25Index::tokenize(const std::string &text) const {
   std::vector<std::string> tokens;
+  tokens.reserve(text.size() / 6 + 1);
   std::string ascii_word;
+  ascii_word.reserve(16);
   std::vector<std::string> cjk_chars;
 
   auto flush_ascii_word = [&]() {
@@ -100,8 +123,8 @@ std::vector<std::string> Bm25Index::tokenize(const std::string &text) const {
     const unsigned char c = static_cast<unsigned char>(text[i]);
     if (c < 0x80) {
       flush_cjk_bigrams();
-      if (std::isalnum(c)) {
-        ascii_word.push_back(godot_autopilot::util::ascii_tolower(static_cast<char>(c)));
+      if (kAsciiAlnum[c]) {
+        ascii_word.push_back(kAsciiLower[c]);
       } else {
         flush_ascii_word();
       }
