@@ -115,6 +115,7 @@ private:
     std::uint64_t id{0};
     std::string buffer;
     std::string write_buffer;
+    std::size_t write_offset{0};
     ConnectionState state{ConnectionState::kAccepted};
     std::size_t auth_failures{0};
     std::chrono::steady_clock::time_point handshake_start{};
@@ -148,6 +149,7 @@ private:
   ConnectionCloseHandler close_handler_;
   std::mutex outbox_mutex_;
   std::vector<std::pair<std::uint64_t, std::string>> outbox_;
+  std::size_t outbox_bytes_{0};
   std::atomic<std::size_t> in_flight_{0};
 };
 
