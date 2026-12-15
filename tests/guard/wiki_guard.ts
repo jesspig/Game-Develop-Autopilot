@@ -58,7 +58,7 @@ const EXPECTED = {
   strictRedundant: 32,
   schemaNonEmpty: 236,
   schemaEmpty: 17,
-  testTotal: 2234,
+  testTotal: 2241,
   testCombo: 1232,
 } as const;
 const TEST_LAYER_ORDER = ["guard", "unit", "boundary", "integration", "cli_unit", "cli_contract", "gcp_contract"] as const;
@@ -67,7 +67,7 @@ const EXPECTED_TEST_LAYERS: Record<string, number> = {
   unit: 845,
   boundary: 387,
   integration: 772,
-  cli_unit: 161,
+  cli_unit: 168,
   cli_contract: 9,
   gcp_contract: 20,
 };

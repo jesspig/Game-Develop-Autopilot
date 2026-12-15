@@ -45,6 +45,26 @@ TEST(ComposedExec, MapsEveryVerbToExpectedTool) {
       EXPECT_EQ(invocation.tool, "api_list") << verb;
       continue;
     }
+    if (plan.verb == gda::cli::spec::Verb::kExec) {
+      EXPECT_EQ(invocation.tool, "execute_script") << verb;
+      continue;
+    }
+    if (plan.verb == gda::cli::spec::Verb::kFile) {
+      EXPECT_EQ(invocation.tool, "os_file_text") << verb;
+      continue;
+    }
+    if (plan.verb == gda::cli::spec::Verb::kResource) {
+      EXPECT_EQ(invocation.tool, "resource_load") << verb;
+      continue;
+    }
+    if (plan.verb == gda::cli::spec::Verb::kTxn) {
+      EXPECT_EQ(invocation.tool, "editor_undo") << verb;
+      continue;
+    }
+    if (plan.verb == gda::cli::spec::Verb::kWatch) {
+      EXPECT_EQ(invocation.tool, "game_scene_tree") << verb;
+      continue;
+    }
     EXPECT_EQ(invocation.tool, "api_call") << verb;
     const gda::cli::model::JsonValue* method = invocation.args.find("method");
     ASSERT_NE(method, nullptr) << verb;
@@ -139,4 +159,107 @@ TEST(ComposedExec, TypeHintIsEmittedForServer) {
   const gda::cli::model::JsonValue* hint = invocation.args.find("type_hint");
   ASSERT_NE(hint, nullptr);
   EXPECT_EQ(hint->as_string(), "Vector2");
+}
+
+TEST(ComposedExec, ExecVerbBuildsExecuteScriptArgs) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kExec;
+  plan.ref.dimension = "scene";
+  plan.ref.value = "Level";
+  plan.value = gda::cli::model::JsonValue::string("1 + 1");
+  plan.confirm = true;
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "execute_script");
+  const gda::cli::model::JsonValue* expression = invocation.args.find("expression");
+  ASSERT_NE(expression, nullptr);
+  EXPECT_EQ(expression->as_string(), "1 + 1");
+  EXPECT_EQ(invocation.args.find("method"), nullptr);
+  const gda::cli::model::JsonValue* confirm = invocation.args.find("confirm");
+  ASSERT_NE(confirm, nullptr);
+  EXPECT_TRUE(confirm->as_boolean());
+}
+
+TEST(ComposedExec, FileVerbBuildsOsFileReadArgs) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kFile;
+  plan.ref.dimension = "scene";
+  plan.ref.value = "Level";
+  plan.value = gda::cli::model::JsonValue::string("res://project.godot");
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "os_file_text");
+  const gda::cli::model::JsonValue* action = invocation.args.find("action");
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(action->as_string(), "read");
+  const gda::cli::model::JsonValue* path = invocation.args.find("path");
+  ASSERT_NE(path, nullptr);
+  EXPECT_EQ(path->as_string(), "res://project.godot");
+}
+
+TEST(ComposedExec, ResourceVerbBuildsLoadArgsFromRef) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kResource;
+  plan.ref.dimension = "resource";
+  plan.ref.value = "res://hero.tres";
+  plan.confirm = true;
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "resource_load");
+  const gda::cli::model::JsonValue* action = invocation.args.find("action");
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(action->as_string(), "load");
+  const gda::cli::model::JsonValue* path = invocation.args.find("path");
+  ASSERT_NE(path, nullptr);
+  EXPECT_EQ(path->as_string(), "res://hero.tres");
+}
+
+TEST(ComposedExec, ResourceVerbFallsBackToValuePath) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kResource;
+  plan.ref.dimension = "scene";
+  plan.ref.value = "Level";
+  plan.value = gda::cli::model::JsonValue::string("res://hero.tres");
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "resource_load");
+  const gda::cli::model::JsonValue* path = invocation.args.find("path");
+  ASSERT_NE(path, nullptr);
+  EXPECT_EQ(path->as_string(), "res://hero.tres");
+}
+
+TEST(ComposedExec, TxnVerbBuildsEditorUndoCreateArgs) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kTxn;
+  plan.ref.dimension = "scene";
+  plan.ref.value = "Level";
+  plan.value = gda::cli::model::JsonValue::string("Move player");
+  plan.confirm = true;
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "editor_undo");
+  const gda::cli::model::JsonValue* action = invocation.args.find("action");
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(action->as_string(), "create");
+  const gda::cli::model::JsonValue* name = invocation.args.find("name");
+  ASSERT_NE(name, nullptr);
+  EXPECT_EQ(name->as_string(), "Move player");
+  const gda::cli::model::JsonValue* confirm = invocation.args.find("confirm");
+  ASSERT_NE(confirm, nullptr);
+  EXPECT_TRUE(confirm->as_boolean());
+}
+
+TEST(ComposedExec, WatchVerbBuildsGameSceneTreeTimerArgs) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kWatch;
+  plan.ref.dimension = "scene";
+  plan.ref.value = "Level";
+  plan.value = gda::cli::model::JsonValue::number(1.5);
+  plan.confirm = true;
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "game_scene_tree");
+  const gda::cli::model::JsonValue* action = invocation.args.find("action");
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(action->as_string(), "create_timer");
+  const gda::cli::model::JsonValue* delay = invocation.args.find("delay_sec");
+  ASSERT_NE(delay, nullptr);
+  EXPECT_DOUBLE_EQ(delay->as_number(), 1.5);
+  const gda::cli::model::JsonValue* confirm = invocation.args.find("confirm");
+  ASSERT_NE(confirm, nullptr);
+  EXPECT_TRUE(confirm->as_boolean());
 }

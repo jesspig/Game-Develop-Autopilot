@@ -71,6 +71,7 @@ TEST(ComposedTokens, ClassifiesHighRiskVerbs) {
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kGet));
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kList));
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kTree));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kWatch));
 }
 
 TEST(ComposedTokens, ParsesArgsIntoCallArgsNotValue) {
@@ -161,6 +162,14 @@ TEST(ComposedTokens, BooleanGlobalOptionDoesNotConsumeVerb) {
   ASSERT_TRUE(result.ok) << result.error;
   EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kGet);
   EXPECT_TRUE(result.plan.flags.empty());
+}
+
+TEST(ComposedTokens, ParsesResourceRefDimension) {
+  std::vector<std::string> argv = {"resource", "--resource", "res://hero.tres", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.plan.ref.dimension, "resource");
+  EXPECT_EQ(result.plan.ref.value, "res://hero.tres");
 }
 
 TEST(ComposedTokens, RejectsUnknownDashOption) {
