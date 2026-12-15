@@ -114,6 +114,7 @@ private:
     socket_handle handle{kInvalidSocket};
     std::uint64_t id{0};
     std::string buffer;
+    std::size_t read_offset{0};
     std::string write_buffer;
     std::size_t write_offset{0};
     ConnectionState state{ConnectionState::kAccepted};

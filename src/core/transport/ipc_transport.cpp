@@ -793,8 +793,10 @@ void IpcTransport::service_connections() {
       if (got > 0) {
         const std::size_t buffer_limit =
             ipc_framing::max_frame_bytes(true) + ipc_framing::kLengthPrefixBytes;
-        const std::size_t room = buffer_limit > connection.buffer.size()
-                                     ? buffer_limit - connection.buffer.size()
+        const std::size_t pending_bytes =
+            connection.buffer.size() - connection.read_offset;
+        const std::size_t room = buffer_limit > pending_bytes
+                                     ? buffer_limit - pending_bytes
                                      : 0;
         if (static_cast<std::size_t>(got) > room) {
           if (connection.state != ConnectionState::kAuthenticated) {
@@ -826,22 +828,24 @@ void IpcTransport::service_connections() {
     const bool authenticated =
         connection.state == ConnectionState::kAuthenticated;
     const std::size_t limit = ipc_framing::max_frame_bytes(authenticated);
-    const ipc_framing::ExtractedFrames frames =
-        ipc_framing::extract_length_prefixed(connection.buffer, limit);
-    connection.buffer = frames.remainder;
-    if (frames.overflow) {
+    if (ipc_framing::framing_overflow_ahead(connection.buffer,
+                                            connection.read_offset, limit)) {
       if (!authenticated) {
         ++stats_.unauthenticated_rejected;
       }
       close_connection(connection);
       continue;
     }
-    for (const std::string &frame : frames.frames) {
+    std::string frame;
+    while (ipc_framing::extract_next_frame(connection.buffer,
+                                           connection.read_offset, limit, frame)) {
       if (!authenticated) {
         connection.state = ConnectionState::kHandshaking;
         if (!authenticate(connection.id, frame)) {
           ++connection.auth_failures;
           ++stats_.unauthenticated_rejected;
+          connection.buffer.clear();
+          connection.read_offset = 0;
           if (connection.auth_failures >= max_auth_failure_attempts()) {
             connection.state = ConnectionState::kClosing;
             connection.close_after_flush = true;
@@ -857,6 +861,18 @@ void IpcTransport::service_connections() {
       if (line_handler_) {
         note_parse_attempt();
         line_handler_(connection.id, frame);
+      }
+      if (connection.handle == kInvalidSocket) {
+        break;
+      }
+    }
+    if (connection.handle != kInvalidSocket) {
+      if (connection.read_offset >= connection.buffer.size()) {
+        connection.buffer.clear();
+        connection.read_offset = 0;
+      } else if (connection.read_offset >= 65536) {
+        connection.buffer.erase(0, connection.read_offset);
+        connection.read_offset = 0;
       }
     }
   }
@@ -919,6 +935,8 @@ void IpcTransport::close_connection(Connection &connection) {
   connection.handle = kInvalidSocket;
   connection.write_buffer.clear();
   connection.write_offset = 0;
+  connection.buffer.clear();
+  connection.read_offset = 0;
   connection.write_buffer.shrink_to_fit();
   if (was_open && close_handler_) {
     close_handler_(connection_id);
