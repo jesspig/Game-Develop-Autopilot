@@ -13,6 +13,7 @@ description: "规划 GDA 组合式端到端覆盖；“e2e 怎么测”“覆盖
 
 ## 执行流程
 
+0. 环境重置：先按 [evidence-and-readback.md](references/evidence-and-readback.md) 的重置清单清空被测环境（停遗留实例与守护、重新部署本轮构建、恢复夹具基线并读回确认）再逐格执行；复测同样重置，只复用矩阵与判定标准，不复用环境。
 1. 命令面、契约值与 `driver` 子命令以 `gda commands --format json` 与 `src/cli/app/composed_manifest.cpp` 为准；固定 `--backend godot`。
 2. 按矩阵逐格执行；每格记录期望状态与实际 read-back。
 3. 失败按 usage/environment/confirmation/business/unknown 分类；`request_sent=false` 不视为已执行。
