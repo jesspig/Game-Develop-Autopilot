@@ -19,7 +19,7 @@ description: "维护仓库内 game jam/e2e 演练资产与固定任务书；“�
 1. 确认任务目标与边界，不追求全工具目录覆盖；按组合矩阵挑任务，确保 headless-first，视觉取证单列。
 2. 写清每步的只读基线与 read-back 条件。
 3. 高风险步骤写明确认门、`request_sent=false` 处理与取消阶段读回。
-4. 演练后只更新可复用资产；日志、截图、轨迹写临时目录。
+4. 演练后只更新可复用资产；e2e 报告与证据写 `.handoff/e2e-report/<YYYY-MM-DD-HH-MM>/` 容器（`.handoff/.gitignore` 缺失时创建且内容恒为 `*`），不写临时目录。
 
 ## 硬规则
 
