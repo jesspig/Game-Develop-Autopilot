@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <array>
+#include <exception>
+#include <thread>
 #include <cctype>
 #include <cmath>
 #include <unordered_set>
@@ -158,10 +160,12 @@ std::shared_ptr<const Bm25Index::PreparedTokens> Bm25Index::prepare_tokens(
   static std::unordered_map<std::string,
                             std::shared_ptr<const PreparedTokens>>
       cache;
-  std::lock_guard<std::mutex> lock(cache_mutex);
-  const auto found = cache.find(combined);
-  if (found != cache.end()) {
-    return found->second;
+  {
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    const auto found = cache.find(combined);
+    if (found != cache.end()) {
+      return found->second;
+    }
   }
   auto prepared = std::make_shared<PreparedTokens>();
   prepared->tokens = tokenize(combined);
@@ -171,10 +175,17 @@ std::shared_ptr<const Bm25Index::PreparedTokens> Bm25Index::prepare_tokens(
     prepared->unique_tokens.insert(token);
   }
   std::shared_ptr<const PreparedTokens> snapshot = prepared;
-  if (cache.size() >= 512) {
-    cache.clear();
+  {
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    const auto found = cache.find(combined);
+    if (found != cache.end()) {
+      return found->second;
+    }
+    if (cache.size() >= 512) {
+      cache.clear();
+    }
+    cache.emplace(combined, snapshot);
   }
-  cache.emplace(combined, snapshot);
   return snapshot;
 }
 
@@ -342,19 +353,54 @@ void Bm25Index::clear() {
 }
 
 void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
-  std::vector<Document> replacement;
-  replacement.reserve(entries.size());
-  for (const auto &entry : entries) {
+  std::vector<Document> replacement(entries.size());
+  auto build_one = [&](std::size_t index) {
+    const Entry &entry = entries[index];
     std::string combined = entry.name + " " + entry.description + " " + entry.category;
     for (const auto &tag : entry.tags) {
       combined += " " + tag;
     }
-    Document doc;
+    Document &doc = replacement[index];
     doc.name = entry.name;
     doc.category = entry.category;
     doc.tags = entry.tags;
     prepare_document(doc, combined);
-    replacement.push_back(std::move(doc));
+  };
+  unsigned workers = std::thread::hardware_concurrency();
+  if (workers == 0) {
+    workers = 4;
+  }
+  workers = std::min(workers, 8u);
+  if (entries.size() < 64 || workers <= 1) {
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+      build_one(i);
+    }
+  } else {
+    std::exception_ptr first_error;
+    std::mutex error_mutex;
+    auto run_chunk = [&](unsigned worker) {
+      try {
+        for (std::size_t i = worker; i < entries.size(); i += workers) {
+          build_one(i);
+        }
+      } catch (...) {
+        std::lock_guard<std::mutex> lock(error_mutex);
+        if (!first_error) {
+          first_error = std::current_exception();
+        }
+      }
+    };
+    std::vector<std::thread> threads;
+    for (unsigned w = 1; w < workers; ++w) {
+      threads.emplace_back(run_chunk, w);
+    }
+    run_chunk(0);
+    for (std::thread &thread : threads) {
+      thread.join();
+    }
+    if (first_error) {
+      std::rethrow_exception(first_error);
+    }
   }
   std::lock_guard<std::mutex> lock(mutex_);
   docs_ = std::move(replacement);
