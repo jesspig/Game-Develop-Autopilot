@@ -4,6 +4,7 @@
 #include "backends/variant_bridge.hpp"
 
 #include "model/json_parse.hpp"
+#include "spec/global_flags.hpp"
 
 namespace gda {
 namespace cli {
@@ -71,6 +72,23 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
           return result;
         }
         continue;
+      }
+      const bool composed_option = is_ref_dimension(name) || is_member_flag(name) ||
+                                   is_value_flag(name) || name == "backend" || name == "type-hint";
+      if (!composed_option) {
+        FlagType flag_type;
+        if (global_flag_type("--" + name, flag_type)) {
+          if (eq == std::string::npos && flag_type != FlagType::kBoolean && i + 1 < argv.size() &&
+              (argv[i + 1].empty() || argv[i + 1][0] != '-')) {
+            ++i;
+          }
+          continue;
+        }
+        if (token.size() > 2 && token[0] == '-' && token[1] == '-') {
+          result.error = "unknown option: --" + name;
+          result.suggestion = "run gda --help for the option set";
+          return result;
+        }
       }
       std::string text;
       if (eq != std::string::npos) text = token.substr(eq + 1);

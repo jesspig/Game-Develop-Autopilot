@@ -37,6 +37,19 @@ ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan) {
   ApiInvocation out;
   out.tool = "api_call";
   model::JsonValue args = model::JsonValue::object();
+  if (plan.verb == spec::Verb::kList) {
+    out.tool = "api_list";
+    args.set("locator", model::JsonValue::string(locator_for(plan)));
+    args.set("what", model::JsonValue::string(plan.member.name.empty() ? "properties" : plan.member.name));
+    out.args = std::move(args);
+    return out;
+  }
+  if (plan.verb == spec::Verb::kTree) {
+    out.tool = "get_scene_tree";
+    if (plan.call_args.is_object()) args = plan.call_args;
+    out.args = std::move(args);
+    return out;
+  }
   args.set("locator", model::JsonValue::string(locator_for(plan)));
   args.set("method", model::JsonValue::string(method_for(plan)));
 
