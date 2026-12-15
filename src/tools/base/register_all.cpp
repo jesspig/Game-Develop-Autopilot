@@ -578,8 +578,8 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
         "registry_refresh_derived",
         monitor::build_attrs(
             {{"tools", std::to_string(registry->any_size())},
-             {"handlers", std::to_string(registry->all().size())},
-             {"meta_handlers", std::to_string(registry->all_meta().size())},
+             {"handlers", std::to_string(registry->size())},
+             {"meta_handlers", std::to_string(registry->meta_size())},
              {"duration_ms", std::to_string(derived_duration_ms)}}));
 }
 
@@ -931,7 +931,7 @@ std::shared_ptr<ToolRegistry> install_tool_handlers(CommandQueue &queue, int por
     install_domain_hooks();
     auto registry = build_registry(port);
     publish_surface(registry, port, build_derived_snapshot(registry));
-    const auto count = registry->all_any().size();
+    const auto count = registry->any_size();
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
         std::to_string(count) + " tools registered via registry");
     monitor::lifecycle(
