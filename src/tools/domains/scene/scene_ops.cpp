@@ -84,8 +84,13 @@ struct SnapshotContext {
   godot::Node *edited_root = nullptr;
   bool root_resolved = false;
   std::unordered_map<std::string, godot::Variant> defaults_cache;
-  std::unordered_map<std::string, godot::TypedArray<godot::Dictionary>>
-      property_lists_cache;
+  struct PropertyCandidate {
+    std::string name;
+    godot::StringName prop_name;
+    bool weighted = false;
+  };
+  std::unordered_map<std::string, std::vector<PropertyCandidate>>
+      property_candidates_cache;
 };
 
 bool bool_arg(const godot_autopilot::util::JsonValue &args, const char *key) {
@@ -139,61 +144,64 @@ void collect_property_summary(godot::Node *node, SnapshotContext &ctx,
       list_key += std::to_string(script_obj->get_instance_id());
     }
   }
-  godot::TypedArray<godot::Dictionary> props;
-  const auto cached_list = ctx.property_lists_cache.find(list_key);
-  if (cached_list != ctx.property_lists_cache.end()) {
-    props = cached_list->second;
+  const std::vector<SnapshotContext::PropertyCandidate> *candidates_ptr = nullptr;
+  const auto cached_candidates = ctx.property_candidates_cache.find(list_key);
+  if (cached_candidates != ctx.property_candidates_cache.end()) {
+    candidates_ptr = &cached_candidates->second;
   } else {
-    props = node->get_property_list();
-    ctx.property_lists_cache.emplace(list_key, props);
+    std::vector<SnapshotContext::PropertyCandidate> built;
+    const godot::TypedArray<godot::Dictionary> props = node->get_property_list();
+    for (int i = 0; i < props.size(); i++) {
+      godot::Dictionary prop = props[i];
+      godot::Variant name_v = prop["name"];
+      godot::Variant::Type name_type = name_v.get_type();
+      if (name_type != godot::Variant::STRING &&
+          name_type != godot::Variant::STRING_NAME)
+        continue;
+      godot::StringName prop_name = name_v;
+      std::string name_str = util::to_std(godot::String(prop_name));
+      if (name_str.rfind("metadata/", 0) == 0)
+        continue;
+      if (!name_str.empty() && name_str[0] == '_')
+        continue;
+      if (static_cast<godot::Variant::Type>(static_cast<int>(prop["type"])) ==
+          godot::Variant::OBJECT)
+        continue;
+      built.push_back(SnapshotContext::PropertyCandidate{name_str, prop_name,
+                                       property_summary_key_weight(name_str) > 0});
+    }
+    const auto inserted =
+        ctx.property_candidates_cache.emplace(list_key, std::move(built));
+    candidates_ptr = &inserted.first->second;
   }
   struct Candidate {
     std::string name;
     godot::Variant value;
   };
   std::vector<Candidate> tiers[4];
-  for (int i = 0; i < props.size(); i++) {
-    godot::Dictionary prop = props[i];
-    godot::Variant name_v = prop["name"];
-    godot::Variant::Type name_type = name_v.get_type();
-    if (name_type != godot::Variant::STRING &&
-        name_type != godot::Variant::STRING_NAME)
-      continue;
-    godot::StringName prop_name = name_v;
-    std::string name_str = util::to_std(godot::String(prop_name));
-    if (name_str.rfind("metadata/", 0) == 0)
-      continue;
-    if (!name_str.empty() && name_str[0] == '_')
-      continue;
-    if (static_cast<godot::Variant::Type>(static_cast<int>(prop["type"])) ==
-        godot::Variant::OBJECT)
-      continue;
-    godot::Variant current = node->get(prop_name);
+  for (const SnapshotContext::PropertyCandidate &cand : *candidates_ptr) {
+    godot::Variant current = node->get(cand.prop_name);
     bool is_default = false;
     if (cdbs) {
       std::string cache_key = cls_str;
       cache_key += '/';
-      cache_key += name_str;
+      cache_key += cand.name;
       godot::Variant def;
       const auto cached_def = ctx.defaults_cache.find(cache_key);
       if (cached_def != ctx.defaults_cache.end()) {
         def = cached_def->second;
       } else {
-        def = cdbs->class_get_property_default_value(cls, prop_name);
+        def = cdbs->class_get_property_default_value(cls, cand.prop_name);
         ctx.defaults_cache.emplace(std::move(cache_key), def);
       }
-      if (def.get_type() == godot::Variant::NIL)
+      if (def.get_type() == godot::Variant::NIL) {
         is_default = current.get_type() == godot::Variant::NIL;
-      else
+      } else {
         is_default = current == def;
+      }
     }
-    const int weight = property_summary_key_weight(name_str);
-    int tier = 3;
-    if (!is_default)
-      tier = weight > 0 ? 0 : 1;
-    else if (weight > 0)
-      tier = 2;
-    tiers[tier].push_back(Candidate{name_str, current});
+    const int tier = cand.weighted ? (is_default ? 2 : 0) : (is_default ? 3 : 1);
+    tiers[tier].push_back(Candidate{cand.name, current});
   }
   int count = 0;
   for (int tier = 0; tier < 4 && count < MAX_PROPERTY_COUNT; ++tier) {
