@@ -83,7 +83,9 @@ struct TreeDetailOptions {
 struct SnapshotContext {
   godot::Node *edited_root = nullptr;
   bool root_resolved = false;
-  std::unordered_map<std::string, godot::Variant> defaults_cache;
+  std::unordered_map<std::string,
+                     std::unordered_map<std::string, godot::Variant>>
+      defaults_cache;
   struct PropertyCandidate {
     std::string name;
     godot::StringName prop_name;
@@ -184,16 +186,14 @@ void collect_property_summary(godot::Node *node, SnapshotContext &ctx,
     godot::Variant current = node->get(cand.prop_name);
     bool is_default = false;
     if (cdbs) {
-      std::string cache_key = cls_str;
-      cache_key += '/';
-      cache_key += cand.name;
       godot::Variant def;
-      const auto cached_def = ctx.defaults_cache.find(cache_key);
-      if (cached_def != ctx.defaults_cache.end()) {
+      auto &class_defaults = ctx.defaults_cache[cls_str];
+      const auto cached_def = class_defaults.find(cand.name);
+      if (cached_def != class_defaults.end()) {
         def = cached_def->second;
       } else {
         def = cdbs->class_get_property_default_value(cls, cand.prop_name);
-        ctx.defaults_cache.emplace(std::move(cache_key), def);
+        class_defaults.emplace(cand.name, def);
       }
       if (def.get_type() == godot::Variant::NIL) {
         is_default = current.get_type() == godot::Variant::NIL;
