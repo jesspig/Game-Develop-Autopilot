@@ -12,6 +12,7 @@
 #include "util/json_value.hpp"
 #include "util/tool_outcome.hpp"
 #include "util/variant_json.hpp"
+#include "tools/domains/debugger/debugger_ops.hpp"
 
 namespace godot_autopilot {
 namespace api_ops {
@@ -50,6 +51,19 @@ util::JsonValue failure(const std::string &message) {
   return out;
 }
 
+bool call_error_relevant(const std::string &text, const std::string &method) {
+  return text.find("callv") != std::string::npos ||
+         text.find("Cannot convert") != std::string::npos ||
+         text.find("Cannot connect") != std::string::npos ||
+         text.find(method) != std::string::npos;
+}
+
+std::string first_line_of(const std::string &text) {
+  const size_t pos = text.find('\n');
+  std::string line = pos == std::string::npos ? text : text.substr(0, pos);
+  return line.size() > 300 ? line.substr(0, 300) : line;
+}
+
 } // namespace
 
 util::JsonValue handle_call(const util::JsonValue &args) {
@@ -62,6 +76,7 @@ util::JsonValue handle_call(const util::JsonValue &args) {
   if (!object->has_method(godot::StringName(method.c_str()))) return failure("method not found: " + method);
   const std::string type_hint = checked.get_string("type_hint", "");
   godot::Array call_args;
+  const size_t error_snapshot = debugger_ops::capture_log_count();
   const util::JsonValue *items = args.Find("args");
   if (items != nullptr && items->IsArray()) {
     const auto &elements = items->GetArray();
@@ -72,6 +87,10 @@ util::JsonValue handle_call(const util::JsonValue &args) {
     }
   }
   godot::Variant result = object->callv(godot::StringName(method.c_str()), call_args);
+  const std::string new_errors = debugger_ops::capture_new_error_text(error_snapshot);
+  if (call_error_relevant(new_errors, method)) {
+    return failure("engine error during call to " + method + ": " + first_line_of(new_errors));
+  }
   util::JsonValue out(util::JsonValue::object_tag);
   out["result"] = VariantJson::serialize(result);
   return out;
