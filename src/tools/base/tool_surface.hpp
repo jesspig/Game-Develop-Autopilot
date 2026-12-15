@@ -15,7 +15,7 @@
 namespace godot_autopilot {
 
 using ParamTypeView =
-    std::unordered_map<std::string, std::map<std::string, std::string>>;
+    std::unordered_map<std::string, std::unordered_map<std::string, std::string>>;
 
 struct ToolSurface {
   std::shared_ptr<const ToolRegistry> registry;

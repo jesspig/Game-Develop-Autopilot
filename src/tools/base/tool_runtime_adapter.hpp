@@ -63,7 +63,11 @@ public:
     if (found == surface->param_types->end()) {
       return {};
     }
-    return found->second;
+    std::map<std::string, std::string> types;
+    for (const auto &entry : found->second) {
+      types.emplace(entry.first, entry.second);
+    }
+    return types;
   }
 
   std::vector<gda::control::CatalogEntry> catalog_entries() const override {
