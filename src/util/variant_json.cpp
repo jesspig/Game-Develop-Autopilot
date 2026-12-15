@@ -310,6 +310,55 @@ godot::Variant deserialize_inferred(const godot_autopilot::util::JsonValue &j) {
   return godot::Variant();
 }
 
+godot::Variant callable_from_json(const godot_autopilot::util::JsonValue &j, bool signal) {
+  if (!j.IsObject()) return godot::Variant();
+  const char *name_key = signal ? "signal" : "method";
+  const auto *name_j = j.Find(name_key);
+  if (name_j == nullptr || !name_j->IsString() || name_j->GetString().empty()) return godot::Variant();
+  godot::Variant target;
+  if (const auto *oid_s = j.Find("object_id_str"); oid_s != nullptr && oid_s->IsString()) {
+    target = resolve_whitelisted_object_id(oid_s->GetString());
+  }
+  if (target.get_type() == godot::Variant::NIL) {
+    if (const auto *oid = j.Find("object_id"); oid != nullptr && oid->IsInt()) {
+      target = resolve_whitelisted_object_id(oid->GetInt());
+    }
+  }
+  if (target.get_type() != godot::Variant::OBJECT) return godot::Variant();
+  godot::Object *object = static_cast<godot::Object *>(target);
+  const std::string name = name_j->GetString();
+  if (signal) {
+    return godot::Variant(godot::Signal(object, godot::StringName(godot::String::utf8(name.c_str()))));
+  }
+  return godot::Variant(godot::Callable(object, godot::StringName(godot::String::utf8(name.c_str()))));
+}
+
+godot::Variant callable_strict(const godot_autopilot::util::JsonValue &j, bool signal) {
+  const char *type_name = signal ? "Signal" : "Callable";
+  const char *name_key = signal ? "signal" : "method";
+  if (!j.IsObject()) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": expected an object");
+  }
+  const auto *name_j = j.Find(name_key);
+  if (name_j == nullptr || !name_j->IsString() || name_j->GetString().empty()) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": '" + name_key +
+                       "' must be a non-empty string");
+  }
+  const auto *oid_s = j.Find("object_id_str");
+  const auto *oid = j.Find("object_id");
+  const bool has_str = oid_s != nullptr && oid_s->IsString();
+  const bool has_int = oid != nullptr && oid->IsInt();
+  if (!has_str && !has_int) {
+    throw RuntimeError(std::string("invalid ") + type_name +
+                       ": 'object_id' or 'object_id_str' is required");
+  }
+  godot::Variant value = callable_from_json(j, signal);
+  if (value.get_type() == godot::Variant::NIL) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": cannot resolve target object");
+  }
+  return value;
+}
+
 godot::Variant deserialize_as_object(const godot_autopilot::util::JsonValue &j,
                                      const std::string &class_name);
 
@@ -616,6 +665,12 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
     }
     return Variant(a);
   }
+
+  case Variant::CALLABLE:
+    return callable_from_json(j, false);
+
+  case Variant::SIGNAL:
+    return callable_from_json(j, true);
 
   case Variant::OBJECT: {
     if (j.IsObject()) {
@@ -1173,6 +1228,10 @@ godot::Variant deserialize_typed_strict(const godot_autopilot::util::JsonValue &
     return deserialize_projection_strict(j);
   case godot::Variant::COLOR:
     return deserialize_color_strict(j);
+  case godot::Variant::CALLABLE:
+    return callable_strict(j, false);
+  case godot::Variant::SIGNAL:
+    return callable_strict(j, true);
   case godot::Variant::INT:
     if (!j.IsNumber())
       throw RuntimeError("invalid int: expected a number");
