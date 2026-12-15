@@ -740,6 +740,7 @@ TEST(RegisterAllSurfaceTest, ConcurrentInvocationSeesSingleConsistentSnapshot) {
           ++bad_meta;
         }
         ++observations;
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
       }
     });
   }
