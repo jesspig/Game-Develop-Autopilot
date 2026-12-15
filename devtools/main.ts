@@ -46,7 +46,7 @@ function expectNoArgs(command: string, args: string[]): void {
 }
 
 function parseBuild(args: string[]): BuildOptions {
-  const options: BuildOptions = { release: false, debug: false, targets: [] };
+  const options: BuildOptions = { release: false, debug: false };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--release") options.release = true;
@@ -57,7 +57,7 @@ function parseBuild(args: string[]): BuildOptions {
       if (value === undefined || value.startsWith("-")) {
         throw new UsageError("build: --target requires a target name");
       }
-      options.targets?.push(value);
+      (options.targets ??= []).push(value);
       index += 1;
     } else throw new UsageError(`build: unrecognized argument: ${arg}`);
   }
