@@ -40,7 +40,7 @@ const char *const kManualWhitelist[] = {
     "add_render_canvas_item_", "api_type", "call_method",
     "can_instantiate", "cast_motion", "cast_to", "check_almost_equal",
     "collide_shape", "collider_id", "create_render_", "dependency_count",
-    "elapsed_ms", "from_archive", "gda_test", "get_node", "get_property",
+    "elapsed_ms", "from_archive", "gda_test", "gcp_exit_codes", "get_node", "get_property",
     "get_rest_info", "get_singleton", "get_world_3d", "hint_string", "ignored_params",
     "instance_id", "instantiate_failed", "intersect_point", "intersect_ray",
     "intersect_shape", "is_playing", "is_valid", "just_released",
