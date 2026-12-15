@@ -169,10 +169,16 @@ std::shared_ptr<const Bm25Index::PreparedTokens> Bm25Index::prepare_tokens(
   }
   auto prepared = std::make_shared<PreparedTokens>();
   prepared->tokens = tokenize(combined);
-  prepared->term_freq.reserve(prepared->tokens.size() * 2);
-  for (const std::string &token : prepared->tokens) {
-    ++prepared->term_freq[token];
-    prepared->unique_tokens.insert(token);
+  std::vector<std::string> sorted_tokens = prepared->tokens;
+  std::sort(sorted_tokens.begin(), sorted_tokens.end());
+  for (const std::string &token : sorted_tokens) {
+    if (!prepared->term_freq_sorted.empty() &&
+        prepared->term_freq_sorted.back().first == token) {
+      ++prepared->term_freq_sorted.back().second;
+    } else {
+      prepared->term_freq_sorted.emplace_back(token, 1);
+      prepared->unique_tokens.push_back(token);
+    }
   }
   std::shared_ptr<const PreparedTokens> snapshot = prepared;
   {
@@ -296,8 +302,8 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
   for (size_t idx : candidates) {
     const Document &doc = docs_[idx];
     for (const auto &qt : unique_query_tokens) {
-      if (doc.prepared->unique_tokens.find(qt) !=
-          doc.prepared->unique_tokens.end()) {
+      if (std::binary_search(doc.prepared->unique_tokens.begin(),
+                             doc.prepared->unique_tokens.end(), qt)) {
         ++df[qt];
       }
     }
@@ -435,8 +441,12 @@ double Bm25Index::compute_bm25(
                                     (static_cast<double>(df_it->second) + 0.5));
 
     int f_i = 0;
-    auto tf_it = doc.prepared->term_freq.find(qt);
-    if (tf_it != doc.prepared->term_freq.end()) {
+    const auto &term_freq = doc.prepared->term_freq_sorted;
+    const auto tf_it = std::lower_bound(
+        term_freq.begin(), term_freq.end(), qt,
+        [](const std::pair<std::string, int> &entry,
+           const std::string &value) { return entry.first < value; });
+    if (tf_it != term_freq.end() && tf_it->first == qt) {
       f_i = tf_it->second;
     }
     if (f_i == 0) {

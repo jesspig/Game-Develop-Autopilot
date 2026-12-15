@@ -61,8 +61,8 @@ public:
 private:
   struct PreparedTokens {
     std::vector<std::string> tokens;
-    std::unordered_map<std::string, int> term_freq;
-    std::unordered_set<std::string> unique_tokens;
+    std::vector<std::pair<std::string, int>> term_freq_sorted;
+    std::vector<std::string> unique_tokens;
   };
 
   struct Document {
