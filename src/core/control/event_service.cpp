@@ -67,7 +67,7 @@ EventRecord EventService::publish(
   events_.push_back(event);
   if (events_.size() > kRingCapacity) {
     const EventRecord evicted = events_.front();
-    events_.erase(events_.begin());
+    events_.pop_front();
     const std::uint64_t raised = evicted.seq + 1;
     const std::map<std::string, std::uint64_t>::iterator floor =
         floors_.find(evicted.instance_id);
