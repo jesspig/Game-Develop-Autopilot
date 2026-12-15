@@ -3,7 +3,9 @@
 #include <string>
 
 #include "app/commands/composed_exec.hpp"
+#include "app/commands/helpers.hpp"
 #include "spec/composed_tokens.hpp"
+#include "spec/parse_options.hpp"
 
 TEST(ComposedExec, MapsPlanToApiCall) {
   gda::cli::spec::InvocationPlan plan;
@@ -263,3 +265,124 @@ TEST(ComposedExec, WatchVerbBuildsGameSceneTreeTimerArgs) {
   ASSERT_NE(confirm, nullptr);
   EXPECT_TRUE(confirm->as_boolean());
 }
+
+TEST(ComposedExec, PendingTaskRefExtractedFromRunningResult) {
+  gda::cli::model::JsonValue result = gda::cli::model::JsonValue::object();
+  result.set("task_id", gda::cli::model::JsonValue::string("task-7"));
+  result.set("state", gda::cli::model::JsonValue::string("running"));
+  result.set("generation", gda::cli::model::JsonValue::number(3));
+  gda::cli::app::PendingTask pending;
+  ASSERT_TRUE(gda::cli::app::pending_task_from_result(result, pending));
+  EXPECT_EQ(pending.task_id, "task-7");
+  EXPECT_EQ(pending.generation, 3);
+}
+
+TEST(ComposedExec, NonRunningResultHasNoPendingTask) {
+  gda::cli::model::JsonValue done = gda::cli::model::JsonValue::object();
+  done.set("task_id", gda::cli::model::JsonValue::string("task-7"));
+  done.set("state", gda::cli::model::JsonValue::string("succeeded"));
+  gda::cli::app::PendingTask pending;
+  EXPECT_FALSE(gda::cli::app::pending_task_from_result(done, pending));
+  gda::cli::model::JsonValue bare = gda::cli::model::JsonValue::object();
+  bare.set("state", gda::cli::model::JsonValue::string("running"));
+  EXPECT_FALSE(gda::cli::app::pending_task_from_result(bare, pending));
+}
+
+TEST(ComposedExec, TerminalTaskStates) {
+  EXPECT_TRUE(gda::cli::app::task_state_is_terminal("succeeded"));
+  EXPECT_TRUE(gda::cli::app::task_state_is_terminal("failed"));
+  EXPECT_TRUE(gda::cli::app::task_state_is_terminal("cancelled"));
+  EXPECT_FALSE(gda::cli::app::task_state_is_terminal("running"));
+  EXPECT_FALSE(gda::cli::app::task_state_is_terminal("pending"));
+  EXPECT_FALSE(gda::cli::app::task_state_is_terminal("blocked"));
+  EXPECT_FALSE(gda::cli::app::task_state_is_terminal("cancelling"));
+}
+
+TEST(ComposedExec, PollOutcomeSucceededUnwrapsTaskResult) {
+  gda::cli::model::JsonValue poll = gda::cli::model::JsonValue::object();
+  poll.set("task_id", gda::cli::model::JsonValue::string("task-7"));
+  poll.set("state", gda::cli::model::JsonValue::string("succeeded"));
+  poll.set("result", gda::cli::model::JsonValue::string("{\"value\":42}"));
+  std::string state;
+  std::string error;
+  gda::cli::model::JsonValue payload;
+  ASSERT_TRUE(gda::cli::app::task_poll_outcome(poll, state, payload, error));
+  EXPECT_EQ(state, "succeeded");
+  const gda::cli::model::JsonValue* status = payload.find("status");
+  ASSERT_NE(status, nullptr);
+  EXPECT_EQ(status->as_string(), "ok");
+  const gda::cli::model::JsonValue* body = payload.find("payload");
+  ASSERT_NE(body, nullptr);
+  EXPECT_EQ(body->as_string(), "{\"value\":42}");
+  const gda::cli::model::JsonValue* task_id = payload.find("task_id");
+  ASSERT_NE(task_id, nullptr);
+  EXPECT_EQ(task_id->as_string(), "task-7");
+}
+
+TEST(ComposedExec, PollOutcomeFailedExtractsMessage) {
+  gda::cli::model::JsonValue poll = gda::cli::model::JsonValue::object();
+  poll.set("task_id", gda::cli::model::JsonValue::string("task-9"));
+  poll.set("state", gda::cli::model::JsonValue::string("failed"));
+  poll.set("error_message",
+           gda::cli::model::JsonValue::string("{\"message\":\"boom\",\"code\":\"internal_error\"}"));
+  std::string state;
+  std::string error;
+  gda::cli::model::JsonValue payload;
+  EXPECT_FALSE(gda::cli::app::task_poll_outcome(poll, state, payload, error));
+  EXPECT_EQ(state, "failed");
+  EXPECT_EQ(error, "boom");
+}
+
+TEST(ComposedExec, AwaitPendingTaskPollsUntilTerminal) {
+  int calls = 0;
+  const auto fetch = [&calls]() {
+    ++calls;
+    gda::cli::model::JsonValue poll = gda::cli::model::JsonValue::object();
+    poll.set("task_id", gda::cli::model::JsonValue::string("task-7"));
+    poll.set("state",
+           gda::cli::model::JsonValue::string(calls < 3 ? "running" : "succeeded"));
+    poll.set("result", gda::cli::model::JsonValue::string("{\"value\":1}"));
+    gda::cli::app::NativeCall call;
+    call.ok = true;
+    call.result = poll;
+    return call;
+  };
+  const gda::cli::app::TaskWaitResult outcome = gda::cli::app::await_pending_task(fetch, 5000, 1);
+  EXPECT_TRUE(outcome.terminal);
+  EXPECT_TRUE(outcome.succeeded);
+  EXPECT_EQ(calls, 3);
+}
+
+TEST(ComposedExec, AwaitPendingTaskTimesOutWithoutTerminal) {
+  const auto fetch = []() {
+    gda::cli::model::JsonValue poll = gda::cli::model::JsonValue::object();
+    poll.set("task_id", gda::cli::model::JsonValue::string("task-7"));
+    poll.set("state", gda::cli::model::JsonValue::string("running"));
+    gda::cli::app::NativeCall call;
+    call.ok = true;
+    call.result = poll;
+    return call;
+  };
+  const gda::cli::app::TaskWaitResult outcome = gda::cli::app::await_pending_task(fetch, 30, 1);
+  EXPECT_FALSE(outcome.terminal);
+}
+
+TEST(ComposedExec, WaitBudgetFromOptions) {
+  gda::cli::spec::OptionsView waited;
+  gda::cli::spec::OptionValue wait_value;
+  wait_value.name = "wait";
+  wait_value.type = gda::cli::spec::FlagType::kString;
+  wait_value.text = "5";
+  waited.add_keyed("waitText", wait_value);
+  EXPECT_EQ(gda::cli::app::wait_timeout_millis(waited), 5000);
+  gda::cli::spec::OptionsView untouched;
+  EXPECT_EQ(gda::cli::app::wait_timeout_millis(untouched), 0);
+  gda::cli::spec::OptionsView call_waited;
+  gda::cli::spec::OptionValue call_wait_value;
+  call_wait_value.name = "call-wait";
+  call_wait_value.type = gda::cli::spec::FlagType::kBoolean;
+  call_wait_value.boolean = true;
+  call_waited.add_keyed("callWait", call_wait_value);
+  EXPECT_EQ(gda::cli::app::wait_timeout_millis(call_waited), 30000);
+}
+
