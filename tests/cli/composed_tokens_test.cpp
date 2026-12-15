@@ -145,3 +145,27 @@ TEST(ComposedTokens, BareConfirmDoesNotConsumeNextToken) {
   EXPECT_TRUE(result.plan.confirm);
   EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kGet);
 }
+
+TEST(ComposedTokens, SkipsGlobalOptionsAfterVerb) {
+  std::vector<std::string> argv = {"get", "--scene", "Level", "--property", "position",
+                                   "--project", "/tmp/some-project", "--format", "json", "--json"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kGet);
+  EXPECT_TRUE(result.plan.flags.empty());
+}
+
+TEST(ComposedTokens, BooleanGlobalOptionDoesNotConsumeVerb) {
+  std::vector<std::string> argv = {"--json", "get", "--scene", "Level", "--property", "position"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kGet);
+  EXPECT_TRUE(result.plan.flags.empty());
+}
+
+TEST(ComposedTokens, RejectsUnknownDashOption) {
+  std::vector<std::string> argv = {"get", "--scene", "Level", "--bogus-option", "x"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("unknown option"), std::string::npos);
+}
