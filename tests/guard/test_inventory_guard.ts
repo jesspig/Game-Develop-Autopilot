@@ -5,7 +5,7 @@ import path from "node:path";
 import { ROOT } from "./guard_support";
 
 type Counts = { total: number; layers: Map<string, number>; groups: Map<string, number> };
-type Baseline = { total: number; layers: Record<string, number>; groups: Record<string, number> };
+type Baseline = { total: number; layers: Record<string, number>; groups: Record<string, number>; nonWindowsExtra: Record<string, number> };
 
 const LAYERS: ReadonlyArray<{ name: string; label: string }> = [
   { name: "guard", label: "guard" },
@@ -70,6 +70,15 @@ function baselineErrors(baseline: Baseline): string[] {
       errors.push("baseline group " + group.name + " is not a non-negative number");
     }
   }
+  for (const [name, value] of Object.entries(baseline.nonWindowsExtra)) {
+    if (!LAYERS.some((layer) => layer.name === name)) {
+      errors.push("baseline non_windows_extra layer " + name + " is not a known layer");
+      continue;
+    }
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      errors.push("baseline non_windows_extra layer " + name + " is not a non-negative number");
+    }
+  }
   return errors;
 }
 
@@ -80,23 +89,56 @@ function readBaseline(): Baseline {
   if (typeof value.total !== "number" || value.layers === null || typeof value.layers !== "object" || value.groups === null || typeof value.groups !== "object") {
     throw new Error("invalid test inventory baseline shape");
   }
+  const rawExtra = value.non_windows_extra;
+  if (rawExtra !== undefined && (rawExtra === null || typeof rawExtra !== "object" || Array.isArray(rawExtra))) {
+    throw new Error("invalid test inventory baseline non_windows_extra");
+  }
   const baseline: Baseline = {
     total: value.total,
     layers: value.layers as Record<string, number>,
     groups: value.groups as Record<string, number>,
+    nonWindowsExtra: (rawExtra as Record<string, number> | undefined) ?? {},
   };
   const errors = baselineErrors(baseline);
   if (errors.length !== 0) throw new Error("invalid test inventory baseline: " + errors.join("; "));
   return baseline;
 }
 
+function effectiveBaseline(baseline: Baseline, isWindows: boolean): Baseline {
+  if (isWindows) return { ...baseline, nonWindowsExtra: {} };
+  const layers = { ...baseline.layers };
+  let extraTotal = 0;
+  for (const [name, value] of Object.entries(baseline.nonWindowsExtra)) {
+    layers[name] = (layers[name] ?? 0) + value;
+    extraTotal += value;
+  }
+  const groups: Record<string, number> = {};
+  for (const group of GROUPS) {
+    const partExtra = group.parts.reduce((acc, name) => acc + (baseline.nonWindowsExtra[name] ?? 0), 0);
+    groups[group.name] = (baseline.groups[group.name] ?? 0) + partExtra;
+  }
+  return { total: baseline.total + extraTotal, layers, groups, nonWindowsExtra: {} };
+}
+
 function writeBaseline(counts: Counts): void {
+  const isWindows = process.platform === "win32";
+  let preservedExtra: Record<string, number> = {};
+  if (isWindows && fs.existsSync(BASELINE_FILE)) {
+    try {
+      preservedExtra = readBaseline().nonWindowsExtra;
+    } catch {
+      preservedExtra = {};
+    }
+  }
   const value: Baseline = {
     total: counts.total,
     layers: Object.fromEntries([...counts.layers].sort(([a], [b]) => a.localeCompare(b))),
     groups: Object.fromEntries([...counts.groups].sort(([a], [b]) => a.localeCompare(b))),
+    nonWindowsExtra: preservedExtra,
   };
-  fs.writeFileSync(BASELINE_FILE, JSON.stringify({ schema: 1, source: "ctest --preset debug -N", ...value }, null, 2) + "\n", "utf8");
+  const written: Record<string, unknown> = { schema: 1, source: "ctest --preset debug -N", total: value.total, layers: value.layers, groups: value.groups };
+  if (Object.keys(preservedExtra).length !== 0) written.non_windows_extra = preservedExtra;
+  fs.writeFileSync(BASELINE_FILE, JSON.stringify(written, null, 2) + "\n", "utf8");
 }
 
 function evaluate(counts: Counts, baseline: Baseline): string[] {
@@ -150,6 +192,7 @@ function selfTest(): boolean {
     total: 11,
     layers: { guard: 1, unit: 2, boundary: 3, integration: 2, cli_unit: 1, cli_contract: 1, gcp_contract: 1 },
     groups: { "unit|boundary": 5 },
+    nonWindowsExtra: {},
   };
   const counts: Counts = {
     total: baseline.total,
@@ -181,12 +224,32 @@ function selfTest(): boolean {
     total: baseline.total + 1,
     layers: { ...baseline.layers },
     groups: { ...baseline.groups },
+    nonWindowsExtra: {},
   };
   if (!baselineErrors(corrupt).some((error) => error.includes("baseline layer sum 11 != total 12"))) {
     console.error("self-test corrupted-baseline expectation failed");
     return false;
   }
-  console.log("self-test: baseline pass / deleted-case fail / conservation fail / recursion fail / corrupted-baseline fail -> OK");
+  const extraBaseline: Baseline = { ...baseline, nonWindowsExtra: { unit: 1, boundary: 2 } };
+  const linuxCounts: Counts = {
+    total: 14,
+    layers: new Map(Object.entries({ ...baseline.layers, unit: 3, boundary: 5 })),
+    groups: new Map([["unit|boundary", 8]]),
+  };
+  if (evaluate(linuxCounts, effectiveBaseline(extraBaseline, false)).length !== 0) {
+    console.error("self-test non-windows-extra linux case failed");
+    return false;
+  }
+  if (evaluate(linuxCounts, effectiveBaseline(extraBaseline, true)).length === 0) {
+    console.error("self-test non-windows-extra win32 case expectation failed");
+    return false;
+  }
+  const badExtra: Baseline = { ...baseline, nonWindowsExtra: { bogus: 1 } };
+  if (!baselineErrors(badExtra).some((error) => error.includes("non_windows_extra layer bogus"))) {
+    console.error("self-test bad-extra expectation failed");
+    return false;
+  }
+  console.log("self-test: baseline pass / deleted-case fail / conservation fail / recursion fail / corrupted-baseline fail / non-windows-extra linux pass + win32 fail / bad-extra fail -> OK");
   return true;
 }
 
@@ -207,7 +270,7 @@ function main(): number {
     console.log("test inventory baseline updated from runtime ctest output");
     return 0;
   }
-  const baseline = readBaseline();
+  const baseline = effectiveBaseline(readBaseline(), process.platform === "win32");
   report(counts, baseline);
   const errors = evaluate(counts, baseline);
   if (errors.length !== 0) {

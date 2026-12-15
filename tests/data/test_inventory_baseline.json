@@ -13,5 +13,9 @@
   },
   "groups": {
     "unit|boundary": 1232
+  },
+  "non_windows_extra": {
+    "boundary": 3,
+    "unit": 3
   }
 }
