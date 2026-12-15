@@ -724,7 +724,7 @@ TEST(RegisterAllSurfaceTest, ConcurrentInvocationSeesSingleConsistentSnapshot) {
           ++bad_null;
           continue;
         }
-        if (surface->registry->all_any().size() != surface->catalog->size()) {
+        if (surface->registry->any_size() != surface->catalog->size()) {
           ++bad_registry;
         }
         if (surface->index->size() != surface->catalog->size()) {

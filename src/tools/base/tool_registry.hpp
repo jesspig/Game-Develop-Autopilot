@@ -96,6 +96,34 @@ public:
     return meta_.size();
   }
 
+  size_t any_size() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return tools_.size() + meta_.size();
+  }
+
+  std::shared_ptr<ToolRegistry> clone_shallow() const {
+    auto copy = std::make_shared<ToolRegistry>();
+    std::lock_guard<std::mutex> lock(mutex_);
+    copy->tools_ = tools_;
+    copy->meta_ = meta_;
+    copy->aliases_ = aliases_;
+    return copy;
+  }
+
+  bool remove(const std::string &name) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    bool removed = tools_.erase(name) > 0;
+    removed = meta_.erase(name) > 0 || removed;
+    for (auto it = aliases_.begin(); it != aliases_.end();) {
+      if (it->first == name || it->second.canonical == name) {
+        it = aliases_.erase(it);
+        continue;
+      }
+      ++it;
+    }
+    return removed;
+  }
+
   std::vector<std::string> categories() const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::string> result;

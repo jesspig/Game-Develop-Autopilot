@@ -577,7 +577,7 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
     monitor::lifecycle(
         "registry_refresh_derived",
         monitor::build_attrs(
-            {{"tools", std::to_string(registry->all_any().size())},
+            {{"tools", std::to_string(registry->any_size())},
              {"handlers", std::to_string(registry->all().size())},
              {"meta_handlers", std::to_string(registry->all_meta().size())},
              {"duration_ms", std::to_string(derived_duration_ms)}}));
@@ -593,6 +593,29 @@ void refresh_derived(const std::shared_ptr<const ToolRegistry>& registry,
     index.replace_entries(derived.index_entries);
 }
 
+static void inject_dynamic_tools(ToolRegistry &registry) {
+    std::lock_guard<std::mutex> lock(dynamic_specs::mutex());
+    if (!dynamic_specs::enabled().load()) {
+        LogSystem::instance().log_detailed(
+            LogLevel::Info, LogCategory::Tools,
+            "dynamic tools skipped while disabled",
+            "reason=disabled");
+        return;
+    }
+    for (const auto& spec : dynamic_specs::store()) {
+        if (registry.find_any(spec.name) != nullptr) {
+            LogSystem::instance().log_detailed(
+                LogLevel::Warning, LogCategory::Tools,
+                "user tool '" + spec.name +
+                    "' skipped: name collides with a built-in tool",
+                "tool=" + spec.name +
+                    " params=" + std::to_string(spec.params.size()) +
+                    " reason=collision");
+            continue;
+        }
+        registry.add(make_spec_tool(spec));
+    }
+}
 static std::shared_ptr<ToolRegistry> build_registry(int port) {
 
     auto registry = std::make_shared<ToolRegistry>();
@@ -615,8 +638,13 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
             status["port"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(port));
             status["uptime_seconds"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(uptime));
             status["running"] = godot_autopilot::util::JsonValue(true);
+            const SurfacePtr live_surface = acquire_tool_surface();
+            const std::size_t live_tool_count =
+                live_surface && live_surface->registry
+                    ? live_surface->registry->any_size()
+                    : registry->any_size();
             status["tool_count"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(registry->all_any().size()));
+                godot_autopilot::util::JsonValue(static_cast<int64_t>(live_tool_count));
             godot_autopilot::util::JsonValue main_thread(godot_autopilot::util::JsonValue::object_tag);
             main_thread["last_drain_age_ms"] =
                 godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
@@ -836,29 +864,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
         registry->add(make_spec_tool(std::move(spec)));
     }
 
-    {
-        std::lock_guard<std::mutex> lock(dynamic_specs::mutex());
-        if (!dynamic_specs::enabled().load()) {
-            LogSystem::instance().log_detailed(
-                LogLevel::Info, LogCategory::Tools,
-                "dynamic tools skipped while disabled",
-                "reason=disabled");
-        } else {
-            for (const auto& spec : dynamic_specs::store()) {
-                if (registry->find_any(spec.name) != nullptr) {
-                    LogSystem::instance().log_detailed(
-                        LogLevel::Warning, LogCategory::Tools,
-                        "user tool '" + spec.name +
-                            "' skipped: name collides with a built-in tool",
-                        "tool=" + spec.name +
-                            " params=" + std::to_string(spec.params.size()) +
-                            " reason=collision");
-                    continue;
-                }
-                registry->add(make_spec_tool(spec));
-            }
-        }
-    }
+    inject_dynamic_tools(*registry);
 
     audit_destructive_declarations(*registry);
 
@@ -869,7 +875,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
     monitor::lifecycle(
         "registry_build",
         monitor::build_attrs(
-            {{"tools", std::to_string(registry->all_any().size())},
+            {{"tools", std::to_string(registry->any_size())},
              {"duration_ms", std::to_string(registry_duration_ms)}}));
 
     return registry;
@@ -902,7 +908,15 @@ void refresh_dynamic_tools() {
     if (!current || !current->registry) {
         return;
     }
-    auto registry = build_registry(current->port);
+    auto registry = current->registry->clone_shallow();
+    const std::vector<std::shared_ptr<ToolBase>> snapshot = registry->all_any();
+    for (const auto &tool : snapshot) {
+        if ((tool->tool_flags() & tool_flags::kDynamic) != 0) {
+            registry->remove(tool->meta().name);
+        }
+    }
+    inject_dynamic_tools(*registry);
+    audit_destructive_declarations(*registry);
     publish_surface(registry, current->port, build_derived_snapshot(registry));
     std::size_t dynamic_count = 0;
     {
