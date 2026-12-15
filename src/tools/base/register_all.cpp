@@ -613,7 +613,7 @@ static void inject_dynamic_tools(ToolRegistry &registry) {
                     " reason=collision");
             continue;
         }
-        registry.add(make_spec_tool(spec));
+        registry.add_dynamic(make_spec_tool(spec));
     }
 }
 static std::shared_ptr<ToolRegistry> build_registry(int port) {
@@ -909,11 +909,8 @@ void refresh_dynamic_tools() {
         return;
     }
     auto registry = current->registry->clone_shallow();
-    const std::vector<std::shared_ptr<ToolBase>> snapshot = registry->all_any();
-    for (const auto &tool : snapshot) {
-        if ((tool->tool_flags() & tool_flags::kDynamic) != 0) {
-            registry->remove(tool->meta().name);
-        }
+    for (const std::string &name : registry->dynamic_tool_names()) {
+        registry->remove(name);
     }
     inject_dynamic_tools(*registry);
     audit_destructive_declarations(*registry);

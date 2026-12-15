@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <unordered_set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -107,11 +108,26 @@ public:
     copy->tools_ = tools_;
     copy->meta_ = meta_;
     copy->aliases_ = aliases_;
+    copy->dynamic_names_ = dynamic_names_;
     return copy;
+  }
+
+  void add_dynamic(std::unique_ptr<ToolBase> tool) {
+    const std::string name = tool->meta().name;
+    add(std::move(tool));
+    std::lock_guard<std::mutex> lock(mutex_);
+    dynamic_names_.insert(name);
+  }
+
+  std::vector<std::string> dynamic_tool_names() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return std::vector<std::string>(dynamic_names_.begin(),
+                                    dynamic_names_.end());
   }
 
   bool remove(const std::string &name) {
     std::lock_guard<std::mutex> lock(mutex_);
+    dynamic_names_.erase(name);
     bool removed = tools_.erase(name) > 0;
     removed = meta_.erase(name) > 0 || removed;
     for (auto it = aliases_.begin(); it != aliases_.end();) {
@@ -204,6 +220,7 @@ private:
   std::unordered_map<std::string, std::shared_ptr<ToolBase>> tools_;
   std::unordered_map<std::string, std::shared_ptr<ToolBase>> meta_;
   std::unordered_map<std::string, ToolAlias> aliases_;
+  std::unordered_set<std::string> dynamic_names_;
 };
 
 } // namespace godot_autopilot
