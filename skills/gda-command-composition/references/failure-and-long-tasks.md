@@ -4,17 +4,7 @@
 
 成功看 `ok=true`、`data`、`meta`、`warnings`。失败看 `error.code`、`message`、`retryable`、`request_sent`。
 
-五类处理：
-
-| 类别 | 判据 | 动作 |
-| --- | --- | --- |
-| usage | 参数/维度/后端/action 不合法 | 修命令，不重发原样调用 |
-| environment | 目标不可达、后端不可用 | 查 `gda driver status`，恢复环境 |
-| confirmation | `confirmation_required` 且 `request_sent=false` | 审阅后补 `--confirm`；非交互停止 |
-| business | `ok=false` 且 `request_sent=true` | 按业务错误处理，不重复提交 |
-| unknown | `request_sent` 缺失或不明确 | 查只读状态与 read-back，不重发 |
-
-失败类别与退出码对应：传输类对应 environment（退出码 2），需确认对应 confirmation（退出码 4），用法对应 usage（退出码 3），业务失败对应 business（退出码 1），中断对应 unknown（退出码 130）。只有传输类失败标记为可重试；退出码 1 且 `request_sent=true` 时不重发，先读回确认副作用。命令面没有 job 查询命令，结果未知只能用只读动词读回状态。
+五类分类见 SKILL.md 失败分类表；仅传输类可重试，`request_sent=true` 时先读回确认副作用、不重发，结果未知只读回不重发。
 
 ## 大输出
 
