@@ -84,6 +84,8 @@ struct SnapshotContext {
   godot::Node *edited_root = nullptr;
   bool root_resolved = false;
   std::unordered_map<std::string, godot::Variant> defaults_cache;
+  std::unordered_map<std::string, godot::TypedArray<godot::Dictionary>>
+      property_lists_cache;
 };
 
 bool bool_arg(const godot_autopilot::util::JsonValue &args, const char *key) {
@@ -125,10 +127,26 @@ int property_summary_key_weight(const std::string &name) {
 
 void collect_property_summary(godot::Node *node, SnapshotContext &ctx,
                               godot_autopilot::util::JsonValue &j) {
-  godot::TypedArray<godot::Dictionary> props = node->get_property_list();
   godot::ClassDBSingleton *cdbs = godot::ClassDBSingleton::get_singleton();
   const godot::StringName cls = node->get_class();
   const std::string cls_str = util::to_std(godot::String(cls));
+  std::string list_key = cls_str;
+  list_key.push_back('|');
+  const godot::Variant script_var = node->get_script();
+  if (script_var.get_type() == godot::Variant::OBJECT) {
+    godot::Object *script_obj = script_var.operator godot::Object *();
+    if (script_obj != nullptr) {
+      list_key += std::to_string(script_obj->get_instance_id());
+    }
+  }
+  godot::TypedArray<godot::Dictionary> props;
+  const auto cached_list = ctx.property_lists_cache.find(list_key);
+  if (cached_list != ctx.property_lists_cache.end()) {
+    props = cached_list->second;
+  } else {
+    props = node->get_property_list();
+    ctx.property_lists_cache.emplace(list_key, props);
+  }
   struct Candidate {
     std::string name;
     godot::Variant value;
