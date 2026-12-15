@@ -1,3 +1,4 @@
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,11 +13,13 @@
 #include "app/output.hpp"
 #include "backends/backend.hpp"
 #include "model/envelope.hpp"
+#include "model/json_parse.hpp"
 #include "model/exit_codes.hpp"
 #include "model/version_output.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "platform/stdio.hpp"
+#include "services/session/daemon.hpp"
 #include "services/store/registry.hpp"
 #include "services/target/plugin_index.hpp"
 #include "services/update/apply.hpp"
@@ -133,33 +136,7 @@ int confirmation_error(const std::string& message, const std::string& suggestion
 
 }  // namespace
 
-int main(int argc, char** argv) {
-  gda::cli::platform::configure_binary_stdio();
-  gda::cli::platform::install_interrupt_handler();
-  std::vector<std::string> args = gda::cli::platform::command_line_arguments(argc, argv);
-  if (!args.empty()) args.erase(args.begin());
-
-  if (!args.empty() && args[0] == "--apply-update") {
-    gda::cli::services::update::ApplyFlags flags;
-    std::string parse_error;
-    std::vector<std::string> apply_args(args.begin() + 1, args.end());
-    if (!gda::cli::services::update::parse_apply_flags(apply_args, flags, parse_error)) {
-      gda::cli::platform::write_stderr("[gda] " + parse_error + "\n");
-      return 2;
-    }
-    const std::string plugin_root = gda::cli::services::target::plugin_index_root();
-    std::string executable;
-    gda::cli::platform::process_executable_path(executable);
-    return gda::cli::services::update::apply_update(flags, plugin_root, executable, 0);
-  }
-
-  {
-    std::string executable;
-    if (gda::cli::platform::process_executable_path(executable)) {
-      gda::cli::services::update::cleanup_stale_new_files(executable);
-    }
-  }
-
+int run_composed_command(std::vector<std::string> args) {
   std::string env_backend;
   if (gda::cli::spec::backend_from_environment(env_backend)) {
     bool backend_arg = false;
@@ -212,4 +189,108 @@ int main(int argc, char** argv) {
   parsed.plan.backend = backend;
 
   return gda::cli::app::execute_composed(make_context(cli_home, options), parsed.plan);
+}
+
+bool split_batch_line(const std::string& line, std::vector<std::string>& out) {
+  out.clear();
+  std::size_t begin = 0;
+  while (begin < line.size() && (line[begin] == ' ' || line[begin] == '\t')) ++begin;
+  std::size_t end = line.size();
+  while (end > begin && (line[end - 1] == ' ' || line[end - 1] == '\t' || line[end - 1] == '\r')) --end;
+  if (begin >= end) {
+    return true;
+  }
+  const std::string trimmed = line.substr(begin, end - begin);
+  if (trimmed[0] == '[') {
+    gda::cli::model::JsonValue doc;
+    std::string error;
+    if (!gda::cli::model::parse_json(trimmed, doc, error) || !doc.is_array()) {
+      return false;
+    }
+    for (const gda::cli::model::JsonValue& item : doc.items()) {
+      if (!item.is_string()) {
+        return false;
+      }
+      out.push_back(item.as_string());
+    }
+    return true;
+  }
+  std::string current;
+  for (const char c : trimmed) {
+    if (c == ' ' || c == '\t') {
+      if (!current.empty()) {
+        out.push_back(current);
+        current.clear();
+      }
+    } else {
+      current.push_back(c);
+    }
+  }
+  if (!current.empty()) {
+    out.push_back(current);
+  }
+  return true;
+}
+
+int run_batch_commands() {
+  std::string line;
+  int first_failure = 0;
+  while (std::getline(std::cin, line)) {
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back();
+    }
+    std::vector<std::string> cmd_args;
+    if (!split_batch_line(line, cmd_args)) {
+      gda::cli::platform::write_stderr("[gda] batch: invalid line: " + line + "\n");
+      if (first_failure == 0) {
+        first_failure = 3;
+      }
+      continue;
+    }
+    if (cmd_args.empty()) {
+      continue;
+    }
+    const int code = run_composed_command(cmd_args);
+    if (code != 0 && first_failure == 0) {
+      first_failure = code;
+    }
+  }
+  return first_failure;
+}
+int main(int argc, char** argv) {
+  gda::cli::platform::configure_binary_stdio();
+  gda::cli::platform::install_interrupt_handler();
+  std::vector<std::string> args = gda::cli::platform::command_line_arguments(argc, argv);
+  if (!args.empty()) args.erase(args.begin());
+
+  if (!args.empty() && args[0] == "--apply-update") {
+    gda::cli::services::update::ApplyFlags flags;
+    std::string parse_error;
+    std::vector<std::string> apply_args(args.begin() + 1, args.end());
+    if (!gda::cli::services::update::parse_apply_flags(apply_args, flags, parse_error)) {
+      gda::cli::platform::write_stderr("[gda] " + parse_error + "\n");
+      return 2;
+    }
+    const std::string plugin_root = gda::cli::services::target::plugin_index_root();
+    std::string executable;
+    gda::cli::platform::process_executable_path(executable);
+    return gda::cli::services::update::apply_update(flags, plugin_root, executable, 0);
+  }
+  if (!args.empty() &&
+      (args[0] == "--gda-daemon-run" || args[0] == "--gda-daemon-start" ||
+       args[0] == "--gda-daemon-stop" || args[0] == "--gda-daemon-status")) {
+    return gda::cli::services::session::daemon_main_command(args);
+  }
+
+  {
+    std::string executable;
+    if (gda::cli::platform::process_executable_path(executable)) {
+      gda::cli::services::update::cleanup_stale_new_files(executable);
+    }
+  }
+  if (!args.empty() && args[0] == "--batch") {
+    return run_batch_commands();
+  }
+
+  return run_composed_command(args);
 }

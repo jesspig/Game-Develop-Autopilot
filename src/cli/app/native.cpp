@@ -7,6 +7,7 @@
 #include "model/json_parse.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
+#include "services/session/daemon.hpp"
 #include "services/session/socket_channel.hpp"
 
 namespace gda {
@@ -25,51 +26,73 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
                        int timeout_millis, const ChannelFactory& factory) {
   NativeCall call;
   std::string error;
-  std::unique_ptr<services::session::Channel> channel;
-  if (factory) {
-    channel = factory(endpoint, kAuthTimeoutMillis * 5, error);
-    if (!channel) {
-      call.message =
-          "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
-      call.suggestion = kSuggestion;
-      return call;
-    }
-  } else {
-    std::unique_ptr<services::session::SocketChannel> socket(new services::session::SocketChannel());
-    if (!socket->connect(endpoint, kAuthTimeoutMillis * 5, error)) {
-      call.message =
-          "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
-      call.suggestion = kSuggestion;
-      return call;
-    }
-    channel.reset(socket.release());
-  }
-  services::session::SessionLimits limits;
-  limits.auth_timeout_millis = kAuthTimeoutMillis;
-  limits.request_timeout_millis = timeout_millis > 0 ? timeout_millis : 30000;
-  services::session::Session session(*channel, endpoint, limits);
-  services::session::SessionError session_error;
-  if (!session.authenticate(session_error)) {
-    call.message = session_error.message;
-    call.suggestion = session_error.suggestion;
-    call.request_sent = session_error.request_sent;
-    return call;
-  }
   static std::uint64_t counter = 0;
   ++counter;
   const std::string id = "gda-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
                          std::to_string(counter);
+  const int request_timeout = timeout_millis > 0 ? timeout_millis : 30000;
   const std::string frame =
-      services::gcp::build_request_frame(method, params, instance_id, limits.request_timeout_millis, id);
+      services::gcp::build_request_frame(method, params, instance_id, request_timeout, id);
   std::string response_text;
-  if (!session.request(frame, id, response_text, session_error)) {
-    call.message = session_error.message;
-    call.suggestion = session_error.suggestion;
-    call.request_sent = session_error.request_sent;
-    return call;
+  bool have_response = false;
+  if (!factory) {
+    std::string daemon_env;
+    const bool daemon_disabled =
+        platform::env_get_non_empty("GDA_DAEMON", daemon_env) && daemon_env == "0";
+    services::session::DaemonInfo daemon_info;
+    if (!daemon_disabled &&
+        services::session::daemon_load_info(services::session::daemon_default_info_path(),
+                                            daemon_info) &&
+        daemon_info.instance_id == instance_id &&
+        services::session::daemon_is_alive(daemon_info)) {
+      std::string daemon_error;
+      if (services::session::daemon_try_request(daemon_info, frame, request_timeout,
+                                                response_text, daemon_error)) {
+        have_response = true;
+        call.request_sent = true;
+      }
+    }
   }
-  call.request_sent = true;
-  session.close();
+  if (!have_response) {
+    std::unique_ptr<services::session::Channel> channel;
+    if (factory) {
+      channel = factory(endpoint, kAuthTimeoutMillis * 5, error);
+      if (!channel) {
+        call.message =
+            "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
+        call.suggestion = kSuggestion;
+        return call;
+      }
+    } else {
+      std::unique_ptr<services::session::SocketChannel> socket(new services::session::SocketChannel());
+      if (!socket->connect(endpoint, kAuthTimeoutMillis * 5, error)) {
+        call.message =
+            "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
+        call.suggestion = kSuggestion;
+        return call;
+      }
+      channel.reset(socket.release());
+    }
+    services::session::SessionLimits limits;
+    limits.auth_timeout_millis = kAuthTimeoutMillis;
+    limits.request_timeout_millis = request_timeout;
+    services::session::Session session(*channel, endpoint, limits);
+    services::session::SessionError session_error;
+    if (!session.authenticate(session_error)) {
+      call.message = session_error.message;
+      call.suggestion = session_error.suggestion;
+      call.request_sent = session_error.request_sent;
+      return call;
+    }
+    if (!session.request(frame, id, response_text, session_error)) {
+      call.message = session_error.message;
+      call.suggestion = session_error.suggestion;
+      call.request_sent = session_error.request_sent;
+      return call;
+    }
+    call.request_sent = true;
+    session.close();
+  }
   services::gcp::Response response;
   if (!services::gcp::parse_response(response_text, response)) {
     call.message = "the native IPC server returned a frame that is not valid JSON.";
