@@ -62,10 +62,10 @@ void record_invoke_trace(const std::string &name, const godot_autopilot::util::J
   event.args_digest = sanitized.text;
   event.args_truncated = sanitized.truncated;
   event.args_hash = TraceRecorder::fnv1a_hex(sanitized.text);
-  const std::string invoke_result_dump = result.Dump();
-  event.result_hash = TraceRecorder::fnv1a_hex(invoke_result_dump);
+  const auto invoke_result_stats = result.MeasureDump();
+  event.result_hash = TraceRecorder::fnv1a_hex(invoke_result_stats.fnv1a);
   event.confirm = confirmation::provided(args);
-  event.result_size = static_cast<int64_t>(invoke_result_dump.size());
+  event.result_size = static_cast<int64_t>(invoke_result_stats.size);
   event.name = name;
   event.thread_id = TraceRecorder::current_thread_id();
   event.monotonic_ns = TraceRecorder::monotonic_now_ns();

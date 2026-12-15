@@ -428,7 +428,8 @@ inline bool finish_deferred_trace(const std::string &key,
   const int64_t duration_ms =
       record.event.wall_end_ms - record.event.wall_start_ms;
   record.event.duration_ms = duration_ms;
-  record.event.result_size = static_cast<int64_t>(final_result.Dump().size());
+  record.event.result_size =
+      static_cast<int64_t>(final_result.MeasureDump().size);
   const std::string error_text =
       verdict.ok ? std::string() : error_text_of(final_result);
   emit_tool_call(std::move(record.event), duration_ms, error_text, std::string(),
@@ -627,9 +628,9 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
     event.error_code = failure_verdict.error_code;
     event.args_digest = sanitized.text;
     event.args_truncated = sanitized.truncated;
-    const std::string failure_dump = failure.Dump();
-    event.result_size = static_cast<int64_t>(failure_dump.size());
-    event.result_hash = TraceRecorder::fnv1a_hex(failure_dump);
+    const auto failure_stats = failure.MeasureDump();
+    event.result_size = static_cast<int64_t>(failure_stats.size);
+    event.result_hash = TraceRecorder::fnv1a_hex(failure_stats.fnv1a);
     event.args_hash = TraceRecorder::fnv1a_hex(sanitized.text);
     event.dispatch_wait_ms = queue_wait;
     event.exec_ms = event.duration_ms;
@@ -700,11 +701,11 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
   event.args_digest = sanitized.text;
   event.args_truncated = sanitized.truncated;
   const int64_t serialize_start_ns = TraceRecorder::monotonic_now_ns();
-  const std::string result_dump = result.Dump();
+  const auto result_stats = result.MeasureDump();
   event.serialize_ms =
       (TraceRecorder::monotonic_now_ns() - serialize_start_ns) / 1000000;
-  event.result_size = static_cast<int64_t>(result_dump.size());
-  event.result_hash = TraceRecorder::fnv1a_hex(result_dump);
+  event.result_size = static_cast<int64_t>(result_stats.size);
+  event.result_hash = TraceRecorder::fnv1a_hex(result_stats.fnv1a);
   event.args_hash = TraceRecorder::fnv1a_hex(sanitized.text);
   event.dispatch_wait_ms = queue_wait;
   event.exec_ms = duration_ms;

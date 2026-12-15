@@ -83,7 +83,7 @@ void record_dispatch_exception(const std::string &name,
   event.error_code = "internal";
   event.args_digest = sanitized.text;
   event.args_truncated = sanitized.truncated;
-  event.result_size = static_cast<int64_t>(result.Dump().size());
+  event.result_size = static_cast<int64_t>(result.MeasureDump().size);
   event.name = name;
   event.thread_id = TraceRecorder::current_thread_id();
   event.monotonic_ns = TraceRecorder::monotonic_now_ns();

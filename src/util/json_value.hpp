@@ -76,6 +76,13 @@ class JsonValue {
 
   std::string Dump(int indent = -1) const;
 
+  struct DumpStats {
+    std::size_t size = 0;
+    std::uint64_t fnv1a = 14695981039346656037ULL;
+  };
+
+  DumpStats MeasureDump(int indent = -1) const;
+
   [[nodiscard]] bool IsNull() const;
   [[nodiscard]] bool IsBool() const;
   [[nodiscard]] bool IsInt() const;
