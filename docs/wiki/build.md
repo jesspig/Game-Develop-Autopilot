@@ -24,7 +24,7 @@ resource: docs/wiki/build.md
 
 ## 测试预设全集与并发上限
 
-测试预设共 7 个，含 `unit`、`guard`、`cli`、`debug`、`debug-portable`、`release`、`release-portable`，各预设可按名调用；在构建与测试的预设口径中，构建预设为上述可发现的 4 个。测试预设执行并发上限为 4，本机缓存策略不在本页钉定的范围内。
+测试预设共 7 个，含 `unit`、`guard`、`cli`、`debug`、`debug-portable`、`release`、`release-portable`，各预设可按名调用；在构建与测试的预设口径中，构建预设为上述可发现的 4 个。测试预设执行并发上限为 8，本机缓存策略不在本页钉定的范围内。
 
 ## 预设选路
 
@@ -35,7 +35,7 @@ resource: docs/wiki/build.md
 | 本机存在 ninja | `debug` 或 `release` |
 | 本机不存在 ninja | 对应的 `-portable` 回退预设 |
 
-`-portable` 预设走平台默认生成器；生成器探测顺序不在本页钉定的范围内。使用多配置生成器时，产物落到配置子目录。
+`-portable` 预设走平台默认生成器；生成器探测顺序不在本页钉定的范围内。使用多配置生成器时，产物落到配置子目录。开发命令配置时若本机存在 sccache 且未设置 `GDA_NO_SCCACHE`，自动以编译器启动器方式启用本地编译缓存。
 
 ## 开发命令总览
 

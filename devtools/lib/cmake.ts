@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -367,12 +368,27 @@ function configureCacheFresh(target: string): boolean {
     return false;
   }
 }
+function findSccache(): boolean {
+  try {
+    const probe = spawnSync("sccache", ["--version"], {
+      env: subprocessEnv(),
+      stdio: "ignore",
+      timeout: 5000,
+    });
+    return probe.status === 0;
+  } catch {
+    return false;
+  }
+}
 export async function configure(preset: string): Promise<boolean> {
   const resolved = resolvePreset(preset);
   const target = path.join(BUILD_DIR, preset);
   const wantNinja = resolved === preset;
   const configureLog = path.join(target, "configure.log");
   const command = ["cmake", "--preset", resolved];
+  if (!process.env.GDA_NO_SCCACHE && findSccache()) {
+    command.push("-DCMAKE_CXX_COMPILER_LAUNCHER=sccache");
+  }
 
   if (generatorChanged(target, wantNinja)) {
     console.log(
