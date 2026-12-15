@@ -21,7 +21,8 @@ namespace godot_autopilot {
 inline ToolInfo make_tool_info(const ToolBase& t) {
   const ToolMeta& m = t.meta();
   const uint32_t flags = t.tool_flags();
-  ToolInfo info{m.name, m.description, m.category, m.tags, t.input_schema()};
+  ToolInfo info{m.name, m.description, m.category, m.tags};
+  info.input_schema = t.input_schema_shared();
   info.dynamic = (flags & tool_flags::kDynamic) != 0;
   info.mutating = (flags & tool_flags::kMutating) != 0;
   if (const auto *spec_tool = dynamic_cast<const SpecTool *>(&t)) {

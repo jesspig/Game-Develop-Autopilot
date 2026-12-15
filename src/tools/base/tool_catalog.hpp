@@ -1,6 +1,7 @@
 #ifndef GDA_TOOL_CATALOG_HPP
 #define GDA_TOOL_CATALOG_HPP
 
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -16,7 +17,7 @@ struct ToolInfo {
   std::string description;
   std::string category;
   std::vector<std::string> tags;
-  godot_autopilot::util::JsonValue input_schema;
+  std::shared_ptr<const godot_autopilot::util::JsonValue> input_schema;
   bool dynamic = false;
   bool mutating = false;
   std::vector<std::string> examples;

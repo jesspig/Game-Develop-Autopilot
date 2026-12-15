@@ -569,6 +569,8 @@ public:
   const ToolMeta &meta() const override;
   godot_autopilot::util::JsonValue execute(const godot_autopilot::util::JsonValue &args) override;
   godot_autopilot::util::JsonValue input_schema() const override;
+  std::shared_ptr<const godot_autopilot::util::JsonValue> input_schema_shared()
+      const override;
   SideEffect side_effects() const override;
   uint32_t tool_flags() const override;
   const ToolSpec &spec() const;
@@ -577,13 +579,13 @@ private:
   ToolSpec spec_;
   ToolMeta meta_;
   spec_detail::ArgRules arg_rules_;
-  godot_autopilot::util::JsonValue schema_;
+  std::shared_ptr<const godot_autopilot::util::JsonValue> schema_;
 };
 
 inline SpecTool::SpecTool(ToolSpec spec) : spec_(std::move(spec)) {
-  schema_ = spec_.raw_schema.IsObject() ? spec_.raw_schema
-                                        : schema::build_schema(spec_.params);
-  arg_rules_ = spec_detail::make_arg_rules(schema_, spec_.params);
+  schema_ = std::make_shared<const godot_autopilot::util::JsonValue>(
+      spec_.raw_schema.IsObject() ? spec_.raw_schema : schema::build_schema(spec_.params));
+  arg_rules_ = spec_detail::make_arg_rules(*schema_, spec_.params);
   meta_ = ToolMeta{spec_.name, spec_.description, spec_.category, spec_.tags};
 }
 
@@ -746,7 +748,12 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
   return result;
 }
 
-inline godot_autopilot::util::JsonValue SpecTool::input_schema() const { return schema_; }
+inline godot_autopilot::util::JsonValue SpecTool::input_schema() const { return *schema_; }
+
+inline std::shared_ptr<const godot_autopilot::util::JsonValue>
+SpecTool::input_schema_shared() const {
+  return schema_;
+}
 
 inline SideEffect SpecTool::side_effects() const { return spec_.side_effect; }
 

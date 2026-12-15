@@ -431,7 +431,7 @@ godot_autopilot::util::JsonValue tool_detail_for(const std::string &name,
         tags.PushBack(godot_autopilot::util::JsonValue(tg));
     }
     t["tags"] = std::move(tags);
-    t["input_schema"] = info->input_schema;
+    t["input_schema"] = *info->input_schema;
     godot_autopilot::util::JsonValue examples(godot_autopilot::util::JsonValue::array_tag);
     for (const auto &example : info->examples) {
         examples.PushBack(godot_autopilot::util::JsonValue(example));
