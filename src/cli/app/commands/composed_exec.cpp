@@ -50,6 +50,62 @@ ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan) {
     out.args = std::move(args);
     return out;
   }
+  if (plan.verb == spec::Verb::kExec) {
+    out.tool = "execute_script";
+    if (plan.call_args.is_object()) args = plan.call_args;
+    if (plan.value.is_string()) args.set("expression", plan.value);
+    if (plan.confirm) args.set("confirm", model::JsonValue::boolean(true));
+    out.args = std::move(args);
+    return out;
+  }
+  if (plan.verb == spec::Verb::kFile) {
+    out.tool = "os_file_text";
+    if (plan.call_args.is_object()) args = plan.call_args;
+    if (args.find("action") == nullptr) args.set("action", model::JsonValue::string("read"));
+    std::string path;
+    if (plan.value.is_string()) path = plan.value.as_string();
+    else if (!plan.member.name.empty()) path = plan.member.name;
+    else path = plan.ref.value;
+    if (!path.empty()) args.set("path", model::JsonValue::string(path));
+    if (plan.confirm) args.set("confirm", model::JsonValue::boolean(true));
+    out.args = std::move(args);
+    return out;
+  }
+  if (plan.verb == spec::Verb::kResource) {
+    out.tool = "resource_load";
+    if (plan.call_args.is_object()) args = plan.call_args;
+    if (args.find("action") == nullptr) args.set("action", model::JsonValue::string("load"));
+    std::string path;
+    if (plan.value.is_string()) path = plan.value.as_string();
+    else if (plan.ref.dimension == "resource") path = plan.ref.value;
+    else if (!plan.member.name.empty()) path = plan.member.name;
+    else path = plan.ref.value;
+    if (!path.empty()) args.set("path", model::JsonValue::string(path));
+    if (plan.confirm) args.set("confirm", model::JsonValue::boolean(true));
+    out.args = std::move(args);
+    return out;
+  }
+  if (plan.verb == spec::Verb::kTxn) {
+    out.tool = "editor_undo";
+    if (plan.call_args.is_object()) args = plan.call_args;
+    if (args.find("action") == nullptr) args.set("action", model::JsonValue::string("create"));
+    std::string name;
+    if (plan.value.is_string()) name = plan.value.as_string();
+    else name = plan.member.name;
+    if (!name.empty()) args.set("name", model::JsonValue::string(name));
+    if (plan.confirm) args.set("confirm", model::JsonValue::boolean(true));
+    out.args = std::move(args);
+    return out;
+  }
+  if (plan.verb == spec::Verb::kWatch) {
+    out.tool = "game_scene_tree";
+    if (plan.call_args.is_object()) args = plan.call_args;
+    if (args.find("action") == nullptr) args.set("action", model::JsonValue::string("create_timer"));
+    if (plan.value.is_number()) args.set("delay_sec", plan.value);
+    if (plan.confirm) args.set("confirm", model::JsonValue::boolean(true));
+    out.args = std::move(args);
+    return out;
+  }
   args.set("locator", model::JsonValue::string(locator_for(plan)));
   args.set("method", model::JsonValue::string(method_for(plan)));
 

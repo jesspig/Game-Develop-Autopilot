@@ -32,7 +32,10 @@ const BackendSpec* find_backend(std::string_view name) {
 }
 
 bool supports(const BackendSpec& backend, std::string_view primitive, std::string_view ref_dimension) {
-  if (!contains(backend.capabilities.ref_dimensions, ref_dimension)) return false;
+  if (!contains(backend.capabilities.ref_dimensions, ref_dimension) &&
+      !(primitive == "resource" && ref_dimension == "resource")) {
+    return false;
+  }
   if (primitive == "get" || primitive == "set" || primitive == "list") return backend.capabilities.reflection;
   if (primitive == "call") return backend.capabilities.method_call;
   if (primitive == "signal") return backend.capabilities.signal;
