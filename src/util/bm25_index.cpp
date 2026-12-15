@@ -129,12 +129,30 @@ std::vector<std::string> Bm25Index::tokenize(const std::string &text) const {
   return tokens;
 }
 
-void Bm25Index::prepare_document(Document &doc) const {
-  doc.term_freq.reserve(doc.tokens.size() * 2);
-  for (const std::string &token : doc.tokens) {
-    ++doc.term_freq[token];
-    doc.unique_tokens.insert(token);
+std::shared_ptr<const Bm25Index::PreparedTokens> Bm25Index::prepare_tokens(
+    const std::string &combined) {
+  std::lock_guard<std::mutex> lock(prepared_cache_mutex_);
+  const auto found = prepared_cache_.find(combined);
+  if (found != prepared_cache_.end()) {
+    return found->second;
   }
+  auto prepared = std::make_shared<PreparedTokens>();
+  prepared->tokens = tokenize(combined);
+  prepared->term_freq.reserve(prepared->tokens.size() * 2);
+  for (const std::string &token : prepared->tokens) {
+    ++prepared->term_freq[token];
+    prepared->unique_tokens.insert(token);
+  }
+  std::shared_ptr<const PreparedTokens> snapshot = prepared;
+  if (prepared_cache_.size() >= 512) {
+    prepared_cache_.clear();
+  }
+  prepared_cache_.emplace(combined, snapshot);
+  return snapshot;
+}
+
+void Bm25Index::prepare_document(Document &doc, const std::string &combined) {
+  doc.prepared = prepare_tokens(combined);
   doc.name_compact = compact_for_search(doc.name);
 }
 void Bm25Index::add_entry(const std::string &name,
@@ -153,8 +171,7 @@ void Bm25Index::add_entry(const std::string &name,
   doc.description = description;
   doc.category = category;
   doc.tags = tags;
-  doc.tokens = tokenize(combined);
-  prepare_document(doc);
+  prepare_document(doc, combined);
 
   docs_.push_back(std::move(doc));
 }
@@ -241,7 +258,8 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
   for (size_t idx : candidates) {
     const Document &doc = docs_[idx];
     for (const auto &qt : unique_query_tokens) {
-      if (doc.unique_tokens.find(qt) != doc.unique_tokens.end()) {
+      if (doc.prepared->unique_tokens.find(qt) !=
+          doc.prepared->unique_tokens.end()) {
         ++df[qt];
       }
     }
@@ -252,7 +270,7 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
   std::vector<size_t> candidate_lengths;
   candidate_lengths.reserve(candidates.size());
   for (size_t idx : candidates) {
-    candidate_lengths.push_back(docs_[idx].tokens.size());
+    candidate_lengths.push_back(docs_[idx].prepared->tokens.size());
   }
   const double avg_dl = bm25_average_document_length(candidate_lengths);
 
@@ -308,8 +326,7 @@ void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
     doc.description = entry.description;
     doc.category = entry.category;
     doc.tags = entry.tags;
-    doc.tokens = tokenize(combined);
-    prepare_document(doc);
+    prepare_document(doc, combined);
     replacement.push_back(std::move(doc));
   }
   std::lock_guard<std::mutex> lock(mutex_);
@@ -330,7 +347,7 @@ double Bm25Index::compute_bm25(
     return 0.0;
   }
 
-  double doc_len = static_cast<double>(doc.tokens.size());
+  double doc_len = static_cast<double>(doc.prepared->tokens.size());
 
 
   double score = 0.0;
@@ -345,8 +362,8 @@ double Bm25Index::compute_bm25(
                                     (static_cast<double>(df_it->second) + 0.5));
 
     int f_i = 0;
-    auto tf_it = doc.term_freq.find(qt);
-    if (tf_it != doc.term_freq.end()) {
+    auto tf_it = doc.prepared->term_freq.find(qt);
+    if (tf_it != doc.prepared->term_freq.end()) {
       f_i = tf_it->second;
     }
     if (f_i == 0) {
