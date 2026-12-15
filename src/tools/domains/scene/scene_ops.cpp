@@ -91,6 +91,7 @@ struct SnapshotContext {
   };
   std::unordered_map<std::string, std::vector<PropertyCandidate>>
       property_candidates_cache;
+  std::unordered_map<uint64_t, std::string> owner_paths_cache;
 };
 
 bool bool_arg(const godot_autopilot::util::JsonValue &args, const char *key) {
@@ -269,8 +270,18 @@ void node_to_json(godot::Node *node, int remaining_depth,
   }
   if (options.include_owner) {
     godot::Node *owner = node->get_owner();
-    j["owner"] = godot_autopilot::util::JsonValue(
-        owner ? scene_relative_path(owner, root) : std::string());
+    std::string owner_path;
+    if (owner != nullptr) {
+      const uint64_t owner_id = owner->get_instance_id();
+      const auto cached_owner = ctx->owner_paths_cache.find(owner_id);
+      if (cached_owner != ctx->owner_paths_cache.end()) {
+        owner_path = cached_owner->second;
+      } else {
+        owner_path = scene_relative_path(owner, root);
+        ctx->owner_paths_cache.emplace(owner_id, owner_path);
+      }
+    }
+    j["owner"] = godot_autopilot::util::JsonValue(owner_path);
   }
   if (options.include_index)
     j["index"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(node->get_index()));
