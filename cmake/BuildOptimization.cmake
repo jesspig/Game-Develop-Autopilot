@@ -3,7 +3,7 @@
 #
 # Ninja jobs:   min(memory_per_job, cpu_cores - 2)
 # Unity batch:  min(memory_per_batch, cpu_cores / 2)
-# Link jobs:    min(memory_per_link, 2) — linking is memory-heavy
+# Link jobs:    min(memory_per_link, 4) — linking is memory-heavy
 #
 # User overrides (cmake -D... or environment):
 #   GDA_COMPILE_JOBS       — force compile parallelism
@@ -67,7 +67,7 @@ set(CMAKE_BUILD_PARALLEL_LEVEL "${_compile_jobs}" CACHE STRING
     "Max parallel build jobs (auto)" FORCE)
 
 # ── 4. Compute link pool (Ninja pool, separate from compile) ──
-#     linking needs more memory and blocks the linker, keep tight
+#     linking needs more memory and blocks the linker, cap at 4
 set(GDA_LINK_JOBS "0" CACHE STRING
     "Max parallel link jobs (0 = auto)")
 if(NOT GDA_LINK_JOBS STREQUAL "0")
@@ -80,10 +80,10 @@ else()
         set(_from_mem_link 1)
     endif()
     # prefer memory bound over cpu bound for linking
-    if(_from_mem_link LESS 2)
+    if(_from_mem_link LESS 4)
         set(_link_jobs ${_from_mem_link})
     else()
-        set(_link_jobs 2)
+        set(_link_jobs 4)
     endif()
 endif()
 
