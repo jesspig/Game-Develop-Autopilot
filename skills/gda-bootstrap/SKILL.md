@@ -13,7 +13,7 @@ description: "GDA 组合式 CLI 总入口；第一次使用、需要校验 CLI �
 2. `gda commands --format json` 读命令契约：`surface=composed`、`aliases=[]`，动词仅 `get/set/list/call/signal/tree/resource/file/exec/txn/watch`，另有 `driver list/describe/status/use`。
 3. `gda driver list` 与 `gda driver describe godot` 确认可用后端；当前只有 `godot`。
 4. `gda driver status` 看目标选择状态；必须时用 `gda driver use godot` 显式固定。
-5. 确认目标实例：缺省按当前目录解析工程；不在工程目录或存在多个存活实例时，用 `--id` 指定实例、`--project` 指定工程或 `--socket` 指定端点，三者只用其一，不靠默认猜测。
+5. 确认目标实例：不在工程目录或多实例时，用 `--id`/`--project`/`--socket` 显式指定，不靠默认猜测。
 
 身份或命令面不符合就停下报告，不靠猜命令继续。WHY：旧命令、别名与隐式目标不属于当前组合面。
 
@@ -45,4 +45,4 @@ description: "GDA 组合式 CLI 总入口；第一次使用、需要校验 CLI �
 - 诊断先查 `gda list --docs` 与命令契约；不确定就只读、不重发。
 - 失败先读信封 `error.code`、`retryable`、`request_sent`；返回 `confirmation_required` 时 `request_sent=false` 表示未提交，仍须按失败分类处理。
 - `gda watch` 仅创建一次性计时器，不提供任务跟随或终态查询；结果未知时用只读动词读回，不重复提交。
-- 退出码六态：0 成功、1 工具失败、2 传输、3 用法、4 需确认、130 中断；仅传输类失败可重试，`request_sent=true` 时先读回不重发。
+- 退出码含义见 gda --help 与清单 `gcp_exit_codes`；仅传输类失败可重试，`request_sent=true` 时先读回不重发。

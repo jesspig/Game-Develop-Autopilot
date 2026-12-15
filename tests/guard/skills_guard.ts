@@ -93,6 +93,8 @@ const RECIPE_IDS: string[] = [];
 const SPECIAL_COMMANDS = new Set(["commands"]);
 const MAX_FILE_TOKENS = 2000;
 const MAX_TOTAL_TOKENS = 24000;
+const MAX_FILE_CHARS = 4000;
+const MAX_TOTAL_CHARS = 40000;
 
 const JSON_ARG_KEYS = new Set([
   "action", "path", "name", "value", "args", "params", "tags", "category",
@@ -117,6 +119,9 @@ const TOOL_ACTIONS = new Set([
 const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "version-pin", pattern: /\b0\.3\.1\b/g, message: "skills must not pin the retired 0.3.1 version" },
   { rule: "version-number", pattern: /(?<![\d.])\d+\.\d+\.\d+(?![\d.])/g, message: "skills must not contain a literal version; use a placeholder" },
+  { rule: "version-lts-pin", pattern: /(?:(?<![\d.])\d+\.\d+(?!\.\d)(?![\d.])\s*LTS\b)/g, message: "skills must not pin a two-segment LTS version; verify the on-site version instead" },
+  { rule: "retired-env-var", pattern: /\bGDA_PORT\b/g, message: "GDA_PORT is a retired environment variable; select the target explicitly" },
+  { rule: "retired-env-var", pattern: /\bGDA_HOST\b/g, message: "GDA_HOST is a retired environment variable; select the target explicitly" },
   { rule: "git-ref-pin", pattern: /github:jesspig\/Game-Develop-Autopilot#[^\s"')]+/g, message: "skills must not pin a Git ref" },
   { rule: "bunx", pattern: /\bbunx\b/gi, message: "skills must not tell users to run bunx" },
   { rule: "port-9527", pattern: /\b9527\b/g, message: "the old fixed port 9527 must not appear" },
@@ -449,15 +454,26 @@ function checkFencedJson(file: string, content: string, contract: Contract, viol
 
 function checkBudgets(label: string, files: Tree, violations: Violation[]): void {
   let total = 0;
+  let totalChars = 0;
   for (const [relative, content] of Object.entries(files)) {
     const tokens = content.split(/\s+/).filter((token) => token.length > 0).length;
+    const chars = content.length;
     total += tokens;
+    totalChars += chars;
     if (tokens > MAX_FILE_TOKENS) {
       violations.push({
         file: `${label}/${relative}`,
         line: 1,
         rule: "budget-file",
         message: `${tokens} load tokens exceed the per-file limit of ${MAX_FILE_TOKENS}`,
+      });
+    }
+    if (chars > MAX_FILE_CHARS) {
+      violations.push({
+        file: `${label}/${relative}`,
+        line: 1,
+        rule: "budget-file-chars",
+        message: `${chars} characters exceed the per-file character limit of ${MAX_FILE_CHARS}`,
       });
     }
   }
@@ -467,6 +483,14 @@ function checkBudgets(label: string, files: Tree, violations: Violation[]): void
       line: 1,
       rule: "budget-total",
       message: `${total} load tokens exceed the total limit of ${MAX_TOTAL_TOKENS}`,
+    });
+  }
+  if (totalChars > MAX_TOTAL_CHARS) {
+    violations.push({
+      file: label,
+      line: 1,
+      rule: "budget-total-chars",
+      message: `${totalChars} characters exceed the total character limit of ${MAX_TOTAL_CHARS}`,
     });
   }
 }
@@ -551,6 +575,89 @@ function checkRecipes(label: string, files: Tree, violations: Violation[]): void
   }
 }
 
+function markdownLinkTargets(content: string): Array<{ target: string; line: number }> {
+  const targets: Array<{ target: string; line: number }> = [];
+  for (const match of content.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {
+    let target = (match[1] ?? "").trim();
+    if (target.startsWith("<")) {
+      const end = target.indexOf(">");
+      if (end >= 0) target = target.slice(0, end + 1);
+    } else {
+      target = target.split(/\s+/)[0] ?? "";
+    }
+    targets.push({ target, line: lineOf(content, match.index ?? 0) });
+  }
+  return targets;
+}
+
+function resolveRelativeLink(sourceRelative: string, rawTarget: string): string | null {
+  if (rawTarget === "" || rawTarget.startsWith("#")) return null;
+  if (/^https?:\/\//i.test(rawTarget)) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(rawTarget)) return null;
+  if (rawTarget.includes("<") || rawTarget.includes(">")) return null;
+  const targetPath = rawTarget.split("#")[0].split("?")[0];
+  if (targetPath === "") return null;
+  let decoded = targetPath;
+  try {
+    decoded = decodeURIComponent(targetPath);
+  } catch {
+    decoded = targetPath;
+  }
+  if (decoded.includes("<") || decoded.includes(">")) return null;
+  const dir = sourceRelative.split("/").slice(0, -1).join("/");
+  return path.posix.normalize(dir === "" ? decoded : path.posix.join(dir, decoded));
+}
+
+function checkRelativeLinks(label: string, files: Tree, violations: Violation[]): void {
+  for (const [relative, content] of Object.entries(files)) {
+    const parts = relative.split("/");
+    const book = parts[0];
+    if (book === undefined) continue;
+    if (parts[1] === "assets") continue;
+    for (const link of markdownLinkTargets(content)) {
+      const resolved = resolveRelativeLink(relative, link.target);
+      if (resolved === null) continue;
+      const resolvedParts = resolved.split("/");
+      const pointsToRefOrAsset = resolvedParts[1] === "references" || resolvedParts[1] === "assets";
+      const mentionsRefOrAsset =
+        resolvedParts.includes("references") ||
+        resolvedParts.includes("assets") ||
+        link.target.split("/").includes("references") ||
+        link.target.split("/").includes("assets");
+      if (!pointsToRefOrAsset && !mentionsRefOrAsset) continue;
+      const fullName = `${label}/${relative}`;
+      if (resolvedParts[0] !== book || !pointsToRefOrAsset) {
+        violations.push({ file: fullName, line: link.line, rule: "broken-link", message: `link target ${link.target} does not stay inside ${book}/references or ${book}/assets` });
+        continue;
+      }
+      if (files[resolved] === undefined) {
+        violations.push({ file: fullName, line: link.line, rule: "broken-link", message: `link target ${link.target} does not exist (resolved ${resolved})` });
+      }
+    }
+  }
+}
+
+function checkOrphanReferences(label: string, files: Tree, violations: Violation[]): void {
+  for (const book of BOOKS) {
+    const skillRelative = `${book}/SKILL.md`;
+    const skill = files[skillRelative];
+    if (skill === undefined) continue;
+    const linked = new Set<string>();
+    for (const link of markdownLinkTargets(skill)) {
+      const resolved = resolveRelativeLink(skillRelative, link.target);
+      if (resolved !== null) linked.add(resolved);
+    }
+    for (const relative of Object.keys(files)) {
+      const parts = relative.split("/");
+      if (parts[0] !== book || parts[1] !== "references") continue;
+      if (!relative.endsWith(".md")) continue;
+      if (!linked.has(relative)) {
+        violations.push({ file: `${label}/${relative}`, line: 1, rule: "orphan-reference", message: `reference ${relative} is not linked from ${skillRelative}` });
+      }
+    }
+  }
+}
+
 function checkTree(label: string, files: Tree, contract: Contract, violations: Violation[]): void {
   const roots = new Set<string>();
   for (const [relative, content] of Object.entries(files)) {
@@ -607,6 +714,8 @@ function checkTree(label: string, files: Tree, contract: Contract, violations: V
       violations.push({ file: `${label}/${book}`, line: 1, rule: "missing-skill", message: `missing ${book}/SKILL.md` });
     }
   }
+  checkRelativeLinks(label, files, violations);
+  checkOrphanReferences(label, files, violations);
   const card = files["gda-bootstrap/SKILL.md"];
   if (card !== undefined) {
     checkEntryCard(`${label}/gda-bootstrap/SKILL.md`, card, violations);
@@ -697,10 +806,13 @@ function runSelfTest(contract: Contract): void {
     "{\"action\": ",
     "```",
     "gda nope --all --bogus-flag",
+    "Blender 5.2 LTS with GDA_PORT and GDA_HOST",
   ].join("\n");
   const overrides: Record<string, string> = {
-    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n",
+    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n\n[missing](references/missing.md)\n",
     "gda-bootstrap/references/bad.md": badReference,
+    "gda-bootstrap/references/orphan.md": "# orphan\n",
+    "gda-bootstrap/references/huge.md": "x".repeat(45000),
     "gda-bootstrap/OTHER.md": "unexpected file in the book root",
     "gda-bootstrap/references/recipes/bootstrap.md": "# wrong-id\n\n## Intro\n\nno sections\n",
     "gda-bootstrap-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
@@ -719,11 +831,24 @@ function runSelfTest(contract: Contract): void {
     "version-number", "unknown-command", "unknown-flag", "unexpected-file",
     "missing-skill", "mcp", "drift-count", "drift-version", "drift-alias-table",
     "migrated-flag", "json-key", "json-action", "json-parse", "entry-cli-only",
-    "entry-routing",
+    "entry-routing", "version-lts-pin", "retired-env-var", "broken-link",
+    "orphan-reference", "budget-file-chars", "budget-total-chars",
   ]) {
     if (!rules.has(expected)) {
       failures.push(`self-test did not detect ${expected}`);
     }
+  }
+  const goodTree = sampleTree({
+    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n\n[good](references/good.md) [web](https://example.invalid/references/nope.md) [anchor](#references/nope.md) [placeholder](references/<name>.md)\n",
+    "gda-bootstrap/references/good.md": "# good\n",
+    "gda-bootstrap/assets/template.md": "# template\n\n[placeholder](references/missing-in-template.md)\n",
+  });
+  const goodRules = new Set(checkAll(goodTree, contract).map((violation) => violation.rule));
+  if (goodRules.has("broken-link") || goodRules.has("orphan-reference")) {
+    failures.push("self-test good-link sample produced broken-link or orphan-reference");
+  }
+  if (goodRules.has("budget-file-chars") || goodRules.has("budget-total-chars")) {
+    failures.push("self-test good-link sample produced a character-budget violation");
   }
   if (failures.length > 0) {
     for (const failure of failures) {

@@ -12,22 +12,21 @@ description: "GDA 组合式命令构造与失败信封判读；仅当问题在�
 1. 选动词：从命令契约读取当前动词，不用记忆列表。
 2. 选定位维度：从 `gda commands --format json` 读当前维度，例如 `--scene`、`--resource`、`--class`、`--singleton`、`--object-id`、`--docs`。
 3. 复杂参数放临时 JSON 文件，传 `--args-file <path>`；结构输出用 `--format json`。
-4. `--backend` 只能选择一个后端；当前为 `godot`。不要用环境变量或隐式端口改目标。
-5. 写操作加 `--confirm` 前，先核对目标、字段、值、影响范围；缺确认返回 `confirmation_required` 且 `request_sent=false`。
+4. 不要用环境变量或隐式端口改目标。
+5. 写操作先核对目标、字段、值、影响范围，审阅后补 `--confirm`。
 
 ## 发现
 
 - `gda list --docs` 查诊断与文档入口。
 - `gda list --class <class> --what methods` 查反射成员；`gda list --group <name> ...` 查分组能力。
-- 目标选择：缺省按当前目录解析工程；多实例时用 `--id` 消歧，或用 `--project`/`--socket` 显式指定，三者只用其一。
+- 多实例时用 `--id` 消歧，或用 `--project`/`--socket` 显式指定。
 - `gda call --singleton <name> --method <method>` 是通用逃生口，不是默认入口。
 - 工具名、成员名、维度名以现场契约为依据，不背列表。
 
 ## 输出与计时
 
 - 大输出：优先字段过滤、`--tail`、`--cursor`、`--limit`；只取判断所需字段。
-- `watch` 是组合动词之一，实际映射为 `create_timer`：在目标场景树创建一个一次性计时器，用于按延时安排后续动作，不是长任务句柄。
-- `watch` 不接受 job-id，也没有任务进度或终态查询能力；不要把它的返回值当作任务标识。
+- 需要延时安排后续动作时用 `watch`；不要把它的返回值当作任务标识。
 - 需要确认工作是否完成时，用只读动词 `get` / `list` / `tree` 读回实际状态与产物；连接中断只重读状态，不重新发起同一工作。
 
 ## 失败分类

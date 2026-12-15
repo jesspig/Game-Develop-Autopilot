@@ -11,9 +11,9 @@ resource: docs/wiki/modules/tools_ops_b.md
 
 分组约定：本页与 A 组页按基线域名字母序分组，A 组为首字母 A 起至 M 起的域，B 组为 N 起至尾的域。字母组界是本文档的分组约定，不按工具数划分；守卫只校验两组并集覆盖固定域集，不校验组界。
 
-B 组含 16 个域：Nav、OS、Physics、Properties、Render、Resources、Scene、SceneTree、Scripts、SpriteFrames、Testing、Text、Theme、TileMap、Tileset、Tween。固定域集为基线 `by_domain` 的 37 个键，本组 16 域与 A 组 21 域的并集恰覆盖该域集，无重复无遗漏；同一工具不跨组重复出现。计数方法同 A 组页，按基线 `tools` 数组中 `domain` 归属统计，本轮总计 150 个；A 组 99 加本组 150 等于域工具总数 249。本组含工具量最大的 Physics 与 Render 两域；元工具与系统工具不在本组，其构成见注册页。
+B 组含 16 个域：Nav、OS、Physics、Properties、Render、Resources、Scene、SceneTree、Scripts、SpriteFrames、Testing、Text、Theme、TileMap、Tileset、Tween。固定域集为基线 `by_domain` 的 37 个键，本组 16 域与 A 组 21 域的并集恰为该域集，无重复无遗漏；同一工具不跨组重复出现。元工具与系统工具不在本组，其构成见注册页。计数方法为基线 `tools` 数组中按 `domain` 归属统计，本轮总计 150 个。
 
-各域小节的表格中，工具列逐行列出工具名，副作用列写基线 `side_effect` 取值原文；别名列只列基线别名映射中存在且规范指向为该行工具的别名，无别名时留空。别名条目不重复计入本组工具总数。
+各域小节的表格中，工具列逐行列出工具名，副作用列写基线 `side_effect` 取值原文；别名列只列基线别名映射中存在且规范指向为该行工具的别名，无别名时留空。别名条目不重复计入工具总数。本页由 `bun devtools/render-tools-pages.ts` 从 `tests/data/tool_catalog_baseline.json` 生成，勿手改。
 
 ## Nav（14）
 

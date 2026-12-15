@@ -50,7 +50,7 @@ Requires **Godot 4.7+** and a graphical editor session.
 
 ## Safety notes
 
-The plugin listens only on loopback or a local Unix socket; each connection authenticates with a per-instance token, and non-local addresses are refused. There is no HTTP service. High-risk tools (`destructive`, `process`, `code_execute`, `game_runtime`) require `--confirm`, and there is no global allow list. Logs and traces are desensitized by default, and tool calls are rejected while the editor is exporting. See the [security contract](docs/wiki/security_contract.md).
+See the [security contract](docs/wiki/security_contract.md) for the enforced safety defaults: loopback/local-socket binding, token authentication, `--confirm` gates for high-risk tools, log desensitization, and the export-time guard.
 
 ## Documentation
 
