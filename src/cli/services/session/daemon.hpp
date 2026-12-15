@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "platform/net.hpp"
+
 namespace gda {
 namespace cli {
 namespace services {
@@ -25,6 +27,23 @@ bool daemon_load_info(const std::string &path, DaemonInfo &out);
 bool daemon_store_info(const std::string &path, const DaemonInfo &info);
 bool daemon_clear_info(const std::string &path, std::int64_t expected_pid);
 bool daemon_is_alive(const DaemonInfo &info);
+class DaemonConnection {
+ public:
+  DaemonConnection() = default;
+  ~DaemonConnection();
+  DaemonConnection(const DaemonConnection &) = delete;
+  DaemonConnection &operator=(const DaemonConnection &) = delete;
+  bool open(const DaemonInfo &info, std::string &error);
+  bool request(const std::string &frame, int timeout_millis,
+               std::string &response, std::string &error);
+  void close();
+  bool connected() const { return connected_; }
+
+ private:
+  platform::SocketHandle handle_ = platform::net_invalid_handle();
+  bool connected_ = false;
+};
+
 bool daemon_try_request(const DaemonInfo &info, const std::string &frame,
                         int timeout_millis, std::string &response,
                         std::string &error);

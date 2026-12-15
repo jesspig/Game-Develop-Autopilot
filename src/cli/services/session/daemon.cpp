@@ -330,42 +330,76 @@ bool daemon_is_alive(const DaemonInfo &info) {
   return info.pid > 0 && platform::process_is_alive(info.pid);
 }
 
-bool daemon_try_request(const DaemonInfo &info, const std::string &frame,
-                        int timeout_millis, std::string &response,
-                        std::string &error) {
+DaemonConnection::~DaemonConnection() { close(); }
+
+bool DaemonConnection::open(const DaemonInfo &info, std::string &error) {
+  close();
   platform::net_startup();
-  platform::SocketHandle handle = platform::net_invalid_handle();
-  const int connect_timeout = timeout_millis > 0 ? std::min(timeout_millis, 5000) : 5000;
-  if (!platform::net_ok(platform::net_connect_tcp("127.0.0.1", info.port, connect_timeout, handle))) {
+  handle_ = platform::net_invalid_handle();
+  if (!platform::net_ok(platform::net_connect_tcp("127.0.0.1", info.port, 5000, handle_))) {
     error = "daemon connect failed";
+    return false;
+  }
+  const std::int64_t deadline = platform::clock_now_millis() + 5000;
+  bool ok = write_text(handle_, info.token + "\n");
+  std::string greeting;
+  if (ok) {
+    ok = read_line(handle_, greeting, deadline) && greeting == "ok";
+  }
+  if (!ok) {
+    error = "daemon handshake failed";
+    close();
+    return false;
+  }
+  connected_ = true;
+  return true;
+}
+
+bool DaemonConnection::request(const std::string &frame, int timeout_millis,
+                               std::string &response, std::string &error) {
+  if (!connected_) {
+    error = "daemon not connected";
     return false;
   }
   const std::int64_t deadline =
       platform::clock_now_millis() + (timeout_millis > 0 ? timeout_millis : 30000);
-  bool ok = write_text(handle, info.token + "\n");
-  std::string greeting;
-  if (ok) {
-    ok = read_line(handle, greeting, deadline) && greeting == "ok";
-  }
-  if (ok) {
-    ok = write_text(handle, "F " + std::to_string(frame.size()) + "\n" + frame);
-  }
+  bool ok = write_text(handle_, "F " + std::to_string(frame.size()) + "\n" + frame);
   std::string header;
   if (ok) {
-    ok = read_line(handle, header, deadline);
+    ok = read_line(handle_, header, deadline);
   }
   std::size_t len = 0;
   if (ok && parse_length_line(header, 'R', len)) {
     response.assign(len, '\0');
-    ok = len == 0 || read_exact(handle, response.data(), len, deadline);
+    ok = len == 0 || read_exact(handle_, response.data(), len, deadline);
   } else {
     ok = false;
   }
-  platform::net_close(handle);
-  platform::net_shutdown();
   if (!ok) {
     error = "daemon request failed";
+    close();
   }
+  return ok;
+}
+
+void DaemonConnection::close() {
+  if (connected_) {
+    platform::net_close(handle_);
+    connected_ = false;
+  }
+  handle_ = platform::net_invalid_handle();
+}
+
+bool daemon_try_request(const DaemonInfo &info, const std::string &frame,
+                        int timeout_millis, std::string &response,
+                        std::string &error) {
+  DaemonConnection connection;
+  if (!connection.open(info, error)) {
+    return false;
+  }
+  const bool ok = connection.request(frame, timeout_millis, response, error);
+  connection.close();
+  platform::net_shutdown();
   return ok;
 }
 

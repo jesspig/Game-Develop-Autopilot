@@ -35,6 +35,9 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
       services::gcp::build_request_frame(method, params, instance_id, request_timeout, id);
   std::string response_text;
   bool have_response = false;
+  thread_local services::session::DaemonConnection daemon_connection;
+  thread_local std::string daemon_connection_key;
+  thread_local std::string daemon_failed_key;
   if (!factory) {
     std::string daemon_env;
     const bool daemon_disabled =
@@ -45,11 +48,27 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
                                             daemon_info) &&
         daemon_info.instance_id == instance_id &&
         services::session::daemon_is_alive(daemon_info)) {
-      std::string daemon_error;
-      if (services::session::daemon_try_request(daemon_info, frame, request_timeout,
-                                                response_text, daemon_error)) {
-        have_response = true;
-        call.request_sent = true;
+      const std::string daemon_key =
+          std::to_string(daemon_info.port) + ":" + daemon_info.instance_id;
+      if (daemon_key != daemon_failed_key) {
+        if (daemon_connection_key != daemon_key) {
+          daemon_connection.close();
+          daemon_connection_key = daemon_key;
+          std::string open_error;
+          if (!daemon_connection.open(daemon_info, open_error)) {
+            daemon_failed_key = daemon_key;
+          }
+        }
+        if (daemon_connection.connected()) {
+          std::string daemon_error;
+          if (daemon_connection.request(frame, request_timeout, response_text,
+                                        daemon_error)) {
+            have_response = true;
+            call.request_sent = true;
+          } else {
+            daemon_failed_key = daemon_key;
+          }
+        }
       }
     }
   }
