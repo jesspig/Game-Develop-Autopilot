@@ -131,9 +131,13 @@ std::vector<std::string> Bm25Index::tokenize(const std::string &text) const {
 
 std::shared_ptr<const Bm25Index::PreparedTokens> Bm25Index::prepare_tokens(
     const std::string &combined) {
-  std::lock_guard<std::mutex> lock(prepared_cache_mutex_);
-  const auto found = prepared_cache_.find(combined);
-  if (found != prepared_cache_.end()) {
+  static std::mutex cache_mutex;
+  static std::unordered_map<std::string,
+                            std::shared_ptr<const PreparedTokens>>
+      cache;
+  std::lock_guard<std::mutex> lock(cache_mutex);
+  const auto found = cache.find(combined);
+  if (found != cache.end()) {
     return found->second;
   }
   auto prepared = std::make_shared<PreparedTokens>();
@@ -144,10 +148,10 @@ std::shared_ptr<const Bm25Index::PreparedTokens> Bm25Index::prepare_tokens(
     prepared->unique_tokens.insert(token);
   }
   std::shared_ptr<const PreparedTokens> snapshot = prepared;
-  if (prepared_cache_.size() >= 512) {
-    prepared_cache_.clear();
+  if (cache.size() >= 512) {
+    cache.clear();
   }
-  prepared_cache_.emplace(combined, snapshot);
+  cache.emplace(combined, snapshot);
   return snapshot;
 }
 
