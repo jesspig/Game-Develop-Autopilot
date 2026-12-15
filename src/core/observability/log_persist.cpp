@@ -258,7 +258,7 @@ void LogPersist::init_session() {
 void LogPersist::enqueue_log(const std::string &line) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (log_buffer_.size() >= kBufferCap) {
-    log_buffer_.erase(log_buffer_.begin());
+    log_buffer_.pop_front();
     dropped_log_lines_.fetch_add(1, std::memory_order_relaxed);
   }
   log_buffer_.push_back(line);
@@ -267,7 +267,7 @@ void LogPersist::enqueue_log(const std::string &line) {
 void LogPersist::enqueue_trace(const std::string &line) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (trace_buffer_.size() >= kBufferCap) {
-    trace_buffer_.erase(trace_buffer_.begin());
+    trace_buffer_.pop_front();
     dropped_trace_lines_.fetch_add(1, std::memory_order_relaxed);
   }
   trace_buffer_.push_back(line);
@@ -278,9 +278,9 @@ void LogPersist::flush_on_main_thread() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (write_failed_) {
-      std::vector<std::string> discarded_logs;
-      std::vector<std::string> discarded_traces;
-      std::vector<TraceImagePayload> discarded_images;
+      std::deque<std::string> discarded_logs;
+      std::deque<std::string> discarded_traces;
+      std::deque<TraceImagePayload> discarded_images;
       discarded_logs.swap(log_buffer_);
       discarded_traces.swap(trace_buffer_);
       discarded_images.swap(image_buffer_);
@@ -321,8 +321,8 @@ void LogPersist::flush_on_main_thread() {
     std::lock_guard<std::mutex> lock(mutex_);
     last_trace_seq_ = next_seq;
   }
-  std::vector<std::string> logs;
-  std::vector<std::string> traces;
+  std::deque<std::string> logs;
+  std::deque<std::string> traces;
   std::string log_path;
   std::string trace_path;
   {
@@ -403,7 +403,7 @@ bool LogPersist::append_trace_payload(const std::string &payload) {
 }
 
 void LogPersist::flush_trace_images() {
-  std::vector<TraceImagePayload> images;
+  std::deque<TraceImagePayload> images;
   std::string trace_dir_path;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -487,7 +487,7 @@ void LogPersist::enqueue_trace_image(const TraceImagePayload &payload) {
             image_buffer_bytes_ + payload.bytes.size() >
                 kTraceImageBufferMaxBytes)) {
       image_buffer_bytes_ -= image_buffer_.front().bytes.size();
-      image_buffer_.erase(image_buffer_.begin());
+      image_buffer_.pop_front();
       dropped_trace_images_.fetch_add(1, std::memory_order_relaxed);
       dropped = true;
     }

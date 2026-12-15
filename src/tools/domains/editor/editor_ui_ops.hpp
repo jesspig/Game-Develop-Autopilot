@@ -30,6 +30,7 @@ struct Element {
   double w = 0.0;
   double h = 0.0;
   int window_id = 0;
+  godot::Control *control = nullptr;
 };
 
 struct WindowMapping {

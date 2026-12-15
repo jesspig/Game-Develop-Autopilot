@@ -40,7 +40,7 @@ const char *const kManualWhitelist[] = {
     "add_render_canvas_item_", "api_type", "call_method",
     "can_instantiate", "cast_motion", "cast_to", "check_almost_equal",
     "collide_shape", "collider_id", "create_render_", "dependency_count",
-    "elapsed_ms", "from_archive", "gda_test", "get_node", "get_property",
+    "elapsed_ms", "from_archive", "gda_test", "gcp_exit_codes", "get_node", "get_property",
     "get_rest_info", "get_singleton", "get_world_3d", "hint_string", "ignored_params",
     "instance_id", "instantiate_failed", "intersect_point", "intersect_ray",
     "intersect_shape", "is_playing", "is_valid", "just_released",
@@ -294,8 +294,9 @@ protected:
     info.name = "tool_call";
     info.category = "meta";
     info.description = "generic canonical tool call";
-    info.input_schema = godot_autopilot::util::JsonValue::Parse(
-        R"({"type":"object","properties":{"action":{"type":"string","enum":["status","errors","output","log","get","set","create","delete","list","play","stop","validate_scene","sample","sequence","object","node","memory","catalog","monitors","replace","trash","install","save","read","write","query","describe","call","batch"]},"path":{"type":"string"},"confirm":{"type":"boolean"}}})");
+    info.input_schema = std::make_shared<const godot_autopilot::util::JsonValue>(
+        godot_autopilot::util::JsonValue::Parse(
+        R"({"type":"object","properties":{"action":{"type":"string","enum":["status","errors","output","log","get","set","create","delete","list","play","stop","validate_scene","sample","sequence","object","node","memory","catalog","monitors","replace","trash","install","save","read","write","query","describe","call","batch"]},"path":{"type":"string"},"confirm":{"type":"boolean"}}})"));
     catalog.add_tool(info);
     catalog.replace_aliases({{"call", "tool_call"}});
   }
@@ -413,7 +414,8 @@ TEST_F(SkillCatalogFixture, ToolNamesExistInConstructedCatalog) {
   for (const godot_autopilot::ToolInfo &tool :
        registry_catalog().get_all_tools()) {
     allowed.insert(tool.name);
-    const godot_autopilot::util::JsonValue *props = tool.input_schema.Find("properties");
+    const godot_autopilot::util::JsonValue *props =
+        tool.input_schema ? tool.input_schema->Find("properties") : nullptr;
     if (props != nullptr && props->IsObject()) {
       for (const auto &entry : *props) {
         allowed.insert(entry.first);
@@ -601,7 +603,8 @@ std::set<std::string> schema_actions(const godot_autopilot::ToolCatalog &catalog
   if (!tool.has_value()) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *props = tool->input_schema.Find("properties");
+  const godot_autopilot::util::JsonValue *props =
+      tool->input_schema ? tool->input_schema->Find("properties") : nullptr;
   if (props == nullptr || !props->IsObject()) {
     return result;
   }

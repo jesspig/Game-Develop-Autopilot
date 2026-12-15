@@ -31,6 +31,12 @@ ExtractedFrames extract_length_prefixed(
     const std::string &buffer,
     std::size_t max_frame_bytes = kMaxFrameBytes);
 
+bool extract_next_frame(const std::string &buffer, std::size_t &offset,
+                        std::size_t max_frame_bytes, std::string &frame);
+
+bool framing_overflow_ahead(const std::string &buffer, std::size_t offset,
+                            std::size_t max_frame_bytes);
+
 std::string encode_length_prefixed(const std::string &payload);
 
 } // namespace ipc_framing

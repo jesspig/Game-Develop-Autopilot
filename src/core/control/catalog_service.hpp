@@ -18,6 +18,11 @@ struct CatalogEntry {
   std::vector<std::string> aliases;
   bool mutating = false;
   bool high_risk = false;
+  std::string name_lower;
+  std::string description_lower;
+  std::string category_lower;
+  std::vector<std::string> tags_lower;
+  std::vector<std::string> aliases_lower;
 };
 
 struct CatalogScore {

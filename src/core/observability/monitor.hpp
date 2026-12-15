@@ -3,7 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
+#include <list>
 #include <initializer_list>
 #include <mutex>
 #include <string>
@@ -42,7 +42,8 @@ public:
 private:
   mutable std::mutex mutex_;
   std::unordered_map<std::string, RequestRecord> records_;
-  std::deque<std::string> order_;
+  std::list<std::string> order_;
+  std::unordered_map<std::string, std::list<std::string>::iterator> order_index_;
 };
 
 RequestRegistry &registry();

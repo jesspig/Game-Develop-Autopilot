@@ -101,6 +101,7 @@ godot::Window *window_of(const godot::Node *node) {
 
 Element make_element(godot::Control *control, int id) {
   Element element;
+  element.control = control;
   element.id = id;
   element.path = util::to_std(godot::String(control->get_path()));
   element.type = util::to_std(control->get_class());
@@ -500,8 +501,9 @@ godot::SubViewport *resolve_editor_viewport(const std::string &which, int index,
 
 int viewport_image_dimension(godot::SubViewport *viewport, bool width) {
   if (godot::Ref<godot::ViewportTexture> texture = viewport->get_texture(); !texture.is_null()) {
-    if (godot::Ref<godot::Image> image = texture->get_image(); !image.is_null())
-      return width ? image->get_width() : image->get_height();
+    const int32_t dim = width ? texture->get_width() : texture->get_height();
+    if (dim > 0)
+      return dim;
   }
   const godot::Vector2 visible = viewport->get_visible_rect().size;
   const double value = width ? visible.x : visible.y;
@@ -637,18 +639,41 @@ std::vector<Element> collect_elements(const std::string &query, const std::strin
   return elements;
 }
 
-bool find_element_by_path(const std::string &path, Element *out) {
-  if (!out)
-    return false;
-  const std::vector<Element> elements =
-      collect_elements(std::string(), std::string(), false, 0, nullptr);
-  for (const Element &element : elements) {
-    if (element.path == path) {
-      *out = element;
+bool find_element_walk(godot::Node *node, const std::string &path, Element *out,
+                       int *next_id) {
+  const int child_count = node->get_child_count(true);
+  for (int i = 0; i < child_count; ++i) {
+    godot::Node *child = node->get_child(i, true);
+    if (!child)
+      continue;
+    if (auto *control = godot::Object::cast_to<godot::Control>(child)) {
+      if (!control->is_visible_in_tree())
+        continue;
+      const int id = (*next_id)++;
+      if (util::to_std(godot::String(control->get_path())) == path) {
+        *out = make_element(control, id);
+        return true;
+      }
+      if (find_element_walk(control, path, out, next_id))
+        return true;
+    } else if (find_element_walk(child, path, out, next_id)) {
       return true;
     }
   }
   return false;
+}
+
+bool find_element_by_path(const std::string &path, Element *out) {
+  if (!out)
+    return false;
+  auto *editor = godot::EditorInterface::get_singleton();
+  if (!editor)
+    return false;
+  godot::Control *base = editor->get_base_control();
+  if (!base)
+    return false;
+  int next_id = 1;
+  return find_element_walk(base, path, out, &next_id);
 }
 
 godot::Control *find_control_by_path(const std::string &path) {

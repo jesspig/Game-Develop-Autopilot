@@ -1,5 +1,7 @@
 #include "util/json_value.hpp"
 
+#include "util/hash_util.hpp"
+
 #include <rapidjson/error/en.h>
 #include <rapidjson/reader.h>
 #include <rapidjson/stream.h>
@@ -208,6 +210,149 @@ void DumpValue(std::string& out, const JsonValue& value, int indent, int depth) 
   }
 }
 
+struct DumpStatsSink {
+  size_t size = 0;
+  uint64_t hash = kFnvOffsetBasis;
+
+  void append_text(std::string_view text) {
+    size += text.size();
+    fnv1a64_update(hash, text.data(), text.size());
+  }
+
+  void append_char(char c) {
+    size += 1;
+    fnv1a64_update(hash, &c, 1);
+  }
+
+  void append_run(const std::string &s, size_t pos, size_t len) {
+    if (len == 0) {
+      return;
+    }
+    size += len;
+    fnv1a64_update(hash, s.data() + pos, len);
+  }
+
+  void append_spaces(size_t n) {
+    size += n;
+    for (size_t i = 0; i < n; ++i) {
+      hash ^= static_cast<uint64_t>(static_cast<unsigned char>(' '));
+      hash *= kFnvPrime;
+    }
+  }
+};
+
+void MeasureEscapedString(DumpStatsSink &sink, const std::string &s) {
+  sink.append_text("\"");
+  static constexpr char kHexDigits[] = "0123456789abcdef";
+  size_t run_start = 0;
+  for (size_t i = 0; i < s.size(); ++i) {
+    unsigned char c = static_cast<unsigned char>(s[i]);
+    const char *esc = nullptr;
+    switch (c) {
+      case '"': esc = "\\\""; break;
+      case '\\': esc = "\\\\"; break;
+      case '\b': esc = "\\b"; break;
+      case '\f': esc = "\\f"; break;
+      case '\n': esc = "\\n"; break;
+      case '\r': esc = "\\r"; break;
+      case '\t': esc = "\\t"; break;
+      default:
+        if (c < 0x20) {
+          sink.append_run(s, run_start, i - run_start);
+          sink.append_text("\\u00");
+          sink.append_char(static_cast<char>('0' + (c >> 4)));
+          sink.append_char(kHexDigits[c & 0xF]);
+          run_start = i + 1;
+        }
+        continue;
+    }
+    sink.append_run(s, run_start, i - run_start);
+    sink.append_text(esc);
+    run_start = i + 1;
+  }
+  sink.append_run(s, run_start, s.size() - run_start);
+  sink.append_text("\"");
+}
+
+void MeasureValue(DumpStatsSink &sink, const JsonValue &value, int indent,
+                  int depth) {
+  auto indent_at = [&](int level) {
+    int n = level * indent;
+    if (n > 0) sink.append_spaces(static_cast<size_t>(n));
+  };
+
+  if (value.IsNull()) {
+    sink.append_text("null");
+  } else if (value.IsBool()) {
+    sink.append_text(value.GetBool() ? "true" : "false");
+  } else if (value.IsInt()) {
+    sink.append_text(std::to_string(value.GetInt()));
+  } else if (value.IsDouble()) {
+    double d = value.GetDouble();
+    if (std::isfinite(d)) {
+      std::string repr = FormatDouble(d);
+      sink.append_text(repr);
+      if (repr.find_first_of(".eE") == std::string_view::npos) sink.append_text(".0");
+    } else {
+      sink.append_text("null");
+    }
+  } else if (value.IsString()) {
+    MeasureEscapedString(sink, value.GetString());
+  } else if (value.IsArray()) {
+    const auto &arr = value.GetArray();
+    if (arr.empty()) {
+      sink.append_text("[]");
+    } else if (indent < 0) {
+      sink.append_char('[');
+      for (size_t i = 0; i < arr.size(); ++i) {
+        if (i > 0) sink.append_char(',');
+        MeasureValue(sink, arr[i], indent, depth);
+      }
+      sink.append_char(']');
+    } else {
+      sink.append_text("[\n");
+      for (size_t i = 0; i < arr.size(); ++i) {
+        indent_at(depth + 1);
+        MeasureValue(sink, arr[i], indent, depth + 1);
+        if (i + 1 < arr.size()) sink.append_char(',');
+        sink.append_char('\n');
+      }
+      indent_at(depth);
+      sink.append_char(']');
+    }
+  } else {
+    const auto &obj = value.GetObject();
+    if (obj.empty()) {
+      sink.append_text("{}");
+    } else if (indent < 0) {
+      sink.append_char('{');
+      bool first = true;
+      for (const auto &entry : obj) {
+        if (!first) sink.append_char(',');
+        first = false;
+        MeasureEscapedString(sink, entry.first);
+        sink.append_char(':');
+        MeasureValue(sink, entry.second, indent, depth);
+      }
+      sink.append_char('}');
+    } else {
+      sink.append_text("{\n");
+      bool first = true;
+      for (const auto &entry : obj) {
+        if (!first) sink.append_text(",\n");
+        first = false;
+        indent_at(depth + 1);
+        MeasureEscapedString(sink, entry.first);
+        sink.append_char(':');
+        sink.append_char(' ');
+        MeasureValue(sink, entry.second, indent, depth + 1);
+      }
+      sink.append_char('\n');
+      indent_at(depth);
+      sink.append_char('}');
+    }
+  }
+}
 double ParseFloatFallback(std::string_view token) {
   std::string adjusted(token);
   struct lconv* lc = std::localeconv();
@@ -639,6 +784,12 @@ std::string JsonValue::Dump(int indent) const {
   out.reserve(EstimateSize(*this, indent));
   DumpValue(out, *this, indent, 0);
   return out;
+}
+
+JsonValue::DumpStats JsonValue::MeasureDump(int indent) const {
+  DumpStatsSink sink;
+  MeasureValue(sink, *this, indent, 0);
+  return DumpStats{sink.size, sink.hash};
 }
 
 bool JsonValue::IsNull() const { return std::holds_alternative<std::nullptr_t>(data_); }

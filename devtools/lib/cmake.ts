@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -322,12 +323,72 @@ function diagnoseConfigureFailure(preset: string): void {
   }
 }
 
+function configureInputNewestMtime(): number {
+  let newest = 0;
+  const consider = (file: string): void => {
+    try {
+      newest = Math.max(newest, fs.statSync(file).mtimeMs);
+    } catch {
+      newest = Number.POSITIVE_INFINITY;
+    }
+  };
+  consider(path.join(PROJECT_ROOT, "CMakeLists.txt"));
+  consider(path.join(PROJECT_ROOT, "CMakePresets.json"));
+  consider(path.join(PROJECT_ROOT, "VERSION"));
+  consider(path.join(PROJECT_ROOT, "third_party", "godot-cpp", "CMakeLists.txt"));
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      newest = Number.POSITIVE_INFINITY;
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".cmake")) consider(full);
+    }
+  };
+  walk(path.join(PROJECT_ROOT, "cmake"));
+  return newest;
+}
+
+function configureStampPath(target: string): string {
+  return path.join(target, ".gda-configure-stamp");
+}
+
+function configureCacheFresh(target: string): boolean {
+  try {
+    if (!fs.existsSync(path.join(target, "CMakeCache.txt"))) return false;
+    const stamp = configureStampPath(target);
+    if (!fs.existsSync(stamp)) return false;
+    return fs.statSync(stamp).mtimeMs >= configureInputNewestMtime();
+  } catch {
+    return false;
+  }
+}
+function findSccache(): boolean {
+  try {
+    const probe = spawnSync("sccache", ["--version"], {
+      env: subprocessEnv(),
+      stdio: "ignore",
+      timeout: 5000,
+    });
+    return probe.status === 0;
+  } catch {
+    return false;
+  }
+}
 export async function configure(preset: string): Promise<boolean> {
   const resolved = resolvePreset(preset);
   const target = path.join(BUILD_DIR, preset);
   const wantNinja = resolved === preset;
   const configureLog = path.join(target, "configure.log");
   const command = ["cmake", "--preset", resolved];
+  if (!process.env.GDA_NO_SCCACHE && findSccache()) {
+    command.push("-DCMAKE_CXX_COMPILER_LAUNCHER=sccache");
+  }
 
   if (generatorChanged(target, wantNinja)) {
     console.log(
@@ -337,7 +398,19 @@ export async function configure(preset: string): Promise<boolean> {
     purge(target);
   }
 
-  if (await run(command, { logPath: configureLog })) return true;
+  if (configureCacheFresh(target)) {
+    console.log(`\n[CONFIGURE] cache fresh, skipping configure (${resolved})`);
+    return true;
+  }
+
+  if (await run(command, { logPath: configureLog })) {
+    try {
+      fs.writeFileSync(configureStampPath(target), "", "utf8");
+    } catch {
+      // stamp is advisory; a write failure only loses the skip fast-path
+    }
+    return true;
+  }
 
   diagnoseConfigureFailure(preset);
 
@@ -352,7 +425,11 @@ export async function configure(preset: string): Promise<boolean> {
 }
 
 function buildParallel(cache: string): string | null {
-  for (const key of ["GDA_COMPILE_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL"]) {
+  for (const key of [
+    "GDA_COMPILE_JOBS_EFFECTIVE",
+    "GDA_COMPILE_JOBS",
+    "CMAKE_BUILD_PARALLEL_LEVEL",
+  ]) {
     const value = cacheEntry(cache, key);
     if (value === null) continue;
     if (!/^[1-9][0-9]*$/.test(value)) {
@@ -364,8 +441,9 @@ function buildParallel(cache: string): string | null {
   return null;
 }
 
-export async function buildPreset(preset: string): Promise<boolean> {
+export async function buildPreset(preset: string, target?: string): Promise<boolean> {
   const command = ["cmake", "--build", "--preset", resolvePreset(preset)];
+  if (target !== undefined && target !== "") command.push("--target", target);
   const jobs = buildParallel(path.join(BUILD_DIR, preset, "CMakeCache.txt"));
   if (jobs !== null) command.push("--parallel", jobs);
   return run(command, {

@@ -4,6 +4,7 @@
 #include "core/export_guard.hpp"
 #include "core/observability/log_system.hpp"
 #include "core/observability/monitor.hpp"
+#include "util/hash_util.hpp"
 #include "util/input_guards.hpp"
 #include <version.hpp>
 #include "tools/base/code_exec_ops.hpp"
@@ -257,16 +258,36 @@ void clear_tool_surface() {
 }
 
 static void audit_destructive_declarations(const ToolRegistry &registry) {
-  std::vector<side_effect_policy::ToolDeclaration> declarations;
+  static std::unordered_map<std::string, bool> audit_verdict_cache;
+  static std::mutex audit_verdict_mutex;
+  std::vector<std::string> suspects;
   for (const auto &tool : registry.all_any()) {
-    side_effect_policy::ToolDeclaration entry;
-    entry.name = tool->meta().name;
-    entry.description = tool->meta().description;
-    entry.destructive = side_effect_of(*tool) == SideEffect::Destructive;
-    declarations.push_back(std::move(entry));
+    if (side_effect_of(*tool) == SideEffect::Destructive) {
+      continue;
+    }
+    const std::string cache_key =
+        tool->meta().name + "|" +
+        std::to_string(godot_autopilot::util::fnv1a64(tool->meta().description));
+    bool suspect = false;
+    {
+      std::lock_guard<std::mutex> lock(audit_verdict_mutex);
+      const auto cached = audit_verdict_cache.find(cache_key);
+      if (cached != audit_verdict_cache.end()) {
+        suspect = cached->second;
+      } else {
+        side_effect_policy::ToolDeclaration declaration;
+        declaration.name = tool->meta().name;
+        declaration.description = tool->meta().description;
+        declaration.destructive = false;
+        suspect = side_effect_policy::looks_destructive(declaration) &&
+                  side_effect_policy::find_exemption(declaration.name) == nullptr;
+        audit_verdict_cache.emplace(cache_key, suspect);
+      }
+    }
+    if (suspect) {
+      suspects.push_back(tool->meta().name);
+    }
   }
-  const std::vector<std::string> suspects =
-      side_effect_policy::destructive_suspects(declarations);
   if (suspects.empty()) {
     return;
   }
@@ -431,7 +452,7 @@ godot_autopilot::util::JsonValue tool_detail_for(const std::string &name,
         tags.PushBack(godot_autopilot::util::JsonValue(tg));
     }
     t["tags"] = std::move(tags);
-    t["input_schema"] = info->input_schema;
+    t["input_schema"] = *info->input_schema;
     godot_autopilot::util::JsonValue examples(godot_autopilot::util::JsonValue::array_tag);
     for (const auto &example : info->examples) {
         examples.PushBack(godot_autopilot::util::JsonValue(example));
@@ -504,12 +525,10 @@ static DerivedSnapshot build_derived_snapshot(
 }
 
 static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
-                            int port, const DerivedSnapshot &derived) {
+                            int port, DerivedSnapshot derived) {
     const auto derived_start = std::chrono::steady_clock::now();
     auto snapshot_catalog = std::make_shared<ToolCatalog>();
     auto snapshot_index = std::make_shared<Bm25Index>();
-    snapshot_catalog->replace_tools(derived.catalog_tools);
-    snapshot_catalog->replace_aliases(derived.aliases);
     snapshot_index->replace_entries(derived.index_entries);
 
     auto handlers = std::make_shared<dispatch::HandlerMap>();
@@ -528,6 +547,12 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
     }
 
     auto gcp_catalog = std::make_shared<std::vector<gda::control::CatalogEntry>>();
+    std::unordered_map<std::string, std::vector<std::string>>
+        aliases_by_canonical;
+    aliases_by_canonical.reserve(derived.aliases.size());
+    for (const auto& alias : derived.aliases) {
+        aliases_by_canonical[alias.second].push_back(alias.first);
+    }
     for (const ToolInfo& info : derived.catalog_tools) {
         gda::control::CatalogEntry entry;
         entry.name = info.name;
@@ -540,14 +565,15 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
             effect = side_effect_of(*tool);
         }
         entry.high_risk = confirmation::required_for(effect);
-        for (const auto& alias : derived.aliases) {
-            if (alias.second == info.name) {
-                entry.aliases.push_back(alias.first);
-            }
+        const auto found_aliases = aliases_by_canonical.find(info.name);
+        if (found_aliases != aliases_by_canonical.end()) {
+            entry.aliases = found_aliases->second;
         }
         gcp_catalog->push_back(std::move(entry));
     }
 
+    snapshot_catalog->replace_tools(std::move(derived.catalog_tools));
+    snapshot_catalog->replace_aliases(std::move(derived.aliases));
     auto param_types = std::make_shared<ParamTypeView>();
     for (const auto& t : registry->all_any()) {
         const auto *spec_tool = dynamic_cast<const SpecTool *>(t.get());
@@ -577,9 +603,9 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
     monitor::lifecycle(
         "registry_refresh_derived",
         monitor::build_attrs(
-            {{"tools", std::to_string(registry->all_any().size())},
-             {"handlers", std::to_string(registry->all().size())},
-             {"meta_handlers", std::to_string(registry->all_meta().size())},
+            {{"tools", std::to_string(registry->any_size())},
+             {"handlers", std::to_string(registry->size())},
+             {"meta_handlers", std::to_string(registry->meta_size())},
              {"duration_ms", std::to_string(derived_duration_ms)}}));
 }
 
@@ -593,6 +619,29 @@ void refresh_derived(const std::shared_ptr<const ToolRegistry>& registry,
     index.replace_entries(derived.index_entries);
 }
 
+static void inject_dynamic_tools(ToolRegistry &registry) {
+    std::lock_guard<std::mutex> lock(dynamic_specs::mutex());
+    if (!dynamic_specs::enabled().load()) {
+        LogSystem::instance().log_detailed(
+            LogLevel::Info, LogCategory::Tools,
+            "dynamic tools skipped while disabled",
+            "reason=disabled");
+        return;
+    }
+    for (const auto& spec : dynamic_specs::store()) {
+        if (registry.find_any(spec.name) != nullptr) {
+            LogSystem::instance().log_detailed(
+                LogLevel::Warning, LogCategory::Tools,
+                "user tool '" + spec.name +
+                    "' skipped: name collides with a built-in tool",
+                "tool=" + spec.name +
+                    " params=" + std::to_string(spec.params.size()) +
+                    " reason=collision");
+            continue;
+        }
+        registry.add_dynamic(make_spec_tool(spec));
+    }
+}
 static std::shared_ptr<ToolRegistry> build_registry(int port) {
 
     auto registry = std::make_shared<ToolRegistry>();
@@ -615,8 +664,13 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
             status["port"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(port));
             status["uptime_seconds"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(uptime));
             status["running"] = godot_autopilot::util::JsonValue(true);
+            const SurfacePtr live_surface = acquire_tool_surface();
+            const std::size_t live_tool_count =
+                live_surface && live_surface->registry
+                    ? live_surface->registry->any_size()
+                    : registry->any_size();
             status["tool_count"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(registry->all_any().size()));
+                godot_autopilot::util::JsonValue(static_cast<int64_t>(live_tool_count));
             godot_autopilot::util::JsonValue main_thread(godot_autopilot::util::JsonValue::object_tag);
             main_thread["last_drain_age_ms"] =
                 godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
@@ -836,29 +890,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
         registry->add(make_spec_tool(std::move(spec)));
     }
 
-    {
-        std::lock_guard<std::mutex> lock(dynamic_specs::mutex());
-        if (!dynamic_specs::enabled().load()) {
-            LogSystem::instance().log_detailed(
-                LogLevel::Info, LogCategory::Tools,
-                "dynamic tools skipped while disabled",
-                "reason=disabled");
-        } else {
-            for (const auto& spec : dynamic_specs::store()) {
-                if (registry->find_any(spec.name) != nullptr) {
-                    LogSystem::instance().log_detailed(
-                        LogLevel::Warning, LogCategory::Tools,
-                        "user tool '" + spec.name +
-                            "' skipped: name collides with a built-in tool",
-                        "tool=" + spec.name +
-                            " params=" + std::to_string(spec.params.size()) +
-                            " reason=collision");
-                    continue;
-                }
-                registry->add(make_spec_tool(spec));
-            }
-        }
-    }
+    inject_dynamic_tools(*registry);
 
     audit_destructive_declarations(*registry);
 
@@ -869,7 +901,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
     monitor::lifecycle(
         "registry_build",
         monitor::build_attrs(
-            {{"tools", std::to_string(registry->all_any().size())},
+            {{"tools", std::to_string(registry->any_size())},
              {"duration_ms", std::to_string(registry_duration_ms)}}));
 
     return registry;
@@ -902,7 +934,12 @@ void refresh_dynamic_tools() {
     if (!current || !current->registry) {
         return;
     }
-    auto registry = build_registry(current->port);
+    auto registry = current->registry->clone_shallow();
+    for (const std::string &name : registry->dynamic_tool_names()) {
+        registry->remove(name);
+    }
+    inject_dynamic_tools(*registry);
+    audit_destructive_declarations(*registry);
     publish_surface(registry, current->port, build_derived_snapshot(registry));
     std::size_t dynamic_count = 0;
     {
@@ -920,7 +957,7 @@ std::shared_ptr<ToolRegistry> install_tool_handlers(CommandQueue &queue, int por
     install_domain_hooks();
     auto registry = build_registry(port);
     publish_surface(registry, port, build_derived_snapshot(registry));
-    const auto count = registry->all_any().size();
+    const auto count = registry->any_size();
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
         std::to_string(count) + " tools registered via registry");
     monitor::lifecycle(

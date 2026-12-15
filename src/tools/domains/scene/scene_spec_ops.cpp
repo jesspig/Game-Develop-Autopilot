@@ -55,15 +55,17 @@ std::string spec_relative_path(godot::Node *node, godot::Node *scene_root) {
   return abs_path;
 }
 
-bool spec_prop_is_object_typed(const godot::Node *node,
-                               const std::string &prop_name,
-                               const godot_autopilot::util::JsonValue &raw_value) {
-  godot::TypedArray<godot::Dictionary> props = node->get_property_list();
+bool spec_prop_is_object_typed(
+    const godot::TypedArray<godot::Dictionary> &props,
+    const std::string &prop_name,
+    const godot_autopilot::util::JsonValue &raw_value) {
+  const godot::StringName target =
+      godot::StringName(godot::String::utf8(prop_name.c_str()));
   for (int64_t i = 0; i < props.size(); i++) {
     godot::Dictionary dict = props[i];
     if (!dict.has("name") || !dict.has("type"))
       continue;
-    if (util::to_std(dict["name"].operator godot::String()) != prop_name)
+    if (dict["name"].operator godot::StringName() != target)
       continue;
     return static_cast<godot::Variant::Type>(static_cast<int>(dict["type"])) ==
            godot::Variant::OBJECT;
@@ -184,8 +186,10 @@ bool spec_apply_props(godot::Node *node, const godot_autopilot::util::JsonValue 
                       int64_t &applied_count,
                       std::vector<godot_autopilot::util::JsonValue> &warnings, std::string &error) {
   std::vector<std::string> object_props;
+  const godot::TypedArray<godot::Dictionary> node_props =
+      node->get_property_list();
   for (const auto &kv : props) {
-    if (spec_prop_is_object_typed(node, kv.first, kv.second))
+    if (spec_prop_is_object_typed(node_props, kv.first, kv.second))
       object_props.push_back(kv.first);
   }
   for (int pass = 0; pass < 2; pass++) {

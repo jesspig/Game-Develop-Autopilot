@@ -551,6 +551,7 @@ void IpcTransport::stop() {
   {
     std::lock_guard<std::mutex> lock(outbox_mutex_);
     outbox_.clear();
+    outbox_bytes_ = 0;
   }
 }
 
@@ -578,13 +579,10 @@ void IpcTransport::queue_line(std::uint64_t connection_id, std::string text) {
     return;
   }
   std::string frame = ipc_framing::encode_length_prefixed(text);
+  const std::size_t frame_size = frame.size();
   std::lock_guard<std::mutex> lock(outbox_mutex_);
-  std::size_t queued = 0;
-  for (const auto &entry : outbox_) {
-    queued += entry.second.size();
-  }
-  if (queued > kMaxIpcOutboxBytes ||
-      frame.size() > kMaxIpcOutboxBytes - queued) {
+  if (outbox_bytes_ > kMaxIpcOutboxBytes ||
+      frame_size > kMaxIpcOutboxBytes - outbox_bytes_) {
     LogSystem::instance().log(
         LogLevel::Warning, LogCategory::Transport,
         "IPC outbox reached the " +
@@ -593,6 +591,7 @@ void IpcTransport::queue_line(std::uint64_t connection_id, std::string text) {
             " byte frame for connection " + std::to_string(connection_id));
     return;
   }
+  outbox_bytes_ += frame_size;
   outbox_.emplace_back(connection_id, std::move(frame));
 }
 
@@ -687,6 +686,7 @@ void IpcTransport::drain_outbox() {
   {
     std::lock_guard<std::mutex> lock(outbox_mutex_);
     pending.swap(outbox_);
+    outbox_bytes_ = 0;
   }
   for (auto &entry : pending) {
     for (Connection &connection : connections_) {
@@ -696,9 +696,10 @@ void IpcTransport::drain_outbox() {
       if (connection.handle == kInvalidSocket) {
         break;
       }
+      const std::size_t pending_bytes =
+          connection.write_buffer.size() - connection.write_offset;
       if (entry.second.size() > kMaxIpcWriteBufferBytes ||
-          connection.write_buffer.size() >
-              kMaxIpcWriteBufferBytes - entry.second.size()) {
+          pending_bytes > kMaxIpcWriteBufferBytes - entry.second.size()) {
         LogSystem::instance().log(
             LogLevel::Warning, LogCategory::Transport,
             "IPC connection " + std::to_string(connection.id) +
@@ -762,7 +763,7 @@ void IpcTransport::service_connections() {
       continue;
     }
     if (connection.state == ConnectionState::kClosing) {
-      if (connection.write_buffer.empty()) {
+      if (connection.write_offset >= connection.write_buffer.size()) {
         close_connection(connection);
       }
       continue;
@@ -792,8 +793,10 @@ void IpcTransport::service_connections() {
       if (got > 0) {
         const std::size_t buffer_limit =
             ipc_framing::max_frame_bytes(true) + ipc_framing::kLengthPrefixBytes;
-        const std::size_t room = buffer_limit > connection.buffer.size()
-                                     ? buffer_limit - connection.buffer.size()
+        const std::size_t pending_bytes =
+            connection.buffer.size() - connection.read_offset;
+        const std::size_t room = buffer_limit > pending_bytes
+                                     ? buffer_limit - pending_bytes
                                      : 0;
         if (static_cast<std::size_t>(got) > room) {
           if (connection.state != ConnectionState::kAuthenticated) {
@@ -825,22 +828,24 @@ void IpcTransport::service_connections() {
     const bool authenticated =
         connection.state == ConnectionState::kAuthenticated;
     const std::size_t limit = ipc_framing::max_frame_bytes(authenticated);
-    const ipc_framing::ExtractedFrames frames =
-        ipc_framing::extract_length_prefixed(connection.buffer, limit);
-    connection.buffer = frames.remainder;
-    if (frames.overflow) {
+    if (ipc_framing::framing_overflow_ahead(connection.buffer,
+                                            connection.read_offset, limit)) {
       if (!authenticated) {
         ++stats_.unauthenticated_rejected;
       }
       close_connection(connection);
       continue;
     }
-    for (const std::string &frame : frames.frames) {
+    std::string frame;
+    while (ipc_framing::extract_next_frame(connection.buffer,
+                                           connection.read_offset, limit, frame)) {
       if (!authenticated) {
         connection.state = ConnectionState::kHandshaking;
         if (!authenticate(connection.id, frame)) {
           ++connection.auth_failures;
           ++stats_.unauthenticated_rejected;
+          connection.buffer.clear();
+          connection.read_offset = 0;
           if (connection.auth_failures >= max_auth_failure_attempts()) {
             connection.state = ConnectionState::kClosing;
             connection.close_after_flush = true;
@@ -856,6 +861,18 @@ void IpcTransport::service_connections() {
       if (line_handler_) {
         note_parse_attempt();
         line_handler_(connection.id, frame);
+      }
+      if (connection.handle == kInvalidSocket) {
+        break;
+      }
+    }
+    if (connection.handle != kInvalidSocket) {
+      if (connection.read_offset >= connection.buffer.size()) {
+        connection.buffer.clear();
+        connection.read_offset = 0;
+      } else if (connection.read_offset >= 65536) {
+        connection.buffer.erase(0, connection.read_offset);
+        connection.read_offset = 0;
       }
     }
   }
@@ -877,12 +894,15 @@ void IpcTransport::flush_writes() {
       continue;
     }
     std::size_t budget = 65536;
-    while (!connection.write_buffer.empty() && budget > 0) {
-      const std::size_t want =
-          std::min<std::size_t>(connection.write_buffer.size(), budget);
-      const int sent = ::send(to_native(connection.handle),
-                              connection.write_buffer.data(),
-                              static_cast<int>(want), 0);
+    while (connection.write_offset < connection.write_buffer.size() &&
+           budget > 0) {
+      const std::size_t available =
+          connection.write_buffer.size() - connection.write_offset;
+      const std::size_t want = std::min<std::size_t>(available, budget);
+      const int sent =
+          ::send(to_native(connection.handle),
+                 connection.write_buffer.data() + connection.write_offset,
+                 static_cast<int>(want), 0);
       if (sent <= 0) {
         const int code = last_socket_error();
         if (!error_is_would_block(code)) {
@@ -890,8 +910,17 @@ void IpcTransport::flush_writes() {
         }
         break;
       }
-      connection.write_buffer.erase(0, static_cast<std::size_t>(sent));
+      connection.write_offset += static_cast<std::size_t>(sent);
       budget -= static_cast<std::size_t>(sent);
+    }
+    if (connection.handle != kInvalidSocket &&
+        connection.write_offset >= connection.write_buffer.size()) {
+      connection.write_buffer.clear();
+      connection.write_offset = 0;
+    } else if (connection.handle != kInvalidSocket &&
+               connection.write_offset >= 65536) {
+      connection.write_buffer.erase(0, connection.write_offset);
+      connection.write_offset = 0;
     }
     if (connection.close_after_flush && connection.write_buffer.empty()) {
       close_connection(connection);
@@ -905,6 +934,9 @@ void IpcTransport::close_connection(Connection &connection) {
   close_socket(connection.handle);
   connection.handle = kInvalidSocket;
   connection.write_buffer.clear();
+  connection.write_offset = 0;
+  connection.buffer.clear();
+  connection.read_offset = 0;
   connection.write_buffer.shrink_to_fit();
   if (was_open && close_handler_) {
     close_handler_(connection_id);

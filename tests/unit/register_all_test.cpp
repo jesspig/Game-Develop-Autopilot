@@ -135,7 +135,7 @@ TEST_F(NativeRegistrationFixture, SchemaStatisticsBaseline) {
   std::string empty_names;
   const auto tools = catalog.get_all_tools();
   for (const auto &tool : tools) {
-    if (has_schema_params(tool.input_schema)) {
+    if (has_schema_params(*tool.input_schema)) {
       ++non_empty;
     } else {
       ++empty;
@@ -160,7 +160,7 @@ TEST_F(NativeRegistrationFixture, SchemaStatisticsBaseline) {
   for (const auto &record : baseline.tools) {
     const auto info = catalog.get_tool(record.name);
     ASSERT_TRUE(info.has_value()) << "baseline tool missing from catalog: " << record.name;
-    const bool schema_params = has_schema_params(info->input_schema);
+    const bool schema_params = has_schema_params(*info->input_schema);
     EXPECT_TRUE(gda_test::matches_tool_record(record, info->name, info->category,
                                               info->mutating, schema_params, record.param_count))
         << "tool contract drift: " << record.name
@@ -190,14 +190,14 @@ TEST_F(NativeRegistrationFixture, BaselineSchemaAndHighRiskFieldsAreValid) {
 TEST_F(NativeRegistrationFixture, ReloadScriptSchemaExposesKeepStateOptional) {
   auto info = catalog.get_tool("reload_script");
   ASSERT_TRUE(info.has_value());
-  const godot_autopilot::util::JsonValue *props = info->input_schema.Find("properties");
+  const godot_autopilot::util::JsonValue *props = info->input_schema->Find("properties");
   ASSERT_NE(props, nullptr);
   ASSERT_TRUE(props->IsObject());
   const godot_autopilot::util::JsonValue *keep = props->Find("keep_state");
   ASSERT_NE(keep, nullptr);
   ASSERT_TRUE(keep->IsObject());
   EXPECT_EQ(keep->At("type").GetString(), "boolean");
-  const godot_autopilot::util::JsonValue *required = info->input_schema.Find("required");
+  const godot_autopilot::util::JsonValue *required = info->input_schema->Find("required");
   ASSERT_NE(required, nullptr);
   ASSERT_TRUE(required->IsArray());
   for (const auto &item : required->GetArray()) {
@@ -247,12 +247,12 @@ TEST_F(NativeRegistrationFixture, SchemaSampledTools) {
   for (const char *name : kNonEmpty) {
     auto info = catalog.get_tool(name);
     ASSERT_TRUE(info.has_value()) << name;
-    EXPECT_TRUE(has_schema_params(info->input_schema)) << name;
+    EXPECT_TRUE(has_schema_params(*info->input_schema)) << name;
   }
   for (const char *name : kEmpty) {
     auto info = catalog.get_tool(name);
     ASSERT_TRUE(info.has_value()) << name;
-    EXPECT_FALSE(has_schema_params(info->input_schema)) << name;
+    EXPECT_FALSE(has_schema_params(*info->input_schema)) << name;
   }
 }
 
@@ -552,7 +552,7 @@ TEST_F(NativeRegistrationFixture, JsonValueParametersOmitTypeInSchema) {
   for (const char *name : kJsonValueTools) {
     auto info = catalog.get_tool(name);
     ASSERT_TRUE(info.has_value()) << name;
-    const auto *props = info->input_schema.Find("properties");
+    const auto *props = info->input_schema->Find("properties");
     ASSERT_NE(props, nullptr) << name;
     const auto *value = props->Find("value");
     ASSERT_NE(value, nullptr) << name;
@@ -606,7 +606,7 @@ TEST_F(NativeRegistrationFixture, SceneWritingToolsDeclareWritesScene) {
 TEST_F(NativeRegistrationFixture, ClickGameUiElementSchemaDeclaresStrictHit) {
   auto info = catalog.get_tool("click_game_ui_element");
   ASSERT_TRUE(info.has_value());
-  const auto *props = info->input_schema.Find("properties");
+  const auto *props = info->input_schema->Find("properties");
   ASSERT_NE(props, nullptr);
   ASSERT_TRUE(props->IsObject());
   const auto *strict_hit = props->Find("strict_hit");
@@ -620,7 +620,7 @@ TEST_F(NativeRegistrationFixture, ClickGameUiElementSchemaDeclaresStrictHit) {
   ASSERT_NE(description, nullptr);
   ASSERT_TRUE(description->IsString());
   EXPECT_NE(description->GetString().find("click_occluded"), std::string::npos);
-  const auto *required = info->input_schema.Find("required");
+  const auto *required = info->input_schema->Find("required");
   ASSERT_NE(required, nullptr);
   ASSERT_TRUE(required->IsArray());
   for (const auto &entry : required->GetArray()) {
@@ -660,7 +660,7 @@ TEST_F(NativeRegistrationFixture, ValidateGameUiLayoutDescriptionDocumentsOcclud
   EXPECT_EQ(info->description.find("ignores canvas_layer/z_index"),
             std::string::npos)
       << "stale occlusion wording must be gone";
-  const auto *props = info->input_schema.Find("properties");
+  const auto *props = info->input_schema->Find("properties");
   ASSERT_NE(props, nullptr);
   const auto *ratio = props->Find("occlude_ratio");
   ASSERT_NE(ratio, nullptr);
@@ -724,7 +724,7 @@ TEST(RegisterAllSurfaceTest, ConcurrentInvocationSeesSingleConsistentSnapshot) {
           ++bad_null;
           continue;
         }
-        if (surface->registry->all_any().size() != surface->catalog->size()) {
+        if (surface->registry->any_size() != surface->catalog->size()) {
           ++bad_registry;
         }
         if (surface->index->size() != surface->catalog->size()) {
@@ -740,6 +740,7 @@ TEST(RegisterAllSurfaceTest, ConcurrentInvocationSeesSingleConsistentSnapshot) {
           ++bad_meta;
         }
         ++observations;
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
       }
     });
   }

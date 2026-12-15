@@ -2,6 +2,7 @@
 #define GDA_TOOL_BASE_HPP
 
 #include <cstdint>
+#include <memory>
 #include <initializer_list>
 #include "util/json_value.hpp"
 #include <optional>
@@ -71,6 +72,10 @@ public:
   virtual const ToolMeta &meta() const = 0;
   virtual godot_autopilot::util::JsonValue execute(const godot_autopilot::util::JsonValue &args) = 0;
   virtual godot_autopilot::util::JsonValue input_schema() const = 0;
+  virtual std::shared_ptr<const godot_autopilot::util::JsonValue>
+  input_schema_shared() const {
+    return std::make_shared<const godot_autopilot::util::JsonValue>(input_schema());
+  }
   virtual uint32_t tool_flags() const { return 0; }
 };
 

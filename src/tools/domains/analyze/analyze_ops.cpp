@@ -5,6 +5,8 @@
 #include "util/scene_path.hpp"
 #include "util/scene_verify.hpp"
 #include "util/variant_json.hpp"
+#include <deque>
+
 #include <godot_cpp/classes/editor_file_system.hpp>
 #include <godot_cpp/classes/editor_file_system_directory.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
@@ -616,7 +618,7 @@ godot_autopilot::util::JsonValue handle_trace_signal_flow(const godot_autopilot:
   bool do_outgoing = direction == "outgoing" || direction == "both";
   bool do_incoming = direction == "incoming" || direction == "both";
 
-  std::vector<std::pair<godot::Node *, int64_t>> queue;
+  std::deque<std::pair<godot::Node *, int64_t>> queue;
   queue.emplace_back(root_node, 0);
   std::set<int64_t> visited{
       static_cast<int64_t>(root_node->get_instance_id())};
@@ -627,7 +629,7 @@ godot_autopilot::util::JsonValue handle_trace_signal_flow(const godot_autopilot:
   while (!queue.empty()) {
     godot::Node *current = queue.front().first;
     int64_t depth = queue.front().second;
-    queue.erase(queue.begin());
+    queue.pop_front();
 
     std::vector<godot::Node *> neighbors;
     if (do_outgoing) {

@@ -16,6 +16,7 @@
 #include "util/json_godot.hpp"
 #include "util/variant_json.hpp"
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -167,8 +168,8 @@ struct GameOutputEntry {
 };
 
 std::mutex g_buffer_mtx;
-std::vector<GameErrorEntry> g_error_buffer;
-std::vector<GameOutputEntry> g_output_buffer;
+std::deque<GameErrorEntry> g_error_buffer;
+std::deque<GameOutputEntry> g_output_buffer;
 
 uint64_t g_error_seq = 0;
 
@@ -176,7 +177,7 @@ void push_game_output(const std::string &text, int type) {
   std::lock_guard<std::mutex> lock(g_buffer_mtx);
   g_output_buffer.push_back({text, type});
   if (g_output_buffer.size() > GDA_OUTPUT_BUFFER_MAX) {
-    g_output_buffer.erase(g_output_buffer.begin());
+    g_output_buffer.pop_front();
   }
 }
 
@@ -195,7 +196,7 @@ void push_game_error(const std::string &file, const std::string &func, int line,
        file, func, line, error, descr, is_warning, std::move(stack),
        ++g_error_seq});
   if (g_error_buffer.size() > GDA_ERROR_BUFFER_MAX) {
-    g_error_buffer.erase(g_error_buffer.begin());
+    g_error_buffer.pop_front();
   }
 }
 
@@ -2500,7 +2501,7 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
   };
   std::unordered_map<std::string, size_t> index_by_key;
   std::vector<Group> groups;
-  std::vector<GameErrorEntry> snapshot;
+  std::deque<GameErrorEntry> snapshot;
   int64_t current = 0;
   {
     std::lock_guard<std::mutex> lock(g_buffer_mtx);

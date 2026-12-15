@@ -34,16 +34,10 @@ inline bool gcp_reserved_param_key(const std::string &key) {
 inline std::map<std::string, std::string>
 gcp_declared_param_types(const gda::control::ToolDirectory *directory,
                          const std::string &tool) {
-  std::map<std::string, std::string> types;
   if (directory == nullptr) {
-    return types;
+    return {};
   }
-  for (const gda::control::ToolDescription &description : directory->descriptions()) {
-    if (description.name == tool) {
-      return description.param_types;
-    }
-  }
-  return types;
+  return directory->declared_param_types(tool);
 }
 
 inline bool gcp_strict_double(const std::string &text, double &out) {

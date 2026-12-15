@@ -30,29 +30,26 @@ double catalog_score_entry(const CatalogEntry &entry, const std::string &needle)
   if (needle.empty()) {
     return 1.0;
   }
-  const std::string name = catalog_lowered(entry.name);
-  const std::string description = catalog_lowered(entry.description);
-  const std::string category = catalog_lowered(entry.category);
   double score = 0.0;
-  if (catalog_contains(name, needle)) {
+  if (catalog_contains(entry.name_lower, needle)) {
     score += 4.0;
-    if (name.compare(0, needle.size(), needle) == 0) {
+    if (entry.name_lower.compare(0, needle.size(), needle) == 0) {
       score += 2.0;
     }
   }
-  if (catalog_contains(description, needle)) {
+  if (catalog_contains(entry.description_lower, needle)) {
     score += 1.0;
   }
-  if (catalog_contains(category, needle)) {
+  if (catalog_contains(entry.category_lower, needle)) {
     score += 1.0;
   }
-  for (const std::string &tag : entry.tags) {
-    if (catalog_contains(catalog_lowered(tag), needle)) {
+  for (const std::string &tag : entry.tags_lower) {
+    if (catalog_contains(tag, needle)) {
       score += 2.0;
     }
   }
-  for (const std::string &alias : entry.aliases) {
-    if (catalog_contains(catalog_lowered(alias), needle)) {
+  for (const std::string &alias : entry.aliases_lower) {
+    if (catalog_contains(alias, needle)) {
       score += 1.0;
     }
   }
@@ -88,7 +85,19 @@ void CatalogService::add(const CatalogEntry &entry) {
   if (entry.name.empty()) {
     return;
   }
-  entries_[entry.name] = entry;
+  CatalogEntry stored = entry;
+  stored.name_lower = catalog_lowered(entry.name);
+  stored.description_lower = catalog_lowered(entry.description);
+  stored.category_lower = catalog_lowered(entry.category);
+  stored.tags_lower.reserve(entry.tags.size());
+  for (const std::string &tag : entry.tags) {
+    stored.tags_lower.push_back(catalog_lowered(tag));
+  }
+  stored.aliases_lower.reserve(entry.aliases.size());
+  for (const std::string &alias : entry.aliases) {
+    stored.aliases_lower.push_back(catalog_lowered(alias));
+  }
+  entries_[entry.name] = std::move(stored);
   for (const std::string &alias : entry.aliases) {
     if (!alias.empty()) {
       aliases_[alias] = entry.name;

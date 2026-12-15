@@ -141,7 +141,7 @@ public:
         release();
       }
     };
-    auto on_exception = [queue = queue_, jobs = jobs_, task_id, instance_id,
+    auto on_exception = [jobs = jobs_, task_id, instance_id,
                          generation, release_once, request_id, connection_id]() {
       gda::gcp::GcpEnvelope envelope;
       envelope.v = gda::gcp::kEnvelopeVersion;
@@ -157,25 +157,17 @@ public:
         ipc_transport::ipc_transport_instance().queue_line(connection_id,
                                                            std::move(frame));
       }
-      auto completion = [jobs, task_id, instance_id, generation, release_once]() {
+      try {
         const gda::control::TaskKey key{instance_id, generation, task_id};
         jobs->fail(key, gda::gcp::ErrorCode::result_unknown,
                    "GCP worker exception", now_epoch_ms());
         release_once();
-      };
-      auto submitted = queue->submit(completion);
-      if (submitted.wait_for(std::chrono::seconds(0)) ==
-          std::future_status::ready) {
-        try {
-          submitted.get();
-        } catch (...) {
-          completion();
-        }
+      } catch (...) {
       }
     };
     try {
       spawned = waiters_->spawn(
-          [tool, arguments, traceparent, deadline_ms, queue = queue_,
+          [tool, arguments, traceparent, deadline_ms,
            jobs = jobs_, runtime = runtime_, task_id, instance_id, generation, release_once](
               const auto &cancelled) {
             (void)traceparent;
@@ -224,14 +216,9 @@ public:
               }
               release_once();
             };
-            auto submitted = queue->submit(completion);
-            if (submitted.wait_for(std::chrono::seconds(0)) ==
-                std::future_status::ready) {
-              try {
-                submitted.get();
-              } catch (...) {
-                completion();
-              }
+            try {
+              completion();
+            } catch (...) {
             }
           }, on_exception);
     } catch (...) {

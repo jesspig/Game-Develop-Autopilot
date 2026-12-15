@@ -121,6 +121,49 @@ ExtractedFrames extract_length_prefixed(const std::string &buffer,
   return result;
 }
 
+
+bool parse_frame_header(const std::string &buffer, std::size_t offset,
+                        std::size_t &size_out) {
+  if (offset > buffer.size() || buffer.size() - offset < 4) {
+    return false;
+  }
+  size_out =
+      (static_cast<std::size_t>(static_cast<unsigned char>(buffer[offset])) << 24) |
+      (static_cast<std::size_t>(static_cast<unsigned char>(buffer[offset + 1])) << 16) |
+      (static_cast<std::size_t>(static_cast<unsigned char>(buffer[offset + 2])) << 8) |
+      static_cast<std::size_t>(static_cast<unsigned char>(buffer[offset + 3]));
+  return true;
+}
+
+bool extract_next_frame(const std::string &buffer, std::size_t &offset,
+                        std::size_t max_frame_bytes, std::string &frame) {
+  std::size_t size = 0;
+  if (!parse_frame_header(buffer, offset, size) || size > max_frame_bytes) {
+    return false;
+  }
+  if (buffer.size() - offset - 4 < size) {
+    return false;
+  }
+  frame.assign(buffer, offset + 4, size);
+  offset += 4 + size;
+  return true;
+}
+
+bool framing_overflow_ahead(const std::string &buffer, std::size_t offset,
+                            std::size_t max_frame_bytes) {
+  std::size_t cursor = offset;
+  std::size_t size = 0;
+  while (parse_frame_header(buffer, cursor, size)) {
+    if (size > max_frame_bytes) {
+      return true;
+    }
+    if (buffer.size() - cursor - 4 < size) {
+      return false;
+    }
+    cursor += 4 + size;
+  }
+  return false;
+}
 std::string encode_length_prefixed(const std::string &payload) {
   const std::uint32_t size = static_cast<std::uint32_t>(payload.size());
   std::string frame;

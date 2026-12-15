@@ -39,6 +39,7 @@ ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/store/tasks.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/session/session.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/session/socket_channel.cpp
+    ${CMAKE_SOURCE_DIR}/src/cli/services/session/daemon.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/target/plugin_index.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/update/apply.cpp
     ${CMAKE_SOURCE_DIR}/src/cli/services/target/probe.cpp

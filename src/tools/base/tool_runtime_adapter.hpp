@@ -9,16 +9,22 @@
 #include "tools/base/tool_spec.hpp"
 #include "tools/base/tool_surface.hpp"
 
+#include <mutex>
+
 namespace godot_autopilot {
 
 class RegisteredToolRuntime final : public gda::control::ToolRuntime {
 public:
   std::vector<gda::control::ToolDescription> descriptions() const override {
-    std::vector<gda::control::ToolDescription> descriptions;
     const SurfacePtr surface = acquire_tool_surface();
     if (!surface || !surface->registry) {
-      return descriptions;
+      return {};
     }
+    std::lock_guard<std::mutex> lock(descriptions_cache_mutex_);
+    if (cached_surface_ == surface) {
+      return cached_descriptions_;
+    }
+    std::vector<gda::control::ToolDescription> built;
     for (const std::shared_ptr<ToolBase> &tool : surface->registry->all_any()) {
       gda::control::ToolDescription description;
       const ToolMeta &meta = tool->meta();
@@ -40,9 +46,28 @@ public:
           description.aliases.push_back(alias.name);
         }
       }
-      descriptions.push_back(std::move(description));
+      built.push_back(std::move(description));
     }
-    return descriptions;
+    cached_surface_ = surface;
+    cached_descriptions_ = built;
+    return cached_descriptions_;
+  }
+
+  std::map<std::string, std::string> declared_param_types(
+      const std::string &tool) const override {
+    const SurfacePtr surface = acquire_tool_surface();
+    if (!surface || !surface->param_types) {
+      return {};
+    }
+    const auto found = surface->param_types->find(tool);
+    if (found == surface->param_types->end()) {
+      return {};
+    }
+    std::map<std::string, std::string> types;
+    for (const auto &entry : found->second) {
+      types.emplace(entry.first, entry.second);
+    }
+    return types;
   }
 
   std::vector<gda::control::CatalogEntry> catalog_entries() const override {
@@ -92,6 +117,11 @@ public:
     const SurfacePtr surface = acquire_tool_surface();
     return surface && surface->surface_mode == "full" ? "full" : "meta";
   }
+
+ private:
+  mutable std::mutex descriptions_cache_mutex_;
+  mutable SurfacePtr cached_surface_;
+  mutable std::vector<gda::control::ToolDescription> cached_descriptions_;
 };
 
 } // namespace godot_autopilot

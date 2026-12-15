@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <deque>
 #include <vector>
 
 #include "core/observability/log_system.hpp"
@@ -79,9 +80,9 @@ private:
   void flush_trace_images();
 
   std::mutex mutex_;
-  std::vector<std::string> log_buffer_;
-  std::vector<std::string> trace_buffer_;
-  std::vector<TraceImagePayload> image_buffer_;
+  std::deque<std::string> log_buffer_;
+  std::deque<std::string> trace_buffer_;
+  std::deque<TraceImagePayload> image_buffer_;
   uint64_t image_buffer_bytes_ = 0;
   std::string session_id_;
   std::string log_dir_;

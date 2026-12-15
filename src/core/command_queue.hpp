@@ -269,7 +269,9 @@ class CommandQueue {
     return true;
   }
 
-  bool drain() {
+  static constexpr int64_t kFrameDrainBudgetMs = 8;
+
+  bool drain(int64_t budget_ms = 0) {
     last_drain_ns_.store(now_ns(), std::memory_order_relaxed);
     std::deque<std::unique_ptr<TaskBase>> batch;
     {
@@ -286,10 +288,37 @@ class CommandQueue {
       }
       batch.swap(tasks_);
     }
-    executed_.fetch_add(static_cast<uint64_t>(batch.size()), std::memory_order_relaxed);
+    const auto execute_start = std::chrono::steady_clock::now();
+    uint64_t executed_count = 0;
     while (!batch.empty()) {
       batch.front()->execute();
       batch.pop_front();
+      ++executed_count;
+      if (budget_ms > 0 && !batch.empty() &&
+          elapsed_ms_since(execute_start) >= budget_ms) {
+        break;
+      }
+    }
+    executed_.fetch_add(executed_count, std::memory_order_relaxed);
+    if (!batch.empty()) {
+      std::deque<std::unique_ptr<TaskBase>> leftover;
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (closed_) {
+          leftover.swap(batch);
+        } else {
+          tasks_.insert(tasks_.begin(), std::make_move_iterator(batch.begin()),
+                        std::make_move_iterator(batch.end()));
+        }
+      }
+      if (!leftover.empty()) {
+        auto error = std::make_exception_ptr(
+            Rejected("CommandQueue is closed; task was not executed"));
+        while (!leftover.empty()) {
+          leftover.front()->reject(error);
+          leftover.pop_front();
+        }
+      }
     }
     return true;
   }

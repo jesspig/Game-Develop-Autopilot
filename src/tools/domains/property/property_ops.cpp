@@ -38,7 +38,9 @@
 #include <godot_cpp/variant/vector3.hpp>
 #include <optional>
 #include <string>
+#include <cstdint>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace godot_autopilot {
@@ -46,17 +48,68 @@ namespace property_ops {
 
 namespace {
 
+struct PropertyInfoKeyHash {
+  std::size_t operator()(
+      const std::pair<std::uint64_t, std::string> &key) const noexcept {
+    return std::hash<std::uint64_t>{}(key.first) ^
+           (std::hash<std::string>{}(key.second) << 1);
+  }
+};
+
+using PropertyInfoCache =
+    std::unordered_map<std::pair<std::uint64_t, std::string>, godot::Dictionary,
+                     PropertyInfoKeyHash>;
+
+thread_local PropertyInfoCache g_property_info_cache;
+thread_local int g_property_info_cache_depth = 0;
+
+struct PropertyInfoCacheScope {
+  PropertyInfoCacheScope() {
+    if (g_property_info_cache_depth == 0) {
+      g_property_info_cache.clear();
+    }
+    ++g_property_info_cache_depth;
+  }
+  ~PropertyInfoCacheScope() {
+    --g_property_info_cache_depth;
+    if (g_property_info_cache_depth == 0) {
+      g_property_info_cache.clear();
+    }
+  }
+  PropertyInfoCacheScope(const PropertyInfoCacheScope &) = delete;
+  PropertyInfoCacheScope &operator=(const PropertyInfoCacheScope &) = delete;
+};
+
+inline void invalidate_property_info_cache() {
+  g_property_info_cache.clear();
+}
 godot::Dictionary find_property_info(godot::Object *object,
                                      const std::string &prop_name) {
+  const bool use_cache = g_property_info_cache_depth > 0;
+  std::pair<std::uint64_t, std::string> key;
+  if (use_cache) {
+    key = std::make_pair(object->get_instance_id(), prop_name);
+    const auto cached = g_property_info_cache.find(key);
+    if (cached != g_property_info_cache.end()) {
+      return cached->second;
+    }
+  }
+  const godot::StringName target =
+      godot::StringName(godot::String::utf8(prop_name.c_str()));
   godot::TypedArray<godot::Dictionary> props = object->get_property_list();
+  godot::Dictionary result;
   for (int64_t i = 0; i < props.size(); i++) {
     godot::Dictionary dict = props[i];
     if (dict.has("name") &&
-        util::to_std(dict["name"].operator godot::String()) == prop_name) {
-      return dict;
+        dict["name"].operator godot::StringName() == target) {
+      result = dict;
+      break;
     }
   }
-  return godot::Dictionary();
+  if (use_cache) {
+    g_property_info_cache.emplace(std::move(key), result);
+  }
+  return result;
 }
 
 int levenshtein_distance(const std::string &a, const std::string &b) {
@@ -1712,6 +1765,7 @@ std::vector<std::string> find_property_family(godot::Object *object,
 }
 
 godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonValue &args) {
+  PropertyInfoCacheScope property_info_scope;
   auto *it_path = args.Find("path");
   auto *it_prop = args.Find("property");
   auto *it_props = args.Find("properties");
@@ -1784,6 +1838,7 @@ godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonVal
     godot_autopilot::util::JsonValue values(godot_autopilot::util::JsonValue::object_tag);
     godot_autopilot::util::JsonValue missing(godot_autopilot::util::JsonValue::array_tag);
     for (const std::string &name : batch_names) {
+      invalidate_property_info_cache();
       if (is_metadata_property(name)) {
         godot_autopilot::util::JsonValue meta_result = apply_metadata_get(node, name, path_str);
         const godot_autopilot::util::JsonValue *meta_value = meta_result.Find("result");
@@ -1827,6 +1882,7 @@ godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonVal
 }
 
 godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonValue &args) {
+  PropertyInfoCacheScope property_info_scope;
   auto *it_path = args.Find("path");
   auto *it_prop = args.Find("property");
   auto *it_val = args.Find("value");
@@ -1958,6 +2014,7 @@ godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonVal
         godot_autopilot::util::JsonValue value_copy = entry.second;
         sub_args["value"] = std::move(value_copy);
         godot_autopilot::util::JsonValue sub = handle_set(sub_args);
+        invalidate_property_info_cache();
         auto *sub_err = sub.Find("error");
         if (sub_err) {
           std::string sub_msg =
@@ -2232,6 +2289,7 @@ godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonVal
 }
 
 godot_autopilot::util::JsonValue handle_set_batch(const godot_autopilot::util::JsonValue &args) {
+  PropertyInfoCacheScope property_info_scope;
   auto *it_path = args.Find("path");
   auto *it_batch = args.Find("properties");
   auto *it_atomic = args.Find("atomic");
@@ -2456,6 +2514,7 @@ godot_autopilot::util::JsonValue handle_set_batch(const godot_autopilot::util::J
       if (seen) {
         continue;
       }
+      invalidate_property_info_cache();
       if (is_metadata_property(prop_str)) {
         std::string meta_key_str =
             prop_str.substr(sizeof(kMetadataPrefix) - 1);

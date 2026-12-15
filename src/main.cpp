@@ -270,7 +270,7 @@ void GodotAutopilotPlugin::_enter_tree() {
 void GodotAutopilotPlugin::_process(double delta) {
   godot_autopilot::perf_sampler::tick(delta);
   godot_autopilot::LogPersist::instance().flush_on_main_thread();
-  s_queue.drain();
+  s_queue.drain(godot_autopilot::CommandQueue::kFrameDrainBudgetMs);
   godot_autopilot::ipc_transport::ipc_transport_instance().pump();
   if (log_dock) {
     log_dock->poll_new_entries();

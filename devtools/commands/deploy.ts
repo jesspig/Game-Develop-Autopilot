@@ -302,12 +302,15 @@ export function deployArtifacts(
       console.log(`  ${libName}  (${sizeLabel(libSource)} KB)`);
       if (platform === "windows") {
         const pdbSource = path.join(binaryDir, PLATFORM_PDB);
-        if (!fs.existsSync(pdbSource)) {
+        if (fs.existsSync(pdbSource)) {
+          copyArtifact(pdbSource, prepareOwnedFile(staging, PLATFORM_PDB));
+          ownedFiles.add(PLATFORM_PDB);
+          console.log(`  ${PLATFORM_PDB}  (${sizeLabel(pdbSource)} KB)`);
+        } else if (preset === "debug") {
           throw new Error(`missing deployment artifact: ${PLATFORM_PDB}`);
+        } else {
+          console.log(`  ${PLATFORM_PDB}  (skipped, release build has no debug info)`);
         }
-        copyArtifact(pdbSource, prepareOwnedFile(staging, PLATFORM_PDB));
-        ownedFiles.add(PLATFORM_PDB);
-        console.log(`  ${PLATFORM_PDB}  (${sizeLabel(pdbSource)} KB)`);
       }
       const bridgeNames = deployCSharpBridge(staging, bridgeDir, copyArtifact);
       for (const name of bridgeNames) ownedFiles.add(name);
@@ -332,12 +335,16 @@ export function deployArtifacts(
   return 0;
 }
 
-export function missingDeployArtifacts(binaryDir: string, platform: string): string[] {
+export function missingDeployArtifacts(
+  binaryDir: string,
+  platform: string,
+  requirePdb = true,
+): string[] {
   const libName = PLATFORM_LIBS[platform];
   if (libName === undefined) return ["unsupported platform: " + platform];
   const missing: string[] = [];
   if (!fs.existsSync(path.join(binaryDir, libName))) missing.push(libName);
-  if (platform === "windows" && !fs.existsSync(path.join(binaryDir, PLATFORM_PDB))) {
+  if (requirePdb && platform === "windows" && !fs.existsSync(path.join(binaryDir, PLATFORM_PDB))) {
     missing.push(PLATFORM_PDB);
   }
   for (const name of BRIDGE_SOURCES) {
@@ -360,7 +367,7 @@ export async function runDeploy(options: DeployOptions): Promise<number> {
   }
   const preset = options.release ? "release" : "debug";
   const binaryDir = artifactDir(preset);
-  const missing = missingDeployArtifacts(binaryDir, hostPlatform());
+  const missing = missingDeployArtifacts(binaryDir, hostPlatform(), preset !== "release");
   if (missing.length > 0) {
     console.log(`[ERROR] Deployment aborted; missing artifacts: ${missing.join(", ")}`);
     console.log("[ERROR] Existing addons were left untouched.");

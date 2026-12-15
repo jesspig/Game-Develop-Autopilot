@@ -21,7 +21,7 @@ const USAGE = [
   "Usage: bun run gda-dev-tools <command> [options]",
   "",
   "Commands:",
-  "  build                    [--release|--debug]",
+  "  build                    [--release|--debug] [--all|--target <name>]...",
   "  deploy                   [--release|--debug] [--project <dir>]...",
   "  clean                    [--project <dir>]...",
   "  package                  [--libs-dir <dir> | --preset debug|release]",
@@ -47,10 +47,19 @@ function expectNoArgs(command: string, args: string[]): void {
 
 function parseBuild(args: string[]): BuildOptions {
   const options: BuildOptions = { release: false, debug: false };
-  for (const arg of args) {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
     if (arg === "--release") options.release = true;
     else if (arg === "--debug") options.debug = true;
-    else throw new UsageError(`build: unrecognized argument: ${arg}`);
+    else if (arg === "--all") options.all = true;
+    else if (arg === "--target") {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("-")) {
+        throw new UsageError("build: --target requires a target name");
+      }
+      (options.targets ??= []).push(value);
+      index += 1;
+    } else throw new UsageError(`build: unrecognized argument: ${arg}`);
   }
   return options;
 }

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -90,6 +91,7 @@ private:
   TaskRecord *mutable_find(const TaskKey &key);
   const TaskRecord *const_find(const TaskKey &key) const;
 
+  mutable std::recursive_mutex mutex_;
   std::int64_t default_ttl_ms_ = 300000;
   std::size_t task_counter_ = 0;
   std::map<std::string, TaskRecord> tasks_;

@@ -280,10 +280,19 @@ std::vector<TraceEvent> TraceRecorder::query_since(uint64_t since_seq,
                                                    uint64_t *next_seq) const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<TraceEvent> out;
-  for (const TraceEvent &event : events_) {
-    if (event.seq >= since_seq) {
-      out.push_back(event);
+  size_t lo = 0;
+  size_t hi = events_.size();
+  while (lo < hi) {
+    const size_t mid = lo + (hi - lo) / 2;
+    if (events_[mid].seq < since_seq) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
     }
+  }
+  out.reserve(events_.size() - lo);
+  for (size_t i = lo; i < events_.size(); ++i) {
+    out.push_back(events_[i]);
   }
   if (next_seq) {
     *next_seq = next_seq_;
@@ -369,6 +378,10 @@ SanitizeResult TraceRecorder::sanitize_args(const std::string &args_dump, bool d
 
 std::string TraceRecorder::fnv1a_hex(const std::string &text) {
   return util::fnv1a64_hex(text);
+}
+
+std::string TraceRecorder::fnv1a_hex(uint64_t hash) {
+  return util::fnv1a64_hex_from_hash(hash);
 }
 
 std::string TraceRecorder::decode_base64(const std::string &input) {

@@ -2,11 +2,13 @@
 #define GDA_TOOL_REGISTRY_HPP
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <stdexcept>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <unordered_set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,7 +22,8 @@ namespace godot_autopilot {
 inline ToolInfo make_tool_info(const ToolBase& t) {
   const ToolMeta& m = t.meta();
   const uint32_t flags = t.tool_flags();
-  ToolInfo info{m.name, m.description, m.category, m.tags, t.input_schema()};
+  ToolInfo info{m.name, m.description, m.category, m.tags};
+  info.input_schema = t.input_schema_shared();
   info.dynamic = (flags & tool_flags::kDynamic) != 0;
   info.mutating = (flags & tool_flags::kMutating) != 0;
   if (const auto *spec_tool = dynamic_cast<const SpecTool *>(&t)) {
@@ -41,8 +44,10 @@ public:
     auto *spec_tool = dynamic_cast<SpecTool *>(tool.get());
     if ((tool->tool_flags() & tool_flags::kMeta) != 0) {
       meta_[name] = std::shared_ptr<ToolBase>(std::move(tool));
+      meta_size_.fetch_add(1, std::memory_order_relaxed);
     } else {
       tools_[name] = std::shared_ptr<ToolBase>(std::move(tool));
+      size_.fetch_add(1, std::memory_order_relaxed);
     }
     if (spec_tool != nullptr) {
       for (const ToolAlias &alias : spec_tool->spec().aliases) {
@@ -87,13 +92,64 @@ public:
   }
 
   size_t size() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return tools_.size();
+    return size_.load(std::memory_order_relaxed);
   }
 
   size_t meta_size() const {
+    return meta_size_.load(std::memory_order_relaxed);
+  }
+
+  size_t any_size() const {
+    return size_ + meta_size_;
+  }
+
+  std::shared_ptr<ToolRegistry> clone_shallow() const {
+    auto copy = std::make_shared<ToolRegistry>();
     std::lock_guard<std::mutex> lock(mutex_);
-    return meta_.size();
+    copy->tools_ = tools_;
+    copy->meta_ = meta_;
+    copy->aliases_ = aliases_;
+    copy->dynamic_names_ = dynamic_names_;
+    copy->size_.store(size_.load(std::memory_order_relaxed),
+                      std::memory_order_relaxed);
+    copy->meta_size_.store(meta_size_.load(std::memory_order_relaxed),
+                           std::memory_order_relaxed);
+    return copy;
+  }
+
+  void add_dynamic(std::unique_ptr<ToolBase> tool) {
+    const std::string name = tool->meta().name;
+    add(std::move(tool));
+    std::lock_guard<std::mutex> lock(mutex_);
+    dynamic_names_.insert(name);
+  }
+
+  std::vector<std::string> dynamic_tool_names() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return std::vector<std::string>(dynamic_names_.begin(),
+                                    dynamic_names_.end());
+  }
+
+  bool remove(const std::string &name) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    dynamic_names_.erase(name);
+    const bool removed_tools = tools_.erase(name) > 0;
+    const bool removed_meta = meta_.erase(name) > 0;
+    if (removed_tools) {
+      size_.fetch_sub(1, std::memory_order_relaxed);
+    }
+    if (removed_meta) {
+      meta_size_.fetch_sub(1, std::memory_order_relaxed);
+    }
+    const bool removed = removed_tools || removed_meta;
+    for (auto it = aliases_.begin(); it != aliases_.end();) {
+      if (it->first == name || it->second.canonical == name) {
+        it = aliases_.erase(it);
+        continue;
+      }
+      ++it;
+    }
+    return removed;
   }
 
   std::vector<std::string> categories() const {
@@ -176,6 +232,9 @@ private:
   std::unordered_map<std::string, std::shared_ptr<ToolBase>> tools_;
   std::unordered_map<std::string, std::shared_ptr<ToolBase>> meta_;
   std::unordered_map<std::string, ToolAlias> aliases_;
+  std::unordered_set<std::string> dynamic_names_;
+  mutable std::atomic<size_t> size_{0};
+  mutable std::atomic<size_t> meta_size_{0};
 };
 
 } // namespace godot_autopilot

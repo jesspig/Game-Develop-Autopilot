@@ -26,6 +26,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <deque>
 #include <vector>
 
 namespace godot_autopilot {
@@ -78,7 +79,7 @@ public:
     std::lock_guard<std::mutex> lock(mtx_);
     log_buffer_.push_back({text, is_error, now_ms()});
     if (log_buffer_.size() > MAX_LOG)
-      log_buffer_.erase(log_buffer_.begin());
+      log_buffer_.pop_front();
   }
 
   size_t stack_size() {
@@ -365,7 +366,7 @@ private:
     return std::string(buf);
   }
 
-  std::vector<LogEntry> log_buffer_;
+  std::deque<LogEntry> log_buffer_;
   std::vector<ErrorEntry> errors_;
   std::vector<GameOutputEntry> game_output_;
   std::vector<StackFrame> stack_;

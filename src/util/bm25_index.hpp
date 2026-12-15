@@ -1,8 +1,10 @@
 #ifndef GDA_BM25_INDEX_HPP
 #define GDA_BM25_INDEX_HPP
 
+#include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -56,15 +58,24 @@ public:
   [[nodiscard]] size_t size() const;
 
 private:
+  struct PreparedTokens {
+    std::vector<std::string> tokens;
+    std::vector<std::pair<std::string, int>> term_freq_sorted;
+    std::vector<std::string> unique_tokens;
+  };
+
   struct Document {
     std::string name;
-    std::string description;
     std::string category;
     std::vector<std::string> tags;
-    std::vector<std::string> tokens;
+    std::shared_ptr<const PreparedTokens> prepared;
+    std::string name_compact;
   };
 
   std::vector<std::string> tokenize(const std::string &text) const;
+  void prepare_document(Document &doc, const std::string &combined);
+  std::shared_ptr<const PreparedTokens> prepare_tokens(
+      const std::string &combined);
   double compute_bm25(const std::vector<std::string> &query_tokens,
                       const Document &doc, size_t total_docs,
                       const std::unordered_map<std::string, size_t> &df,
@@ -72,6 +83,7 @@ private:
 
   std::vector<Document> docs_;
   mutable std::mutex mutex_;
+  mutable std::atomic<size_t> docs_size_{0};
 
   static constexpr double K1 = 1.5;
   static constexpr double B = 0.75;
