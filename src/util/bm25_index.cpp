@@ -52,6 +52,27 @@ char32_t decode_utf8_codepoint(const std::string &text, size_t pos,
   return cp;
 }
 
+std::string compact_for_search(const std::string &source) {
+  std::string out;
+  size_t i = 0;
+  while (i < source.size()) {
+    const unsigned char c = static_cast<unsigned char>(source[i]);
+    if (c < 0x80) {
+      if (std::isalnum(c)) {
+        out.push_back(godot_autopilot::util::ascii_tolower(static_cast<char>(c)));
+      }
+      ++i;
+      continue;
+    }
+    const size_t len = utf8_sequence_length(source, i);
+    if (len > 0 &&
+        is_cjk_codepoint(decode_utf8_codepoint(source, i, len))) {
+      out.append(source, i, len);
+    }
+    i += len > 0 ? len : 1;
+  }
+  return out;
+}
 } // namespace
 
 namespace godot_autopilot {
@@ -108,6 +129,14 @@ std::vector<std::string> Bm25Index::tokenize(const std::string &text) const {
   return tokens;
 }
 
+void Bm25Index::prepare_document(Document &doc) const {
+  doc.term_freq.reserve(doc.tokens.size() * 2);
+  for (const std::string &token : doc.tokens) {
+    ++doc.term_freq[token];
+    doc.unique_tokens.insert(token);
+  }
+  doc.name_compact = compact_for_search(doc.name);
+}
 void Bm25Index::add_entry(const std::string &name,
                           const std::string &description,
                           const std::string &category,
@@ -125,6 +154,7 @@ void Bm25Index::add_entry(const std::string &name,
   doc.category = category;
   doc.tags = tags;
   doc.tokens = tokenize(combined);
+  prepare_document(doc);
 
   docs_.push_back(std::move(doc));
 }
@@ -209,11 +239,9 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
   std::unordered_set<std::string> unique_query_tokens(query_tokens.begin(),
                                                       query_tokens.end());
   for (size_t idx : candidates) {
-    const auto &tokens = docs_[idx].tokens;
-    std::unordered_set<std::string> unique_doc_tokens(tokens.begin(),
-                                                      tokens.end());
+    const Document &doc = docs_[idx];
     for (const auto &qt : unique_query_tokens) {
-      if (unique_doc_tokens.find(qt) != unique_doc_tokens.end()) {
+      if (doc.unique_tokens.find(qt) != doc.unique_tokens.end()) {
         ++df[qt];
       }
     }
@@ -228,28 +256,7 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
   }
   const double avg_dl = bm25_average_document_length(candidate_lengths);
 
-  auto compact = [](const std::string &source) {
-    std::string out;
-    size_t i = 0;
-    while (i < source.size()) {
-      const unsigned char c = static_cast<unsigned char>(source[i]);
-      if (c < 0x80) {
-        if (std::isalnum(c)) {
-          out.push_back(godot_autopilot::util::ascii_tolower(static_cast<char>(c)));
-        }
-        ++i;
-        continue;
-      }
-      const size_t len = utf8_sequence_length(source, i);
-      if (len > 0 &&
-          is_cjk_codepoint(decode_utf8_codepoint(source, i, len))) {
-        out.append(source, i, len);
-      }
-      i += len > 0 ? len : 1;
-    }
-    return out;
-  };
-  const std::string query_compact = compact(query.text);
+  const std::string query_compact = compact_for_search(query.text);
 
   std::vector<Bm25Result> results;
   results.reserve(candidates.size());
@@ -257,7 +264,7 @@ std::vector<Bm25Result> Bm25Index::search(const SearchQuery &query) const {
     double score = compute_bm25(query_tokens, docs_[idx], N, df, avg_dl);
 
     if (!query_compact.empty()) {
-      const std::string name_compact = compact(docs_[idx].name);
+      const std::string &name_compact = docs_[idx].name_compact;
       if (!name_compact.empty() &&
           name_compact.find(query_compact) != std::string::npos) {
         score += 2.0;
@@ -302,6 +309,7 @@ void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
     doc.category = entry.category;
     doc.tags = entry.tags;
     doc.tokens = tokenize(combined);
+    prepare_document(doc);
     replacement.push_back(std::move(doc));
   }
   std::lock_guard<std::mutex> lock(mutex_);
@@ -324,10 +332,6 @@ double Bm25Index::compute_bm25(
 
   double doc_len = static_cast<double>(doc.tokens.size());
 
-  std::unordered_map<std::string, int> tf;
-  for (const auto &t : doc.tokens) {
-    ++tf[t];
-  }
 
   double score = 0.0;
   for (const auto &qt : query_tokens) {
@@ -341,8 +345,8 @@ double Bm25Index::compute_bm25(
                                     (static_cast<double>(df_it->second) + 0.5));
 
     int f_i = 0;
-    auto tf_it = tf.find(qt);
-    if (tf_it != tf.end()) {
+    auto tf_it = doc.term_freq.find(qt);
+    if (tf_it != doc.term_freq.end()) {
       f_i = tf_it->second;
     }
     if (f_i == 0) {

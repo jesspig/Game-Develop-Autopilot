@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace godot_autopilot {
@@ -62,9 +63,13 @@ private:
     std::string category;
     std::vector<std::string> tags;
     std::vector<std::string> tokens;
+    std::unordered_map<std::string, int> term_freq;
+    std::unordered_set<std::string> unique_tokens;
+    std::string name_compact;
   };
 
   std::vector<std::string> tokenize(const std::string &text) const;
+  void prepare_document(Document &doc) const;
   double compute_bm25(const std::vector<std::string> &query_tokens,
                       const Document &doc, size_t total_docs,
                       const std::unordered_map<std::string, size_t> &df,
