@@ -364,8 +364,9 @@ function buildParallel(cache: string): string | null {
   return null;
 }
 
-export async function buildPreset(preset: string): Promise<boolean> {
+export async function buildPreset(preset: string, target?: string): Promise<boolean> {
   const command = ["cmake", "--build", "--preset", resolvePreset(preset)];
+  if (target !== undefined && target !== "") command.push("--target", target);
   const jobs = buildParallel(path.join(BUILD_DIR, preset, "CMakeCache.txt"));
   if (jobs !== null) command.push("--parallel", jobs);
   return run(command, {

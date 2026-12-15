@@ -56,6 +56,22 @@ set(GDA_UNIT_BUSINESS_SOURCES
     ${GDA_UNIT_TRANSPORT_SOURCES}
     ${GDA_UNIT_INSTANCE_GUARD_SOURCES})
 
+set(GDA_TEST_COMMON_SOURCES ${GDA_UNIT_BUSINESS_SOURCES})
+list(FILTER GDA_TEST_COMMON_SOURCES EXCLUDE REGEX "/tests/(unit|boundary)/")
+list(REMOVE_DUPLICATES GDA_TEST_COMMON_SOURCES)
+add_library(gda_test_business OBJECT ${GDA_TEST_COMMON_SOURCES})
+add_dependencies(gda_test_business gda_skill_embed_header)
+target_include_directories(gda_test_business PRIVATE
+    ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests ${CMAKE_BINARY_DIR}/generated)
+target_link_libraries(gda_test_business PRIVATE godot-cpp)
+set_target_properties(gda_test_business PROPERTIES
+    UNITY_BUILD ON
+    UNITY_BUILD_BATCH_SIZE 4)
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/src/tools/domains/editor/editor_ops.cpp
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+gda_apply_job_pools(gda_test_business)
+
 # ====================================================================
 # gda_unit_tests — 单元测试层 (不启动引擎, 不触碰 Godot API)
 # ====================================================================
@@ -65,11 +81,11 @@ list(FILTER GDA_UNIT_SOURCES EXCLUDE REGEX "/unit/gcp_envelope_test.cpp")
 
 if(GDA_BUILD_PLUGIN)
 if(GDA_UNIT_SOURCES)
-    set(GDA_UNIT_ALL_SOURCES ${GDA_UNIT_SOURCES} ${GDA_UNIT_BUSINESS_SOURCES})
+    set(GDA_UNIT_ALL_SOURCES ${GDA_UNIT_SOURCES})
     list(REMOVE_DUPLICATES GDA_UNIT_ALL_SOURCES)
     # 边界层用例经 api_unit_*.cmake 登记在业务源里，须从单元目标剔除避免重复注册
     list(FILTER GDA_UNIT_ALL_SOURCES EXCLUDE REGEX "/tests/boundary/")
-    add_executable(gda_unit_tests ${GDA_UNIT_ALL_SOURCES})
+    add_executable(gda_unit_tests ${GDA_UNIT_ALL_SOURCES} $<TARGET_OBJECTS:gda_test_business>)
 
     # skill 内容头 skill_content_embedded.h 由 cmake/skill_gen.cmake 构建期生成
     add_dependencies(gda_unit_tests gda_skill_embed_header)
@@ -105,11 +121,9 @@ file(GLOB GDA_BOUNDARY_TEST_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/boundary/*_test.cpp")
 
 if(GDA_BOUNDARY_TEST_SOURCES)
-    set(GDA_BOUNDARY_BUSINESS_SOURCES ${GDA_UNIT_BUSINESS_SOURCES})
-    list(FILTER GDA_BOUNDARY_BUSINESS_SOURCES EXCLUDE REGEX "/tests/(unit|boundary)/")
     add_executable(gda_boundary_tests
         ${GDA_BOUNDARY_TEST_SOURCES}
-        ${GDA_BOUNDARY_BUSINESS_SOURCES})
+        $<TARGET_OBJECTS:gda_test_business>)
 
     add_dependencies(gda_boundary_tests gda_skill_embed_header)
 
@@ -144,11 +158,9 @@ file(GLOB GDA_INTEGRATION_TEST_SOURCES CONFIGURE_DEPENDS
 list(FILTER GDA_INTEGRATION_TEST_SOURCES EXCLUDE REGEX "/integration/gcp_contract_test.cpp")
 
 if(GDA_INTEGRATION_TEST_SOURCES)
-    set(GDA_INTEGRATION_BUSINESS_SOURCES ${GDA_UNIT_BUSINESS_SOURCES})
-    list(FILTER GDA_INTEGRATION_BUSINESS_SOURCES EXCLUDE REGEX "/tests/(unit|boundary)/")
     add_executable(gda_integration_tests
         ${GDA_INTEGRATION_TEST_SOURCES}
-        ${GDA_INTEGRATION_BUSINESS_SOURCES})
+        $<TARGET_OBJECTS:gda_test_business>)
 
     add_dependencies(gda_integration_tests gda_skill_embed_header)
 

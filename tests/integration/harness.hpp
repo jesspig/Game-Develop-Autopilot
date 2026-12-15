@@ -24,8 +24,16 @@ class IntegrationHarness : public ::testing::Test {
   godot_autopilot::Bm25Index index;
 
   void SetUp() override {
-    const auto registry = godot_autopilot::install_tool_handlers(queue, 9527);
-    godot_autopilot::refresh_derived(registry, catalog, index);
+    static godot_autopilot::SurfacePtr cached_surface;
+    static bool built = false;
+    if (!built) {
+      const auto registry = godot_autopilot::install_tool_handlers(queue, 9527);
+      godot_autopilot::refresh_derived(registry, catalog, index);
+      cached_surface = godot_autopilot::acquire_tool_surface();
+      built = true;
+    } else {
+      godot_autopilot::publish_tool_surface(cached_surface);
+    }
     queue.drain();
     godot_autopilot::runtime_ops::set_editor_queue(&queue);
   }

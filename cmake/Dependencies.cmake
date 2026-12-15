@@ -36,6 +36,16 @@ if(GDA_BUILD_PLUGIN)
     gda_require_submodule(godot-cpp)
     set(GODOTCPP_API_VERSION "4.7" CACHE STRING "The Godot API version to target" FORCE)
     add_subdirectory("${GDA_THIRD_PARTY_DIR}/godot-cpp" "${GDA_SUBMODULE_BIN_DIR}/godot-cpp")
+    math(EXPR _gda_godotcpp_unity_batch "${_mem_mb} / 1000")
+    if(_gda_godotcpp_unity_batch LESS 8)
+        set(_gda_godotcpp_unity_batch 8)
+    endif()
+    if(_gda_godotcpp_unity_batch GREATER 32)
+        set(_gda_godotcpp_unity_batch 32)
+    endif()
+    set_target_properties(godot-cpp PROPERTIES
+        UNITY_BUILD ON
+        UNITY_BUILD_BATCH_SIZE ${_gda_godotcpp_unity_batch})
 endif()
 
 # rapidjson — 头文件 JSON codec (297637bc0a0f00dc504dbc1a47ebdaa577f8ae19, MIT)
