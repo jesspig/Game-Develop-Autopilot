@@ -876,7 +876,10 @@ function writeFixture(root: string, fixture: Fixture): void {
   const wikiCatalogValue = fixture.wikiCatalogRowCount ?? catalogValue;
   const wikiSrcValue = fixture.wikiSrcCppCount ?? srcValue;
   const tick = String.fromCharCode(96);
-  const effectiveLayers: Record<string, number> = { ...EXPECTED_TEST_LAYERS, ...(fixture.testLayers ?? {}) };
+  const effectiveLayers: Record<string, number> = { ...EXPECTED_TEST_LAYERS };
+  for (const [key, value] of Object.entries(fixture.testLayers ?? {})) {
+    if (value !== undefined) effectiveLayers[key] = value;
+  }
   const inventoryTotal = fixture.testTotal ?? EXPECTED.testTotal;
   const wikiTestTotal = fixture.wikiTestTotal ?? inventoryTotal;
   const inventoryCombo = fixture.testCombo ?? ((effectiveLayers.unit ?? 0) + (effectiveLayers.boundary ?? 0));
