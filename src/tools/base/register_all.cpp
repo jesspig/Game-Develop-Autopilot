@@ -525,12 +525,10 @@ static DerivedSnapshot build_derived_snapshot(
 }
 
 static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
-                            int port, const DerivedSnapshot &derived) {
+                            int port, DerivedSnapshot derived) {
     const auto derived_start = std::chrono::steady_clock::now();
     auto snapshot_catalog = std::make_shared<ToolCatalog>();
     auto snapshot_index = std::make_shared<Bm25Index>();
-    snapshot_catalog->replace_tools(derived.catalog_tools);
-    snapshot_catalog->replace_aliases(derived.aliases);
     snapshot_index->replace_entries(derived.index_entries);
 
     auto handlers = std::make_shared<dispatch::HandlerMap>();
@@ -574,6 +572,8 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
         gcp_catalog->push_back(std::move(entry));
     }
 
+    snapshot_catalog->replace_tools(std::move(derived.catalog_tools));
+    snapshot_catalog->replace_aliases(std::move(derived.aliases));
     auto param_types = std::make_shared<ParamTypeView>();
     for (const auto& t : registry->all_any()) {
         const auto *spec_tool = dynamic_cast<const SpecTool *>(t.get());
