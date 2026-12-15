@@ -35,6 +35,16 @@ class ToolDirectory {
 public:
   virtual ~ToolDirectory() = default;
   virtual std::vector<ToolDescription> descriptions() const = 0;
+  virtual std::map<std::string, std::string> declared_param_types(
+      const std::string &tool) const {
+    std::map<std::string, std::string> types;
+    for (const ToolDescription &description : descriptions()) {
+      if (description.name == tool) {
+        return description.param_types;
+      }
+    }
+    return types;
+  }
   virtual std::vector<CatalogEntry> catalog_entries() const = 0;
 };
 
