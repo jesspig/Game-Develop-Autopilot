@@ -11,22 +11,20 @@ description: "维护仓库内 game jam/e2e 演练资产与固定任务书；“�
 
 - 固定任务书：目标、约束、验收条件、非目标。
 - 沙盒：固定工程路径与重置方式；一次性产物不进仓库。
-- 组合任务：动词 × 定位维度 × 能力路径 × 安全分支 × 组合链。
+- 组合任务：维度见 gda-composed-e2e 矩阵。
 - 报告模板：结论、证据路径、失败分类、未覆盖原因。
 
 ## 更新流程
 
-1. 确认任务目标与边界；不追求全工具目录覆盖。
-2. 按组合矩阵挑任务，确保 headless-first，视觉取证单列。
-3. 写清每步的只读基线与 read-back 条件。
-4. 高风险步骤写明确认门、`request_sent=false` 处理与取消阶段读回。
-5. 演练后只更新可复用资产；日志、截图、轨迹写临时目录。
+1. 确认任务目标与边界，不追求全工具目录覆盖；按组合矩阵挑任务，确保 headless-first，视觉取证单列。
+2. 写清每步的只读基线与 read-back 条件。
+3. 高风险步骤写明确认门、`request_sent=false` 处理与取消阶段读回。
+4. 演练后只更新可复用资产；日志、截图、轨迹写临时目录。
 
 ## 硬规则
 
-- 不使用“覆盖全部工具”“总数/总量”作验收口径。
-- 不写死工具数量或版本窗口。
-- `watch` 只创建计时器；结果以只读动词读回为准，未读回不写通过。
+- 不使用“覆盖全部工具”“总数/总量”作验收口径，不写死工具数量或版本窗口。
+- 结果以只读动词读回为准，未读回不写通过。
 - 任务书变更要同步验收清单，但只改授权的文档范围。
 
-细则见 [task-brief-and-sandbox.md](references/task-brief-and-sandbox.md)。
+细则见 [combination-task-authoring.md](references/combination-task-authoring.md) 与 [task-brief-and-sandbox.md](references/task-brief-and-sandbox.md)。
