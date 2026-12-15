@@ -109,7 +109,7 @@ endif()
 
 # ====================================================================
 # gda CLI (C++ 重写) — 三目标: gda_protocol / gda_cli_core / gda_cli
-# 双轨期产物名 gda-cpp，切换阶段才改名为 gda。
+# 构建产物统一命名为 gda（唯一 CLI，无双轨旧称）。
 # ====================================================================
 include(cmake/sources/cli_foundation.cmake)
 
@@ -159,7 +159,7 @@ target_include_directories(gda_cli PRIVATE
     ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(gda_cli PRIVATE gda_cli_core)
 set_target_properties(gda_cli PROPERTIES
-    OUTPUT_NAME "gda-cpp"
+    OUTPUT_NAME "gda"
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON)
 gda_apply_job_pools(gda_cli)

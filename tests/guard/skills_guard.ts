@@ -20,7 +20,7 @@ function cliExecutable(root: string): string {
   const fromArg = exeArg === -1 ? undefined : process.argv[exeArg + 1];
   const fromEnv = process.env.GDA_CLI_EXE;
   const candidate = fromArg ?? (fromEnv !== undefined && fromEnv !== "" ? fromEnv : undefined);
-  const resolved = candidate === undefined ? path.join(root, "build", "debug", "gda-cpp.exe") : path.resolve(candidate);
+  const resolved = candidate === undefined ? path.join(root, "build", "debug", "gda.exe") : path.resolve(candidate);
   if (!fs.existsSync(resolved)) {
     throw new Error("CLI executable not found: " + resolved + " (build it, or pass --exe / set GDA_CLI_EXE)");
   }

@@ -183,7 +183,7 @@ function buildReport(runner: Runner, records: GoldenRecord[], goldenDir: string,
 
 function main(): number {
   const args = parseArgs(process.argv.slice(2));
-  const defaultExe = path.join(ROOT, "build", "debug", process.platform === "win32" ? "gda-cpp.exe" : "gda-cpp");
+  const defaultExe = path.join(ROOT, "build", "debug", process.platform === "win32" ? "gda.exe" : "gda");
   const runner: Runner =
     args.exe === null
       ? { command: defaultExe, prefixArgs: [], label: path.relative(ROOT, defaultExe).split(path.sep).join("/") }

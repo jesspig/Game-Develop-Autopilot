@@ -363,12 +363,12 @@ The CLI is a single C++ binary; build the `gda_cli` target and put it on `PATH`:
 cmake --preset release -DGDA_ENABLE_TESTS=OFF
 cmake --build --preset release --target gda_cli
 mkdir -p ~/.game-develop-autopilot/bin
-cp build/release/gda-cpp ~/.game-develop-autopilot/bin/gda
+cp build/release/gda ~/.game-develop-autopilot/bin/gda
 chmod +x ~/.game-develop-autopilot/bin/gda
 gda --version
 ```
 
-On Windows the binary is `build\release\gda-cpp.exe`; copy it to `%USERPROFILE%\.game-develop-autopilot\bin\gda.exe` and run `gda.exe --version`.
+On Windows the binary is `build\release\gda.exe`; copy it to `%USERPROFILE%\.game-develop-autopilot\bin\gda.exe` and run `gda.exe --version`.
 
 Self-update uses the same binary: `gda update cli` hands off to `--apply-update`, which replaces the running executable after the parent exits and verifies the new `--version`.
 
@@ -376,7 +376,7 @@ Self-update uses the same binary: `gda update cli` hands off to `--apply-update`
 
 ```bash
 ctest --preset debug -R "cli_unit|cli_contract"
-bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp.exe
+bun tests/cli/golden_compare.ts --exe build/debug/gda.exe
 ```
 
 The golden comparison must report 19/19 (the fixture count in `tests/data/cli_golden/manifest.json`); the guard label (`ctest --preset debug -L guard`) covers the command contract and skill books.

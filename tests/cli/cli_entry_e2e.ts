@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const exe = process.argv[2];
 if (!exe) {
-  console.error("usage: cli_entry_e2e.ts <gda-cpp executable>");
+  console.error("usage: cli_entry_e2e.ts <gda executable>");
   process.exit(2);
 }
 
