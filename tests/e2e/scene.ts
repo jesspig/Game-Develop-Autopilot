@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { generateGdextension } from '../../devtools/lib/gdextension';
 
 const [godot, task = 'T-05'] = process.argv.slice(2);
-assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05]');
-assert(['T-05'].includes(task), 'unknown task');
+assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05|T-06]');
+assert(['T-05','T-06'].includes(task), 'unknown task');
 const build = resolve('build/debug');
 const evidence = resolve('.handoff/evidence', task);
 mkdirSync(evidence, { recursive: true });
@@ -66,9 +66,18 @@ func _process(_delta):
             var unknown = Node.new()
             unknown.name = 'Unknown'
             add_child(unknown)
+    var performed = false
+    if command.begins_with('undo') or command.begins_with('redo'):
+        var manager = EditorInterface.get_editor_undo_redo()
+        var history = manager.get_history_undo_redo(manager.get_object_history_id(self))
+        performed = history.undo() if command.begins_with('undo') else history.redo()
     var nodes = {}
     for child in find_children('*', '', true, false):
         nodes[str(get_path_to(child))] = [str(get_path_to(child.owner)) if child.owner else null, child.get_index()]
+    if '${task}' == 'T-06':
+        nodes.performed = performed
+        var a = get_node('A') if has_node('A') else get_node('C/A')
+        nodes.world = [a.global_position.x, a.global_position.y]
     var output = 'res://' + command + '.json'
     var file = FileAccess.open(output + '.tmp', FileAccess.WRITE)
     file.store_string(JSON.stringify(nodes))
@@ -145,5 +154,45 @@ if (task === 'T-05') {
     assert.deepEqual(Object.keys(nodes).sort(), ['A','A/Nested','A/Nested/Internal','C']);
     assert.equal(call('save_editor_scene').nodes_match, true);
   });
+} else if (task === 'T-06') {
+  const snapshot = (name: string) => JSON.parse(read(name+'.json'));
+  const check = (state: any, moved: boolean) => {
+    const a = moved ? 'C/A' : 'A';
+    assert.deepEqual(state[a], ['.', 0]);
+    assert.deepEqual(state[a+'/B'], ['.', 0]);
+    assert.deepEqual(state[a+'/Nested'], ['.', 1]);
+    assert.deepEqual(state[a+'/Nested/Internal'], [a+'/Nested', 0]);
+    assert.deepEqual(state.world, [10,20]);
+    assert.deepEqual(state['UndoMe/Keep'], ['.', 0]);
+    assert.deepEqual(state.UndoMe, ['.', moved ? 1 : 2]);
+  };
+  const save = (label:string) => {
+    const receipt = call('save_editor_scene', {include_paths:true});
+    copyFileSync(join(project, 'Main.tscn'), join(run, label+'.tscn'));
+    assert.equal(receipt.nodes_match, true, JSON.stringify(receipt));
+  };
+  await editor('before', async () => {
+    check(snapshot('before'), false);
+    call('edit_scene_node', {action:'reparent', path:'A', new_parent_path:'C', keep_world_position:true, confirm:true});
+    check(await probe('moved'), true);
+    save('moved');
+    const restored = await probe('undoMove');
+    assert.equal(restored.performed, true);
+    check(restored, false);
+    save('restored');
+    const again = await probe('redoMove');
+    assert.equal(again.performed, true);
+    check(again, true);
+    save('again');
+    call('delete_scene_node', {path:'UndoMe', confirm:true});
+    assert(!('UndoMe' in await probe('deleted')));
+    const kept = await probe('undoDelete');
+    assert.equal(kept.performed, true);
+    check(kept, true);
+    save('kept');
+  });
+  await editor('reload', async () => check(snapshot('reload'), true));
+  copyFileSync(join(run, 'restored.tscn'), join(project, 'Main.tscn'));
+  await editor('reloadUndo', async () => check(snapshot('reloadUndo'), false));
 }
 console.log(task, 'passed');

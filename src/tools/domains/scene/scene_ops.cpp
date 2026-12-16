@@ -778,6 +778,41 @@ godot_autopilot::util::JsonValue reorder_scene_node_impl(const godot_autopilot::
   return r;
 }
 
+struct DetachedOwner {
+  uint64_t node_id;
+  uint64_t owner_id;
+
+  godot::Node *node() const {
+    return godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(node_id));
+  }
+
+  godot::Node *owner() const {
+    return godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(owner_id));
+  }
+};
+
+bool capture_detached_owners(godot::Node *root, godot::Node *node,
+                             godot::Node *destination,
+                             std::vector<DetachedOwner> &owners) {
+  auto *owner = node->get_owner();
+  if (owner && owner != root && !root->is_ancestor_of(owner)) {
+    if (owner != destination && !owner->is_ancestor_of(destination))
+      return false;
+    owners.push_back({node->get_instance_id(), owner->get_instance_id()});
+  }
+  for (int i = 0; i < node->get_child_count(); ++i) {
+    if (!capture_detached_owners(root, node->get_child(i), destination, owners))
+      return false;
+  }
+  return true;
+}
+
+void restore_on_undo(godot::EditorUndoRedoManager *manager,
+                     const std::vector<DetachedOwner> &owners) {
+  for (const auto &entry : owners)
+    manager->add_undo_method(entry.node(), "set_owner", entry.owner());
+}
+
 struct PackOwnerChange {
   godot::Node *node;
   godot::Node *owner;
@@ -1194,7 +1229,6 @@ godot_autopilot::util::JsonValue handle_delete(const godot_autopilot::util::Json
   std::string parent_path;
   auto *parent = node->get_parent();
   int child_index = node->get_index();
-  godot::Node *old_owner = node->get_owner();
   if (parent) {
     std::string abs_parent = util::to_std(parent->get_path());
     if (scene_root) {
@@ -1213,13 +1247,15 @@ godot_autopilot::util::JsonValue handle_delete(const godot_autopilot::util::Json
 
   auto *undo_redo = editor ? editor->get_editor_undo_redo() : nullptr;
   if (undo_redo && parent) {
+    std::vector<DetachedOwner> owners;
+    if (!capture_detached_owners(node, node, parent, owners))
+      return util::error_json("delete undo cannot restore a subtree owner");
     undo_redo->create_action(godot::String(("Delete Node " + node_name).c_str()));
     undo_redo->add_do_method(parent, godot::StringName("remove_child"), node);
     undo_redo->add_undo_method(parent, godot::StringName("add_child"), node);
     undo_redo->add_undo_method(parent, godot::StringName("move_child"), node,
                                child_index);
-    undo_redo->add_undo_method(node, godot::StringName("set_owner"),
-                               old_owner);
+    restore_on_undo(undo_redo, owners);
     undo_redo->add_undo_reference(node);
     undo_redo->commit_action();
   } else {
@@ -1407,7 +1443,9 @@ godot_autopilot::util::JsonValue handle_reparent(const godot_autopilot::util::Js
   }
 
   int old_index = node->get_index();
-  godot::Node *old_owner = node->get_owner();
+  std::vector<DetachedOwner> owners;
+  if (!capture_detached_owners(node, node, new_parent, owners))
+    return util::error_json("reparent would invalidate a subtree owner");
 
   godot::Node2D *node_2d = godot::Object::cast_to<godot::Node2D>(node);
   godot::Node3D *node_3d = godot::Object::cast_to<godot::Node3D>(node);
@@ -1443,8 +1481,8 @@ godot_autopilot::util::JsonValue handle_reparent(const godot_autopilot::util::Js
     if (transform_managed)
       undo_redo->add_do_method(node, godot::StringName("set_transform"),
                                new_local_var);
-    undo_redo->add_do_method(node, godot::StringName("set_owner"),
-                             old_owner);
+    for (const auto &entry : owners)
+      undo_redo->add_do_method(entry.node(), "set_owner", entry.owner());
     for (ReparentUndoStep step : reparent_undo_order(transform_managed)) {
       switch (step) {
         case ReparentUndoStep::kDetachFromNewParent:
@@ -1465,8 +1503,7 @@ godot_autopilot::util::JsonValue handle_reparent(const godot_autopilot::util::Js
                                      old_local_var);
           break;
         case ReparentUndoStep::kRestoreOwner:
-          undo_redo->add_undo_method(node, godot::StringName("set_owner"),
-                                     old_owner);
+          restore_on_undo(undo_redo, owners);
           break;
       }
     }
@@ -1483,7 +1520,8 @@ godot_autopilot::util::JsonValue handle_reparent(const godot_autopilot::util::Js
         node_3d->set_transform(
             static_cast<godot::Transform3D>(new_local_var));
     }
-    node->set_owner(old_owner);
+    for (const auto &entry : owners)
+      entry.node()->set_owner(entry.owner());
   }
 
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
