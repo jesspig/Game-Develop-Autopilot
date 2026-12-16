@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { generateGdextension } from '../../devtools/lib/gdextension';
 
 const [godot, task = 'T-05'] = process.argv.slice(2);
-assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05|T-06|T-07]');
-assert(['T-05','T-06','T-07'].includes(task), 'unknown task');
+assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05|T-06|T-07|T-08]');
+assert(['T-05','T-06','T-07','T-08'].includes(task), 'unknown task');
 const build = resolve('build/debug');
 const evidence = resolve('.handoff/evidence', task);
 mkdirSync(evidence, { recursive: true });
@@ -65,6 +65,24 @@ class FailedBackupLoader extends ResourceFormatLoader:
         return PackedScene.new()
 var loader = FailedBackupLoader.new()
 var last = ''
+var events = []
+var actions = 0
+func _ready():
+    if Engine.is_editor_hint() or '${task}' != 'T-08':
+        return
+    var target = Button.new()
+    target.name = 'Target'
+    target.position = Vector2(50, 40)
+    target.size = Vector2(100, 80)
+    add_child(target)
+    FileAccess.open('res://events.json', FileAccess.WRITE).store_string('[]')
+func _input(event):
+    if Engine.is_editor_hint() or not event is InputEventMouseButton:
+        return
+    if event.double_click and event.pressed:
+        actions += 1
+    events.append([event.button_index,event.position.x,event.position.y,event.pressed,event.double_click,actions])
+    FileAccess.open('res://events.json', FileAccess.WRITE).store_string(JSON.stringify(events))
 func _process(_delta):
     if not Engine.is_editor_hint() or EditorInterface.get_edited_scene_root() != self or not FileAccess.file_exists('res://command.txt'):
         return
@@ -262,5 +280,38 @@ if (task === 'T-05') {
       assert.deepEqual(restored.backup, ['Old','Node2D','Leaf',42,true,'Nested']);
     });
   }
+} else if (task === 'T-08') {
+  await editor('before', async () => {
+    call('editor_session', {action:'play_main', confirm:true});
+    try {
+      for (let i=0; i<400 && !existsSync(join(project,'events.json')); i++) await Bun.sleep(50);
+      const events = () => JSON.parse(read('events.json'));
+      assert.deepEqual(events(), []);
+      const expected = [];
+      let actions = 0;
+      for (const mode of ['queue','sequence','ui']) {
+        for (const gesture of ['single','repeat','double']) {
+          const double = gesture === 'double';
+          const click = {button_index:1, position:{x:100,y:80}, click:true, double_click:double};
+          const count = gesture === 'repeat' ? 2 : 1;
+          for (let i=0; i<count; ++i) {
+            if (mode === 'queue') call('game_input', {action:mode,type:'mouse_button',...click,confirm:true});
+            if (mode === 'sequence') call('game_input', {action:mode,inputs:[{kind:'mouse_button',at_frame:1,...click}],confirm:true});
+            if (mode === 'ui') call('click_game_ui_element', {path:'Target',button_index:1,double_click:double,confirm:true});
+            await Bun.sleep(350);
+            expected.push([1,100,80,true,false,actions],[1,100,80,false,false,actions]);
+            if (double) {
+              actions++;
+              expected.push([1,100,80,true,true,actions],[1,100,80,false,false,actions]);
+            }
+          }
+          copyFileSync(join(project,'events.json'), join(run,mode+'-'+gesture+'.json'));
+        }
+      }
+      assert.deepEqual(events(),expected);
+    } finally {
+      call('editor_scene_control',{action:'stop',confirm:true});
+    }
+  });
 }
 console.log(task, 'passed');
