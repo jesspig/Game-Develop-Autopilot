@@ -36,13 +36,15 @@ bool read_exact(platform::SocketHandle handle, char *buffer, std::size_t size,
   std::size_t done = 0;
   while (done < size) {
     const std::int64_t now = platform::clock_now_millis();
-    if (now > deadline_ms) {
+    if (now >= deadline_ms) {
       return false;
     }
     const int wait_ms =
         static_cast<int>(std::min<std::int64_t>(1000, deadline_ms - now));
     bool readable = false;
-    if (!platform::net_ok(platform::net_wait_readable(handle, wait_ms, readable))) {
+    const auto wait = platform::net_wait_readable(handle, wait_ms, readable);
+    if (wait.error == platform::NetError::kTimeout) continue;
+    if (!platform::net_ok(wait)) {
       return false;
     }
     if (!readable) {
@@ -355,11 +357,11 @@ bool DaemonConnection::open(const DaemonInfo &info, std::string &error) {
   return true;
 }
 
-bool DaemonConnection::request(const std::string &frame, int timeout_millis,
+DaemonDelivery DaemonConnection::request(const std::string &frame, int timeout_millis,
                                std::string &response, std::string &error) {
   if (!connected_) {
     error = "daemon not connected";
-    return false;
+    return DaemonDelivery::NotSent;
   }
   const std::int64_t deadline =
       platform::clock_now_millis() + (timeout_millis > 0 ? timeout_millis : 30000);
@@ -376,31 +378,29 @@ bool DaemonConnection::request(const std::string &frame, int timeout_millis,
     ok = false;
   }
   if (!ok) {
-    error = "daemon request failed";
+    error = "daemon request failed after send attempt; the result is unknown and it was not retried.";
     close();
+    return DaemonDelivery::Unknown;
   }
-  return ok;
+  return DaemonDelivery::Replied;
 }
 
 void DaemonConnection::close() {
-  if (connected_) {
+  if (handle_.value != platform::net_invalid_handle().value) {
     platform::net_close(handle_);
     connected_ = false;
   }
   handle_ = platform::net_invalid_handle();
 }
 
-bool daemon_try_request(const DaemonInfo &info, const std::string &frame,
+DaemonDelivery daemon_try_request(const DaemonInfo &info, const std::string &frame,
                         int timeout_millis, std::string &response,
                         std::string &error) {
   DaemonConnection connection;
   if (!connection.open(info, error)) {
-    return false;
+    return DaemonDelivery::NotSent;
   }
-  const bool ok = connection.request(frame, timeout_millis, response, error);
-  connection.close();
-  platform::net_shutdown();
-  return ok;
+  return connection.request(frame, timeout_millis, response, error);
 }
 
 bool daemon_request_shutdown(const DaemonInfo &info) {
