@@ -269,6 +269,45 @@ TEST_F(ArchiveTest, SkipsSymbolicLinks) {
   EXPECT_FALSE(gda::cli::platform::fs_exists(gda::cli::platform::path_join(destination, "link")));
 }
 
+TEST_F(ArchiveTest, StagingPreservesExistingBackupAndInstalledFilesOnCollision) {
+  const auto target = gda::cli::platform::path_join(root_, "plugin");
+  const auto backup = target + ".gda-backup-" + std::to_string(gda::cli::platform::process_current_pid());
+  std::string error;
+  for (const auto& directory : {target, backup}) {
+    ASSERT_TRUE(gda::cli::platform::fs_make_directories(directory, error)) << error;
+    ASSERT_TRUE(gda::cli::platform::fs_write_file(gda::cli::platform::path_join(directory, "old"), "data", error));
+  }
+  EXPECT_FALSE(extract_zip_staged(build_zip({{"new", "payload"}}), target, error));
+  EXPECT_FALSE(error.empty());
+  EXPECT_TRUE(gda::cli::platform::fs_exists(gda::cli::platform::path_join(backup, "old")));
+  EXPECT_TRUE(gda::cli::platform::fs_exists(gda::cli::platform::path_join(target, "old")));
+}
+
+TEST_F(ArchiveTest, PartialExtractionLeavesPreviousInstallationUntouched) {
+  const auto target = gda::cli::platform::path_join(root_, "plugin");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(target, error));
+  const auto old = gda::cli::platform::path_join(target, "old");
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(old, "original", error));
+  EXPECT_FALSE(extract_zip_staged(build_zip({{"one", "data"}, {"two", "data", 12}}), target, error));
+  EXPECT_FALSE(gda::cli::platform::fs_exists(gda::cli::platform::path_join(target, "one")));
+  std::string contents;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(old, contents, error));
+  EXPECT_EQ(contents, "original");
+}
+
+TEST_F(ArchiveTest, StagingRefusesToDeleteAnExistingWorkspace) {
+  const auto target = gda::cli::platform::path_join(root_, "plugin");
+  const auto stage = target + ".gda-staging-" + std::to_string(gda::cli::platform::process_current_pid());
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(stage, error));
+  const auto existing = gda::cli::platform::path_join(stage, "existing");
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(existing, "data", error));
+  EXPECT_FALSE(extract_zip_staged(build_zip({{"new", "payload"}}), target, error));
+  EXPECT_TRUE(gda::cli::platform::fs_exists(existing));
+  EXPECT_FALSE(gda::cli::platform::fs_exists(target));
+}
+
 TEST_F(ArchiveTest, StagedExtractionReplacesTheDestination) {
   const std::string destination = gda::cli::platform::path_join(root_, "plugin");
   std::string error;
