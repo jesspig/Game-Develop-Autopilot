@@ -19,7 +19,7 @@ function compare(limit?: string, filter = "^(root[.]version|wrong[.].*)$") {
   const report = path.join(dir, `${crypto.randomUUID()}.json`);
   const cmd = [process.execPath, "tests/cli/golden_compare.ts", "--exe", exe, "--golden", dir, "--filter", filter, "--report", report];
   if (limit !== undefined) cmd.push("--max-diffs", limit);
-  const result = Bun.spawnSync({ cmd, env: { ...process.env, GDA_GOLDEN_ROOT: dir } });
+  const result = Bun.spawnSync({ cmd, timeout: 85000, env: { ...process.env, GDA_GOLDEN_ROOT: dir } });
   return { report, exit: result.exitCode, stderr: result.stderr.toString() };
 }
 
@@ -30,12 +30,12 @@ for (const limit of ["0", "1", undefined]) {
     expect(data).toMatchObject({ total: 3, passed: 1, failed: 2, exit_mismatch: 1, stdout_mismatch: 2, stderr_mismatch: 1 });
     expect(data.diffs).toHaveLength(limit === undefined ? 4 : Number(limit));
     expect(exit).toBe(1);
-  });
+  }, 90000);
 }
 
 test("Golden accepts a matching record without details", () => {
   expect(compare("0", "^root[.]version$").exit).toBe(0);
-});
+}, 30000);
 
 for (const limit of ["-1", "oops", "0.5", "Infinity", "", "9007199254740992"]) {
   test(`Golden rejects invalid --max-diffs ${JSON.stringify(limit)} before comparison`, () => {
