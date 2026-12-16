@@ -7,13 +7,10 @@
 #include <string>
 #include <vector>
 
+#include "core/command_queue.hpp"
 #include "core/control/catalog_service.hpp"
 #include "util/json_value.hpp"
 #include "util/tool_outcome.hpp"
-
-namespace godot_autopilot {
-class CommandQueue;
-}
 
 namespace gda {
 namespace control {
@@ -52,7 +49,8 @@ class ToolInvoker {
 public:
   virtual ~ToolInvoker() = default;
   virtual godot_autopilot::util::JsonValue invoke(const std::string &name,
-                                                  const godot_autopilot::util::JsonValue &args) = 0;
+                                                  const godot_autopilot::util::JsonValue &args,
+                                                  godot_autopilot::CommandQueue::Execution *execution = nullptr) = 0;
 };
 
 class ToolRuntimeSetup {

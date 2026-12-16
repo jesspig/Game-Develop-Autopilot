@@ -77,7 +77,9 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
 
 InvocationResult InvocationService::cancel(const std::string &instance_id,
                                            std::int64_t generation,
-                                           const std::string &task_id) {
+                                           const std::string &task_id,
+                                           const LedgerOwner &,
+                                           const std::string &) {
   (void)instance_id;
   (void)generation;
   InvocationResult result;

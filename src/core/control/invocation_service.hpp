@@ -131,7 +131,9 @@ public:
 
   InvocationResult invoke(const InvocationRequest &request);
   InvocationResult cancel(const std::string &instance_id,
-                          std::int64_t generation, const std::string &task_id);
+                          std::int64_t generation, const std::string &task_id,
+                          const LedgerOwner &owner = {},
+                          const std::string &request_id = {});
 
   void set_clock(Clock *clock);
   void set_export_probe(ExportProbe *probe);
@@ -150,9 +152,10 @@ private:
   std::int64_t now_ms() const;
   std::string resolve_tool(const std::string &tool) const;
   InvocationResult reject(const std::string &request_id, gcp::ErrorCode code,
-                          const std::string &message);
+                          const std::string &message, const LedgerOwner &owner);
   InvocationResult dispatch_normalized(const InvocationRequest &request);
-  void finalize(InvocationResult &result, const std::string &request_id);
+  void finalize(InvocationResult &result, const std::string &request_id,
+                const LedgerOwner &owner);
 
   InvocationDeps deps_;
   RequestLedger *ledger_ = nullptr;

@@ -554,7 +554,7 @@ SubmitOutcome submit_with_budget(CommandQueue &queue, const SubmitRequest &reque
                                              queue.last_drain_age_ms(), 0);
       return out;
     }
-    submission = queue.submit_tracked(std::move(fn));
+    submission = queue.submit_tracked(std::move(fn), request.execution);
   } catch (const std::exception &ex) {
     out.error = ex.what();
     out.result = queue_unavailable_result(request.label, out.error);
@@ -705,7 +705,8 @@ godot_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
 
 godot_autopilot::util::JsonValue call_handler(const std::string &name,
                             const godot_autopilot::util::JsonValue &args,
-                            const DepthContext &depth_ctx) {
+                            const DepthContext &depth_ctx,
+                            CommandQueue::Execution *execution) {
   if (depth_ctx.depth >= tools::kMaxInvokeDepth) {
     return depth_exceeded_result(name);
   }
@@ -734,6 +735,7 @@ godot_autopilot::util::JsonValue call_handler(const std::string &name,
   }
   SubmitRequest request;
   request.label = name;
+  request.execution = execution;
   request.flags = flags;
   request.budget_ms = main_thread_wait_budget_ms(
       flags, dispatch_wait_default_ms(), dispatch_wait_health_ms(),

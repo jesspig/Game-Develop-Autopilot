@@ -54,6 +54,86 @@ class QueueDrainer {
 
 } // namespace
 
+TEST(CommandQueueTest, WaitingBatchStaysCancellableAndCountsAgainstCapacity) {
+  CommandQueue queue(2);
+  std::promise<void> entered, release;
+  auto first = queue.submit_tracked([&] {
+    entered.set_value();
+    release.get_future().wait();
+  });
+  int calls = 0;
+  auto second = queue.submit_tracked([&] { ++calls; });
+  std::thread worker([&] {
+    entered.get_future().wait();
+    EXPECT_FALSE(queue.cancel(first.id));
+    EXPECT_EQ(queue.stats().pending, 1u);
+    auto third = queue.submit([] { return 3; });
+    auto overflow = queue.submit([] {});
+    EXPECT_EQ(queue.stats().pending, 2u);
+    EXPECT_EQ(queue.stats().rejected_full, 1u);
+    EXPECT_TRUE(queue.cancel(second.id));
+    EXPECT_EQ(second.future.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+    EXPECT_EQ(queue.stats().pending, 1u);
+    release.set_value();
+  });
+  EXPECT_TRUE(queue.drain());
+  worker.join();
+  EXPECT_FALSE(queue.cancel(second.id));
+  EXPECT_NO_THROW(first.future.get());
+  ASSERT_EQ(second.future.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+  EXPECT_THROW(second.future.get(), std::runtime_error);
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(queue.stats().cancelled, 1u);
+  EXPECT_EQ(queue.stats().executed, 1u);
+  EXPECT_TRUE(queue.drain());
+  EXPECT_EQ(queue.stats().executed, 2u);
+}
+
+TEST(CommandQueueTest, CloseRejectsUnclaimedWorkBeforeRunningTaskReturns) {
+  CommandQueue queue(2);
+  std::promise<void> entered, release;
+  auto first = queue.submit([&] {
+    entered.set_value();
+    release.get_future().wait();
+  });
+  int calls = 0;
+  auto other = queue.submit([&] { ++calls; });
+  std::thread closer([&] {
+    entered.get_future().wait();
+    queue.close();
+    EXPECT_EQ(other.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+    release.set_value();
+  });
+  EXPECT_TRUE(queue.drain());
+  closer.join();
+  EXPECT_NO_THROW(first.get());
+  ASSERT_EQ(other.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+  EXPECT_THROW(other.get(), CommandQueue::Rejected);
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(queue.stats().dropped_on_close, 1u);
+}
+
+TEST(CommandQueueTest, BudgetKeepsOlderWorkAheadOfNewArrivalsWithinCapacity) {
+  CommandQueue queue(2);
+  std::string order;
+  std::future<void> third, overflow;
+  auto first = queue.submit([&] {
+    third = queue.submit([&] { order += "C"; });
+    overflow = queue.submit([&] { order += "D"; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+  });
+  auto second = queue.submit([&] { order += "B"; });
+  EXPECT_TRUE(queue.drain(1));
+  EXPECT_EQ(queue.stats().pending, 2u);
+  EXPECT_TRUE(order.empty());
+  EXPECT_TRUE(queue.drain());
+  EXPECT_EQ(order, "BC");
+  EXPECT_NO_THROW(first.get());
+  EXPECT_NO_THROW(second.get());
+  EXPECT_NO_THROW(third.get());
+  EXPECT_THROW(overflow.get(), CommandQueue::Rejected);
+}
+
 TEST(CommandQueueTest, SubmitDrainReturnsValuesInOrder) {
     CommandQueue q;
     auto f1 = q.submit([] { return 1; });
