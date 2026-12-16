@@ -121,6 +121,17 @@ TargetResult resolve_by_id(const TargetSelector& selector, const TargetContext& 
   return result;
 }
 
+bool tcp_socket_matches(const PluginInstanceRecord& record, const std::string& text) {
+  const session::Endpoint& endpoint = record.ipc.endpoint;
+  if (endpoint.kind != session::EndpointKind::kTcp) return false;
+  std::string wanted = text;
+  if (wanted.rfind("tcp ", 0) == 0) wanted = wanted.substr(4);
+  const std::string label =
+      (endpoint.host.empty() ? std::string("127.0.0.1") : endpoint.host) + ":" +
+      std::to_string(endpoint.port);
+  return wanted == label || wanted == session::endpoint_label(endpoint);
+}
+
 TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector<PluginInstanceRecord>& records,
                                std::string_view cwd) {
   TargetResult result;
@@ -129,9 +140,15 @@ TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector
                                                                 : gda::cli::platform::path_join(cwd, selector.socket_text));
   std::vector<PluginInstanceRecord> matched;
   for (const PluginInstanceRecord& record : records) {
-    if (!record.ipc.present || record.ipc.endpoint.path.empty()) continue;
-    const std::string record_path = gda::cli::platform::path_absolute(record.ipc.endpoint.path);
-    if (gda::cli::platform::path_key(record_path) != gda::cli::platform::path_key(socket_path)) continue;
+    if (!record.ipc.present) continue;
+    bool matches = false;
+    if (!record.ipc.endpoint.path.empty()) {
+      const std::string record_path = gda::cli::platform::path_absolute(record.ipc.endpoint.path);
+      matches = gda::cli::platform::path_key(record_path) == gda::cli::platform::path_key(socket_path);
+    } else {
+      matches = tcp_socket_matches(record, selector.socket_text);
+    }
+    if (!matches) continue;
     if (!socket_matches_owner(record)) continue;
     matched.push_back(record);
   }

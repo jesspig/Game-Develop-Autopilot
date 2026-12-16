@@ -115,8 +115,10 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
       }
       if (name == "args") {
         std::string error;
-        if (!model::parse_json(text, plan.call_args, error) || !plan.call_args.is_array()) {
-          result.error = "invalid JSON array for --args: " + (error.empty() ? "expected a JSON array" : error);
+        if (!model::parse_json(text, plan.call_args, error) ||
+            !(plan.call_args.is_array() || plan.call_args.is_object())) {
+          result.error =
+              "invalid JSON for --args: " + (error.empty() ? "expected a JSON array or object" : error);
           return result;
         }
         continue;

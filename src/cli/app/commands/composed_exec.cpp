@@ -1,5 +1,6 @@
 #include "app/commands/composed_exec.hpp"
 
+#include <algorithm>
 #include <chrono>
 
 #include "app/commands/helpers.hpp"
@@ -115,7 +116,11 @@ ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan) {
 
   model::JsonValue call_args = model::JsonValue::array();
   if (!plan.member.name.empty() && plan.verb != spec::Verb::kCall) {
-    call_args.push(model::JsonValue::string(plan.member.name));
+    std::string member_name = plan.member.name;
+    if (plan.verb == spec::Verb::kSet) {
+      std::replace(member_name.begin(), member_name.end(), '.', ':');
+    }
+    call_args.push(model::JsonValue::string(member_name));
   }
   if (!plan.value.is_null()) call_args.push(plan.value);
   for (const model::JsonValue& item : plan.call_args.items()) call_args.push(item);
@@ -238,10 +243,38 @@ int execute_composed(const CommandContext& context, const spec::InvocationPlan& 
                           std::string(), 2, false, true);
   }
   if (plan.confirm) invocation.args.set("confirm", model::JsonValue::boolean(true));
+  std::string args_file;
+  if (context.options->option_text("argsFileText", args_file) && !args_file.empty()) {
+    std::string content;
+    std::string read_error;
+    if (!platform::fs_read_file(args_file, content, read_error)) {
+      return report_failure(context, spec::verb_name(plan.verb),
+                            "cannot read args file: " + args_file + ": " + read_error,
+                            std::string(), 3, false, true);
+    }
+    model::JsonValue extra;
+    std::string parse_error;
+    if (!model::parse_json(content, extra, parse_error)) {
+      return report_failure(context, spec::verb_name(plan.verb),
+                            "invalid JSON in args file: " + parse_error, std::string(), 3, false, true);
+    }
+    if (extra.is_object()) {
+      for (const model::JsonValue::Member& member : extra.members()) {
+        invocation.args.set(member.first, member.second);
+      }
+    } else if (extra.is_array() && invocation.tool == "api_call") {
+      invocation.args.set("args", extra);
+    } else {
+      return report_failure(context, spec::verb_name(plan.verb),
+                            "args file must contain a JSON object (or an array for api_call verbs)",
+                            std::string(), 3, false, true);
+    }
+  }
   const NativeCall call = native_tool_call(resolution.target.endpoint, invocation.tool,
                                            encode_json_object_params(invocation.args),
                                            native_identity(resolution.target),
-                                           request_timeout_millis(*context.options), factory);
+                                           request_timeout_millis(*context.options), factory,
+                                           auth_timeout_millis(*context.options));
   if (!call.ok) {
     return report_failure(context, spec::verb_name(plan.verb), call.message, call.suggestion,
                           call.exit_code, call.request_sent, true);
@@ -260,7 +293,8 @@ int execute_composed(const CommandContext& context, const spec::InvocationPlan& 
             const std::string generation = std::to_string(pending.generation);
             params.push_back({"generation", generation, generation});
           }
-          return native_call(endpoint, "task.get", params, identity, request_timeout, factory);
+          return native_call(endpoint, "task.get", params, identity, request_timeout, factory,
+                             auth_timeout_millis(*context.options));
         },
         wait_budget, 200);
     if (waited.terminal && waited.succeeded) {
