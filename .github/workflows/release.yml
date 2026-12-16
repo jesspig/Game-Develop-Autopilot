@@ -386,8 +386,10 @@ jobs:
           name="gda-${version}-${{ matrix.asset }}"
           if [ "${{ matrix.os }}" = "windows-2022" ]; then
             powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist/gda.exe' -DestinationPath 'dist/${name}.zip' -Force"
+            bun tests/guard/verify_cli_package.ts "dist/${name}.zip" dist/gda.exe
           else
             tar -czf "dist/${name}.tar.gz" -C dist gda
+            bun tests/guard/verify_cli_package.ts "dist/${name}.tar.gz" dist/gda
             rm -f dist/gda
           fi
           ls -l dist
@@ -436,6 +438,7 @@ jobs:
           chmod +x dist/gda
           dist/gda --version
           tar -czf "dist/gda-${version}-linux-x64-musl.tar.gz" -C dist gda
+          bun tests/guard/verify_cli_package.ts "dist/gda-${version}-linux-x64-musl.tar.gz" dist/gda
           rm -f dist/gda
 
       - name: Upload CLI artifact

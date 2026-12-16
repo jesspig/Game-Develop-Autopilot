@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { writeZip } from "../../devtools/lib/zip";
 
 const root = path.resolve(import.meta.dir, "../..");
 const cmake = fs.readFileSync(path.join(root, "CMakeLists.txt"), "utf8");
@@ -15,3 +16,41 @@ for (const workflow of ["ci", "release"]) {
     for (const [, executable] of paths) expect(executable).toBe(output!);
   });
 }
+
+test("both release jobs validate the archive before uploading it", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
+  const jobs = workflow.split("- name: Upload CLI artifact");
+  expect(jobs).toHaveLength(3);
+  const check = "bun tests/guard/verify_cli_package.ts";
+  const windows = jobs[0].slice(jobs[0].lastIndexOf("Compress-Archive"), jobs[0].lastIndexOf("tar -czf"));
+  expect(windows).toContain(check + ' "dist/${name}.zip" dist/gda.exe');
+  for (const job of jobs.slice(0, 2)) {
+    const tar = job.lastIndexOf("tar -czf");
+    expect(tar).toBeGreaterThan(0);
+    expect(job.slice(tar, job.lastIndexOf("rm -f dist/gda"))).toContain(check);
+  }
+});
+
+test("archive check rejects a missing binary, a stale payload and the wrong filename", () => {
+  const work = path.join(root, ".handoff/evidence/packaging");
+  fs.mkdirSync(work, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(work, "contract-"));
+  const archive = path.join(dir, "candidate.zip");
+  const binary = path.join(dir, "gda.exe");
+  fs.writeFileSync(binary, "current");
+  function check(message: string) {
+    const result = Bun.spawnSync([process.execPath, path.join(root, "tests/guard/verify_cli_package.ts"), archive, binary]);
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr.toString()).toContain(message);
+  }
+  check("Missing CLI archive");
+  for (const [name, bytes, error] of [
+    ["gda-cpp.exe", "current", "Unexpected CLI archive contents"],
+    ["gda.exe", "stale", "CLI archive differs from build"],
+  ]) {
+    writeZip(archive, [{ name, data: Buffer.from(bytes), mtime: new Date() }]);
+    check(error);
+  }
+  fs.unlinkSync(binary);
+  check("Missing built CLI");
+});
