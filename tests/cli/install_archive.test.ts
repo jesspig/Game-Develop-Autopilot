@@ -126,6 +126,15 @@ for (const shell of shells) {
     expect(upgrade.code, upgrade.output).toBe(0);
     expect(fs.readFileSync(path.join(target, "payload"), "utf8")).toBe("new");
     expect(fs.existsSync(path.join(target, addon))).toBe(false);
+    const addons = path.dirname(target);
+    const installed = fs.readdirSync(addons, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && fs.existsSync(path.join(addons, entry.name, `${addon}.gdextension`)))
+      .map(entry => entry.name);
+    const visible = installed.filter(name => !name.startsWith(".") && !fs.existsSync(path.join(addons, name, ".gdignore")));
+    expect(visible).toEqual([addon]);
+    const backups = installed.filter(name => name !== addon);
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(addons, backups[0], "payload"), "utf8")).toBe("old");
   }, 150000);
 
   test(shell + " leaves the project untouched when plugin installation is skipped", () => {

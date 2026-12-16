@@ -400,7 +400,7 @@ if [ -n "$PROJECT" ] && [ "$NO_PLUGIN" -eq 0 ]; then
   fi
   ADDON_BACKUP=""
   if [ -d "$ADDON_TARGET" ]; then
-    ADDON_BACKUP="${ADDON_TARGET}.old-${STAGE##*.}"
+    ADDON_BACKUP="$PROJECT/addons/.game-develop-autopilot.old-$(date +%s)-${STAGE##*.}"
     mv "$ADDON_TARGET" "$ADDON_BACKUP"
   fi
   if ! mv "$STAGE/plugin" "$ADDON_TARGET"; then

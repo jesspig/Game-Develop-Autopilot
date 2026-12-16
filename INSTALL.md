@@ -441,7 +441,7 @@ curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4
 ```
 
 - The CLI binary is replaced in `~/.game-develop-autopilot/bin`.
-- The plugin is replaced in `<project>/addons/game-develop-autopilot`; the installer keeps a timestamped backup.
+- The installer replaces `<project>/addons/game-develop-autopilot` and keeps the previous version in a hidden `addons/.game-develop-autopilot.old-*` directory so Godot skips it during import. If an older installer left visible `addons/game-develop-autopilot.old-*` backups, move them outside the project before reopening it.
 - Skill books are overwritten because the script passes `--force`; the installed set contains 25 Markdown files (7 `SKILL.md` files plus 18 `.md` files under `references` or `assets`).
 - Re-read the connection record after the upgrade. The IPC endpoint is authoritative only after the editor restarts.
 

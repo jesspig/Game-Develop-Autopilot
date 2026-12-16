@@ -300,7 +300,7 @@ if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
     }
     $addonBackup = ""
     if (Test-Path -LiteralPath $addonTarget -PathType Container) {
-      $addonBackup = "$addonTarget.old-$id"
+    $addonBackup = Join-Path (Split-Path $addonTarget -Parent) ".game-develop-autopilot.old-$(Get-Date -Format yyyyMMddHHmmss)-$id"
       [IO.Directory]::Move($addonTarget, $addonBackup)
     }
     try {
