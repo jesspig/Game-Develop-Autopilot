@@ -103,10 +103,9 @@ public:
     if (found == partitions_.end()) {
       return false;
     }
-    const std::map<std::string, std::int64_t>::const_iterator record =
-        found->second.idempotent.find(request_id);
+    const auto record = found->second.idempotent.find(request_id);
     return record != found->second.idempotent.end() &&
-           now_ms - record->second < kTtlMs;
+           now_ms - record->second->first < kTtlMs;
   }
 
   bool was_written_any(const std::string &request_id,
@@ -300,13 +299,20 @@ public:
 private:
   struct Partition {
     std::map<std::string, std::int64_t> inflight;
-    std::map<std::string, std::int64_t> idempotent;
-    using ErrorOrder = std::multimap<std::int64_t, std::string>;
+    using TimeIndex = std::multimap<std::int64_t, std::string>;
+    TimeIndex writes;
+    std::map<std::string, TimeIndex::iterator> idempotent;
+
+    void drop_oldest_write() {
+      idempotent.erase(writes.begin()->second);
+      writes.erase(writes.begin());
+    }
+
     struct ErrorEntry {
       std::int64_t count = 0;
-      ErrorOrder::iterator position;
+      TimeIndex::iterator position;
     };
-    ErrorOrder order;
+    TimeIndex order;
     std::map<std::string, ErrorEntry> errors;
 
     void drop_oldest_error() {
@@ -331,9 +337,13 @@ private:
   static void store_idempotent(Partition &partition,
                                const std::string &request_id,
                                std::int64_t now_ms) {
-    partition.idempotent[request_id] = now_ms;
-    while (partition.idempotent.size() > kRequestLimit) {
-      partition.idempotent.erase(partition.idempotent.begin());
+    const auto existing = partition.idempotent.find(request_id);
+    if (existing != partition.idempotent.end()) {
+      partition.writes.erase(existing->second);
+    }
+    partition.idempotent[request_id] = partition.writes.emplace(now_ms, request_id);
+    if (partition.idempotent.size() > kRequestLimit) {
+      partition.drop_oldest_write();
     }
   }
 
@@ -348,14 +358,9 @@ private:
         ++it;
       }
     }
-    for (std::map<std::string, std::int64_t>::iterator it =
-             partition.idempotent.begin();
-         it != partition.idempotent.end();) {
-      if (now_ms - it->second >= kTtlMs) {
-        it = partition.idempotent.erase(it);
-      } else {
-        ++it;
-      }
+    while (!partition.writes.empty() &&
+           now_ms - partition.writes.begin()->first >= kTtlMs) {
+      partition.drop_oldest_write();
     }
   }
 

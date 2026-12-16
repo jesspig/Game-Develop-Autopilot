@@ -169,6 +169,20 @@ TEST(RequestLedgerTest, SubscriptionLimitAndCloseConnectionReleasesAll) {
   EXPECT_EQ(ledger.subscription_count(owner), 1u);
 }
 
+TEST(RequestLedgerTest, CapacityEvictsOldestWriteEvenWhenTimestampsTie) {
+  RequestLedger ledger;
+  const LedgerOwner owner{11, "inst-1", 1};
+  ledger.mark_written(owner, "z-oldest", 1000);
+  for (std::size_t i = 1; i < RequestLedger::kRequestLimit; ++i) {
+    ledger.mark_written(owner, "middle-" + std::to_string(i), 1000);
+  }
+  ASSERT_TRUE(ledger.register_inflight(owner, "a-newest", 1000));
+  ASSERT_TRUE(ledger.complete(owner, "a-newest", 1000));
+  EXPECT_FALSE(ledger.register_inflight(owner, "a-newest", 1000));
+  EXPECT_FALSE(ledger.was_written(owner, "z-oldest", 1000));
+  EXPECT_EQ(ledger.written_count_any(), RequestLedger::kRequestLimit);
+}
+
 TEST(RequestLedgerTest, TenThousandRequestsStayBounded) {
   RequestLedger ledger;
   const LedgerOwner owner{11, "inst-1", 1};
