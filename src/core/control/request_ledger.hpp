@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <string>
 
 namespace gda {
@@ -40,35 +41,53 @@ public:
   static constexpr std::size_t kSubscriptionLimit = 32;
   static constexpr std::int64_t kTtlMs = 300000;
 
+  enum class Admission { accepted, duplicate, full };
+
+  Admission reserve(const LedgerOwner &owner, const std::string &request_id,
+                    std::int64_t now_ms) {
+    if (request_id.empty()) {
+      return Admission::full;
+    }
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    Partition &partition = partitions_[owner];
+    prune(partition, now_ms);
+    if (partition.inflight.count(request_id) ||
+        partition.idempotent.count(request_id)) {
+      return Admission::duplicate;
+    }
+    if (partition.inflight.size() >= kRequestLimit) {
+      return Admission::full;
+    }
+    partition.inflight.emplace(request_id, now_ms);
+    return Admission::accepted;
+  }
+
   bool register_inflight(const LedgerOwner &owner,
                          const std::string &request_id,
                          std::int64_t now_ms) {
-    if (request_id.empty()) {
-      return false;
-    }
-    Partition &partition = partitions_[owner];
-    prune(partition, now_ms);
-    if (partition.inflight.size() >= kRequestLimit) {
-      return false;
-    }
-    partition.inflight[request_id] = now_ms;
-    return true;
+    return reserve(owner, request_id, now_ms) == Admission::accepted;
   }
 
   bool complete(const LedgerOwner &owner, const std::string &request_id,
-                std::int64_t now_ms) {
-    if (request_id.empty()) {
+                std::int64_t now_ms, bool written = true) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const auto found = partitions_.find(owner);
+    if (found == partitions_.end() || !found->second.inflight.erase(request_id)) {
       return false;
     }
-    Partition &partition = partitions_[owner];
-    partition.inflight.erase(request_id);
-    prune(partition, now_ms);
-    store_idempotent(partition, request_id, now_ms);
+    Partition &partition = found->second;
+    if (written) {
+      store_idempotent(partition, request_id, now_ms);
+    } else if (partition.inflight.empty() && partition.idempotent.empty() &&
+               partition.errors.empty() && partition.subscriptions.empty()) {
+      partitions_.erase(found);
+    }
     return true;
   }
 
   void mark_written(const LedgerOwner &owner, const std::string &request_id,
                     std::int64_t now_ms) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (request_id.empty()) {
       return;
     }
@@ -79,6 +98,7 @@ public:
 
   bool was_written(const LedgerOwner &owner, const std::string &request_id,
                    std::int64_t now_ms) const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     const std::map<LedgerOwner, Partition>::const_iterator found =
         partitions_.find(owner);
     if (found == partitions_.end()) {
@@ -92,6 +112,7 @@ public:
 
   bool was_written_any(const std::string &request_id,
                        std::int64_t now_ms) const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     for (std::map<LedgerOwner, Partition>::const_iterator it =
              partitions_.begin();
          it != partitions_.end(); ++it) {
@@ -104,6 +125,7 @@ public:
 
   std::int64_t record_error(const LedgerOwner &owner,
                             const std::string &request_id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     std::int64_t &counter = partitions_[owner].errors[request_id];
     ++counter;
     return counter;
@@ -111,6 +133,7 @@ public:
 
   std::int64_t consume_new_errors(const LedgerOwner &owner,
                                   const std::string &request_id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     Partition &partition = partitions_[owner];
     std::int64_t total = partition.errors[""];
     partition.errors[""] = 0;
@@ -126,6 +149,7 @@ public:
   }
 
   void clear_errors(const LedgerOwner &owner) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     const std::map<LedgerOwner, Partition>::iterator found =
         partitions_.find(owner);
     if (found != partitions_.end()) {
@@ -135,6 +159,7 @@ public:
 
   bool subscribe(const LedgerOwner &owner,
                  const LedgerSubscription &subscription) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (subscription.id.empty()) {
       return false;
     }
@@ -147,6 +172,7 @@ public:
   }
 
   bool unsubscribe(const std::string &id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     for (std::map<LedgerOwner, Partition>::iterator it = partitions_.begin();
          it != partitions_.end(); ++it) {
       const std::map<std::string, LedgerSubscription>::iterator found =
@@ -160,6 +186,7 @@ public:
   }
 
   LedgerSubscription *subscription(const std::string &id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     for (std::map<LedgerOwner, Partition>::iterator it = partitions_.begin();
          it != partitions_.end(); ++it) {
       const std::map<std::string, LedgerSubscription>::iterator found =
@@ -172,6 +199,7 @@ public:
   }
 
   const LedgerSubscription *subscription(const std::string &id) const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     for (std::map<LedgerOwner, Partition>::const_iterator it =
              partitions_.begin();
          it != partitions_.end(); ++it) {
@@ -185,18 +213,21 @@ public:
   }
 
   std::size_t inflight_count(const LedgerOwner &owner) const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     const std::map<LedgerOwner, Partition>::const_iterator found =
         partitions_.find(owner);
     return found == partitions_.end() ? 0 : found->second.inflight.size();
   }
 
   std::size_t subscription_count(const LedgerOwner &owner) const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     const std::map<LedgerOwner, Partition>::const_iterator found =
         partitions_.find(owner);
     return found == partitions_.end() ? 0 : found->second.subscriptions.size();
   }
 
   std::size_t written_count_any() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     std::size_t total = 0;
     for (std::map<LedgerOwner, Partition>::const_iterator it =
              partitions_.begin();
@@ -207,6 +238,7 @@ public:
   }
 
   std::size_t subscription_count_any() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     std::size_t total = 0;
     for (std::map<LedgerOwner, Partition>::const_iterator it =
              partitions_.begin();
@@ -216,9 +248,13 @@ public:
     return total;
   }
 
-  std::size_t partition_count() const { return partitions_.size(); }
+  std::size_t partition_count() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    return partitions_.size();
+  }
 
   std::size_t close_connection(std::uint64_t connection_id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     std::size_t removed = 0;
     for (std::map<LedgerOwner, Partition>::iterator it = partitions_.begin();
          it != partitions_.end();) {
@@ -232,7 +268,10 @@ public:
     return removed;
   }
 
-  void clear() { partitions_.clear(); }
+  void clear() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    partitions_.clear();
+  }
 
 private:
   struct Partition {
@@ -272,6 +311,7 @@ private:
     }
   }
 
+  mutable std::recursive_mutex mutex_;
   std::map<LedgerOwner, Partition> partitions_;
 };
 

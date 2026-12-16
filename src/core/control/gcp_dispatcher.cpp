@@ -459,18 +459,6 @@ LedgerOwner GcpDispatcher::ledger_owner(
 
 DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                                                const gcp::GcpEnvelope &request) {
-  const LedgerOwner owner = ledger_owner(connection_id, request);
-  if (service_.ledger().was_written(owner, request.id, wall_clock_ms())) {
-    return fail(request, gcp::ErrorCode::result_unknown,
-                "request already written; result unknown",
-                DispatchState::duplicate_rejected);
-  }
-  if (!service_.ledger().register_inflight(owner, request.id,
-                                           wall_clock_ms())) {
-    return fail(request, gcp::ErrorCode::backpressure_exceeded,
-                "request ledger capacity reached",
-                DispatchState::validation_failed);
-  }
   if (request.v != gcp::kEnvelopeVersion) {
     return fail(request, gcp::ErrorCode::unsupported_version,
                 "unsupported envelope version",
@@ -791,12 +779,24 @@ DispatchResult GcpDispatcher::handle_frame(
 
     return result;
   }
-  DispatchResult result = dispatch_request(connection_id, request);
-  result.connection_id = connection_id;
-  if (result.state == DispatchState::terminal) {
-    service_.ledger().complete(ledger_owner(connection_id, request), request.id,
-                               wall_clock_ms());
+  const LedgerOwner owner = ledger_owner(connection_id, request);
+  const auto admission =
+      service_.ledger().reserve(owner, request.id, wall_clock_ms());
+  DispatchResult result;
+  if (admission == RequestLedger::Admission::duplicate) {
+    result = fail(request, gcp::ErrorCode::result_unknown,
+                  "request already registered; result unknown",
+                  DispatchState::duplicate_rejected);
+  } else if (admission == RequestLedger::Admission::full) {
+    result = fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  "request ledger capacity reached",
+                  DispatchState::validation_failed);
+  } else {
+    result = dispatch_request(connection_id, request);
+    service_.ledger().complete(owner, request.id, wall_clock_ms(),
+                               result.state != DispatchState::validation_failed);
   }
+  result.connection_id = connection_id;
   return result;
 }
 

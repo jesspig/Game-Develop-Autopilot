@@ -221,6 +221,81 @@ TEST(GcpDispatcherTest, DeferredCallReportsPendingAndCreatesTask) {
   EXPECT_NE(body->find("task-7"), std::string::npos);
 }
 
+TEST(GcpDispatcherTest, InflightValidationFailureReleasesSameOwner) {
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const LedgerOwner owner{9, "inst-1", 0};
+  EXPECT_EQ(dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "correct", "inst-1", {})).state, DispatchState::validation_failed);
+  EXPECT_EQ(service.ledger().inflight_count(owner), 0u);
+  EXPECT_EQ(dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "correct", "inst-1", {{"tool", "scene"}})).status, gcp::Status::ok);
+  EXPECT_EQ(sink.call_count(), 1u);
+}
+
+TEST(RequestLedgerTest, ReservationCompletionCannotResurrectClosedOwner) {
+  RequestLedger ledger;
+  const LedgerOwner owner{7, "inst-1", 1};
+  ASSERT_TRUE(ledger.register_inflight(owner, "id", 1));
+  ledger.close_connection(7);
+  EXPECT_FALSE(ledger.complete(owner, "id", 2));
+  EXPECT_EQ(ledger.partition_count(), 0u);
+}
+
+TEST(GcpDispatcherTest, InflightDuplicateCannotStealReservation) {
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const LedgerOwner owner{9, "inst-1", 7};
+  const auto frame = fixture::make_request_json(
+      "call.start", "race", "inst-1", {{"tool", "scene"}, {"generation", "7"}});
+  ASSERT_TRUE(service.ledger().register_inflight(owner, "race", SystemClock().now_ms()));
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::duplicate_rejected);
+  EXPECT_EQ(service.ledger().inflight_count(owner), 1u);
+  EXPECT_EQ(sink.call_count(), 0u);
+  EXPECT_EQ(dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "race", "inst-1", {{"tool", "scene"}, {"generation", "8"}})).status,
+      gcp::Status::ok);
+  EXPECT_EQ(sink.call_count(), 1u);
+}
+
+TEST(RequestLedgerTest, ReservationExpiresWithoutDuplicateRefresh) {
+  RequestLedger ledger;
+  const LedgerOwner owner{1, "a", 2};
+  ASSERT_TRUE(ledger.register_inflight(owner, "id", 0));
+  EXPECT_FALSE(ledger.register_inflight(owner, "id", RequestLedger::kTtlMs - 1));
+  EXPECT_TRUE(ledger.register_inflight({1, "b", 2}, "id", 1));
+  ASSERT_TRUE(ledger.register_inflight(owner, "id", RequestLedger::kTtlMs));
+  ASSERT_TRUE(ledger.complete(owner, "id", RequestLedger::kTtlMs));
+  EXPECT_FALSE(ledger.register_inflight(owner, "id", 2 * RequestLedger::kTtlMs - 1));
+  EXPECT_TRUE(ledger.register_inflight(owner, "id", 2 * RequestLedger::kTtlMs));
+}
+
+TEST(GcpDispatcherTest, PendingCallReservesIdThroughCompletionPerOwner) {
+  ControlService service;
+  InvocationResult pending;
+  pending.status = gcp::Status::pending;
+  pending.task_id = "pending-job";
+  FixedSink sink(pending);
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const LedgerOwner owner{9, "inst-1", 0};
+  const auto frame = fixture::make_request_json(
+      "call.start", "retry", "inst-1", {{"tool", "scene"}});
+  ASSERT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::awaiting);
+  EXPECT_EQ(service.ledger().inflight_count(owner), 0u);
+  EXPECT_TRUE(dispatcher.was_written("retry"));
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).error, gcp::ErrorCode::result_unknown);
+  ASSERT_TRUE(service.jobs().set_result({"inst-1", 0, "pending-job"}, "done", 100));
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::duplicate_rejected);
+  EXPECT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(dispatcher.handle_frame(10, frame).state, DispatchState::awaiting);
+  dispatcher.close_connection(9);
+  EXPECT_EQ(service.ledger().partition_count(), 1u);
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::awaiting);
+  EXPECT_EQ(sink.call_count(), 3u);
+}
+
 TEST(GcpDispatcherTest, DuplicateRequestIsResultUnknownWithoutRedispatch) {
   ControlService service;
   RecordingSink sink;
