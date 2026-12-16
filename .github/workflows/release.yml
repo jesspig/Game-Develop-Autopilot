@@ -368,7 +368,7 @@ jobs:
         run: |
           set -euo pipefail
           lipo -info dist/gda
-          lipo -info dist/gda | grep -q "${{ matrix.arch }}"
+          test "$(lipo -archs dist/gda)" = "${{ matrix.arch }}"
 
       - name: Ad-hoc sign (macOS)
         if: startsWith(matrix.os, 'macos')
@@ -376,7 +376,7 @@ jobs:
         run: |
           set -euo pipefail
           codesign --force --sign - dist/gda
-          codesign -dvv dist/gda 2>&1 | head -5
+          codesign --verify --strict dist/gda
 
       - name: Package
         shell: bash
@@ -388,7 +388,7 @@ jobs:
             powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist/gda.exe' -DestinationPath 'dist/${name}.zip' -Force"
             bun tests/guard/verify_cli_package.ts "dist/${name}.zip" dist/gda.exe
           else
-            tar -czf "dist/${name}.tar.gz" -C dist gda
+            COPYFILE_DISABLE=1 tar -czf "dist/${name}.tar.gz" -C dist gda
             bun tests/guard/verify_cli_package.ts "dist/${name}.tar.gz" dist/gda
             rm -f dist/gda
           fi

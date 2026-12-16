@@ -54,3 +54,26 @@ test("archive check rejects a missing binary, a stale payload and the wrong file
   fs.unlinkSync(binary);
   check("Missing built CLI");
 });
+
+test("macOS publishes signed single-architecture binaries without AppleDouble sidecars", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
+  const cli = workflow.split("- name: Upload CLI artifact")[0];
+  for (const [asset, arch] of [["macos-arm64", "arm64"], ["macos-x64", "x86_64"]]) {
+    expect(cli).toMatch(new RegExp(`asset: ${asset}\\s+ext: ""\\s+arch: ${arch}`));
+  }
+  expect(cli).toContain('test "$(lipo -archs dist/gda)" = "${{ matrix.arch }}"');
+  const signing = cli.lastIndexOf("codesign --force --sign - dist/gda");
+  const verification = cli.lastIndexOf("codesign --verify --strict dist/gda");
+  expect(signing).toBeGreaterThan(0);
+  expect(verification).toBeGreaterThan(signing);
+  expect(cli.lastIndexOf("COPYFILE_DISABLE=1 tar -czf")).toBeGreaterThan(verification);
+});
+
+test("macOS checks both release packages and missing binaries without publishing", () => {
+  const script = fs.readFileSync(path.join(root, "tests/integration/macos_cli_package.sh"), "utf8");
+  expect(script).toContain("for arch in arm64 x86_64");
+  expect(script).toContain('-DCMAKE_OSX_ARCHITECTURES="$arch"');
+  expect(script).toContain('bun tests/guard/verify_cli_package.ts "$archive" "$binary"');
+  expect(script).toContain("Missing built CLI");
+  expect(script).toContain('codesign --verify --strict "$binary"');
+});
