@@ -681,6 +681,30 @@ TEST_F(ComposedExecLiveTest, WaitSuccessPollsTaskGetUntilSucceeded) {
   EXPECT_NE(writes.find("\"key\":\"generation\""), std::string::npos);
 }
 
+TEST_F(ComposedExecLiveTest, WaitFetchesFastTerminalResultFromPendingEnvelope) {
+  for (const auto& state : {"succeeded", "failed", "cancelled"}) {
+    ExecFakeBus bus;
+    auto accepted = pending_template();
+    accepted.replace(accepted.find("running"), 7, state);
+    const bool succeeded = std::string(state) == "succeeded";
+    auto final = succeeded ? task_succeeded_template() : task_failed_template();
+    if (std::string(state) == "cancelled") final.replace(final.find("failed"), 6, state);
+    bus.templates = {accepted, final};
+    EXPECT_EQ(run_get(bus, true), succeeded ? 0 : 1) << state;
+    EXPECT_EQ(bus.next, 2u) << state;
+    EXPECT_NE(joined_writes(bus).find("task.get"), std::string::npos);
+  }
+}
+
+TEST_F(ComposedExecLiveTest, NoWaitDoesNotFetchFastTask) {
+  ExecFakeBus bus;
+  auto accepted = pending_template();
+  accepted.replace(accepted.find("running"), 7, "failed");
+  bus.templates = {accepted};
+  EXPECT_EQ(run_get(bus, false), 0);
+  EXPECT_EQ(bus.next, 1u);
+}
+
 TEST_F(ComposedExecLiveTest, WaitFailedTaskReturnsToolFailureExit1) {
   ExecFakeBus bus;
   bus.templates = {pending_template(), task_failed_template()};
