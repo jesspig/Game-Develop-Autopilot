@@ -22,7 +22,8 @@ struct ApplyFlags {
 
 bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, std::string& error);
 int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
-                 const std::string& current_executable, std::int64_t parent_pid);
+                 const std::string& current_executable, std::int64_t parent_pid,
+                 int parent_wait_millis = 60000);
 int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::string>& removed);
 int cleanup_stale_new_files(const std::string& target);
 std::string update_result_path(const std::string& plugin_root);

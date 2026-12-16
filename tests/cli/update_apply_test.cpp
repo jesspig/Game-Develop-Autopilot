@@ -142,6 +142,24 @@ TEST_F(ApplyTest, FailedFirstInstallDoesNotReportRestoringAnAbsentBinary) {
   EXPECT_FALSE(performed->as_boolean());
 }
 
+TEST_F(ApplyTest, ParentTimeoutLeavesProcessAndTargetUntouched) {
+  using namespace gda::cli::platform;
+  ProcessLaunch request;
+  request.executable = helper_path();
+  request.arguments = {"sleep", "1500"};
+  const auto child = process_launch(request);
+  ASSERT_TRUE(child.started) << child.error;
+  const auto before = read_hex(target_);
+  const auto result = gda::cli::services::update::apply_update(flags("4.7"), plugin_root_, target_, child.pid, 50);
+  EXPECT_EQ(result, 1);
+  EXPECT_EQ(before, read_hex(target_));
+  EXPECT_TRUE(process_is_alive(child.pid));
+  int code = -1;
+  EXPECT_TRUE(process_wait_for(child.pid, 10000, code));
+  EXPECT_EQ(code, 0);
+  process_reap(child.pid);
+}
+
 TEST_F(ApplyTest, RejectsSkipVerifyAndMismatchedTargets) {
   ApplyFlags skip = flags("4.7");
   skip.skip_verify = true;
