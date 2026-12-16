@@ -348,9 +348,9 @@ jobs:
           cmake --build build/release --target gda_cli
           version="$(tr -d ' \t\r\n' < VERSION)"
           mkdir -p dist
-          candidate="build/release/gda-cpp${GDA_EXT}"
+          candidate="build/release/gda${GDA_EXT}"
           if [[ ! -f "${candidate}" ]]; then
-            candidate="build/release/Release/gda-cpp${GDA_EXT}"
+            candidate="build/release/Release/gda${GDA_EXT}"
           fi
           cp "${candidate}" "dist/gda${GDA_EXT}"
           chmod +x "dist/gda${GDA_EXT}" 2>/dev/null || true
@@ -432,7 +432,7 @@ jobs:
           cmake --build build/release --target gda_cli
           version="$(tr -d ' \t\r\n' < VERSION)"
           mkdir -p dist
-          cp build/release/gda-cpp dist/gda
+          cp build/release/gda dist/gda
           chmod +x dist/gda
           dist/gda --version
           tar -czf "dist/gda-${version}-linux-x64-musl.tar.gz" -C dist gda

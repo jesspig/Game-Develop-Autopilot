@@ -349,7 +349,7 @@ jobs:
         run: bun tests/guard/test_inventory_guard.ts --preset debug
 
       - name: CLI golden compare
-        run: bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp
+        run: bun tests/cli/golden_compare.ts
 
       - name: sccache stats
         if: always()
@@ -459,7 +459,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          exe="build/debug/gda-cpp"
+          exe="build/debug/gda"
           case "${{ matrix.os }}" in windows*) exe="${exe}.exe";; esac
           "${exe}" --version
           "${exe}" driver describe --backend godot > /dev/null
