@@ -6,6 +6,7 @@
 #include "app/commands/helpers.hpp"
 #include "app/commands/context.hpp"
 #include "app/output.hpp"
+#include "model/exit_codes.hpp"
 #include "model/json_parse.hpp"
 #include "platform/platform.hpp"
 
@@ -42,6 +43,13 @@ ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan) {
   ApiInvocation out;
   out.tool = "api_call";
   model::JsonValue args = model::JsonValue::object();
+  if (plan.verb == spec::Verb::kCall && plan.ref.dimension == "process") {
+    out.tool = plan.ref.value;
+    if (plan.call_args.is_object()) args = plan.call_args;
+    if (plan.confirm) args.set("confirm", model::JsonValue::boolean(true));
+    out.args = std::move(args);
+    return out;
+  }
   if (plan.verb == spec::Verb::kList) {
     out.tool = "api_list";
     args.set("locator", model::JsonValue::string(locator_for(plan)));
@@ -155,9 +163,11 @@ bool task_state_is_terminal(std::string_view state) {
 }
 
 bool task_poll_outcome(const model::JsonValue& poll_result, std::string& state,
-                       model::JsonValue& payload, std::string& error_message) {
+                       model::JsonValue& payload, std::string& error_message,
+                       int* error_code) {
   state.clear();
   error_message.clear();
+  if (error_code != nullptr) *error_code = 0;
   if (!poll_result.is_object()) return false;
   const model::JsonValue* state_value = poll_result.find("state");
   if (state_value == nullptr || !state_value->is_string()) return false;
@@ -183,6 +193,10 @@ bool task_poll_outcome(const model::JsonValue& poll_result, std::string& state,
     return true;
   }
   if (task_state_is_terminal(state)) {
+    if (error_code != nullptr) {
+      const model::JsonValue* code = poll_result.find("error");
+      if (code != nullptr && code->is_number()) *error_code = static_cast<int>(code->as_number());
+    }
     const model::JsonValue* message = poll_result.find("error_message");
     std::string raw = message != nullptr && message->is_string() ? message->as_string() : std::string();
     error_message = raw;
@@ -213,13 +227,15 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
       std::string state;
       model::JsonValue payload;
       std::string error_message;
-      const bool succeeded = task_poll_outcome(call.result, state, payload, error_message);
+      int error_code = 0;
+      const bool succeeded = task_poll_outcome(call.result, state, payload, error_message, &error_code);
       outcome.state = state;
       if (task_state_is_terminal(state)) {
         outcome.terminal = true;
         outcome.succeeded = succeeded;
         outcome.payload = payload;
         outcome.error_message = error_message;
+        outcome.error_code = error_code;
         return outcome;
       }
     }
@@ -242,7 +258,6 @@ int execute_composed(const CommandContext& context, const spec::InvocationPlan& 
                           "no native IPC endpoint is available; pass --socket or --id.",
                           std::string(), 2, false, true);
   }
-  if (plan.confirm) invocation.args.set("confirm", model::JsonValue::boolean(true));
   std::string args_file;
   if (context.options->option_text("argsFileText", args_file) && !args_file.empty()) {
     std::string content;
@@ -270,6 +285,7 @@ int execute_composed(const CommandContext& context, const spec::InvocationPlan& 
                             std::string(), 3, false, true);
     }
   }
+  if (plan.confirm) invocation.args.set("confirm", model::JsonValue::boolean(true));
   const NativeCall call = native_tool_call(resolution.target.endpoint, invocation.tool,
                                            encode_json_object_params(invocation.args),
                                            native_identity(resolution.target),
@@ -302,8 +318,10 @@ int execute_composed(const CommandContext& context, const spec::InvocationPlan& 
       return 0;
     }
     if (waited.terminal) {
+      const int exit_code =
+          model::exit_value(model::exit_code_for_gcp_error(waited.error_code));
       return report_failure(context, spec::verb_name(plan.verb), waited.error_message,
-                            std::string(), 2, true, true);
+                            std::string(), exit_code, true, true);
     }
   }
   write_payload(context, call.result, spec::verb_name(plan.verb), true);

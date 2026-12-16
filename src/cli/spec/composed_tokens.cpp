@@ -170,6 +170,12 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
     result.suggestion = "specify --scene, --resource, --class or another ref dimension";
     return result;
   }
+  if (plan.verb == Verb::kCall && plan.ref.dimension == "process" &&
+      !plan.call_args.is_null() && !plan.call_args.is_object()) {
+    result.error = "invalid JSON for --args: process tool calls require a JSON object";
+    result.suggestion = "pass a JSON object with the tool's flat arguments";
+    return result;
+  }
   const std::string effective_backend = plan.backend.empty() ? std::string(backends::kDefaultBackend) : plan.backend;
   const backends::BackendSpec* backend = backends::find_backend(effective_backend);
   if (backend == nullptr) { result.error = "unknown backend: " + effective_backend; return result; }
