@@ -69,6 +69,7 @@ struct SubmitRequest {
   uint32_t flags = 0;
   bool tool_error_result = false;
   bool check_inline_budget = false;
+  CommandQueue::Execution *execution = nullptr;
 };
 
 struct SubmitOutcome {
@@ -135,7 +136,8 @@ private:
 
 godot_autopilot::util::JsonValue call_handler(const std::string &name,
                             const godot_autopilot::util::JsonValue &args,
-                            const DepthContext &depth_ctx = {});
+                            const DepthContext &depth_ctx = {},
+                            CommandQueue::Execution *execution = nullptr);
 
 godot_autopilot::util::ToolOutcome call_handler_outcome(
     const std::string &name, const godot_autopilot::util::JsonValue &args,

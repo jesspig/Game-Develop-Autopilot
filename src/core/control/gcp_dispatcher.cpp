@@ -594,12 +594,18 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
         service_.jobs().create(invocation.instance_id, invocation.generation,
                                outcome.task_id, 0, now);
       }
-      service_.jobs().advance(key, gcp::TaskState::running, now);
+      auto state = gcp::TaskState::running;
+      if (!service_.jobs().advance(key, state, now)) {
+        const auto current = service_.jobs().get(key);
+        if (current) {
+          state = current->state;
+        }
+      }
       JsonValue pending(JsonValue::object_tag);
       pending["task_id"] = JsonValue(outcome.task_id);
       pending["instance_id"] = JsonValue(invocation.instance_id);
       pending["generation"] = JsonValue(invocation.generation);
-      pending["state"] = JsonValue(gcp::to_string(gcp::TaskState::running));
+      pending["state"] = JsonValue(gcp::to_string(state));
       DispatchResult result =
           complete(request, gcp::Status::pending, pending.Dump(),
                    gcp::ErrorCode::none, std::string(), outcome.task_id);

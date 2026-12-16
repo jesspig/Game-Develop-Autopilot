@@ -168,12 +168,13 @@ TEST(ControlInvocationTest, CancelAndErrorWatermark) {
   jobs.create("inst-1", 1, "task-9", 0, 1000);
   const InvocationResult cancelled =
       service.cancel("inst-1", 1, "task-9");
-  EXPECT_EQ(cancelled.status, gcp::Status::ok);
+  EXPECT_EQ(cancelled.status, gcp::Status::error);
+  EXPECT_EQ(cancelled.error, gcp::ErrorCode::result_unknown);
   const std::optional<TaskRecord> record =
       jobs.get(TaskKey{"inst-1", 1, "task-9"});
   ASSERT_TRUE(record.has_value());
-  EXPECT_EQ(record->state, gcp::TaskState::cancelling);
-  EXPECT_EQ(record->cancel_stage, gcp::CancelStage::requested);
+  EXPECT_EQ(record->state, gcp::TaskState::pending);
+  EXPECT_TRUE(jobs.set_result(record->key, "done", 1001));
 }
 TEST(ControlInvocationTest, ErrorCountsLiveInLedgerAndClearOnDisconnect) {
   RequestLedger ledger;

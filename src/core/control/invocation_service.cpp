@@ -182,20 +182,19 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
     return reject(id, gcp::ErrorCode::task_not_found, "no job service", owner);
   }
   const TaskKey key{instance_id, generation, task_id};
-  const std::int64_t now = now_ms();
-  if (!deps_.jobs->request_cancel(key, now)) {
-    const TaskKey deferred_key{kDeferredTaskOwner, 0, task_id};
-    if (!deps_.jobs->exists(deferred_key) ||
-        !deps_.jobs->request_cancel(deferred_key, now)) {
-      return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
-    }
+  if (!deps_.jobs->exists(key) &&
+      !deps_.jobs->exists({kDeferredTaskOwner, 0, task_id})) {
+    return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
   }
-  InvocationResult result;
-  result.status = gcp::Status::ok;
-  result.task_id = task_id;
-  result.payload = "cancelling";
-  finalize(result, id, owner);
-  return result;
+  if (deps_.jobs->stop_execution(key, now_ms())) {
+    InvocationResult result;
+    result.task_id = task_id;
+    result.payload = "cancelled";
+    finalize(result, id, owner);
+    return result;
+  }
+  return reject(id, gcp::ErrorCode::result_unknown,
+                "task cannot be stopped; query the original result", owner);
 }
 
 } // namespace control

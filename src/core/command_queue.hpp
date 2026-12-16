@@ -19,6 +19,12 @@ namespace godot_autopilot {
 
 class CommandQueue {
  public:
+  class Execution {
+    friend class CommandQueue;
+    uint64_t id_ = 0;
+    bool stopped_ = false;
+  };
+
   class Rejected : public std::runtime_error {
   public:
     explicit Rejected(const char *message) : std::runtime_error(message) {}
@@ -96,13 +102,21 @@ class CommandQueue {
             .count());
   }
 
-  bool enqueue(std::unique_ptr<TaskBase> task, uint64_t *assigned_id = nullptr) {
+  bool enqueue(std::unique_ptr<TaskBase> task, uint64_t *assigned_id = nullptr,
+               Execution *execution = nullptr) {
     const auto lock_start = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_);
     lock_wait_ns_.fetch_add(elapsed_ns(lock_start), std::memory_order_relaxed);
     task->task_id = next_task_id_++;
     if (assigned_id != nullptr) {
       *assigned_id = task->task_id;
+    }
+    if (execution != nullptr) {
+      if (execution->stopped_) {
+        task->reject(std::make_exception_ptr(std::runtime_error(kTaskCancelledMessage)));
+        return false;
+      }
+      execution->id_ = task->task_id;
     }
     task->enqueued_ns = now_ns();
     if (closed_) {
@@ -237,12 +251,29 @@ class CommandQueue {
   }
 
   template <typename Fn>
-  auto submit_tracked(Fn &&fn) -> TrackedSubmission<std::invoke_result_t<Fn>> {
+  auto submit_tracked(Fn &&fn, Execution *execution = nullptr)
+      -> TrackedSubmission<std::invoke_result_t<Fn>> {
     auto task = std::make_unique<Task<Fn>>(std::forward<Fn>(fn));
     TrackedSubmission<std::invoke_result_t<Fn>> out;
     out.future = task->promise.get_future();
-    enqueue(std::move(task), &out.id);
+    enqueue(std::move(task), &out.id, execution);
     return out;
+  }
+
+  bool cancel(Execution &execution) {
+    uint64_t id;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (execution.stopped_) {
+        return false;
+      }
+      id = execution.id_;
+      if (!id) {
+        execution.stopped_ = true;
+        return true;
+      }
+    }
+    return cancel(id);
   }
 
   bool cancel(uint64_t id) {
