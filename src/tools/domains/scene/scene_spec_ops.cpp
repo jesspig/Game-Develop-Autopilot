@@ -1115,8 +1115,9 @@ godot_autopilot::util::JsonValue handle_spawn_bundle(const godot_autopilot::util
     if (want_owner) {
       if (!bundle_node->get_owner() && scene_root_now)
         bundle_node->set_owner(scene_root_now);
-    } else if (bundle_node->get_owner()) {
+    } else {
       bundle_node->set_owner(nullptr);
+      bundle_node->add_to_group("_gda_temporary");
     }
   }
   scene_dirty_tracker::mark_scene_modified();

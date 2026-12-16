@@ -152,7 +152,8 @@ void dispatch_input_event(godot::Input *input, int type_code,
                           const godot::Key &key, int64_t button_index,
                           const godot::Vector2 &position, bool has_position,
                           bool pressed, const godot::StringName &action,
-                          bool mode_api, bool flush, float factor = 1.0f) {
+                          bool mode_api, bool flush, float factor = 1.0f,
+                          bool double_click = false) {
   if (type_code == 0) {
     godot::Ref<godot::InputEventKey> ev;
     ev.instantiate();
@@ -166,6 +167,7 @@ void dispatch_input_event(godot::Input *input, int type_code,
     ev->set_pressed(pressed);
     ev->set_button_index(static_cast<godot::MouseButton>(button_index));
     ev->set_factor(factor);
+    ev->set_double_click(double_click);
     if (has_position) {
       ev->set_position(position);
       ev->set_global_position(position);
@@ -364,7 +366,7 @@ public:
       pressed_twice_ = true;
       dispatch_input_event(input, 1, godot::KEY_NONE, button_index_, position_,
                            has_position_, true, godot::StringName(), false,
-                           true);
+                           true, 1.0f, true);
     }
     if (pressed_twice_ && elapsed >= 6) {
       dispatch_input_event(input, 1, godot::KEY_NONE, button_index_, position_,
@@ -619,8 +621,6 @@ std::string inject_step(const JV &step, int64_t request_id) {
         double_click = double_p->GetBool();
     }
     if (click || double_click) {
-      dispatch_input_event(input, 1, key, button_index, pos, has_pos, false,
-                           godot::StringName(), false, true);
       dispatch_input_event(input, 1, key, button_index, pos, has_pos, true,
                            godot::StringName(), false, true);
       schedule_click(button_index, pos, has_pos, double_click ? 2 : 1);
@@ -872,6 +872,20 @@ private:
 };
 
 } // namespace
+
+JV dispatch_ui_click(int64_t button_index, const godot::Vector2 &position,
+                     bool double_click) {
+  auto *input = godot::Input::get_singleton();
+  if (!input)
+    return error_result("Input singleton unavailable");
+  for (int round = 0; round < (double_click ? 2 : 1); ++round) {
+    dispatch_input_event(input, 1, godot::KEY_NONE, button_index, position,
+                         true, true, godot::StringName(), false, true, 1.0f, round == 1);
+    dispatch_input_event(input, 1, godot::KEY_NONE, button_index, position,
+                         true, false, godot::StringName(), false, true);
+  }
+  return JV(JV::object_tag);
+}
 
 JV op_input(const JV &params, int64_t request_id) {
   (void)request_id;
