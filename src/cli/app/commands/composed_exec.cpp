@@ -140,7 +140,7 @@ ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan) {
   return out;
 }
 
-bool pending_task_from_result(const model::JsonValue& result, PendingTask& out) {
+bool pending_task_from_result(const model::JsonValue& result, PendingTask& out, bool pending_envelope) {
   out = PendingTask();
   if (!result.is_object()) return false;
   const model::JsonValue* state = result.find("state");
@@ -149,7 +149,7 @@ bool pending_task_from_result(const model::JsonValue& result, PendingTask& out) 
       task_id->as_string().empty()) {
     return false;
   }
-  if (state->as_string() != "running" && state->as_string() != "pending") return false;
+  if (!pending_envelope && state->as_string() != "running" && state->as_string() != "pending") return false;
   out.task_id = task_id->as_string();
   const model::JsonValue* generation = result.find("generation");
   if (generation != nullptr && generation->is_number()) {
@@ -297,7 +297,7 @@ int execute_composed(const CommandContext& context, const spec::InvocationPlan& 
   }
   const int wait_budget = wait_timeout_millis(*context.options);
   PendingTask pending;
-  if (wait_budget > 0 && pending_task_from_result(call.result, pending)) {
+  if (wait_budget > 0 && pending_task_from_result(call.result, pending, call.pending)) {
     const services::session::Endpoint endpoint = resolution.target.endpoint;
     const std::string identity = native_identity(resolution.target);
     const int request_timeout = request_timeout_millis(*context.options);

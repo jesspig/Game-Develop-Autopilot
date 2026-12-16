@@ -20,6 +20,7 @@ struct NativeCall {
   std::string suggestion;
   bool request_sent = false;
   model::JsonValue result;
+  bool pending = false;
 };
 
 using ChannelFactory = std::function<std::unique_ptr<services::session::Channel>(

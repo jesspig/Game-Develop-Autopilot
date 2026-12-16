@@ -139,6 +139,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   }
   call.ok = true;
   call.exit_code = 0;
+  call.pending = response.status == "pending";
   call.result = std::move(result);
   return call;
 }
