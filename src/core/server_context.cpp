@@ -453,8 +453,8 @@ bool ServerContext::start() {
     };
 
     ipc_transport::ipc_transport_instance().set_line_handler(
-        [this, &queue_protocol_error](std::uint64_t connection_id,
-                                      const std::string &line) {
+        [this, queue_protocol_error](std::uint64_t connection_id,
+                                     const std::string &line) {
           auto &ipc = ipc_transport::ipc_transport_instance();
           JsonValue doc;
           try {
