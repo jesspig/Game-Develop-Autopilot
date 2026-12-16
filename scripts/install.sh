@@ -64,6 +64,21 @@ run() {
   fi
 }
 
+extract_zip() {
+  local archive="$1" dest="$2" winroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  if command -v unzip >/dev/null 2>&1; then
+    run unzip -q -o "$archive" -d "$dest"
+  elif command -v bsdtar >/dev/null 2>&1; then
+    run bsdtar -xf "$archive" -C "$dest"
+  elif [ -n "$winroot" ] && command -v cygpath >/dev/null 2>&1 && [ -x "$(cygpath -u "$winroot")/System32/tar.exe" ]; then
+    run "$(cygpath -u "$winroot")/System32/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$dest")"
+  elif tar --version 2>/dev/null | grep -qi bsdtar; then
+    run tar -xf "$archive" -C "$dest"
+  else
+    fail "cannot extract ${archive##*/}: install unzip or bsdtar and retry"
+  fi
+}
+
 resolve_latest() {
   local tag
   tag="$(curl -fsSL --connect-timeout 15 \
@@ -298,13 +313,7 @@ UNPACK="${CACHE_DIR}/unpacked"
 run rm -rf "$UNPACK"
 run mkdir -p "$UNPACK"
 if [ "$EXT" = "zip" ]; then
-  if command -v unzip >/dev/null 2>&1; then
-    run unzip -q -o "$CACHE_DIR/$ASSET" -d "$UNPACK"
-  elif command -v bsdtar >/dev/null 2>&1; then
-    run bsdtar -xf "$CACHE_DIR/$ASSET" -C "$UNPACK"
-  else
-    fail "cannot extract $ASSET: unzip or bsdtar is required; install unzip and retry"
-  fi
+  extract_zip "$CACHE_DIR/$ASSET" "$UNPACK"
 else
   run tar -xzf "$CACHE_DIR/$ASSET" -C "$UNPACK"
 fi
@@ -380,13 +389,7 @@ if [ -n "$PROJECT" ] && [ "$NO_PLUGIN" -eq 0 ]; then
   PLUGIN_UNPACK="$CACHE_DIR/addons-unpacked"
   run rm -rf "$PLUGIN_UNPACK"
   run mkdir -p "$PLUGIN_UNPACK"
-  if command -v unzip >/dev/null 2>&1; then
-    run unzip -q -o "$PLUGIN_ZIP" -d "$PLUGIN_UNPACK"
-  elif command -v bsdtar >/dev/null 2>&1; then
-    run bsdtar -xf "$PLUGIN_ZIP" -C "$PLUGIN_UNPACK"
-  else
-    run tar -xf "$PLUGIN_ZIP" -C "$PLUGIN_UNPACK"
-  fi
+  extract_zip "$PLUGIN_ZIP" "$PLUGIN_UNPACK"
   ADDON_SOURCE="$PLUGIN_UNPACK/addons/game-develop-autopilot"
   if [ ! -f "$ADDON_SOURCE/game-develop-autopilot.gdextension" ]; then
     fail "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
