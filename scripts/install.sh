@@ -327,14 +327,15 @@ BACKUP=""
 run cp "$BIN" "$TMP"
 run chmod +x "$TMP"
 if [ -f "$TARGET" ]; then
-  BACKUP="${TARGET}.old-$(date +%s)"
+  BACKUP="${TARGET}.old-$(date +%s)-$$"
   run mv "$TARGET" "$BACKUP"
 fi
 if ! mv "$TMP" "$TARGET"; then
-  if [ -n "$BACKUP" ] && [ -f "$BACKUP" ]; then
-    mv "$BACKUP" "$TARGET" || true
-  fi
   rm -f "$TMP"
+  [ -n "$BACKUP" ] || fail "failed to install new binary; no previous installation"
+  if ! mv "$BACKUP" "$TARGET"; then
+    fail "failed to install new binary; restore failed, backup retained at $BACKUP"
+  fi
   fail "failed to install new binary; previous version was restored"
 fi
 
@@ -390,18 +391,27 @@ if [ -n "$PROJECT" ] && [ "$NO_PLUGIN" -eq 0 ]; then
   if [ ! -f "$ADDON_SOURCE/game-develop-autopilot.gdextension" ]; then
     fail "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
   fi
+  run mkdir -p "$PROJECT/addons"
   ADDON_TARGET="$PROJECT/addons/game-develop-autopilot"
+  STAGE="$(mktemp -d "$PROJECT/addons/.gda-install.XXXXXXXX")"
+  if ! cp -R "$ADDON_SOURCE" "$STAGE/plugin" || [ ! -f "$STAGE/plugin/game-develop-autopilot.gdextension" ]; then
+    rm -rf "$STAGE"
+    fail "failed to stage plugin; target unchanged"
+  fi
   ADDON_BACKUP=""
   if [ -d "$ADDON_TARGET" ]; then
-    ADDON_BACKUP="${ADDON_TARGET}.old-$(date +%s)"
-    run mv "$ADDON_TARGET" "$ADDON_BACKUP"
+    ADDON_BACKUP="${ADDON_TARGET}.old-${STAGE##*.}"
+    mv "$ADDON_TARGET" "$ADDON_BACKUP"
   fi
-  if ! cp -R "$ADDON_SOURCE" "$ADDON_TARGET"; then
-    if [ -n "$ADDON_BACKUP" ] && [ -d "$ADDON_BACKUP" ]; then
-      mv "$ADDON_BACKUP" "$ADDON_TARGET" || true
+  if ! mv "$STAGE/plugin" "$ADDON_TARGET"; then
+    rm -rf "$STAGE"
+    [ -n "$ADDON_BACKUP" ] || fail "failed to install plugin; no previous installation"
+    if [ -e "$ADDON_TARGET" ] || ! mv "$ADDON_BACKUP" "$ADDON_TARGET"; then
+      fail "failed to install plugin; restore failed, backup retained at $ADDON_BACKUP"
     fi
     fail "failed to install plugin; previous version was restored"
   fi
+  rmdir "$STAGE"
   printf 'installed plugin to %s\n' "$ADDON_TARGET"
 elif [ -n "$PROJECT" ]; then
   printf 'plugin: skipped (--no-plugin)\n'
