@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <thread>
@@ -11,6 +12,7 @@
 #include "model/envelope.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
+#include "platform/lock.hpp"
 #include "platform/net.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
@@ -114,6 +116,23 @@ std::string cli_home_for_daemon(const std::string &plugin_root) {
   }
   return platform::path_join(plugin_root, "cli");
 }
+
+class DaemonInfoLock {
+ public:
+  explicit DaemonInfoLock(const std::string &path) : path_(path + ".lock") {
+    acquired = platform::lock_acquire(path_, platform::kLockDefaultTimeoutMillis,
+                                      platform::kLockDefaultStaleMillis).outcome == platform::LockOutcome::Acquired;
+  }
+  ~DaemonInfoLock() {
+    if (acquired) platform::lock_release(path_);
+  }
+  DaemonInfoLock(const DaemonInfoLock &) = delete;
+  DaemonInfoLock &operator=(const DaemonInfoLock &) = delete;
+  bool acquired;
+
+ private:
+  std::string path_;
+};
 
 std::string daemon_info_text(const DaemonInfo &info) {
   model::JsonValue doc = model::JsonValue::object();
@@ -302,27 +321,44 @@ bool daemon_load_info(const std::string &path, DaemonInfo &out) {
       !instance_id->is_string()) {
     return false;
   }
-  out.port = static_cast<std::uint16_t>(port->as_number());
+  const double port_number = port->as_number();
+  const double process_id = pid->as_number();
+#ifdef _WIN32
+  constexpr double max_pid = UINT32_MAX;
+#else
+  constexpr double max_pid = INT32_MAX;
+#endif
+  if (!(port_number >= 1 && port_number <= UINT16_MAX && std::trunc(port_number) == port_number &&
+        process_id >= 1 && process_id <= max_pid && std::trunc(process_id) == process_id) ||
+      token->as_string().empty() || token->as_string().find_first_of("\r\n") != std::string::npos) {
+    return false;
+  }
+  out.port = static_cast<std::uint16_t>(port_number);
   out.token = token->as_string();
-  out.pid = static_cast<std::int64_t>(pid->as_number());
+  out.pid = static_cast<std::int64_t>(process_id);
   out.instance_id = instance_id->as_string();
-  return out.port != 0 && !out.token.empty() && out.pid > 0;
+  return true;
 }
 
 bool daemon_store_info(const std::string &path, const DaemonInfo &info) {
+  const DaemonInfoLock lock(path);
+  if (!lock.acquired) return false;
   std::string error;
-  const std::string dir = platform::path_parent(path);
-  if (!dir.empty()) {
-    platform::fs_make_directories(dir, error);
-  }
-  return platform::fs_write_file(path, daemon_info_text(info), error);
+  const auto temp = path + "." + std::to_string(platform::process_current_pid()) + ".tmp";
+  if (!platform::fs_write_file(temp, daemon_info_text(info), error)) return false;
+  if (platform::fs_replace_file(temp, path, error)) return true;
+  platform::fs_remove_file(temp, error);
+  return false;
 }
 
-bool daemon_clear_info(const std::string &path, std::int64_t expected_pid) {
+bool daemon_clear_info(const std::string &path, const DaemonInfo &expected) {
+  const DaemonInfoLock lock(path);
+  if (!lock.acquired) return false;
   DaemonInfo current;
-  if (expected_pid > 0 && daemon_load_info(path, current) &&
-      current.pid != expected_pid) {
-    return false;
+  if (!daemon_load_info(path, current)) return !platform::fs_exists(path);
+  if (current.pid != expected.pid || current.port != expected.port ||
+      current.token != expected.token || current.instance_id != expected.instance_id) {
+    return true;
   }
   std::string error;
   return platform::fs_remove_file(path, error);
@@ -420,7 +456,7 @@ bool daemon_request_shutdown(const DaemonInfo &info) {
   }
   std::string reply;
   if (ok) {
-    read_line(handle, reply, deadline);
+    ok = read_line(handle, reply, deadline) && reply == "ok";
   }
   platform::net_close(handle);
   platform::net_shutdown();
@@ -481,11 +517,11 @@ int daemon_run_for_target(const target::ResolvedTarget &target,
     platform::net_close(conn);
     last_activity = platform::clock_now_millis();
   }
-  daemon_clear_info(info_path, info.pid);
+  const bool cleared = daemon_clear_info(info_path, info);
   session.close();
   platform::net_close(listener);
   platform::net_shutdown();
-  return 0;
+  return cleared ? 0 : daemon_fail("could not clear daemon record");
 }
 
 int daemon_main_command(const std::vector<std::string> &args) {
@@ -511,19 +547,23 @@ int daemon_main_command(const std::vector<std::string> &args) {
   if (mode == "--gda-daemon-stop") {
     DaemonInfo info;
     if (!daemon_load_info(info_path, info)) {
+      if (platform::fs_exists(info_path)) return daemon_fail("invalid or unreadable daemon record");
       print_daemon_envelope("daemon.stop", info, false);
       return 0;
     }
     const bool was_alive = daemon_is_alive(info);
     if (was_alive) {
       if (!daemon_request_shutdown(info)) {
-        platform::process_terminate(info.pid, false);
+        return daemon_fail("daemon shutdown was not acknowledged; refusing to terminate by PID");
       }
       for (int i = 0; i < 30 && daemon_is_alive(info); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
       }
+      if (daemon_is_alive(info)) {
+        return daemon_fail("daemon acknowledged shutdown but did not exit before the timeout");
+      }
     }
-    daemon_clear_info(info_path, info.pid);
+    if (!daemon_clear_info(info_path, info)) return daemon_fail("could not clear daemon record");
     print_daemon_envelope("daemon.stop", info, false);
     return 0;
   }

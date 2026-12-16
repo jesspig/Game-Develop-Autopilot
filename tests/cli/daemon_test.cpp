@@ -145,4 +145,93 @@ TEST_F(DaemonTest, RejectedHandshake) { check_forwarding("reject"); }
 TEST_F(DaemonTest, ReplyWithinRequestDeadline) { check_forwarding("slow"); }
 TEST_F(DaemonTest, NormalReply) { check_forwarding("reply"); }
 
+class DaemonStop : public DaemonTest {
+ protected:
+  void check_stop(const std::string& mode) {
+    std::string executable;
+    ASSERT_TRUE(process_executable_path(executable));
+    ProcessLaunch launch;
+    launch.executable = path_join(path_parent(executable),
+                                  path_separator() == '/' ? "gda_cli_process_helper" : "gda_cli_process_helper.exe");
+    const bool exits = mode == "exit" || mode == "replace";
+    launch.arguments = {"sleep", exits ? "1000" : (mode == "timeout" ? "5000" : "2000")};
+    const auto child = process_launch(launch);
+    ASSERT_TRUE(child.started) << child.error;
+    info.pid = child.pid;
+    const auto path = daemon_info_path(home);
+    ASSERT_TRUE(daemon_store_info(path, info));
+    ASSERT_EQ(daemon_default_info_path(), path);
+    ASSERT_TRUE(process_is_alive(child.pid));
+    std::string command;
+    std::thread server([&] {
+      SocketHandle peer = net_invalid_handle();
+      ASSERT_TRUE(net_ok(net_accept(listener, 3000, peer)));
+      EXPECT_EQ(receive(peer), info.token);
+      if (mode == "reuse") {
+        EXPECT_TRUE(net_ok(net_send_all(peer, "denied\n")));
+      } else {
+        ASSERT_TRUE(net_ok(net_send_all(peer, "ok\n")));
+        command = receive(peer);
+        EXPECT_EQ(command, "Q");
+        if (mode == "replace") {
+          auto next = info;
+          next.token += "-new";
+          EXPECT_TRUE(daemon_store_info(path, next));
+        }
+        EXPECT_TRUE(net_ok(net_send_all(peer, mode == "refuse" ? "denied\n" : "ok\n")));
+      }
+      net_close(peer);
+    });
+    const int code = daemon_main_command({"--gda-daemon-stop"});
+    server.join();
+    const bool alive = process_is_alive(child.pid);
+    DaemonInfo current;
+    const bool present = daemon_load_info(path, current);
+    RecordProperty("command", command);
+    RecordProperty("helper_alive", alive ? "true" : "false");
+    RecordProperty("exit_code", code);
+    RecordProperty("before", info.instance_id);
+    RecordProperty("after", present ? current.instance_id : "absent");
+    EXPECT_EQ(code, exits ? 0 : 2);
+    EXPECT_EQ(alive, !exits);
+    EXPECT_EQ(present, mode != "exit");
+    if (present) EXPECT_EQ(current.token, mode == "replace" ? info.token + "-new" : info.token);
+    RecordProperty("replacement_preserved", current.token == info.token + "-new" ? "true" : "false");
+    int status = -1;
+    if (alive) {
+      EXPECT_TRUE(process_wait_for(child.pid, 6000, status));
+      EXPECT_EQ(status, 0);
+    }
+    process_reap(child.pid);
+  }
+};
+
+TEST_F(DaemonStop, ReusedPidRejectsHandshake) { check_stop("reuse"); }
+TEST_F(DaemonStop, RefusedShutdown) { check_stop("refuse"); }
+TEST_F(DaemonStop, AcknowledgedButStillAlive) { check_stop("timeout"); }
+TEST_F(DaemonStop, AcknowledgedAndExited) { check_stop("exit"); }
+TEST_F(DaemonStop, PreservesReplacementWithSamePid) { check_stop("replace"); }
+
+TEST_F(DaemonStop, InvalidRecordIsNotReportedAsStopped) {
+  const auto path = daemon_info_path(home);
+  std::string error;
+  ASSERT_TRUE(fs_write_file(path, "{", error));
+  EXPECT_EQ(daemon_main_command({"--gda-daemon-stop"}), 2);
+  std::string text;
+  ASSERT_TRUE(fs_read_file(path, text, error));
+  EXPECT_EQ(text, "{");
+}
+
+TEST_F(DaemonStop, RejectsAmbiguousProcessOrPort) {
+  const auto path = daemon_info_path(home);
+  std::string error;
+  for (const auto* fields : {R"("port":1,"pid":1.5)", R"("port":65537,"pid":1)",
+                             R"("port":1.5,"pid":1)", R"("port":1,"pid":4294967297)"}) {
+    const auto text = std::string(R"({"token":"fixture","instance_id":"mock",)") + fields + "}";
+    ASSERT_TRUE(fs_write_file(path, text, error));
+    DaemonInfo parsed;
+    EXPECT_FALSE(daemon_load_info(path, parsed)) << fields;
+  }
+}
+
 }  // namespace

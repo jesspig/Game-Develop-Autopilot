@@ -25,7 +25,7 @@ std::string daemon_default_info_path();
 std::string daemon_info_path(const std::string &cli_home);
 bool daemon_load_info(const std::string &path, DaemonInfo &out);
 bool daemon_store_info(const std::string &path, const DaemonInfo &info);
-bool daemon_clear_info(const std::string &path, std::int64_t expected_pid);
+bool daemon_clear_info(const std::string &path, const DaemonInfo &expected);
 bool daemon_is_alive(const DaemonInfo &info);
 
 enum class DaemonDelivery { NotSent, Unknown, Replied };
