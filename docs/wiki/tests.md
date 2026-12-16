@@ -13,19 +13,19 @@ resource: docs/wiki/tests.md
 
 ## 注册测试总数
 
-以 `ctest --preset debug -N` 注册计数，测试总数本轮实测为 2221。分层标签计数之和须与该总数相等。测试执行时长不在本页钉定的范围内。
+以 `ctest --preset debug -N` 注册计数，测试总数本轮实测为 2290。分层标签计数之和须与该总数相等。测试执行时长不在本页钉定的范围内。
 
 ## 七层标签与分层计数
 
-七个测试层标签为 `guard`、`unit`、`boundary`、`integration`、`cli_unit`、`cli_contract`、`gcp_contract`，本轮实测依次为 40、845、387、765、155、9、20：
+七个测试层标签为 `guard`、`unit`、`boundary`、`integration`、`cli_unit`、`cli_contract`、`gcp_contract`，本轮实测依次为 40、845、402、772、202、9、20：
 
 | 标签 | 本轮实测计数 |
 | --- | --- |
 | `guard` | 40 |
 | `unit` | 845 |
-| `boundary` | 387 |
-| `integration` | 765 |
-| `cli_unit` | 155 |
+| `boundary` | 402 |
+| `integration` | 772 |
+| `cli_unit` | 202 |
 | `cli_contract` | 9 |
 | `gcp_contract` | 20 |
 
@@ -33,7 +33,7 @@ resource: docs/wiki/tests.md
 
 ## 组合标签
 
-组合标签 `unit|boundary` 本轮实测为 1232，等于 `unit` 与 `boundary` 两层计数之和。组合计数不可代替分层计数，其他组合不在本页钉定的范围内。
+组合标签 `unit|boundary` 本轮实测为 1247，等于 `unit` 与 `boundary` 两层计数之和。组合计数不可代替分层计数，其他组合不在本页钉定的范围内。
 
 ## 复算命令
 

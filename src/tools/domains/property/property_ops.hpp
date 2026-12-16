@@ -15,7 +15,8 @@ namespace property_ops {
 struct InlineResourceBuild {
   bool active = false;
   bool has_error = false;
-  godot_autopilot::util::JsonValue error;
+  godot_autopilot::util::JsonValue error =
+      godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
   godot::Variant value;
   std::string type;
 };

@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/commands/context.hpp"
@@ -18,6 +21,33 @@ struct ApiInvocation {
 };
 
 ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan);
+
+struct PendingTask {
+  std::string task_id;
+  std::int64_t generation = 0;
+};
+
+struct TaskWaitResult {
+  bool terminal = false;
+  bool succeeded = false;
+  std::string state;
+  model::JsonValue payload;
+  std::string error_message;
+  int error_code = 0;
+};
+
+using TaskPollFetch = std::function<NativeCall()>;
+
+bool pending_task_from_result(const model::JsonValue& result, PendingTask& out);
+
+bool task_state_is_terminal(std::string_view state);
+
+bool task_poll_outcome(const model::JsonValue& poll_result, std::string& state,
+                       model::JsonValue& payload, std::string& error_message,
+                       int* error_code = nullptr);
+
+TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budget_millis,
+                                  std::int64_t interval_millis);
 
 int execute_composed(const CommandContext& context, const spec::InvocationPlan& plan,
                       const ChannelFactory& factory = ChannelFactory());

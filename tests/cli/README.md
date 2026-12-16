@@ -32,7 +32,7 @@ bun tests/cli/golden_capture.ts --out .handoff/cli-cpp-rewrite/evidence/T-01/run
 ## 对比
 
 ```
-bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp
+bun tests/cli/golden_compare.ts --exe build/debug/gda
 bun tests/cli/golden_compare.ts --filter "^cmd\.editor\.status\." --report .handoff/cli-cpp-rewrite/evidence/T-01/compare.json
 ```
 

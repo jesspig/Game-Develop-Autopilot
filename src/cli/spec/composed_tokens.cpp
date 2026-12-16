@@ -4,6 +4,7 @@
 #include "backends/variant_bridge.hpp"
 
 #include "model/json_parse.hpp"
+#include "spec/global_flags.hpp"
 
 namespace gda {
 namespace cli {
@@ -72,6 +73,23 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
         }
         continue;
       }
+      const bool composed_option = is_ref_dimension(name) || is_member_flag(name) ||
+                                   is_value_flag(name) || name == "backend" || name == "type-hint";
+      if (!composed_option) {
+        FlagType flag_type;
+        if (global_flag_type("--" + name, flag_type)) {
+          if (eq == std::string::npos && flag_type != FlagType::kBoolean && i + 1 < argv.size() &&
+              (argv[i + 1].empty() || argv[i + 1][0] != '-')) {
+            ++i;
+          }
+          continue;
+        }
+        if (token.size() > 2 && token[0] == '-' && token[1] == '-') {
+          result.error = "unknown option: --" + name;
+          result.suggestion = "run gda --help for the option set";
+          return result;
+        }
+      }
       std::string text;
       if (eq != std::string::npos) text = token.substr(eq + 1);
       else if (i + 1 < argv.size() && (argv[i + 1].empty() || argv[i + 1][0] != '-')) text = argv[++i];
@@ -97,8 +115,10 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
       }
       if (name == "args") {
         std::string error;
-        if (!model::parse_json(text, plan.call_args, error) || !plan.call_args.is_array()) {
-          result.error = "invalid JSON array for --args: " + (error.empty() ? "expected a JSON array" : error);
+        if (!model::parse_json(text, plan.call_args, error) ||
+            !(plan.call_args.is_array() || plan.call_args.is_object())) {
+          result.error =
+              "invalid JSON for --args: " + (error.empty() ? "expected a JSON array or object" : error);
           return result;
         }
         continue;
@@ -150,11 +170,17 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
     result.suggestion = "specify --scene, --resource, --class or another ref dimension";
     return result;
   }
+  if (plan.verb == Verb::kCall && plan.ref.dimension == "process" &&
+      !plan.call_args.is_null() && !plan.call_args.is_object()) {
+    result.error = "invalid JSON for --args: process tool calls require a JSON object";
+    result.suggestion = "pass a JSON object with the tool's flat arguments";
+    return result;
+  }
   const std::string effective_backend = plan.backend.empty() ? std::string(backends::kDefaultBackend) : plan.backend;
   const backends::BackendSpec* backend = backends::find_backend(effective_backend);
   if (backend == nullptr) { result.error = "unknown backend: " + effective_backend; return result; }
   if (!backends::supports(*backend, verb_name(plan.verb), plan.ref.dimension)) {
-    result.error = "backend " + plan.backend + " does not support " + verb_name(plan.verb) + " on " + plan.ref.dimension;
+    result.error = "backend " + effective_backend + " does not support " + verb_name(plan.verb) + " on " + plan.ref.dimension;
     result.suggestion = "run gda driver describe " + effective_backend;
     return result;
   }

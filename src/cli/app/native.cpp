@@ -17,13 +17,13 @@ namespace {
 
 constexpr char kSuggestion[] =
     "Retry with --id or --project, or check that the editor is running with the plugin enabled.";
-constexpr int kAuthTimeoutMillis = 1000;
 
 }  // namespace
 
 NativeCall native_call(const services::session::Endpoint& endpoint, std::string method,
                        const std::vector<services::gcp::RequestParam>& params, std::string instance_id,
-                       int timeout_millis, const ChannelFactory& factory) {
+                       int timeout_millis, const ChannelFactory& factory, int auth_timeout_millis) {
+  const int auth_timeout = auth_timeout_millis > 0 ? auth_timeout_millis : 1000;
   NativeCall call;
   std::string error;
   static std::uint64_t counter = 0;
@@ -75,7 +75,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   if (!have_response) {
     std::unique_ptr<services::session::Channel> channel;
     if (factory) {
-      channel = factory(endpoint, kAuthTimeoutMillis * 5, error);
+      channel = factory(endpoint, auth_timeout * 5, error);
       if (!channel) {
         call.message =
             "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
@@ -84,7 +84,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
       }
     } else {
       std::unique_ptr<services::session::SocketChannel> socket(new services::session::SocketChannel());
-      if (!socket->connect(endpoint, kAuthTimeoutMillis * 5, error)) {
+      if (!socket->connect(endpoint, auth_timeout * 5, error)) {
         call.message =
             "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
         call.suggestion = kSuggestion;
@@ -93,7 +93,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
       channel.reset(socket.release());
     }
     services::session::SessionLimits limits;
-    limits.auth_timeout_millis = kAuthTimeoutMillis;
+    limits.auth_timeout_millis = auth_timeout;
     limits.request_timeout_millis = request_timeout;
     services::session::Session session(*channel, endpoint, limits);
     services::session::SessionError session_error;
@@ -139,7 +139,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
 
 NativeCall native_tool_call(const services::session::Endpoint& endpoint, std::string_view tool,
                             const std::vector<services::gcp::RequestParam>& params, std::string instance_id,
-                            int timeout_millis, const ChannelFactory& factory) {
+                            int timeout_millis, const ChannelFactory& factory, int auth_timeout_millis) {
   std::vector<services::gcp::RequestParam> merged;
   merged.reserve(params.size() + 1);
   services::gcp::RequestParam tool_param;
@@ -147,7 +147,8 @@ NativeCall native_tool_call(const services::session::Endpoint& endpoint, std::st
   tool_param.value = std::string(tool);
   merged.push_back(std::move(tool_param));
   for (const services::gcp::RequestParam& param : params) merged.push_back(param);
-  NativeCall call = native_call(endpoint, "call.start", merged, std::move(instance_id), timeout_millis, factory);
+  NativeCall call = native_call(endpoint, "call.start", merged, std::move(instance_id), timeout_millis,
+                                  factory, auth_timeout_millis);
   if (!call.ok) return call;
   const model::JsonValue* payload = call.result.find("payload");
   if (payload != nullptr && payload->is_string()) {

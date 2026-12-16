@@ -23,6 +23,10 @@ resource: docs/wiki/modules/cli.md
 
 引用维度共 12 个：`scene`、`resource`、`object-id`、`memory`、`class`、`singleton`、`monitor`、`group`、`logs`、`debugger`、`docs`、`process`。调用计划须含 `backend`、`verb` 与 `ref` 三要素；缺要素时给出指出缺失项的错误。各维度的值域不在本页钉定的范围内。
 
+## process 工具分发
+
+`call` 动词支持 `--process <tool>`：将 `--args` 的 JSON 对象作为已注册工具的扁平参数，经 `call.start` 直接分发到该工具；`--args-file` 的对象字段补充或覆盖参数，`--confirm` 始终写入确认参数。未提供 `--args` 时参数为空对象，非对象 `--args` 为用法错误。该通路可到达工具面中注册的游戏运行态工具（如 `get_game_state`、`get_game_ui`、`game_input`、`game_script`、`get_game_evidence`、`get_game_log_entries`），不向游戏进程注册新端点。`--process` 仅对 `call` 生效，其他动词仍按不支持处理；`driver describe` 的可解维度列表不变。
+
 ## 驱动子命令
 
 `driver` 下共 4 个子命令：`list`、`describe`、`status`、`use`。

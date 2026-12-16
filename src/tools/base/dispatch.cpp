@@ -88,6 +88,10 @@ void record_dispatch_exception(const std::string &name,
   event.thread_id = TraceRecorder::current_thread_id();
   event.monotonic_ns = TraceRecorder::monotonic_now_ns();
   event.error_type = "internal";
+  const godot_autopilot::util::JsonValue *error_value = result.Find("error");
+  if (error_value != nullptr && error_value->IsString()) {
+    event.stack = truncate_utf8_prefix(error_value->GetString(), 500);
+  }
   std::string args_text =
       truncate_utf8_prefix(sanitized.text, kTraceArgsTextBytes);
   monitor::tool_call(

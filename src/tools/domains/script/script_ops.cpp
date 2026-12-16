@@ -848,7 +848,22 @@ godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::uti
     }
   }
 
-  godot::Variant result = node->callv(func_name, args_arr);
+  std::vector<godot::Variant> argv;
+  for (int i = 0; i < args_arr.size(); ++i) argv.push_back(args_arr[i]);
+  std::vector<const godot::Variant*> argptrs;
+  for (const godot::Variant& value : argv) argptrs.push_back(&value);
+  godot::Variant result;
+  GDExtensionCallError call_error{};
+  godot::Variant(static_cast<godot::Object*>(node))
+      .callp(func_name, argptrs.data(), static_cast<int>(argptrs.size()), result, call_error);
+  if (call_error.error != GDEXTENSION_CALL_OK && !(script.is_valid() && !script->can_instantiate())) {
+    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    e["error"] = godot_autopilot::util::JsonValue(
+        "method call failed on node " + node_path + ": call error " +
+        std::to_string(static_cast<int>(call_error.error)) + " at argument " +
+        std::to_string(call_error.argument));
+    return e;
+  }
   if (result.get_type() == godot::Variant::NIL && script.is_valid() &&
       !script->can_instantiate()) {
     godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);

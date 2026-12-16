@@ -14,7 +14,7 @@ import {
   resolveProjects,
 } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
-import { GDEXTENSION_NAME, generateGdextension, libraries } from "../lib/gdextension";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME, generateGdextension, libraries } from "../lib/gdextension";
 import {
   prepareOwnedFile,
   readOwnedFilesManifest,
@@ -290,8 +290,9 @@ export function deployArtifacts(
       const previous = targetStat === null ? null : readPreviousManifest(targetAddonDir);
       if (targetStat !== null) copyExistingDirectory(targetAddonDir, staging);
 
-      const ownedFiles = new Set<string>([GDEXTENSION_NAME]);
+      const ownedFiles = new Set<string>([GDEXTENSION_NAME, EDITOR_PLUGIN_SCRIPT_NAME]);
       prepareOwnedFile(staging, GDEXTENSION_NAME);
+      prepareOwnedFile(staging, EDITOR_PLUGIN_SCRIPT_NAME);
       generateGdextension(staging);
       const libSource = path.join(binaryDir, libName);
       if (!fs.existsSync(libSource)) {

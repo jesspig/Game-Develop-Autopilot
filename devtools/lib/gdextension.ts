@@ -9,6 +9,10 @@ export const GDEXTENSION_CONTENT = [
   'entry_symbol = "GDExtensionEntryPoint"',
   'compatibility_minimum = "4.7"',
   "",
+  "[plugin]",
+  'name = "Game Develop Autopilot"',
+  'script = "gda_editor_plugin.gd"',
+  "",
   "[libraries]",
   'windows.debug.x86_64 = "res://addons/game-develop-autopilot/game-develop-autopilot.dll"',
   'windows.release.x86_64 = "res://addons/game-develop-autopilot/game-develop-autopilot.dll"',
@@ -19,11 +23,21 @@ export const GDEXTENSION_CONTENT = [
   "",
 ].join("\n");
 
+export const EDITOR_PLUGIN_SCRIPT_NAME = "gda_editor_plugin.gd";
+
+export const EDITOR_PLUGIN_SCRIPT_CONTENT = ["@tool", "extends EditorPlugin", ""].join("\n");
+
 export function generateGdextension(targetAddonDir: string): void {
   fs.mkdirSync(targetAddonDir, { recursive: true });
   const content = GDEXTENSION_CONTENT.replace(/\n/g, os.EOL);
   fs.writeFileSync(path.join(targetAddonDir, GDEXTENSION_NAME), content, "utf8");
   console.log(`  ${GDEXTENSION_NAME}  (generated)`);
+  fs.writeFileSync(
+    path.join(targetAddonDir, EDITOR_PLUGIN_SCRIPT_NAME),
+    EDITOR_PLUGIN_SCRIPT_CONTENT.replace(/\n/g, os.EOL),
+    "utf8",
+  );
+  console.log(`  ${EDITOR_PLUGIN_SCRIPT_NAME}  (generated)`);
 }
 
 function stripQuotes(value: string): string {

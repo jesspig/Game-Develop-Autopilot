@@ -40,6 +40,19 @@ int request_timeout_millis(const spec::OptionsView& options) {
   return seconds_to_millis(text, 30000);
 }
 
+int wait_timeout_millis(const spec::OptionsView& options) {
+  std::string text;
+  options.option_text("waitText", text);
+  if (!text.empty() && text != "true") {
+    const int millis = seconds_to_millis(text, 0);
+    if (millis > 0) return millis;
+  }
+  if (text == "true" || options.option_boolean("callWait")) {
+    return request_timeout_millis(options);
+  }
+  return 0;
+}
+
 int auth_timeout_millis(const spec::OptionsView& options) {
   std::string text;
   options.option_text("authTimeoutText", text);

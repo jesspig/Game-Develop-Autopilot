@@ -57,6 +57,62 @@ TEST_F(SystemMiscSuite, ApiListUnknownParam) {
   args["bogus_param"] = JsonValue(1);
   expect_error_exact(call("api_list", args), "unknown parameter: bogus_param");
 }
+TEST_F(SystemMiscSuite, ApiCallUnknownSingleton) {
+  JsonValue args = empty_args();
+  args["locator"] = JsonValue("singleton:NoSuchSingletonXYZ");
+  const JsonValue result = call("api_call", args);
+  const auto *error = result.Find("error");
+  ASSERT_NE(error, nullptr) << result.Dump();
+  ASSERT_TRUE(error->IsString()) << result.Dump();
+  const std::string text = error->GetString();
+  EXPECT_TRUE(text == "engine singleton unavailable" ||
+              text == "singleton not found: NoSuchSingletonXYZ")
+      << text;
+}
+TEST_F(SystemMiscSuite, ApiCallUnsupportedLocator) {
+  JsonValue args = empty_args();
+  args["locator"] = JsonValue("bogus:thing");
+  expect_error_exact(call("api_call", args), "unsupported locator: bogus:thing");
+}
+TEST_F(SystemMiscSuite, ApiCallResourceLocatorUnsupported) {
+  JsonValue args = empty_args();
+  args["locator"] = JsonValue("resource:res://thing.tres");
+  expect_error_exact(call("api_call", args), "unsupported locator: resource:res://thing.tres");
+}
+TEST_F(SystemMiscSuite, ApiCallSceneLocatorFailureIsStructured) {
+  JsonValue args = empty_args();
+  args["locator"] = JsonValue("scene:NoSuchNodeXYZ");
+  const JsonValue result = call("api_call", args);
+  const auto *error = result.Find("error");
+  ASSERT_NE(error, nullptr) << result.Dump();
+  ASSERT_TRUE(error->IsString()) << result.Dump();
+  const std::string text = error->GetString();
+  EXPECT_TRUE(text == "engine singleton unavailable" || text == "no edited scene root" ||
+              text == "node not found: NoSuchNodeXYZ")
+      << text;
+}
+TEST_F(SystemMiscSuite, ApiListUnknownSingleton) {
+  JsonValue args = empty_args();
+  args["locator"] = JsonValue("singleton:NoSuchSingletonXYZ");
+  const JsonValue result = call("api_list", args);
+  const auto *error = result.Find("error");
+  ASSERT_NE(error, nullptr) << result.Dump();
+  ASSERT_TRUE(error->IsString()) << result.Dump();
+  const std::string text = error->GetString();
+  EXPECT_TRUE(text == "engine singleton unavailable" ||
+              text == "singleton not found: NoSuchSingletonXYZ")
+      << text;
+}
+TEST_F(SystemMiscSuite, ApiListUnsupportedLocator) {
+  JsonValue args = empty_args();
+  args["locator"] = JsonValue("bogus:thing");
+  expect_error_exact(call("api_list", args), "unsupported locator: bogus:thing");
+}
+TEST_F(SystemMiscSuite, ApiCallTypeHintPassesValidation) {
+  JsonValue args = empty_args();
+  args["type_hint"] = JsonValue("Vector2");
+  expect_error_exact(call("api_call", args), "missing required parameter: locator");
+}
 TEST_F(SystemMiscSuite, CsharpMemberRequiresConfirm) {
   expect_confirmation_required(call("csharp_member", empty_args()), "risk_ack_required");
 }

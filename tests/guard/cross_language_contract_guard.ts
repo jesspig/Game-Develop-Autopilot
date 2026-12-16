@@ -13,7 +13,7 @@ const CPP_ENVELOPE = "src/core/protocol/gcp_envelope.hpp";
 const CPP_ENDPOINT = "src/core/server_context.cpp";
 const CLI_CONTRACT_FILE_ENV = "GDA_CLI_CONTRACT_FILE";
 const CONTRACT_SAMPLE = "contract.sample.json";
-const CLI_EXECUTABLE = "build/debug/gda-cpp.exe";
+const CLI_EXECUTABLE = "build/debug/gda.exe";
 
 interface CliContractData {
   gcp_exit_codes?: Record<string, number>;

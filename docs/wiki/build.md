@@ -75,7 +75,7 @@ resource: docs/wiki/build.md
 | Linux 插件库 | `libgame-develop-autopilot.so` |
 | macOS 插件库 | `libgame-develop-autopilot.dylib` |
 | Windows 调试符号 | `game-develop-autopilot.pdb` |
-| 命令行产物 | `gda-cpp`（Windows 带 `.exe`） |
+| 命令行产物 | `gda`（Windows 带 `.exe`） |
 
 产物名与版本无关，包名才带版本；链接参数不在本页钉定的范围内。
 

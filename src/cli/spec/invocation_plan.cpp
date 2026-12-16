@@ -41,6 +41,7 @@ bool is_high_risk_verb(Verb verb) {
     case Verb::kSignal:
     case Verb::kExec:
     case Verb::kTxn:
+    case Verb::kWatch:
       return true;
     default:
       return false;

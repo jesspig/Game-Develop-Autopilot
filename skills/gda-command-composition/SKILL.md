@@ -10,7 +10,7 @@ description: "GDA 组合式命令构造与失败信封判读；仅当问题在�
 ## 构造调用
 
 1. 选动词：从命令契约读取当前动词，不用记忆列表。
-2. 选定位维度：从 `gda commands --format json` 读当前维度，例如 `--scene`、`--resource`、`--class`、`--singleton`、`--object-id`、`--docs`。
+2. 选定位维度：从 `gda commands --format json` 读当前维度，例如 `--scene`、`--resource`、`--class`、`--singleton`、`--process`、`--docs`。
 3. 复杂参数放临时 JSON 文件，传 `--args-file <path>`；结构输出用 `--format json`。
 4. 不要用环境变量或隐式端口改目标。
 5. 写操作先核对目标、字段、值、影响范围，审阅后补 `--confirm`。
@@ -20,7 +20,7 @@ description: "GDA 组合式命令构造与失败信封判读；仅当问题在�
 - `gda list --docs` 查诊断与文档入口。
 - `gda list --class <class> --what methods` 查反射成员；`gda list --group <name> ...` 查分组能力。
 - 多实例时用 `--id` 消歧，或用 `--project`/`--socket` 显式指定。
-- `gda call --singleton <name> --method <method>` 是通用逃生口，不是默认入口。
+- `gda call --singleton <name> --method <method>` 是对象方法逃生口；调用工具面已注册工具（含游戏运行态工具）用 `gda call --process <tool> --args '<扁平参数 JSON 对象>' --confirm`。两者都不是默认入口。
 - 工具名、成员名、维度名以现场契约为依据，不背列表。
 
 ## 输出与计时

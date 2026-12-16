@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const exe = process.argv[2];
 if (!exe) {
-  console.error("usage: cli_entry_e2e.ts <gda-cpp executable>");
+  console.error("usage: cli_entry_e2e.ts <gda executable>");
   process.exit(2);
 }
 
@@ -182,6 +182,70 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
       !r.err.includes("gda start") &&
       !r.err.includes("gda list"),
     { GDA_HOME: join(root, "no-instance-home"), GDA_USERDATA: join(root, "no-instance-userdata") },
+  ],
+  [
+    "call without confirm exits 4",
+    ["call", "--scene", ".", "--method", "get_position"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "signal without confirm exits 4",
+    ["signal", "--scene", ".", "--signal", "tree_exited"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "exec without confirm exits 4",
+    ["exec", "--scene", ".", "--value", "\"1 + 1\""],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "watch without confirm exits 4",
+    ["watch", "--scene", ".", "--value", "0.2"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "driver use godot succeeds",
+    ["driver", "use", "godot"],
+    (r) => r.code === 0 && r.out.includes("godot"),
+    { GDA_CLI_HOME: join(process.cwd(), "gda_test_tmp", "gda-driver-use-home") },
+  ],
+  [
+    "driver use unknown backend rejected",
+    ["driver", "use", "bogus-backend"],
+    (r) => r.code !== 0 && r.out.includes("USAGE_ERROR"),
+    { GDA_CLI_HOME: join(process.cwd(), "gda_test_tmp", "gda-driver-use-home") },
+  ],
+  [
+    "composed get with format text still emits JSON envelope",
+    ["get", "--scene", "X", "--property", "p", "--format", "text"],
+    (r) => r.code === 2 && r.out.includes("\"command\":\"get\""),
+    {},
+  ],
+  [
+    "process tool call without confirm exits 4",
+    ["call", "--process", "get_game_state", "--args", "{\"action\":\"status\"}"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "process tool call with confirm reaches target resolution offline",
+    ["call", "--process", "get_game_state", "--args", "{\"action\":\"status\"}", "--confirm"],
+    (r) =>
+      r.code === 2 &&
+      r.out.includes("\"command\":\"call\"") &&
+      r.out.includes("TRANSPORT_FAILURE") &&
+      r.out.includes("\"request_sent\":false"),
+    {},
+  ],
+  [
+    "process tool call rejects non-object args",
+    ["call", "--process", "get_game_state", "--args", "[]", "--confirm"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR") && r.out.includes("object"),
+    {},
   ],
 ];
 

@@ -19,6 +19,7 @@ namespace app {
 
 target::TargetSelector selector_from(const spec::OptionsView& options);
 int request_timeout_millis(const spec::OptionsView& options);
+int wait_timeout_millis(const spec::OptionsView& options);
 int auth_timeout_millis(const spec::OptionsView& options);
 std::string native_identity(const target::ResolvedTarget& target);
 bool is_protocol_tool(std::string_view name);

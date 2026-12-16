@@ -105,6 +105,14 @@ godot_autopilot::util::JsonValue handle_signal_connect(const godot_autopilot::ut
     return e;
   }
 
+  if (method_name.empty() ||
+      !target->has_method(godot::StringName(method_name.c_str()))) {
+    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    e["error"] = godot_autopilot::util::JsonValue("method not found on target: " + method_name +
+                                                   " : " + target_path);
+    return e;
+  }
+
   godot::Callable callable(target, godot::StringName(method_name.c_str()));
   if (source->is_connected(sig_name, callable)) {
     godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
