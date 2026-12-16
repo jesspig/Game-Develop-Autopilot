@@ -230,6 +230,33 @@ int64_t component_int64(const godot_autopilot::util::JsonValue &j, const char *k
   return field_int64(j, key);
 }
 
+void require_flat_components(const godot_autopilot::util::JsonValue &j, const char *type_name,
+                             const char *const *keys, std::size_t arity) {
+  if (j.IsArray()) {
+    if (j.Size() != arity) {
+      throw RuntimeError(std::string("invalid ") + type_name + ": expected an array of " +
+                         std::to_string(arity) + " numbers");
+    }
+    for (const auto &elem : j.GetArray()) {
+      if (!elem.IsNumber()) {
+        throw RuntimeError(std::string("invalid ") + type_name + ": expected numeric components");
+      }
+    }
+    return;
+  }
+  if (j.IsObject()) {
+    for (std::size_t i = 0; i < arity; ++i) {
+      const auto *field = j.Find(keys[i]);
+      if (field == nullptr || !field->IsNumber()) {
+        throw RuntimeError(std::string("invalid ") + type_name + ": '" + keys[i] +
+                           "' must be a number");
+      }
+    }
+    return;
+  }
+  throw RuntimeError(std::string("invalid ") + type_name + ": expected an array or object");
+}
+
 std::string get_string_or_dump(const godot_autopilot::util::JsonValue &j) {
   if (j.IsString())
     return j.GetString();
@@ -365,29 +392,46 @@ godot::Variant deserialize_as_object(const godot_autopilot::util::JsonValue &j,
 godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
                                  godot::Variant::Type type) {
   using namespace godot;
+  if ((type == Variant::PACKED_BYTE_ARRAY || type == Variant::PACKED_INT32_ARRAY ||
+       type == Variant::PACKED_INT64_ARRAY || type == Variant::PACKED_FLOAT32_ARRAY ||
+       type == Variant::PACKED_FLOAT64_ARRAY || type == Variant::PACKED_STRING_ARRAY ||
+       type == Variant::PACKED_VECTOR2_ARRAY || type == Variant::PACKED_VECTOR3_ARRAY ||
+       type == Variant::PACKED_COLOR_ARRAY || type == Variant::PACKED_VECTOR4_ARRAY) &&
+      !j.IsArray()) {
+    throw RuntimeError("invalid packed array: expected an array");
+  }
   switch (type) {
   case Variant::NIL:
     return Variant();
 
   case Variant::BOOL:
-    return Variant(j.IsBool() ? j.GetBool() : false);
+    if (!j.IsBool()) throw RuntimeError("invalid bool: expected a boolean");
+    return Variant(j.GetBool());
 
   case Variant::INT:
-    return Variant(j.IsNumber() ? as_int64(j) : 0);
+    if (!j.IsNumber()) throw RuntimeError("invalid int: expected a number");
+    return Variant(as_int64(j));
 
   case Variant::FLOAT:
-    return Variant(j.IsNumber() ? as_double(j) : 0.0);
+    if (!j.IsNumber()) throw RuntimeError("invalid float: expected a number");
+    return Variant(as_double(j));
 
   case Variant::STRING: {
     auto s = get_string_or_dump(j);
     return Variant(String::utf8(s.c_str()));
   }
 
-  case Variant::VECTOR2:
+  case Variant::VECTOR2: {
+    static const char *const kKeys[] = {"x", "y"};
+    require_flat_components(j, "Vector2", kKeys, 2);
     return Variant(Vector2(component_double(j, "x", 0), component_double(j, "y", 1)));
+  }
 
-  case Variant::VECTOR2I:
+  case Variant::VECTOR2I: {
+    static const char *const kKeys[] = {"x", "y"};
+    require_flat_components(j, "Vector2i", kKeys, 2);
     return Variant(Vector2i(component_int64(j, "x", 0), component_int64(j, "y", 1)));
+  }
 
   case Variant::RECT2:
     return Variant(Rect2(
@@ -401,13 +445,19 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
                  nested_int64(j, "position", "y")),
         Vector2i(nested_int64(j, "size", "x"), nested_int64(j, "size", "y"))));
 
-  case Variant::VECTOR3:
+  case Variant::VECTOR3: {
+    static const char *const kKeys[] = {"x", "y", "z"};
+    require_flat_components(j, "Vector3", kKeys, 3);
     return Variant(Vector3(component_double(j, "x", 0), component_double(j, "y", 1),
                            component_double(j, "z", 2)));
+  }
 
-  case Variant::VECTOR3I:
+  case Variant::VECTOR3I: {
+    static const char *const kKeys[] = {"x", "y", "z"};
+    require_flat_components(j, "Vector3i", kKeys, 3);
     return Variant(Vector3i(component_int64(j, "x", 0), component_int64(j, "y", 1),
                             component_int64(j, "z", 2)));
+  }
 
   case Variant::TRANSFORM2D: {
     Vector2 cols[3];
@@ -426,13 +476,19 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
     return Variant(Transform2D(cols[0], cols[1], cols[2]));
   }
 
-  case Variant::VECTOR4:
+  case Variant::VECTOR4: {
+    static const char *const kKeys[] = {"x", "y", "z", "w"};
+    require_flat_components(j, "Vector4", kKeys, 4);
     return Variant(Vector4(component_double(j, "x", 0), component_double(j, "y", 1),
                            component_double(j, "z", 2), component_double(j, "w", 3)));
+  }
 
-  case Variant::VECTOR4I:
+  case Variant::VECTOR4I: {
+    static const char *const kKeys[] = {"x", "y", "z", "w"};
+    require_flat_components(j, "Vector4i", kKeys, 4);
     return Variant(Vector4i(component_int64(j, "x", 0), component_int64(j, "y", 1),
                             component_int64(j, "z", 2), component_int64(j, "w", 3)));
+  }
 
   case Variant::PLANE: {
     Vector3 normal;
@@ -447,9 +503,12 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
     return Variant(Plane(normal, field_double(j, "d")));
   }
 
-  case Variant::QUATERNION:
+  case Variant::QUATERNION: {
+    static const char *const kKeys[] = {"x", "y", "z", "w"};
+    require_flat_components(j, "Quaternion", kKeys, 4);
     return Variant(Quaternion(component_double(j, "x", 0), component_double(j, "y", 1),
                               component_double(j, "z", 2), component_double(j, "w", 3)));
+  }
 
   case Variant::AABB:
     return Variant(::godot::AABB(Vector3(nested_double(j, "position", "x"),
