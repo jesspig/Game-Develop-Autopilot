@@ -6,10 +6,13 @@
 
 #include "util/json_value.hpp"
 
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <thread>
 #include <system_error>
@@ -358,16 +361,14 @@ TEST(InstanceRegistryTest, RemoveDeletesInstanceFileOnly) {
 }
 
 TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
-  const std::filesystem::path base =
-      gda_test::test_temp_root() / "gda_instance_registry_concurrent_test";
   std::error_code ec;
-  std::filesystem::remove_all(base, ec);
-  ASSERT_TRUE(std::filesystem::create_directories(base, ec));
-  ASSERT_FALSE(ec);
+  const auto base = gda_test::test_temp_root() /
+      ("registry-concurrent-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  ASSERT_TRUE(std::filesystem::create_directory(base, ec)) << ec.message();
   set_registry_env("GDA_HOME", base.u8string().c_str());
 
   constexpr int kWriters = 8;
-  std::vector<bool> results(kWriters, false);
+  std::array<bool, kWriters> results{};
   std::vector<std::thread> writers;
   for (int index = 0; index < kWriters; ++index) {
     writers.emplace_back([index, &results]() {
@@ -379,11 +380,14 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
   for (std::thread &writer : writers) {
     writer.join();
   }
-  for (bool result : results) {
-    EXPECT_TRUE(result);
+  std::set<std::string> ids;
+  const auto records = InstanceRegistry::list_all();
+  EXPECT_EQ(records.size(), static_cast<std::size_t>(kWriters));
+  for (const auto &record : records) ids.insert(record.instance_id);
+  for (int index = 0; index < kWriters; ++index) {
+    EXPECT_TRUE(results[index]) << index;
+    EXPECT_EQ(ids.count("concurrent-" + std::to_string(index)), 1u) << index;
   }
-
-  EXPECT_EQ(InstanceRegistry::list_all().size(), static_cast<std::size_t>(kWriters));
   EXPECT_FALSE(std::filesystem::exists(base / ".game-develop-autopilot" / "instances.json"));
   EXPECT_EQ(godot_autopilot::ProjectStore::instance_file_paths().size(),
             static_cast<std::size_t>(kWriters));
