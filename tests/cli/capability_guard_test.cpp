@@ -35,11 +35,20 @@ TEST(CapabilityGuard, RejectsDimensionsWithoutResolveBranches) {
   ASSERT_NE(backend, nullptr);
   const char* const unresolvable[] = {
       "resource", "object-id", "memory", "class", "monitor",
-      "group", "logs", "debugger", "docs", "process"};
+      "group", "logs", "debugger", "docs"};
   for (const char* dimension : unresolvable) {
     EXPECT_FALSE(gda::cli::backends::supports(*backend, "get", dimension));
     EXPECT_FALSE(gda::cli::backends::supports(*backend, "set", dimension));
     EXPECT_FALSE(gda::cli::backends::supports(*backend, "list", dimension));
     EXPECT_FALSE(gda::cli::backends::supports(*backend, "call", dimension));
   }
+}
+
+TEST(CapabilityGuard, GodotSupportsProcessToolDispatchForCallOnly) {
+  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
+  ASSERT_NE(backend, nullptr);
+  EXPECT_TRUE(gda::cli::backends::supports(*backend, "call", "process"));
+  EXPECT_FALSE(gda::cli::backends::supports(*backend, "get", "process"));
+  EXPECT_FALSE(gda::cli::backends::supports(*backend, "set", "process"));
+  EXPECT_FALSE(gda::cli::backends::supports(*backend, "list", "process"));
 }

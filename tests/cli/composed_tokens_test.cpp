@@ -246,3 +246,28 @@ TEST(ComposedTokens, RejectsUnknownDashOption) {
   EXPECT_FALSE(result.ok);
   EXPECT_NE(result.error.find("unknown option"), std::string::npos);
 }
+
+TEST(ComposedTokens, ParsesProcessToolCallWithObjectArgs) {
+  std::vector<std::string> argv = {"call", "--process", "game_input", "--args",
+                                   "{\"action\":\"queue\",\"type\":\"key\",\"keycode\":\"A\"}",
+                                   "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kCall);
+  EXPECT_EQ(result.plan.ref.dimension, "process");
+  EXPECT_EQ(result.plan.ref.value, "game_input");
+  ASSERT_TRUE(result.plan.call_args.is_object());
+  const gda::cli::model::JsonValue* action = result.plan.call_args.find("action");
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(action->as_string(), "queue");
+  EXPECT_TRUE(result.plan.confirm);
+}
+
+TEST(ComposedTokens, RejectsProcessToolCallWithNonObjectArgs) {
+  std::vector<std::string> argv = {"call", "--process", "get_game_state", "--args",
+                                   "[\"status\"]", "--confirm"};
+  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("--args"), std::string::npos);
+  EXPECT_NE(result.error.find("object"), std::string::npos);
+}
