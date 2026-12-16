@@ -107,6 +107,52 @@ TEST(ControlInvocationTest, HighRiskToolDispatchesWithoutSecondGate) {
   EXPECT_EQ(result.status, gcp::Status::ok);
   EXPECT_EQ(sink.calls, 1);
 }
+TEST(ControlInvocationTest, ErrorsFollowOwnerAcrossRejectionAndSinkFailure) {
+  FixedClock clock(1000);
+  StaticExportProbe probe;
+  FakeSink sink;
+  sink.result.status = gcp::Status::error;
+  InvocationService service({&clock, &probe, nullptr, &sink});
+  auto request = fixture::make_request("same", "scene.inspect");
+  request.connection_id = 31;
+  service.invoke(request);
+  probe.set(true);
+  request.connection_id = 32;
+  service.invoke(request);
+  auto &ledger = service.ledger();
+  EXPECT_EQ(ledger.partition_count(), 2u);
+  EXPECT_EQ(ledger.consume_new_errors({31, "inst-1", 2}, "same"), 0);
+  EXPECT_EQ(ledger.consume_new_errors({31, "other", 1}, "same"), 0);
+  EXPECT_EQ(ledger.consume_new_errors({31, "inst-1", 1}, "same"), 1);
+  EXPECT_EQ(ledger.consume_new_errors({31, "inst-1", 1}, "same"), 0);
+  ledger.close_connection(32);
+  EXPECT_EQ(ledger.consume_new_errors({32, "inst-1", 1}, "same"), 0);
+  EXPECT_EQ(service.consume_new_errors("same"), 0);
+  EXPECT_EQ(ledger.partition_count(), 0u);
+}
+
+TEST(ControlInvocationTest, ErrorWindowExpiresAndBoundsDistinctIds) {
+  FixedClock clock(1000);
+  InvocationService service(InvocationDeps{&clock});
+  service.record_error("");
+  service.record_error("first");
+  service.record_error("second");
+  clock.set(1000 + RequestLedger::kTtlMs - 1);
+  EXPECT_EQ(service.consume_new_errors("first"), 2);
+  EXPECT_EQ(service.consume_new_errors("first"), 0);
+  clock.set(1000 + RequestLedger::kTtlMs);
+  EXPECT_EQ(service.consume_new_errors("second"), 0);
+  for (std::size_t i = 0; i < RequestLedger::kRequestLimit + 8; ++i) {
+    service.record_error(std::to_string(i));
+  }
+  std::size_t retained = 0;
+  for (std::size_t i = 0; i < RequestLedger::kRequestLimit + 8; ++i) {
+    retained += service.consume_new_errors(std::to_string(i));
+  }
+  EXPECT_EQ(retained, RequestLedger::kRequestLimit);
+  EXPECT_EQ(service.ledger().partition_count(), 0u);
+}
+
 TEST(ControlInvocationTest, CancelAndErrorWatermark) {
   FixedClock clock(1000);
   StaticExportProbe probe;

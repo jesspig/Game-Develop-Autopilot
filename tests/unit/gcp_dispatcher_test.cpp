@@ -272,6 +272,17 @@ TEST(RequestLedgerTest, ReservationExpiresWithoutDuplicateRefresh) {
   EXPECT_TRUE(ledger.register_inflight(owner, "id", 2 * RequestLedger::kTtlMs));
 }
 
+TEST(GcpDispatcherTest, CancelErrorBelongsToCallingRequest) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  const auto frame = fixture::make_request_json(
+      "task.cancel", "failed-cancel", "inst-1", {{"task_id", "absent"}});
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).error, gcp::ErrorCode::task_not_found);
+  EXPECT_EQ(service.ledger().consume_new_errors({9, "inst-1", 0}, "failed-cancel"), 1);
+  dispatcher.close_connection(9);
+  EXPECT_EQ(service.ledger().partition_count(), 0u);
+}
+
 TEST(GcpDispatcherTest, PendingCallReservesIdThroughCompletionPerOwner) {
   ControlService service;
   InvocationResult pending;

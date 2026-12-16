@@ -97,12 +97,12 @@ std::string InvocationService::resolve_tool(const std::string &tool) const {
 }
 
 std::int64_t InvocationService::record_error(const std::string &request_id) {
-  return ledger().record_error(LedgerOwner(), request_id);
+  return ledger().record_error(LedgerOwner(), request_id, now_ms());
 }
 
 std::int64_t InvocationService::consume_new_errors(
     const std::string &request_id) {
-  return ledger().consume_new_errors(LedgerOwner(), request_id);
+  return ledger().consume_new_errors(LedgerOwner(), request_id, now_ms());
 }
 
 void InvocationService::clear_errors() {
@@ -111,20 +111,22 @@ void InvocationService::clear_errors() {
 
 InvocationResult InvocationService::reject(const std::string &request_id,
                                            gcp::ErrorCode code,
-                                           const std::string &message) {
+                                           const std::string &message,
+                                           const LedgerOwner &owner) {
   InvocationResult result;
   result.status = gcp::Status::error;
   result.error = code;
   result.error_message = message;
-  record_error(request_id);
+  ledger().record_error(owner, request_id, now_ms());
   result.artifact = make_artifact(message, request_id);
   return result;
 }
 
 void InvocationService::finalize(InvocationResult &result,
-                                 const std::string &request_id) {
+                                 const std::string &request_id,
+                                 const LedgerOwner &owner) {
   if (result.status == gcp::Status::error || result.error != gcp::ErrorCode::none) {
-    record_error(request_id);
+    ledger().record_error(owner, request_id, now_ms());
   }
   if (deps_.desensitize) {
     result.payload = sanitize_text(result.payload);
@@ -138,13 +140,16 @@ void InvocationService::finalize(InvocationResult &result,
 
 InvocationResult InvocationService::dispatch_normalized(
     const InvocationRequest &request) {
+  const LedgerOwner owner = request.connection_id == 0
+      ? LedgerOwner{}
+      : LedgerOwner{request.connection_id, request.instance_id, request.generation};
   if (deps_.sink == nullptr) {
     return reject(request.request_id, gcp::ErrorCode::result_unknown,
-                  "no dispatch sink");
+                  "no dispatch sink", owner);
   }
   if (deps_.export_probe != nullptr && deps_.export_probe->exporting()) {
     return reject(request.request_id, gcp::ErrorCode::export_in_progress,
-                  "export in progress");
+                  "export in progress", owner);
   }
   InvocationResult result = deps_.sink->dispatch(request);
   if (request.deferred && result.status == gcp::Status::pending &&
@@ -155,7 +160,7 @@ InvocationResult InvocationService::dispatch_normalized(
                          result.task_id, 0, now_ms());
     }
   }
-  finalize(result, request.request_id);
+  finalize(result, request.request_id, owner);
   return result;
 }
 
@@ -164,18 +169,17 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
   normalized.params = normalize_params(request.params);
   normalized.tool = resolve_tool(request.tool);
 
-  if (deps_.export_probe != nullptr && deps_.export_probe->exporting()) {
-    return reject(request.request_id, gcp::ErrorCode::export_in_progress,
-                  "export in progress");
-  }
   return dispatch_normalized(normalized);
 }
 
 InvocationResult InvocationService::cancel(const std::string &instance_id,
                                            std::int64_t generation,
-                                           const std::string &task_id) {
+                                           const std::string &task_id,
+                                           const LedgerOwner &owner,
+                                           const std::string &request_id) {
+  const auto &id = request_id.empty() ? task_id : request_id;
   if (deps_.jobs == nullptr) {
-    return reject(task_id, gcp::ErrorCode::task_not_found, "no job service");
+    return reject(id, gcp::ErrorCode::task_not_found, "no job service", owner);
   }
   const TaskKey key{instance_id, generation, task_id};
   const std::int64_t now = now_ms();
@@ -183,14 +187,14 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
     const TaskKey deferred_key{kDeferredTaskOwner, 0, task_id};
     if (!deps_.jobs->exists(deferred_key) ||
         !deps_.jobs->request_cancel(deferred_key, now)) {
-      return reject(task_id, gcp::ErrorCode::task_not_found, "task not found");
+      return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
     }
   }
   InvocationResult result;
   result.status = gcp::Status::ok;
   result.task_id = task_id;
   result.payload = "cancelling";
-  finalize(result, task_id);
+  finalize(result, id, owner);
   return result;
 }
 

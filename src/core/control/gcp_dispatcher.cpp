@@ -642,7 +642,8 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
   if (method == "task.cancel") {
     const InvocationResult outcome = service_.invocation().cancel(
         request.instance_id, param_int(request.params, "generation", 0),
-        string_param(request.params, "task_id", std::string()));
+        string_param(request.params, "task_id", std::string()),
+        ledger_owner(connection_id, request), request.id);
     if (outcome.status == gcp::Status::error) {
       return complete(request, gcp::Status::error, std::string(), outcome.error,
                       outcome.error_message);

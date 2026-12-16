@@ -78,8 +78,7 @@ public:
     Partition &partition = found->second;
     if (written) {
       store_idempotent(partition, request_id, now_ms);
-    } else if (partition.inflight.empty() && partition.idempotent.empty() &&
-               partition.errors.empty() && partition.subscriptions.empty()) {
+    } else if (partition.empty()) {
       partitions_.erase(found);
     }
     return true;
@@ -124,26 +123,47 @@ public:
   }
 
   std::int64_t record_error(const LedgerOwner &owner,
-                            const std::string &request_id) {
+                            const std::string &request_id, std::int64_t now_ms = 0) {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
-    std::int64_t &counter = partitions_[owner].errors[request_id];
-    ++counter;
-    return counter;
+    auto &partition = partitions_[owner];
+    partition.prune_errors(now_ms);
+    auto &errors = partition.errors;
+    auto found = errors.find(request_id);
+    if (found != errors.end()) {
+      partition.order.erase(found->second.position);
+    } else if (errors.size() >= kRequestLimit) {
+      partition.drop_oldest_error();
+    }
+    auto &entry = errors[request_id];
+    entry.position = partition.order.emplace(now_ms, request_id);
+    return ++entry.count;
   }
 
   std::int64_t consume_new_errors(const LedgerOwner &owner,
-                                  const std::string &request_id) {
+                                  const std::string &request_id, std::int64_t now_ms = 0) {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
-    Partition &partition = partitions_[owner];
-    std::int64_t total = partition.errors[""];
-    partition.errors[""] = 0;
-    if (!request_id.empty()) {
-      const std::map<std::string, std::int64_t>::iterator found =
-          partition.errors.find(request_id);
-      if (found != partition.errors.end()) {
-        total += found->second;
-        partition.errors.erase(found);
+    const auto found = partitions_.find(owner);
+    if (found == partitions_.end()) {
+      return 0;
+    }
+    Partition &partition = found->second;
+    partition.prune_errors(now_ms);
+    auto take = [&](const std::string &id) -> std::int64_t {
+      const auto entry = partition.errors.find(id);
+      if (entry == partition.errors.end()) {
+        return 0;
       }
+      const auto count = entry->second.count;
+      partition.order.erase(entry->second.position);
+      partition.errors.erase(entry);
+      return count;
+    };
+    std::int64_t total = take("");
+    if (!request_id.empty()) {
+      total += take(request_id);
+    }
+    if (partition.empty()) {
+      partitions_.erase(found);
     }
     return total;
   }
@@ -154,6 +174,10 @@ public:
         partitions_.find(owner);
     if (found != partitions_.end()) {
       found->second.errors.clear();
+      found->second.order.clear();
+      if (found->second.empty()) {
+        partitions_.erase(found);
+      }
     }
   }
 
@@ -277,8 +301,31 @@ private:
   struct Partition {
     std::map<std::string, std::int64_t> inflight;
     std::map<std::string, std::int64_t> idempotent;
-    std::map<std::string, std::int64_t> errors;
+    using ErrorOrder = std::multimap<std::int64_t, std::string>;
+    struct ErrorEntry {
+      std::int64_t count = 0;
+      ErrorOrder::iterator position;
+    };
+    ErrorOrder order;
+    std::map<std::string, ErrorEntry> errors;
+
+    void drop_oldest_error() {
+      errors.erase(order.begin()->second);
+      order.erase(order.begin());
+    }
+
+    void prune_errors(std::int64_t now_ms) {
+      while (!order.empty() && now_ms - order.begin()->first >= kTtlMs) {
+        drop_oldest_error();
+      }
+    }
+
     std::map<std::string, LedgerSubscription> subscriptions;
+
+    bool empty() const {
+      return inflight.empty() && idempotent.empty() && errors.empty() &&
+             subscriptions.empty();
+    }
   };
 
   static void store_idempotent(Partition &partition,
@@ -291,6 +338,7 @@ private:
   }
 
   static void prune(Partition &partition, std::int64_t now_ms) {
+    partition.prune_errors(now_ms);
     for (std::map<std::string, std::int64_t>::iterator it =
              partition.inflight.begin();
          it != partition.inflight.end();) {
