@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
 
+#include "support/source_tree.hpp"
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -27,21 +27,7 @@ namespace ipc_framing = godot_autopilot::ipc_framing;
 namespace ipc_transport = godot_autopilot::ipc_transport;
 
 std::string read_contract_fixture(const std::string &name) {
-  const std::vector<std::string> roots = {
-      "tests/contract/fixtures/",
-      "../tests/contract/fixtures/",
-      "../../tests/contract/fixtures/",
-      "../../../tests/contract/fixtures/"};
-  for (const std::string &root : roots) {
-    std::ifstream stream(root + name);
-    if (!stream.good()) {
-      continue;
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
-  }
-  return std::string();
+  return gda_test::read_source(std::filesystem::path("tests/contract/fixtures") / name);
 }
 
 } // namespace
@@ -361,4 +347,3 @@ TEST(GcpIpcContractTest, EventOutboxFramesAreLengthPrefixedGcpEvents) {
   EXPECT_TRUE(gcp::validate_envelope(first).empty());
   EXPECT_TRUE(gcp::validate_envelope(second).empty());
 }
-

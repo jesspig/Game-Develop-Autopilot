@@ -3,16 +3,16 @@
 
 #include <gtest/gtest.h>
 
+#include "support/source_tree.hpp"
+
 
 #include <cctype>
 #include <thread>
 #include <atomic>
 #include <chrono>
 #include <future>
-#include <fstream>
 #include <memory>
 #include <mutex>
-#include <sstream>
 
 #include "core/command_queue.hpp"
 #include "core/export_guard.hpp"
@@ -782,21 +782,7 @@ TEST(RegisterAllSurfaceTest, ConcurrentInvocationSeesSingleConsistentSnapshot) {
 }
 
 TEST(RegisterAllSurfaceTest, LegacyMutableViewsStayRemoved) {
-  const char *const roots[] = {
-      "src/tools/base/register_all.cpp", "../src/tools/base/register_all.cpp",
-      "../../src/tools/base/register_all.cpp",
-      "../../../src/tools/base/register_all.cpp"};
-  std::string source;
-  for (const char *root : roots) {
-    std::ifstream stream(root);
-    if (!stream.good()) {
-      continue;
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    source = buffer.str();
-    break;
-  }
+  const auto source = gda_test::read_source("src/tools/base/register_all.cpp");
   ASSERT_FALSE(source.empty());
   EXPECT_EQ(source.find("g_legacy_catalog_view"), std::string::npos);
   EXPECT_EQ(source.find("g_legacy_index_view"), std::string::npos);

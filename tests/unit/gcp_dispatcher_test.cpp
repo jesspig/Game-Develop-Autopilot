@@ -1,14 +1,14 @@
 #include <gtest/gtest.h>
 
+#include "support/source_tree.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <thread>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <map>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -32,19 +32,7 @@ using namespace gda::control;
 using namespace gda::control::fixture;
 
 std::string read_contract_fixture(const std::string &name) {
-  const std::vector<std::string> roots = {
-      "tests/contract/fixtures/",
-      "../tests/contract/fixtures/",
-      "../../tests/contract/fixtures/",
-      "../../../tests/contract/fixtures/"};
-  for (const std::string &root : roots) {
-    std::ifstream stream(root + name);
-    if (!stream.good()) continue;
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
-  }
-  return std::string();
+  return gda_test::read_source(std::filesystem::path("tests/contract/fixtures") / name);
 }
 
 } // namespace
@@ -879,4 +867,3 @@ TEST(GcpDispatcherTest, CloseConnectionDropsSubscriptionAndRequiresResubscribe) 
   ASSERT_NE(again_body, nullptr);
   EXPECT_NE(again_body->find("sub-"), std::string::npos);
 }
-

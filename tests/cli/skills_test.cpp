@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "../support/source_tree.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -25,16 +27,8 @@ std::string temp_root() {
 }
 
 std::string repo_skills_root() {
-  std::string directory = gda::cli::platform::path_absolute(".");
-  for (int level = 0; level < 5; ++level) {
-    const std::string candidate = gda::cli::platform::path_join(directory, "skills");
-    if (gda::cli::platform::fs_exists(
-            gda::cli::platform::path_join(gda::cli::platform::path_join(candidate, "gda-bootstrap"), "SKILL.md"))) {
-      return candidate;
-    }
-    directory = gda::cli::platform::path_parent(directory);
-  }
-  return std::string();
+  const auto root = gda_test::source_root() / "skills";
+  return std::filesystem::is_directory(root) ? root.u8string() : std::string();
 }
 
 class SkillsTest : public ::testing::Test {
