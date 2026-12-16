@@ -275,6 +275,28 @@ TEST(IpcTransportTest, StopWithoutListenIsSafe) {
   EXPECT_EQ(transport.connection_count(), 0u);
 }
 
+TEST(IpcTransportTest, StopReleasesHandlersBeforeNextListen) {
+  int closed = 0;
+  godot_autopilot::ipc_transport::IpcTransport transport;
+  for (int cycle = 0; cycle < 2; ++cycle) {
+    std::string error;
+    ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "test-token", error))
+        << error;
+    if (cycle == 0) {
+      transport.set_connection_close_handler(
+          [&](std::uint64_t) { ++closed; });
+    }
+    const test_socket socket = connect_tcp(transport.port());
+    ASSERT_NE(socket, kInvalidTestSocket);
+    transport.pump();
+    EXPECT_EQ(transport.connection_count(), 1u);
+    transport.stop();
+    close_test_socket(socket);
+    transport.pump();
+    EXPECT_EQ(closed, 1);
+  }
+}
+
 TEST(IpcTransportTest, TcpListenAssignsRandomPort) {
   godot_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
