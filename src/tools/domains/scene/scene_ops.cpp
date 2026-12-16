@@ -54,6 +54,7 @@
 #include <godot_cpp/core/memory.hpp>
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/node_path.hpp>
+#include <godot_cpp/variant/signal.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/transform2d.hpp>
@@ -550,6 +551,150 @@ godot_autopilot::util::JsonValue duplicate_scene_node_impl(const godot_autopilot
   return r;
 }
 
+struct PackOwnerChange {
+  godot::Node *node;
+  godot::Node *owner;
+};
+
+godot_autopilot::util::JsonValue pack_owner_chain_error(const std::string &reason,
+                                      const std::string &node_path,
+                                      const std::string &owner_path) {
+  godot_autopilot::util::JsonValue e = util::error_json(reason);
+  e["code"] = godot_autopilot::util::JsonValue("owner_chain_invalid");
+  godot_autopilot::util::JsonValue details(godot_autopilot::util::JsonValue::object_tag);
+  details["code"] = godot_autopilot::util::JsonValue("owner_chain_invalid");
+  details["node_path"] = godot_autopilot::util::JsonValue(node_path);
+  details["owner_path"] = godot_autopilot::util::JsonValue(owner_path);
+  details["reason"] = godot_autopilot::util::JsonValue(reason);
+  e["structured_error"] = std::move(details);
+  return e;
+}
+
+bool collect_pack_owner_changes(godot::Node *pack_root,
+                                godot::Node *scene_root, godot::Node *node,
+                                std::vector<PackOwnerChange> &changes,
+                                godot_autopilot::util::JsonValue &error) {
+  if (node != pack_root) {
+    godot::Node *owner = node->get_owner();
+    const std::string node_path = scene_relative_path(node, scene_root);
+    if (!owner) {
+      error = pack_owner_chain_error(
+          "node has no owner and would not be saved: " + node_path, node_path,
+          "");
+      return false;
+    }
+    if (owner == scene_root) {
+      changes.push_back(PackOwnerChange{node, owner});
+    } else if (owner != pack_root && !pack_root->is_ancestor_of(owner)) {
+      const std::string owner_path = scene_relative_path(owner, scene_root);
+      error = pack_owner_chain_error(
+          "node is owned by a node outside the packed subtree: " + node_path +
+              " (owner " + owner_path + ")",
+          node_path, owner_path);
+      return false;
+    }
+  }
+  auto children = node->get_children();
+  for (int i = 0; i < children.size(); i++) {
+    auto *child = godot::Object::cast_to<godot::Node>(children[i]);
+    if (child && !collect_pack_owner_changes(pack_root, scene_root, child,
+                                             changes, error))
+      return false;
+  }
+  return true;
+}
+
+godot::Error pack_with_owners(godot::PackedScene *packed, godot::Node *root,
+                              const std::vector<PackOwnerChange> &changes) {
+  for (const auto &change : changes)
+    change.node->set_owner(root);
+  const auto error = packed->pack(root);
+  for (const auto &change : changes)
+    change.node->set_owner(change.owner);
+  return error;
+}
+
+bool backup_connections_match(godot::Node *root, godot::Node *node,
+                              godot::Node *other_root, godot::Node *other) {
+  const auto incoming = node->get_incoming_connections();
+  for (int i = 0; i < incoming.size(); ++i) {
+    const godot::Dictionary entry = incoming[i];
+    if (!(int64_t(entry["flags"]) & godot::Object::CONNECT_PERSIST))
+      continue;
+    const godot::Signal sig = entry["signal"];
+    auto *source = godot::Object::cast_to<godot::Node>(sig.get_object());
+    if (!source || (source != root && !root->is_ancestor_of(source)))
+      return false;
+  }
+  const auto signals = node->get_signal_list();
+  for (int i = 0; i < signals.size(); ++i) {
+    const godot::Dictionary info = signals[i];
+    const godot::StringName name = info["name"];
+    const auto connections = node->get_signal_connection_list(name);
+    for (int j = 0; j < connections.size(); ++j) {
+      const godot::Dictionary entry = connections[j];
+      const int64_t flags = entry["flags"];
+      if (!(flags & godot::Object::CONNECT_PERSIST))
+        continue;
+      const godot::Callable call = entry["callable"];
+      auto *target = godot::Object::cast_to<godot::Node>(call.get_object());
+      if (!target || (target != root && !root->is_ancestor_of(target)))
+        return false;
+      auto *expected = instance_state_node(other_root, root->get_path_to(target));
+      if (!expected)
+        return false;
+      const auto saved = other->get_signal_connection_list(name);
+      bool found = false;
+      for (int k = 0; k < saved.size(); ++k) {
+        const godot::Dictionary item = saved[k];
+        const godot::Callable actual = item["callable"];
+        if (int64_t(item["flags"]) == flags && actual.get_object() == expected &&
+            actual.get_method() == call.get_method() &&
+            actual.get_unbound_arguments_count() == call.get_unbound_arguments_count() &&
+            actual.get_bound_arguments() == call.get_bound_arguments()) {
+          found = true;
+          break;
+        }
+      }
+      if (!found)
+        return false;
+    }
+  }
+  return true;
+}
+
+bool backup_matches(godot::Node *root, godot::Node *node,
+                    godot::Node *restored_root, godot::Node *restored,
+                    std::string &reason) {
+  reason = "node " + util::to_std(node->get_name());
+  if (node->get_name() != restored->get_name() ||
+      node->get_class() != restored->get_class() ||
+      node->get_child_count() != restored->get_child_count())
+    return false;
+  const auto props = node->get_property_list();
+  for (int i = 0; i < props.size(); ++i) {
+    const godot::Dictionary info = props[i];
+    if (!(int64_t(info["usage"]) & godot::PROPERTY_USAGE_STORAGE))
+      continue;
+    const godot::StringName key = info["name"];
+    const godot::Variant before = node->get(key);
+    const godot::Variant after = restored->get(key);
+    if (before != after) {
+      reason += " property " + util::to_std(godot::String(key));
+      return false;
+    }
+  }
+  reason += " connection";
+  if (!backup_connections_match(root, node, restored_root, restored) ||
+      !backup_connections_match(restored_root, restored, root, node))
+    return false;
+  for (int i = 0; i < node->get_child_count(); ++i) {
+    if (!backup_matches(root, node->get_child(i), restored_root, restored->get_child(i), reason))
+      return false;
+  }
+  return true;
+}
+
 godot_autopilot::util::JsonValue replace_scene_node_impl(const godot_autopilot::util::JsonValue &args,
                                        godot::Node *node,
                                        godot::Node *scene_root) {
@@ -597,10 +742,8 @@ godot_autopilot::util::JsonValue replace_scene_node_impl(const godot_autopilot::
   }
   if (backup_name.empty())
     backup_name = "node";
-  const uint64_t serial = resource_fs::next_file_transaction_serial();
-  const std::string backup_path =
-      "user://gda_replace_backups/" + backup_name + "-" +
-      std::to_string(serial) + ".tscn";
+  const std::string base = "user://gda_replace_backups/";
+  std::string backup_path = base + backup_name + ".tscn";
   std::string backup_dir_created;
   std::string backup_dir_error;
   if (!resource_fs::ensure_parent_directory(backup_path, backup_dir_created,
@@ -608,11 +751,27 @@ godot_autopilot::util::JsonValue replace_scene_node_impl(const godot_autopilot::
     return edit_action_error("replace",
                              "failed to prepare replacement backup: " +
                                  backup_dir_error);
+  for (;;) {
+    const auto serial = resource_fs::next_file_transaction_serial();
+    const auto directory = base + std::to_string(serial);
+    const auto path = godot::String::utf8(directory.c_str());
+    const auto error = godot::DirAccess::make_dir_absolute(path);
+    if (error == godot::OK) {
+      backup_path = directory + "/" + backup_name + ".tscn";
+      break;
+    }
+    if (!godot::DirAccess::dir_exists_absolute(path))
+      return edit_action_error("replace", "failed to prepare replacement backup directory");
+  }
   godot::Ref<godot::PackedScene> backup;
   backup.instantiate();
   if (backup.is_null())
     return edit_action_error("replace", "failed to create replacement backup");
-  const godot::Error backup_pack_error = backup->pack(node);
+  std::vector<PackOwnerChange> changes;
+  godot_autopilot::util::JsonValue owner_error;
+  if (!collect_pack_owner_changes(node, scene_root, node, changes, owner_error))
+    return owner_error;
+  const auto backup_pack_error = pack_with_owners(backup.ptr(), node, changes);
   if (backup_pack_error != godot::OK)
     return edit_action_error(
         "replace", "failed to pack replaced subtree for backup (error " +
@@ -627,6 +786,20 @@ godot_autopilot::util::JsonValue replace_scene_node_impl(const godot_autopilot::
     return edit_action_error(
         "replace", "failed to save replacement backup (error " +
                        std::to_string(static_cast<int>(backup_save_error)) + ")");
+  auto *loader = godot::ResourceLoader::get_singleton();
+  if (!loader)
+    return edit_action_error("replace", "backup loader unavailable");
+  godot::Ref<godot::PackedScene> saved = loader->load(
+      godot::String::utf8(backup_path.c_str()), "PackedScene",
+      godot::ResourceLoader::CACHE_MODE_IGNORE);
+  auto *restored = saved.is_valid() ? saved->instantiate(godot::PackedScene::GEN_EDIT_STATE_MAIN) : nullptr;
+  if (!restored)
+    return edit_action_error("replace", "backup could not be reloaded");
+  std::string reason;
+  const bool matches = backup_matches(node, node, restored, restored, reason);
+  free_detached_node(restored);
+  if (!matches)
+    return edit_action_error("replace", "backup mismatch at " + reason);
   godot::Node *old_owner = node->get_owner();
   godot::Node *copy = replacement->duplicate(godot::Node::DUPLICATE_DEFAULT);
   if (!copy)
@@ -811,59 +984,6 @@ void restore_on_undo(godot::EditorUndoRedoManager *manager,
                      const std::vector<DetachedOwner> &owners) {
   for (const auto &entry : owners)
     manager->add_undo_method(entry.node(), "set_owner", entry.owner());
-}
-
-struct PackOwnerChange {
-  godot::Node *node;
-  godot::Node *owner;
-};
-
-godot_autopilot::util::JsonValue pack_owner_chain_error(const std::string &reason,
-                                      const std::string &node_path,
-                                      const std::string &owner_path) {
-  godot_autopilot::util::JsonValue e = util::error_json(reason);
-  e["code"] = godot_autopilot::util::JsonValue("owner_chain_invalid");
-  godot_autopilot::util::JsonValue details(godot_autopilot::util::JsonValue::object_tag);
-  details["code"] = godot_autopilot::util::JsonValue("owner_chain_invalid");
-  details["node_path"] = godot_autopilot::util::JsonValue(node_path);
-  details["owner_path"] = godot_autopilot::util::JsonValue(owner_path);
-  details["reason"] = godot_autopilot::util::JsonValue(reason);
-  e["structured_error"] = std::move(details);
-  return e;
-}
-
-bool collect_pack_owner_changes(godot::Node *pack_root,
-                                godot::Node *scene_root, godot::Node *node,
-                                std::vector<PackOwnerChange> &changes,
-                                godot_autopilot::util::JsonValue &error) {
-  if (node != pack_root) {
-    godot::Node *owner = node->get_owner();
-    const std::string node_path = scene_relative_path(node, scene_root);
-    if (!owner) {
-      error = pack_owner_chain_error(
-          "node has no owner and would not be saved: " + node_path, node_path,
-          "");
-      return false;
-    }
-    if (owner == scene_root) {
-      changes.push_back(PackOwnerChange{node, owner});
-    } else if (owner != pack_root && !pack_root->is_ancestor_of(owner)) {
-      const std::string owner_path = scene_relative_path(owner, scene_root);
-      error = pack_owner_chain_error(
-          "node is owned by a node outside the packed subtree: " + node_path +
-              " (owner " + owner_path + ")",
-          node_path, owner_path);
-      return false;
-    }
-  }
-  auto children = node->get_children();
-  for (int i = 0; i < children.size(); i++) {
-    auto *child = godot::Object::cast_to<godot::Node>(children[i]);
-    if (child && !collect_pack_owner_changes(pack_root, scene_root, child,
-                                             changes, error))
-      return false;
-  }
-  return true;
 }
 
 } // namespace
@@ -1755,11 +1875,7 @@ godot_autopilot::util::JsonValue handle_pack_scene(const godot_autopilot::util::
   packed.instantiate();
   if (packed.is_null())
     return util::error_json("failed to create a PackedScene resource");
-  for (const PackOwnerChange &change : owner_changes)
-    change.node->set_owner(pack_root);
-  const godot::Error pack_error = packed->pack(pack_root);
-  for (const PackOwnerChange &change : owner_changes)
-    change.node->set_owner(change.owner);
+  const auto pack_error = pack_with_owners(packed.ptr(), pack_root, owner_changes);
   if (pack_error != godot::OK) {
     godot_autopilot::util::JsonValue e = util::error_json(
         "PackedScene::pack failed for '" + node_path + "' with error " +

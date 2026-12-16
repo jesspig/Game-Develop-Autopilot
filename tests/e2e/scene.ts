@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { generateGdextension } from '../../devtools/lib/gdextension';
 
 const [godot, task = 'T-05'] = process.argv.slice(2);
-assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05|T-06]');
-assert(['T-05','T-06'].includes(task), 'unknown task');
+assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05|T-06|T-07]');
+assert(['T-05','T-06','T-07'].includes(task), 'unknown task');
 const build = resolve('build/debug');
 const evidence = resolve('.handoff/evidence', task);
 mkdirSync(evidence, { recursive: true });
@@ -44,10 +44,26 @@ position = Vector2(10, 20)
 position = Vector2(4, 6)
 [node name="UndoMe" type="Node" parent="."]
 [node name="Keep" type="Node" parent="UndoMe"]
+${task === 'T-07' ? `[node name="Old" type="Node2D" parent="."]
+[node name="Leaf" type="Node2D" parent="Old"]
+position = Vector2(42, 8)
+[node name="Nested" parent="Old" instance=ExtResource("2")]
+[connection signal="visibility_changed" from="Old/Leaf" to="Old" method="hide"]
+` : ''}
 `);
 copyFileSync(join(project, 'Main.tscn'), join(run, 'original.tscn'));
 put('probe.gd', `@tool
 extends Node2D
+class FailedBackupLoader extends ResourceFormatLoader:
+    func _get_recognized_extensions():
+        return PackedStringArray(['tscn'])
+    func _handles_type(type):
+        return type == 'PackedScene'
+    func _recognize_path(path, _type):
+        return path.contains('gda_replace_backups')
+    func _load(_path, _original_path, _use_sub_threads, _cache_mode):
+        return PackedScene.new()
+var loader = FailedBackupLoader.new()
 var last = ''
 func _process(_delta):
     if not Engine.is_editor_hint() or EditorInterface.get_edited_scene_root() != self or not FileAccess.file_exists('res://command.txt'):
@@ -66,6 +82,18 @@ func _process(_delta):
             var unknown = Node.new()
             unknown.name = 'Unknown'
             add_child(unknown)
+    if command == 'badLoad':
+        ResourceLoader.add_resource_format_loader(loader, true)
+    if command == 'goodLoad':
+        ResourceLoader.remove_resource_format_loader(loader)
+    if command == 'block':
+        FileAccess.open('user://gda_replace_backups', FileAccess.WRITE).store_string('block')
+    if command == 'unblock':
+        DirAccess.remove_absolute('user://gda_replace_backups')
+    if command == 'outside':
+        $Old/Leaf.item_rect_changed.connect($C.hide, CONNECT_PERSIST)
+    if command == 'disconnect':
+        $Old/Leaf.item_rect_changed.disconnect($C.hide)
     var performed = false
     if command.begins_with('undo') or command.begins_with('redo'):
         var manager = EditorInterface.get_editor_undo_redo()
@@ -74,6 +102,15 @@ func _process(_delta):
     var nodes = {}
     for child in find_children('*', '', true, false):
         nodes[str(get_path_to(child))] = [str(get_path_to(child.owner)) if child.owner else null, child.get_index()]
+    if command.begins_with('restore'):
+        var path = FileAccess.get_file_as_string('res://backup.txt')
+        var packed = ResourceLoader.load(path, 'PackedScene', ResourceLoader.CACHE_MODE_IGNORE)
+        var old = packed.instantiate()
+        var leaf = old.get_node_or_null('Leaf')
+        nodes.backup = [old.name,old.get_class()]
+        if leaf and old.has_node('Nested/Internal'):
+            nodes.backup.append_array([leaf.name, leaf.position.x, leaf.visibility_changed.is_connected(old.hide), old.get_node('Nested/Internal').owner.name])
+        old.free()
     if '${task}' == 'T-06':
         nodes.performed = performed
         var a = get_node('A') if has_node('A') else get_node('C/A')
@@ -194,5 +231,36 @@ if (task === 'T-05') {
   await editor('reload', async () => check(snapshot('reload'), true));
   copyFileSync(join(run, 'restored.tscn'), join(project, 'Main.tscn'));
   await editor('reloadUndo', async () => check(snapshot('reloadUndo'), false));
+} else if (task === 'T-07') {
+  const args = {action:'replace', path:'Old', replacement_path:'C'};
+  const replace = () => call('edit_scene_node', {...args, confirm:true}).result;
+  const paths:string[] = [];
+  for (const label of ['before','restart','second']) {
+    await editor(label, async () => {
+      const original = JSON.parse(read(label+'.json'));
+      assert.deepEqual(original['Old/Leaf'], ['.',0]);
+      if (label === 'before') {
+        call('edit_scene_node', {...args, confirm:false}, /confirm/i, false);
+        assert.deepEqual(await probe('afterDenied'), original);
+        await probe('block');
+        call('edit_scene_node', {...args, confirm:true}, /failed to (prepare|save) replacement backup/);
+        assert.deepEqual(await probe('unblock'), original);
+        await probe('badLoad');
+        call('edit_scene_node', {...args,confirm:true}, /backup could not be reloaded/);
+        assert.deepEqual(await probe('goodLoad'), original);
+        await probe('outside');
+        call('edit_scene_node', {...args, confirm:true}, /backup.*(connection|mismatch|verify)/i);
+        assert.deepEqual(await probe('disconnect'), original);
+      }
+      const result = replace();
+      assert.equal(result.destructive, true);
+      assert(!paths.includes(result.backup_path), 'backup overwritten');
+      paths.push(result.backup_path);
+      put('backup.txt', result.backup_path);
+      const restored = await probe('restore'+label);
+      assert(!('Old/Leaf' in restored));
+      assert.deepEqual(restored.backup, ['Old','Node2D','Leaf',42,true,'Nested']);
+    });
+  }
 }
 console.log(task, 'passed');
