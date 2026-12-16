@@ -1597,6 +1597,8 @@ godot_autopilot::util::JsonValue handle_instance(const godot_autopilot::util::Js
     set_owner = o->GetBool();
   if (set_owner && scene_root) {
     instance->set_owner(scene_root);
+  } else if (!set_owner) {
+    instance->add_to_group("_gda_temporary");
   }
   if (editable_instance && scene_root) {
     scene_root->set_editable_instance(instance, true);

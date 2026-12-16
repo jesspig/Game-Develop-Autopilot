@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { generateGdextension } from '../../devtools/lib/gdextension';
+
+const [godot, task = 'T-05'] = process.argv.slice(2);
+assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05]');
+assert(['T-05'].includes(task), 'unknown task');
+const build = resolve('build/debug');
+const evidence = resolve('.handoff/evidence', task);
+mkdirSync(evidence, { recursive: true });
+const run = mkdtempSync(join(evidence, 'run-'));
+console.log(run);
+const project = join(run, 'fixture');
+const addon = join(project, 'addons/game-develop-autopilot');
+
+const lib = 'game-develop-autopilot.dll';
+
+const env = { ...process.env, GDA_FORCE_HEADLESS: '1', GDA_HOME: join(run, 'home'), APPDATA: join(run, 'app'), LOCALAPPDATA: join(run, 'local') };
+for (const dir of [project, env.APPDATA, env.LOCALAPPDATA, env.GDA_HOME]) mkdirSync(dir);
+const put = (name: string, content: string) => writeFileSync(join(project, name), content);
+const read = (name: string) => readFileSync(join(project, name), 'utf8');
+put('project.godot', `config_version=5
+[application]
+config/name="SceneRegression"
+run/main_scene="res://Main.tscn"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+`);
+put('Nested.tscn', `[gd_scene format=3]
+[node name="Nested" type="Node"]
+[node name="Internal" type="Node" parent="."]
+`);
+put('Main.tscn', `[gd_scene format=3]
+[ext_resource type="Script" path="res://probe.gd" id="1"]
+[ext_resource type="PackedScene" path="res://Nested.tscn" id="2"]
+[node name="Main" type="Node2D"]
+script = ExtResource("1")
+[node name="A" type="Node2D" parent="."]
+position = Vector2(10, 20)
+[node name="B" type="Node" parent="A"]
+[node name="Nested" parent="A" instance=ExtResource("2")]
+[node name="C" type="Node2D" parent="."]
+position = Vector2(4, 6)
+[node name="UndoMe" type="Node" parent="."]
+[node name="Keep" type="Node" parent="UndoMe"]
+`);
+copyFileSync(join(project, 'Main.tscn'), join(run, 'original.tscn'));
+put('probe.gd', `@tool
+extends Node2D
+var last = ''
+func _process(_delta):
+    if not Engine.is_editor_hint() or EditorInterface.get_edited_scene_root() != self or not FileAccess.file_exists('res://command.txt'):
+        return
+    var command = FileAccess.get_file_as_string('res://command.txt')
+    DirAccess.remove_absolute('res://command.txt')
+    if command == last or command.is_empty():
+        return
+    last = command
+    match command:
+        'control':
+            $UndoMe.free()
+
+        'lose':
+            $A/B.owner = null
+            var unknown = Node.new()
+            unknown.name = 'Unknown'
+            add_child(unknown)
+    var nodes = {}
+    for child in find_children('*', '', true, false):
+        nodes[str(get_path_to(child))] = [str(get_path_to(child.owner)) if child.owner else null, child.get_index()]
+    var output = 'res://' + command + '.json'
+    var file = FileAccess.open(output + '.tmp', FileAccess.WRITE)
+    file.store_string(JSON.stringify(nodes))
+    file.close()
+    DirAccess.rename_absolute(output + '.tmp', output)
+`);
+async function probe(command: string) {
+  put('command.tmp', command);
+  renameSync(join(project,'command.tmp'), join(project,'command.txt'));
+  for (let i = 0; i < 1800; i++) {
+    if (existsSync(join(project, command + '.json'))) return JSON.parse(read(command + '.json'));
+    await Bun.sleep(50);
+  }
+  throw Error('probe timeout ' + command);
+}
+let serial = 0;
+function call(tool: string, args = {}, failure?:RegExp, confirmed = true) {
+  const cmd = [join(build, 'gda.exe'), 'call', '--process', tool, '--args', JSON.stringify(args), ...(confirmed ? ['--confirm'] : []), '--backend', 'godot', '--project', project, '--call-wait'];
+  const r = Bun.spawnSync(cmd, { env, timeout: 15000 });
+  const text = r.stdout.toString();
+  writeFileSync(join(run, `${++serial}-${tool}.log`), JSON.stringify({cmd, code:r.exitCode}) + '\n' + text + r.stderr);
+  if (failure) {
+    assert.notEqual(r.exitCode, 0, text);
+    assert.match(text, failure);
+    return;
+  }
+  assert.equal(r.exitCode, 0, text);
+  const data = JSON.parse(text).data;
+  const result = data.result ?? data;
+  return JSON.parse(result.payload);
+}
+async function editor(label: string, test: () => Promise<void>) {
+  const proc = Bun.spawn([godot, '--headless', '--editor', '--verbose', '--path', project, '--log-file', join(run, label + '.log'), 'res://Main.tscn'], { env, stdout:Bun.file(join(run, label+'.out')), stderr:Bun.file(join(run, label+'.err')) });
+  try {
+    await Promise.race([probe(label), proc.exited.then(code => {throw Error('editor exit '+code)})]);
+    await test();
+  } finally {
+    if (proc.exitCode === null) proc.kill();
+    await proc.exited;
+  }
+}
+const imp = Bun.spawnSync([godot, '--headless', '--import', '--path', project, '--log-file', join(run, 'import.log')], { env, timeout: 60000 });
+console.log('import', imp.exitCode);
+assert.equal(imp.exitCode, 0, 'fixture import failed');
+generateGdextension(addon);
+copyFileSync(join(build, lib), join(addon, lib));
+console.log('sha256', new Bun.CryptoHasher('sha256').update(readFileSync(join(addon, lib))).digest('hex'));
+put('.godot/extension_list.cfg', 'res://addons/game-develop-autopilot/game-develop-autopilot.gdextension\n');
+if (task === 'T-05') {
+  await editor('before', async () => {
+    assert.deepEqual(JSON.parse(read('before.json'))['A/B'], ['.', 0]);
+    call('create_scene_node', {mode:'scene', path:'res://Nested.tscn', name:'Temporary', owner:false});
+    call('create_scene_node', {mode:'bundle', type:'Node', parent_path:'Main', name:'Scratch', owner:false});
+    const nodes = await probe('control');
+    assert.deepEqual(nodes.Temporary, [null, 2]);
+    assert.deepEqual(nodes.Scratch, [null, 3]);
+    const save = () => call('save_editor_scene', {include_paths:true, include_hash:true});
+    const control = save();
+    assert.equal(control.nodes_match, true, JSON.stringify(control));
+    assert.deepEqual(control.inherited_paths, ['Main/A/Nested/Internal']);
+    const lost = await probe('lose');
+    assert.equal(lost['A/B'][0], null);
+    const receipt = save();
+    const verify = call('get_scene_tree', {verify:true}).result.verify;
+    assert.doesNotMatch(read('Main.tscn'), /name="(B|Temporary|Unknown|UndoMe)"/);
+    for (const result of [receipt, verify]) {
+      assert.equal(result.nodes_match ?? result.match, false, JSON.stringify(result));
+      assert.deepEqual(result.missing_paths.sort(), ['Main/A/B', 'Main/Unknown']);
+      assert.deepEqual(result.inherited_paths, ['Main/A/Nested/Internal']);
+    }
+  });
+  await editor('reload', async () => {
+    const nodes = JSON.parse(read('reload.json'));
+    assert.deepEqual(Object.keys(nodes).sort(), ['A','A/Nested','A/Nested/Internal','C']);
+    assert.equal(call('save_editor_scene').nodes_match, true);
+  });
+}
+console.log(task, 'passed');
