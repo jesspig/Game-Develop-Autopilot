@@ -5,6 +5,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 
@@ -107,6 +111,29 @@ TEST_F(ProcessTest, ReportsAlreadyExitedForAFinishedProcess) {
   EXPECT_EQ(process_terminate(started.pid, true).outcome, TerminationOutcome::AlreadyExited);
   std::int64_t start_time = 0;
   EXPECT_FALSE(process_start_time_millis(started.pid, start_time));
+}
+
+TEST_F(ProcessTest, ExitedChildHasNoLiveIdentity) {
+  ProcessLaunch request;
+  request.executable = helper();
+  request.arguments = {"sleep", "500"};
+  const auto child = process_launch(request);
+  ASSERT_TRUE(child.started) << child.error;
+#ifdef _WIN32
+  HANDLE retained = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(child.pid));
+  ASSERT_NE(retained, nullptr);
+  EXPECT_EQ(WaitForSingleObject(retained, 5000), WAIT_OBJECT_0);
+#else
+  int code = -1;
+  ASSERT_TRUE(process_wait_for(child.pid, 5000, code));
+  EXPECT_EQ(code, 0);
+#endif
+  EXPECT_FALSE(process_is_alive(child.pid));
+  std::int64_t started = 0;
+  EXPECT_FALSE(process_start_time_millis(child.pid, started));
+#ifdef _WIN32
+  CloseHandle(retained);
+#endif
 }
 
 TEST_F(ProcessTest, TreatsReapedChildPidAsDead) {

@@ -76,6 +76,7 @@ ${CMAKE_SOURCE_DIR}/tests/cli/capability_guard_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/process_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/lock_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/session_test.cpp
+    ${CMAKE_SOURCE_DIR}/tests/cli/daemon_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/target_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/store_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/skills_test.cpp
