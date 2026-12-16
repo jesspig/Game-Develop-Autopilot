@@ -1,10 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "app/commands/composed_exec.hpp"
 #include "app/commands/helpers.hpp"
 #include "spec/composed_tokens.hpp"
+#include "platform/platform.hpp"
+#include "platform/process.hpp"
+#include "services/session/session.hpp"
+#include "services/target/probe.hpp"
 #include "spec/parse_options.hpp"
 
 TEST(ComposedExec, MapsPlanToApiCall) {
@@ -92,7 +98,7 @@ TEST(ComposedExec, UsesSetIndexedForDotPath) {
   const gda::cli::model::JsonValue* args = invocation.args.find("args");
   ASSERT_NE(args, nullptr);
   ASSERT_EQ(args->size(), 2u);
-  EXPECT_EQ(args->items()[0].as_string(), "transform.origin");
+  EXPECT_EQ(args->items()[0].as_string(), "transform:origin");
 }
 
 TEST(ComposedExec, ExpandsCallArgsIntoTopLevelArguments) {
@@ -385,4 +391,232 @@ TEST(ComposedExec, WaitBudgetFromOptions) {
   call_waited.add_keyed("callWait", call_wait_value);
   EXPECT_EQ(gda::cli::app::wait_timeout_millis(call_waited), 30000);
 }
+
+namespace {
+
+struct ExecFakeBus {
+  std::vector<std::string> templates;
+  std::vector<std::string> writes;
+  std::size_t next = 0;
+};
+
+std::string fake_request_id_from(const std::string& frame) {
+  const std::string key = "\"id\":\"";
+  const std::size_t begin = frame.find(key);
+  if (begin == std::string::npos) return std::string();
+  const std::size_t start = begin + key.size();
+  const std::size_t end = frame.find('"', start);
+  if (end == std::string::npos) return std::string();
+  return frame.substr(start, end - start);
+}
+
+class ExecFakeChannel : public gda::cli::services::session::Channel {
+ public:
+  ExecFakeChannel(ExecFakeBus* bus, std::string response_template)
+      : bus_(bus), template_(std::move(response_template)) {
+    script_.push_back(gda::cli::services::session::encode_frame(
+        "{\"v\":1,\"kind\":\"auth_response\",\"id\":\"auth-1\",\"status\":\"ok\",\"error\":0,\"error_message\":\"\"}"));
+  }
+  bool write_all(std::string_view bytes, std::string& error) override {
+    error.clear();
+    const std::string text(bytes);
+    bus_->writes.push_back(text);
+    if (text.find("\"kind\":\"request\"") == std::string::npos) return true;
+    std::string response = template_;
+    const std::string id = fake_request_id_from(text);
+    const std::size_t placeholder = response.find("{id}");
+    if (placeholder != std::string::npos) response.replace(placeholder, 4, id);
+    script_.push_back(gda::cli::services::session::encode_frame(response));
+    return true;
+  }
+  bool read_some(std::string& out, int, bool& closed, std::string& error) override {
+    error.clear();
+    closed = false;
+    if (script_.empty()) { out.clear(); return true; }
+    out = script_.front();
+    script_.erase(script_.begin());
+    return true;
+  }
+  void close() override {}
+ private:
+  ExecFakeBus* bus_;
+  std::string template_;
+  std::vector<std::string> script_;
+};
+
+std::string pending_template() {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"pending","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"running\"}"}]})";
+}
+
+std::string task_running_template() {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"running\",\"progress\":0,\"progress_message\":\"\",\"result\":\"\",\"error\":0,\"error_symbol\":\"none\",\"error_message\":\"\",\"cancel_stage\":\"none\"}"}]})";
+}
+
+std::string task_succeeded_template() {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"succeeded\",\"progress\":0,\"progress_message\":\"\",\"result\":\"{\\\"result\\\":42}\",\"error\":0,\"error_symbol\":\"none\",\"error_message\":\"\",\"cancel_stage\":\"none\"}"}]})";
+}
+
+std::string task_failed_template() {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"failed\",\"progress\":0,\"progress_message\":\"\",\"result\":\"\",\"error\":5,\"error_symbol\":\"internal_error\",\"error_message\":\"{\\\"message\\\":\\\"boom\\\"}\",\"cancel_stage\":\"none\"}"}]})";
+}
+
+std::string tool_error_template() {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"error","error":5,"error_message":"tool exploded","params":[]})";
+}
+
+std::string exec_temp_root() {
+  std::string configured;
+  if (gda::cli::platform::env_get_non_empty("GDA_TEST_TMPDIR", configured)) {
+    return gda::cli::platform::path_absolute(configured);
+  }
+  std::string current;
+  std::string error;
+  if (!gda::cli::platform::fs_current_directory(current, error)) return std::string(".");
+  return gda::cli::platform::path_absolute(gda::cli::platform::path_join(current, "gda_test_tmp"));
+}
+
+}  // namespace
+
+class ComposedExecLiveTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    root_ = gda::cli::platform::path_join(
+        exec_temp_root(),
+        "gda-exec-live-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+            std::to_string(gda::cli::platform::clock_now_millis()));
+    std::string error;
+    ASSERT_TRUE(gda::cli::platform::fs_make_directories(root_, error)) << error;
+    project_ = gda::cli::platform::path_join(root_, "project");
+    ASSERT_TRUE(gda::cli::platform::fs_make_directories(project_, error)) << error;
+    gda::cli::services::target::clear_endpoint_alive_cache();
+    write_record();
+  }
+  void TearDown() override {
+    std::string error;
+    gda::cli::platform::fs_remove_tree(root_, error);
+    gda::cli::services::target::clear_endpoint_alive_cache();
+  }
+  void write_record() {
+    const std::string directory = gda::cli::platform::path_join(
+        gda::cli::platform::path_join(gda::cli::platform::path_join(root_, "projects"), "demo"),
+        "instances");
+    std::string error;
+    ASSERT_TRUE(gda::cli::platform::fs_make_directories(directory, error)) << error;
+    const std::string pid = std::to_string(gda::cli::platform::process_current_pid());
+    const std::string body = "{\"instance_id\":\"p1\",\"pid\":" + pid +
+        ",\"project_path\":\"" + json_path(project_) +
+        "\",\"started_at\":1,\"version\":\"0.4.1-dev\",\"port\":7001,"
+        "\"endpoints\":{\"ipc\":{\"kind\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":7001,\"token\":\"tok\"}}}";
+    ASSERT_TRUE(gda::cli::platform::fs_write_file(
+        gda::cli::platform::path_join(directory, "a.json"), body, error)) << error;
+  }
+  static std::string json_path(const std::string& path) {
+    std::string escaped;
+    for (const char ch : path) {
+      if (ch == '\\' || ch == '"') escaped.push_back('\\');
+      escaped.push_back(ch);
+    }
+    return escaped;
+  }
+  int run_get(ExecFakeBus& bus, bool call_wait, const char* wait_text = nullptr,
+            const std::string& plugin_root_override = std::string()) {
+    gda::cli::spec::OptionsView options;
+    gda::cli::spec::OptionValue project_value;
+    project_value.name = "project";
+    project_value.type = gda::cli::spec::FlagType::kString;
+    project_value.text = project_;
+    options.add_keyed("project", project_value);
+    if (call_wait) {
+      gda::cli::spec::OptionValue bool_value;
+      bool_value.name = "call-wait";
+      bool_value.type = gda::cli::spec::FlagType::kBoolean;
+      bool_value.boolean = true;
+      options.add_keyed("callWait", bool_value);
+    }
+    if (wait_text != nullptr) {
+      gda::cli::spec::OptionValue wait_value;
+      wait_value.name = "wait";
+      wait_value.type = gda::cli::spec::FlagType::kString;
+      wait_value.text = wait_text;
+      options.add_keyed("waitText", wait_value);
+    }
+    gda::cli::app::CommandContext context;
+    context.options = &options;
+    context.cwd = project_;
+    context.plugin_root = plugin_root_override.empty() ? root_ : plugin_root_override;
+    gda::cli::spec::InvocationPlan plan;
+    plan.verb = gda::cli::spec::Verb::kGet;
+    plan.ref.dimension = "scene";
+    plan.ref.value = ".";
+    plan.member.kind = "property";
+    plan.member.name = "name";
+    gda::cli::app::ChannelFactory factory =
+        [&bus](const gda::cli::services::session::Endpoint&, int, std::string&)
+        -> std::unique_ptr<gda::cli::services::session::Channel> {
+      std::string tmpl;
+      if (!bus.templates.empty()) {
+        tmpl = bus.templates[std::min(bus.next, bus.templates.size() - 1)];
+      }
+      ++bus.next;
+      return std::unique_ptr<gda::cli::services::session::Channel>(
+          new ExecFakeChannel(&bus, tmpl));
+    };
+    return gda::cli::app::execute_composed(context, plan, factory);
+  }
+  static std::string joined_writes(const ExecFakeBus& bus) {
+    std::string joined;
+    for (const std::string& write : bus.writes) joined += write;
+    return joined;
+  }
+  std::string root_;
+  std::string project_;
+};
+
+TEST_F(ComposedExecLiveTest, WaitSuccessPollsTaskGetUntilSucceeded) {
+  ExecFakeBus bus;
+  bus.templates = {pending_template(), task_running_template(), task_succeeded_template()};
+  EXPECT_EQ(run_get(bus, true), 0);
+  EXPECT_EQ(bus.next, 3u);
+  const std::string writes = joined_writes(bus);
+  EXPECT_NE(writes.find("\"method\":\"task.get\""), std::string::npos);
+  EXPECT_NE(writes.find("task-1"), std::string::npos);
+  EXPECT_NE(writes.find("\"key\":\"generation\""), std::string::npos);
+}
+
+TEST_F(ComposedExecLiveTest, WaitFailedTaskReturnsExit2) {
+  ExecFakeBus bus;
+  bus.templates = {pending_template(), task_failed_template()};
+  EXPECT_EQ(run_get(bus, true), 2);
+}
+
+TEST_F(ComposedExecLiveTest, NoWaitReturnsPendingAfterSingleCall) {
+  ExecFakeBus bus;
+  bus.templates = {pending_template()};
+  EXPECT_EQ(run_get(bus, false), 0);
+  EXPECT_EQ(bus.next, 1u);
+}
+
+TEST_F(ComposedExecLiveTest, WaitTimeoutKeepsPendingSuccess) {
+  ExecFakeBus bus;
+  bus.templates = {pending_template(), task_running_template()};
+  EXPECT_EQ(run_get(bus, false, "0.05"), 0);
+  EXPECT_GE(bus.next, 3u);
+}
+
+TEST_F(ComposedExecLiveTest, ToolFailurePropagatesNonZero) {
+  ExecFakeBus bus;
+  bus.templates = {tool_error_template()};
+  EXPECT_NE(run_get(bus, false), 0);
+}
+
+TEST_F(ComposedExecLiveTest, MissingEndpointFailsWithoutFactory) {
+  ExecFakeBus bus;
+  bus.templates = {pending_template()};
+  const std::string empty_root = gda::cli::platform::path_join(root_, "empty");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(empty_root, error)) << error;
+  EXPECT_EQ(run_get(bus, false, nullptr, empty_root), 2);
+  EXPECT_EQ(bus.next, 0u);
+}
+
 

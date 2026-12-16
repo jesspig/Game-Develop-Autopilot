@@ -183,6 +183,48 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
       !r.err.includes("gda list"),
     { GDA_HOME: join(root, "no-instance-home"), GDA_USERDATA: join(root, "no-instance-userdata") },
   ],
+  [
+    "call without confirm exits 4",
+    ["call", "--scene", ".", "--method", "get_position"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "signal without confirm exits 4",
+    ["signal", "--scene", ".", "--signal", "tree_exited"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "exec without confirm exits 4",
+    ["exec", "--scene", ".", "--value", "\"1 + 1\""],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "watch without confirm exits 4",
+    ["watch", "--scene", ".", "--value", "0.2"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "driver use godot succeeds",
+    ["driver", "use", "godot"],
+    (r) => r.code === 0 && r.out.includes("godot"),
+    { GDA_CLI_HOME: join(process.cwd(), "gda_test_tmp", "gda-driver-use-home") },
+  ],
+  [
+    "driver use unknown backend rejected",
+    ["driver", "use", "bogus-backend"],
+    (r) => r.code !== 0 && r.out.includes("USAGE_ERROR"),
+    { GDA_CLI_HOME: join(process.cwd(), "gda_test_tmp", "gda-driver-use-home") },
+  ],
+  [
+    "composed get with format text still emits JSON envelope",
+    ["get", "--scene", "X", "--property", "p", "--format", "text"],
+    (r) => r.code === 2 && r.out.includes("\"command\":\"get\""),
+    {},
+  ],
 ];
 
 let failed = 0;
