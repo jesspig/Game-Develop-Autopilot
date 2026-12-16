@@ -323,11 +323,7 @@ bool daemon_load_info(const std::string &path, DaemonInfo &out) {
   }
   const double port_number = port->as_number();
   const double process_id = pid->as_number();
-#ifdef _WIN32
-  constexpr double max_pid = UINT32_MAX;
-#else
-  constexpr double max_pid = INT32_MAX;
-#endif
+  constexpr double max_pid = platform::kMaxProcessId;
   if (!(port_number >= 1 && port_number <= UINT16_MAX && std::trunc(port_number) == port_number &&
         process_id >= 1 && process_id <= max_pid && std::trunc(process_id) == process_id) ||
       token->as_string().empty() || token->as_string().find_first_of("\r\n") != std::string::npos) {
