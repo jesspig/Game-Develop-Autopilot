@@ -11,7 +11,7 @@ description: "用 GDA 运行并验证已构建工程的运行、调试、输入�
 
 1. 校验身份：`gda --version`、`gda commands --format json`；`gda driver status`，必要时 `gda driver use godot`。
 2. 发现能力：`gda list --docs`，按需要反射 `--class`/`--singleton`/`--monitor`/`--debugger` 的成员。
-3. 启动或驱动：用 `exec`/`call`/`signal`/`watch` 组合；参数复杂时用 `--args-file`。
+3. 启动或驱动：用 `exec`/`call`/`signal`/`watch` 组合；运行态工具面经 `call --process <tool> --args '<扁平参数 JSON 对象>' --confirm`；参数复杂时用 `--args-file`。
 4. 观察：读日志、监控值、调试状态；需要视觉证据时取证截图或录像到临时目录。
 5. 读回：停止、输入释放、状态切换后都要再读一次，确认没有残留瞬时态。
 6. 归档结论：只保留失败点、证据路径、修复前后差异。

@@ -272,6 +272,51 @@ TEST(ComposedExec, WatchVerbBuildsGameSceneTreeTimerArgs) {
   EXPECT_TRUE(confirm->as_boolean());
 }
 
+TEST(ComposedExec, MapsProcessToolCallToDirectToolArgs) {
+  gda::cli::spec::InvocationPlan plan;
+  plan.verb = gda::cli::spec::Verb::kCall;
+  plan.ref.dimension = "process";
+  plan.ref.value = "game_script";
+  plan.call_args = gda::cli::model::JsonValue::object();
+  plan.call_args.set("action", gda::cli::model::JsonValue::string("execute"));
+  plan.call_args.set("script_action", gda::cli::model::JsonValue::string("script"));
+  plan.call_args.set("source_code", gda::cli::model::JsonValue::string("return 1"));
+  plan.confirm = true;
+
+  const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+  EXPECT_EQ(invocation.tool, "game_script");
+  const gda::cli::model::JsonValue* action = invocation.args.find("action");
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(action->as_string(), "execute");
+  const gda::cli::model::JsonValue* source = invocation.args.find("source_code");
+  ASSERT_NE(source, nullptr);
+  EXPECT_EQ(source->as_string(), "return 1");
+  const gda::cli::model::JsonValue* confirm = invocation.args.find("confirm");
+  ASSERT_NE(confirm, nullptr);
+  EXPECT_TRUE(confirm->as_boolean());
+  EXPECT_EQ(invocation.args.find("locator"), nullptr);
+  EXPECT_EQ(invocation.args.find("method"), nullptr);
+}
+
+TEST(ComposedExec, MapsReadOnlyGameToolCallWithFlatArgs) {
+  const char* const tools[] = {"get_game_state", "get_game_ui", "get_game_evidence",
+                               "get_game_log_entries"};
+  for (const char* tool : tools) {
+    gda::cli::spec::InvocationPlan plan;
+    plan.verb = gda::cli::spec::Verb::kCall;
+    plan.ref.dimension = "process";
+    plan.ref.value = tool;
+    plan.call_args = gda::cli::model::JsonValue::object();
+    plan.call_args.set("action", gda::cli::model::JsonValue::string("status"));
+    const gda::cli::app::ApiInvocation invocation = gda::cli::app::plan_to_api_invocation(plan);
+    EXPECT_EQ(invocation.tool, tool);
+    const gda::cli::model::JsonValue* action = invocation.args.find("action");
+    ASSERT_NE(action, nullptr) << tool;
+    EXPECT_EQ(action->as_string(), "status") << tool;
+    EXPECT_EQ(invocation.args.find("locator"), nullptr) << tool;
+  }
+}
+
 TEST(ComposedExec, PendingTaskRefExtractedFromRunningResult) {
   gda::cli::model::JsonValue result = gda::cli::model::JsonValue::object();
   result.set("task_id", gda::cli::model::JsonValue::string("task-7"));
@@ -456,12 +501,22 @@ std::string task_succeeded_template() {
   return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"succeeded\",\"progress\":0,\"progress_message\":\"\",\"result\":\"{\\\"result\\\":42}\",\"error\":0,\"error_symbol\":\"none\",\"error_message\":\"\",\"cancel_stage\":\"none\"}"}]})";
 }
 
+std::string task_failed_with_error_template(int error) {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"failed\",\"progress\":0,\"progress_message\":\"\",\"result\":\"\",\"error\":)" +
+         std::to_string(error) +
+         R"(,\"error_symbol\":\"unknown\",\"error_message\":\"{\\\"message\\\":\\\"boom\\\"}\",\"cancel_stage\":\"none\"}"}]})";
+}
+
 std::string task_failed_template() {
-  return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"task_id\":\"task-1\",\"instance_id\":\"p1\",\"generation\":3,\"state\":\"failed\",\"progress\":0,\"progress_message\":\"\",\"result\":\"\",\"error\":5,\"error_symbol\":\"internal_error\",\"error_message\":\"{\\\"message\\\":\\\"boom\\\"}\",\"cancel_stage\":\"none\"}"}]})";
+  return task_failed_with_error_template(5);
 }
 
 std::string tool_error_template() {
   return R"({"v":1,"kind":"response","id":"r-{id}","status":"error","error":5,"error_message":"tool exploded","params":[]})";
+}
+
+std::string tool_ok_template() {
+  return R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{\"status\":\"ok\",\"payload\":\"{}\"}"}]})";
 }
 
 std::string exec_temp_root() {
@@ -518,8 +573,27 @@ class ComposedExecLiveTest : public ::testing::Test {
     }
     return escaped;
   }
+  int run_plan(const gda::cli::spec::InvocationPlan& plan,
+               const gda::cli::spec::OptionsView& options, ExecFakeBus& bus) {
+    gda::cli::app::CommandContext context;
+    context.options = &options;
+    context.cwd = project_;
+    context.plugin_root = root_;
+    gda::cli::app::ChannelFactory factory =
+        [&bus](const gda::cli::services::session::Endpoint&, int, std::string&)
+        -> std::unique_ptr<gda::cli::services::session::Channel> {
+      std::string tmpl;
+      if (!bus.templates.empty()) {
+        tmpl = bus.templates[std::min(bus.next, bus.templates.size() - 1)];
+      }
+      ++bus.next;
+      return std::unique_ptr<gda::cli::services::session::Channel>(
+          new ExecFakeChannel(&bus, tmpl));
+    };
+    return gda::cli::app::execute_composed(context, plan, factory);
+  }
   int run_get(ExecFakeBus& bus, bool call_wait, const char* wait_text = nullptr,
-            const std::string& plugin_root_override = std::string()) {
+              const std::string& plugin_root_override = std::string()) {
     gda::cli::spec::OptionsView options;
     gda::cli::spec::OptionValue project_value;
     project_value.name = "project";
@@ -540,16 +614,16 @@ class ComposedExecLiveTest : public ::testing::Test {
       wait_value.text = wait_text;
       options.add_keyed("waitText", wait_value);
     }
-    gda::cli::app::CommandContext context;
-    context.options = &options;
-    context.cwd = project_;
-    context.plugin_root = plugin_root_override.empty() ? root_ : plugin_root_override;
     gda::cli::spec::InvocationPlan plan;
     plan.verb = gda::cli::spec::Verb::kGet;
     plan.ref.dimension = "scene";
     plan.ref.value = ".";
     plan.member.kind = "property";
     plan.member.name = "name";
+    gda::cli::app::CommandContext context;
+    context.options = &options;
+    context.cwd = project_;
+    context.plugin_root = plugin_root_override.empty() ? root_ : plugin_root_override;
     gda::cli::app::ChannelFactory factory =
         [&bus](const gda::cli::services::session::Endpoint&, int, std::string&)
         -> std::unique_ptr<gda::cli::services::session::Channel> {
@@ -562,6 +636,30 @@ class ComposedExecLiveTest : public ::testing::Test {
           new ExecFakeChannel(&bus, tmpl));
     };
     return gda::cli::app::execute_composed(context, plan, factory);
+  }
+  int run_tool_call(ExecFakeBus& bus, const std::string& tool,
+                    const gda::cli::model::JsonValue& args, bool confirm,
+                    const std::string& args_file = std::string()) {
+    gda::cli::spec::OptionsView options;
+    gda::cli::spec::OptionValue project_value;
+    project_value.name = "project";
+    project_value.type = gda::cli::spec::FlagType::kString;
+    project_value.text = project_;
+    options.add_keyed("project", project_value);
+    if (!args_file.empty()) {
+      gda::cli::spec::OptionValue file_value;
+      file_value.name = "args-file";
+      file_value.type = gda::cli::spec::FlagType::kString;
+      file_value.text = args_file;
+      options.add_keyed("argsFileText", file_value);
+    }
+    gda::cli::spec::InvocationPlan plan;
+    plan.verb = gda::cli::spec::Verb::kCall;
+    plan.ref.dimension = "process";
+    plan.ref.value = tool;
+    plan.call_args = args;
+    plan.confirm = confirm;
+    return run_plan(plan, options, bus);
   }
   static std::string joined_writes(const ExecFakeBus& bus) {
     std::string joined;
@@ -583,9 +681,15 @@ TEST_F(ComposedExecLiveTest, WaitSuccessPollsTaskGetUntilSucceeded) {
   EXPECT_NE(writes.find("\"key\":\"generation\""), std::string::npos);
 }
 
-TEST_F(ComposedExecLiveTest, WaitFailedTaskReturnsExit2) {
+TEST_F(ComposedExecLiveTest, WaitFailedTaskReturnsToolFailureExit1) {
   ExecFakeBus bus;
   bus.templates = {pending_template(), task_failed_template()};
+  EXPECT_EQ(run_get(bus, true), 1);
+}
+
+TEST_F(ComposedExecLiveTest, WaitFailedTaskMapsTransportErrorToExit2) {
+  ExecFakeBus bus;
+  bus.templates = {pending_template(), task_failed_with_error_template(12)};
   EXPECT_EQ(run_get(bus, true), 2);
 }
 
@@ -617,6 +721,37 @@ TEST_F(ComposedExecLiveTest, MissingEndpointFailsWithoutFactory) {
   ASSERT_TRUE(gda::cli::platform::fs_make_directories(empty_root, error)) << error;
   EXPECT_EQ(run_get(bus, false, nullptr, empty_root), 2);
   EXPECT_EQ(bus.next, 0u);
+}
+
+TEST_F(ComposedExecLiveTest, ProcessToolCallSendsToolAndFlatArgs) {
+  ExecFakeBus bus;
+  bus.templates = {tool_ok_template()};
+  gda::cli::model::JsonValue args = gda::cli::model::JsonValue::object();
+  args.set("action", gda::cli::model::JsonValue::string("queue"));
+  args.set("type", gda::cli::model::JsonValue::string("key"));
+  args.set("keycode", gda::cli::model::JsonValue::string("A"));
+  EXPECT_EQ(run_tool_call(bus, "game_input", args, true), 0);
+  const std::string writes = joined_writes(bus);
+  EXPECT_NE(writes.find("\"key\":\"tool\",\"value\":\"game_input\""), std::string::npos);
+  EXPECT_NE(writes.find("\"key\":\"action\",\"value\":\"queue\""), std::string::npos);
+  EXPECT_NE(writes.find("\"key\":\"keycode\",\"value\":\"A\""), std::string::npos);
+  EXPECT_NE(writes.find("\"key\":\"confirm\",\"value\":\"true\""), std::string::npos);
+  EXPECT_EQ(writes.find("\"key\":\"locator\""), std::string::npos);
+  EXPECT_EQ(writes.find("\"key\":\"method\""), std::string::npos);
+}
+
+TEST_F(ComposedExecLiveTest, ProcessToolCallMergesArgsFileObject) {
+  const std::string args_file = gda::cli::platform::path_join(root_, "tool-args.json");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(
+      args_file, "{\"action\":\"elements\",\"visible_only\":true}", error)) << error;
+  ExecFakeBus bus;
+  bus.templates = {tool_ok_template()};
+  EXPECT_EQ(run_tool_call(bus, "get_game_ui", gda::cli::model::JsonValue(), true, args_file), 0);
+  const std::string writes = joined_writes(bus);
+  EXPECT_NE(writes.find("\"key\":\"tool\",\"value\":\"get_game_ui\""), std::string::npos);
+  EXPECT_NE(writes.find("\"key\":\"action\",\"value\":\"elements\""), std::string::npos);
+  EXPECT_NE(writes.find("\"key\":\"visible_only\",\"value\":\"true\""), std::string::npos);
 }
 
 

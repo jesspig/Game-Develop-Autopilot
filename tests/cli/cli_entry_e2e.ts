@@ -225,6 +225,28 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
     (r) => r.code === 2 && r.out.includes("\"command\":\"get\""),
     {},
   ],
+  [
+    "process tool call without confirm exits 4",
+    ["call", "--process", "get_game_state", "--args", "{\"action\":\"status\"}"],
+    (r) => r.code === 4 && r.out.includes("CONFIRMATION_REQUIRED"),
+    {},
+  ],
+  [
+    "process tool call with confirm reaches target resolution offline",
+    ["call", "--process", "get_game_state", "--args", "{\"action\":\"status\"}", "--confirm"],
+    (r) =>
+      r.code === 2 &&
+      r.out.includes("\"command\":\"call\"") &&
+      r.out.includes("TRANSPORT_FAILURE") &&
+      r.out.includes("\"request_sent\":false"),
+    {},
+  ],
+  [
+    "process tool call rejects non-object args",
+    ["call", "--process", "get_game_state", "--args", "[]", "--confirm"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR") && r.out.includes("object"),
+    {},
+  ],
 ];
 
 let failed = 0;

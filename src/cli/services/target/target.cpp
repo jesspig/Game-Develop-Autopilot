@@ -45,7 +45,9 @@ std::string join_chain(const std::vector<std::string>& levels) {
 }
 
 bool socket_matches_owner(const PluginInstanceRecord& record) {
-  if (!record.ipc.present || record.ipc.endpoint.path.empty()) return false;
+  if (!record.ipc.present) return false;
+  if (record.ipc.endpoint.kind != session::EndpointKind::kUnix) return true;
+  if (record.ipc.endpoint.path.empty()) return false;
   SocketPathIdentity identity;
   if (!parse_socket_path_identity(record.ipc.endpoint.path, identity)) return true;
   if (record.pid <= 0) return true;
@@ -132,6 +134,16 @@ bool tcp_socket_matches(const PluginInstanceRecord& record, const std::string& t
   return wanted == label || wanted == session::endpoint_label(endpoint);
 }
 
+bool looks_like_tcp_selector(const std::string& text) {
+  if (text.rfind("tcp ", 0) == 0) return true;
+  const std::size_t colon = text.rfind(':');
+  if (colon == std::string::npos || colon == 0 || colon + 1 >= text.size()) return false;
+  for (std::size_t index = colon + 1; index < text.size(); ++index) {
+    if (text[index] < '0' || text[index] > '9') return false;
+  }
+  return true;
+}
+
 TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector<PluginInstanceRecord>& records,
                                std::string_view cwd) {
   TargetResult result;
@@ -165,6 +177,14 @@ TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector
     result.failure.source = "socket";
     result.failure.chain = "socket";
     add_candidates(live, result.failure);
+    return result;
+  }
+  if (matched.empty() && looks_like_tcp_selector(selector.socket_text)) {
+    result.failure = transport_failure(
+        "no running Game Develop Autopilot instance matches --socket " + selector.socket_text,
+        "Use --id or --project to select a running instance.");
+    result.failure.source = "socket";
+    result.failure.chain = "socket";
     return result;
   }
   const PluginInstanceRecord* record = live.empty() ? nullptr : &live.front();

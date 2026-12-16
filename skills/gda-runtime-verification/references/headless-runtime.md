@@ -6,7 +6,7 @@
 
 ## 只读观察
 
-- 日志用 `gda list --logs` 或对应只读入口；
+- 日志用 `gda list --logs` 或对应只读入口；游戏运行态只读工具（状态、UI、证据/截图、游戏日志）用 `gda call --process <tool> --args '<扁平参数 JSON 对象>' --confirm`；
 - 监控值用 `gda list --monitor`；
 - 调试状态用 `gda list --debugger`；
 - 不确定成员先反射，不猜参数。
