@@ -364,10 +364,10 @@ GDExtensionEntryPoint(GDExtensionInterfaceGetProcAddress p_get_proc_address,
 
         godot_autopilot::debugger_ops::register_classes();
 
-        godot::ClassDB::register_class<godot_autopilot::GdaLogDock>();
-        godot::ClassDB::register_class<godot_autopilot::AutopilotTools>();
-        godot::ClassDB::register_class<godot_autopilot::ExportGuard>();
-        godot::ClassDB::register_class<GodotAutopilotPlugin>();
+        godot::ClassDB::register_internal_class<godot_autopilot::GdaLogDock>();
+        godot::ClassDB::register_internal_class<godot_autopilot::AutopilotTools>();
+        godot::ClassDB::register_internal_class<godot_autopilot::ExportGuard>();
+        godot::ClassDB::register_internal_class<GodotAutopilotPlugin>();
         godot::EditorPlugins::add_by_type<GodotAutopilotPlugin>();
       }
     } catch (const std::exception &e) {

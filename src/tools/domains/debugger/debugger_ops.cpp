@@ -1205,8 +1205,8 @@ SessionReadiness session_readiness(int32_t id) {
 }
 
 void register_classes() {
-  godot::ClassDB::register_class<OutputCaptureLogger>();
-  godot::ClassDB::register_class<DebugCapturePlugin>();
+  godot::ClassDB::register_internal_class<OutputCaptureLogger>();
+  godot::ClassDB::register_internal_class<DebugCapturePlugin>();
 }
 
 ::godot::Ref<OutputCaptureLogger> create_output_logger() {

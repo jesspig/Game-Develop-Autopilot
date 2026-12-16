@@ -69,6 +69,9 @@ function parseArgs(argv: string[]): {
       index += 1;
     } else if (token === "--max-diffs" && next !== undefined) {
       maxDiffs = Number(next);
+      if (!/^\d+$/.test(next) || !Number.isSafeInteger(maxDiffs)) {
+        throw new Error("--max-diffs requires a non-negative safe integer");
+      }
       index += 1;
     } else {
       throw new Error("usage: golden_compare.ts [--exe <path>] [--golden <dir>] [--filter <regex>] [--report <path>] [--max-diffs <n>]");
@@ -153,6 +156,7 @@ function compareOne(runner: Runner, item: GoldenRecord, timeoutMs: number): Diff
 function buildReport(runner: Runner, records: GoldenRecord[], goldenDir: string, maxDiffs: number): CompareReport {
   const diffs: DiffEntry[] = [];
   let exitMismatch = 0;
+  let failed = 0;
   let stdoutMismatch = 0;
   let stderrMismatch = 0;
   for (const item of records) {
@@ -164,16 +168,16 @@ function buildReport(runner: Runner, records: GoldenRecord[], goldenDir: string,
     }
     if (diffs.length < maxDiffs) diffs.push(...itemDiffs.slice(0, maxDiffs - diffs.length));
     if (itemDiffs.length === 0) continue;
+    failed += 1;
     process.stderr.write("[golden] diff: " + item.id + " (" + itemDiffs.map((entry) => entry.field).join(",") + ")\n");
   }
-  const failingIds = new Set(diffs.map((entry) => entry.id));
   return {
     schema_version: 1,
     target: runner.label,
     golden: path.relative(ROOT, goldenDir).split(path.sep).join("/"),
     total: records.length,
-    passed: records.length - failingIds.size,
-    failed: failingIds.size,
+    passed: records.length - failed,
+    failed,
     exit_mismatch: exitMismatch,
     stdout_mismatch: stdoutMismatch,
     stderr_mismatch: stderrMismatch,

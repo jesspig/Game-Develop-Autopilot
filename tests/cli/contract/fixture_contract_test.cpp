@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "../../support/source_tree.hpp"
+
 #include <fstream>
 #include <string>
 #include <vector>
@@ -15,16 +17,8 @@ namespace {
 using gda::cli::model::JsonValue;
 
 std::string fixture_root() {
-  std::string directory = gda::cli::platform::path_absolute(".");
-  for (int level = 0; level < 5; ++level) {
-    const std::string candidate =
-        gda::cli::platform::path_join(gda::cli::platform::path_join(directory, "tests"), "contract/fixtures");
-    if (gda::cli::platform::fs_exists(gda::cli::platform::path_join(candidate, "protocol.json"))) {
-      return candidate;
-    }
-    directory = gda::cli::platform::path_parent(directory);
-  }
-  return std::string();
+  const auto root = gda_test::source_root() / "tests/contract/fixtures";
+  return std::filesystem::is_directory(root) ? root.u8string() : std::string();
 }
 
 bool load_fixture(const std::string& name, JsonValue& out, std::string& error) {

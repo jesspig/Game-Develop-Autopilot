@@ -82,6 +82,9 @@ JV op_get_output(const JV &params);
 
 JV op_get_tree();
 
+JV dispatch_ui_click(int64_t button_index, const godot::Vector2 &position,
+                     bool double_click);
+
 JV op_input(const JV &params, int64_t request_id);
 
 JV op_input_wait(const JV &params, int64_t request_id);

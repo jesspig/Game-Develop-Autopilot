@@ -209,8 +209,10 @@ bool extract_zip_staged(std::string_view bytes, const std::string& destination, 
   error.clear();
   const std::string staging =
       destination + ".gda-staging-" + std::to_string(gda::cli::platform::process_current_pid());
-  std::string cleanup_error;
-  gda::cli::platform::fs_remove_tree(staging, cleanup_error);
+  if (gda::cli::platform::fs_exists(staging)) {
+    error = "archive staging path already exists";
+    return false;
+  }
   if (!extract_zip(bytes, staging, error)) {
     std::string ignored;
     gda::cli::platform::fs_remove_tree(staging, ignored);
@@ -220,7 +222,12 @@ bool extract_zip_staged(std::string_view bytes, const std::string& destination, 
       destination + ".gda-backup-" + std::to_string(gda::cli::platform::process_current_pid());
   const bool had_destination = gda::cli::platform::fs_exists(destination);
   if (had_destination) {
-    gda::cli::platform::fs_remove_tree(backup, cleanup_error);
+    if (gda::cli::platform::fs_exists(backup)) {
+      error = "archive backup path already exists";
+      std::string ignored;
+      gda::cli::platform::fs_remove_tree(staging, ignored);
+      return false;
+    }
     if (!gda::cli::platform::fs_rename(destination, backup, error)) {
       std::string ignored;
       gda::cli::platform::fs_remove_tree(staging, ignored);
@@ -230,7 +237,9 @@ bool extract_zip_staged(std::string_view bytes, const std::string& destination, 
   if (!gda::cli::platform::fs_rename(staging, destination, error)) {
     if (had_destination) {
       std::string restore_error;
-      gda::cli::platform::fs_rename(backup, destination, restore_error);
+      if (!gda::cli::platform::fs_rename(backup, destination, restore_error)) {
+        error += "; archive restore failed: " + restore_error;
+      }
     }
     std::string ignored;
     gda::cli::platform::fs_remove_tree(staging, ignored);

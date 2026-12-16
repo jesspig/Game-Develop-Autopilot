@@ -95,9 +95,10 @@ public:
 
   godot_autopilot::util::JsonValue invoke(
       const std::string &name,
-      const godot_autopilot::util::JsonValue &args) override {
+      const godot_autopilot::util::JsonValue &args,
+      CommandQueue::Execution *execution = nullptr) override {
     godot_autopilot::util::JsonValue result =
-        dispatch::call_handler(name, args, dispatch::capture_depth_context());
+        dispatch::call_handler(name, args, dispatch::capture_depth_context(), execution);
     if (dispatch::has_deferred_marker(result)) {
       result = dispatch::resolve_deferred_wait(name, std::move(result));
     }

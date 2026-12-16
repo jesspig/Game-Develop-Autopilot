@@ -262,6 +262,37 @@ bool JobService::fail(const TaskKey &key, gcp::ErrorCode code,
   return true;
 }
 
+bool JobService::bind_execution(
+    const TaskKey &key, godot_autopilot::CommandQueue &queue,
+    const std::shared_ptr<godot_autopilot::CommandQueue::Execution> &execution) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  auto *record = mutable_find(key);
+  if (!record || !execution || record->state != gcp::TaskState::pending ||
+      !record->execution.expired()) {
+    return false;
+  }
+  record->execution = execution;
+  record->queue = &queue;
+  return true;
+}
+
+bool JobService::stop_execution(const TaskKey &key, std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  auto *record = mutable_find(key);
+  if (!record || !record->queue ||
+      !gcp::can_transition(record->state, gcp::TaskState::cancelling)) {
+    return false;
+  }
+  const auto execution = record->execution.lock();
+  if (!execution || !record->queue->cancel(*execution)) {
+    return false;
+  }
+  return request_cancel(key, now_ms) &&
+         advance_cancel(key, gcp::CancelStage::acknowledged, now_ms) &&
+         advance_cancel(key, gcp::CancelStage::draining, now_ms) &&
+         advance_cancel(key, gcp::CancelStage::completed, now_ms);
+}
+
 bool JobService::request_cancel(const TaskKey &key, std::int64_t now_ms) {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);

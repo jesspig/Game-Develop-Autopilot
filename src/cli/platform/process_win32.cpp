@@ -319,13 +319,15 @@ bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
 bool process_start_time_millis(std::int64_t pid, std::int64_t& epoch_millis) {
   epoch_millis = 0;
   if (pid <= 0) return false;
-  const HandleGuard handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid)));
+  const HandleGuard handle(
+      OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid)));
   if (!handle.valid()) return false;
   FILETIME creation{};
   FILETIME exit_time{};
   FILETIME kernel{};
   FILETIME user{};
   if (GetProcessTimes(handle.handle, &creation, &exit_time, &kernel, &user) == FALSE) return false;
+  if (WaitForSingleObject(handle.handle, 0) != WAIT_TIMEOUT) return false;
   ULARGE_INTEGER ticks{};
   ticks.LowPart = creation.dwLowDateTime;
   ticks.HighPart = creation.dwHighDateTime;

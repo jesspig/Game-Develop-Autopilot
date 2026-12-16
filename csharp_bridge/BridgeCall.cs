@@ -143,6 +143,7 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 return withConversionError(Fail("no overload of '" + key + "' on " + t.FullName + " matches: " + lastError));
             }
+            consumeConversionError();
             int best = 0;
             for (int i = 1; i < applicable.Count; i++)
             {
@@ -167,7 +168,7 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 MethodInfo winner = applicable[best];
                 object result = winner.Invoke(winner.IsStatic ? null : (object)target, applicableArgs[best]);
-                return withConversionError(OkWithValue(WrapResult(result, 0)));
+                return withConversionError(OkWithValue(WrapResult(result, 0, ref _lastConversionError)));
             }
             catch (TargetInvocationException tie)
             {

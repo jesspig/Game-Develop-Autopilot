@@ -1631,23 +1631,9 @@ JV run_ui_click(const JV &click, const std::vector<UiElement> &elements,
       return injected;
   }
   const int rounds = double_click ? 2 : 1;
-  const bool states[2] = {true, false};
-  for (int round = 0; round < rounds; round++) {
-    for (bool pressed : states) {
-      JV press(JV::object_tag);
-      press["type"] = JV("mouse_button");
-      press["button_index"] = JV(button_index);
-      JV position(JV::object_tag);
-      position["x"] = JV(static_cast<double>(window_center.x));
-      position["y"] = JV(static_cast<double>(window_center.y));
-      press["position"] = std::move(position);
-      press["mode"] = JV("event");
-      press["pressed"] = JV(pressed);
-      JV injected = op_input(press, 0);
-      if (injected.Contains("error"))
-        return injected;
-    }
-  }
+  JV injected = dispatch_ui_click(button_index, window_center, double_click);
+  if (injected.Contains("error"))
+    return injected;
   godot::SceneTree *tree = get_scene_tree();
   if (!tree || !tree->get_root()) {
     return build_ui_click_result(match->path, match->mouse_filter, center_x,

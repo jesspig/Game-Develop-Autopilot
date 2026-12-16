@@ -25,8 +25,11 @@ std::string daemon_default_info_path();
 std::string daemon_info_path(const std::string &cli_home);
 bool daemon_load_info(const std::string &path, DaemonInfo &out);
 bool daemon_store_info(const std::string &path, const DaemonInfo &info);
-bool daemon_clear_info(const std::string &path, std::int64_t expected_pid);
+bool daemon_clear_info(const std::string &path, const DaemonInfo &expected);
 bool daemon_is_alive(const DaemonInfo &info);
+
+enum class DaemonDelivery { NotSent, Unknown, Replied };
+
 class DaemonConnection {
  public:
   DaemonConnection() = default;
@@ -34,7 +37,7 @@ class DaemonConnection {
   DaemonConnection(const DaemonConnection &) = delete;
   DaemonConnection &operator=(const DaemonConnection &) = delete;
   bool open(const DaemonInfo &info, std::string &error);
-  bool request(const std::string &frame, int timeout_millis,
+  DaemonDelivery request(const std::string &frame, int timeout_millis,
                std::string &response, std::string &error);
   void close();
   bool connected() const { return connected_; }
@@ -44,7 +47,7 @@ class DaemonConnection {
   bool connected_ = false;
 };
 
-bool daemon_try_request(const DaemonInfo &info, const std::string &frame,
+DaemonDelivery daemon_try_request(const DaemonInfo &info, const std::string &frame,
                         int timeout_millis, std::string &response,
                         std::string &error);
 bool daemon_request_shutdown(const DaemonInfo &info);

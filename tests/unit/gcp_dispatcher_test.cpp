@@ -1,11 +1,14 @@
 #include <gtest/gtest.h>
 
+#include "support/source_tree.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <map>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -13,6 +16,9 @@
 #include "core/control/control_service.hpp"
 #include "core/control/request_ledger.hpp"
 #include "core/control/gcp_dispatcher.hpp"
+#include "core/control/gcp_invocation_sink.hpp"
+#include "tools/base/runtime_ops.hpp"
+#include "tools/base/tool_runtime_adapter.hpp"
 #include "core/control/gcp_tool_arguments.hpp"
 #include "core/control/invocation_service.hpp"
 #include "core/export_guard.hpp"
@@ -26,19 +32,7 @@ using namespace gda::control;
 using namespace gda::control::fixture;
 
 std::string read_contract_fixture(const std::string &name) {
-  const std::vector<std::string> roots = {
-      "tests/contract/fixtures/",
-      "../tests/contract/fixtures/",
-      "../../tests/contract/fixtures/",
-      "../../../tests/contract/fixtures/"};
-  for (const std::string &root : roots) {
-    std::ifstream stream(root + name);
-    if (!stream.good()) continue;
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
-  }
-  return std::string();
+  return gda_test::read_source(std::filesystem::path("tests/contract/fixtures") / name);
 }
 
 } // namespace
@@ -219,6 +213,254 @@ TEST(GcpDispatcherTest, DeferredCallReportsPendingAndCreatesTask) {
   const std::string *body = gcp::find_param(task_response.params, "result");
   ASSERT_NE(body, nullptr);
   EXPECT_NE(body->find("task-7"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, InflightValidationFailureReleasesSameOwner) {
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const LedgerOwner owner{9, "inst-1", 0};
+  EXPECT_EQ(dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "correct", "inst-1", {})).state, DispatchState::validation_failed);
+  EXPECT_EQ(service.ledger().inflight_count(owner), 0u);
+  EXPECT_EQ(dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "correct", "inst-1", {{"tool", "scene"}})).status, gcp::Status::ok);
+  EXPECT_EQ(sink.call_count(), 1u);
+}
+
+TEST(RequestLedgerTest, ReservationCompletionCannotResurrectClosedOwner) {
+  RequestLedger ledger;
+  const LedgerOwner owner{7, "inst-1", 1};
+  ASSERT_TRUE(ledger.register_inflight(owner, "id", 1));
+  ledger.close_connection(7);
+  EXPECT_FALSE(ledger.complete(owner, "id", 2));
+  EXPECT_EQ(ledger.partition_count(), 0u);
+}
+
+TEST(GcpDispatcherTest, InflightDuplicateCannotStealReservation) {
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const LedgerOwner owner{9, "inst-1", 7};
+  const auto frame = fixture::make_request_json(
+      "call.start", "race", "inst-1", {{"tool", "scene"}, {"generation", "7"}});
+  ASSERT_TRUE(service.ledger().register_inflight(owner, "race", SystemClock().now_ms()));
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::duplicate_rejected);
+  EXPECT_EQ(service.ledger().inflight_count(owner), 1u);
+  EXPECT_EQ(sink.call_count(), 0u);
+  EXPECT_EQ(dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "race", "inst-1", {{"tool", "scene"}, {"generation", "8"}})).status,
+      gcp::Status::ok);
+  EXPECT_EQ(sink.call_count(), 1u);
+}
+
+TEST(RequestLedgerTest, ReservationExpiresWithoutDuplicateRefresh) {
+  RequestLedger ledger;
+  const LedgerOwner owner{1, "a", 2};
+  ASSERT_TRUE(ledger.register_inflight(owner, "id", 0));
+  EXPECT_FALSE(ledger.register_inflight(owner, "id", RequestLedger::kTtlMs - 1));
+  EXPECT_TRUE(ledger.register_inflight({1, "b", 2}, "id", 1));
+  ASSERT_TRUE(ledger.register_inflight(owner, "id", RequestLedger::kTtlMs));
+  ASSERT_TRUE(ledger.complete(owner, "id", RequestLedger::kTtlMs));
+  EXPECT_FALSE(ledger.register_inflight(owner, "id", 2 * RequestLedger::kTtlMs - 1));
+  EXPECT_TRUE(ledger.register_inflight(owner, "id", 2 * RequestLedger::kTtlMs));
+}
+
+TEST(GcpDispatcherTest, CancelCannotDiscardAnUninterruptibleResult) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  auto &jobs = service.jobs();
+  const auto key = jobs.create("inst-1", 0, "busy").key;
+  ASSERT_TRUE(jobs.advance(key, gcp::TaskState::running, SystemClock().now_ms()));
+  const auto cancel = [&](const std::string &id) {
+    return dispatcher.handle_frame(9, fixture::make_request_json(
+        "task.cancel", id, "inst-1", {{"task_id", key.task_id}}));
+  };
+  EXPECT_EQ(cancel("attempt").error, gcp::ErrorCode::result_unknown);
+  EXPECT_EQ(jobs.get(key)->state, gcp::TaskState::running);
+  ASSERT_TRUE(jobs.set_result(key, "finished", SystemClock().now_ms()));
+  EXPECT_EQ(cancel("late").error, gcp::ErrorCode::result_unknown);
+  EXPECT_EQ(jobs.get(key)->result, "finished");
+  for (const std::string method : {"call.get", "task.get"}) {
+    const auto result = dispatcher.handle_frame(9, fixture::make_request_json(
+        method, method, "inst-1", {{"task_id", key.task_id}}));
+    EXPECT_EQ(result.status, gcp::Status::ok);
+    EXPECT_NE(result.response_text.find("succeeded"), std::string::npos);
+    EXPECT_NE(result.response_text.find("finished"), std::string::npos);
+  }
+}
+
+TEST(GcpDispatcherTest, ProductionRunningTaskSurvivesCancelAndWorkerShutdown) {
+  using namespace godot_autopilot;
+  CommandQueue queue;
+  queue.drain();
+  runtime_ops::set_editor_queue(&queue);
+  std::promise<void> entered, release;
+  int calls = 0;
+  dispatch::replace_handlers({{"observe", [&](const util::JsonValue &) {
+    ++calls;
+    entered.set_value();
+    release.get_future().wait();
+    return util::JsonValue::Parse(R"({"result":"finished"})");
+  }}}, {});
+  ControlService service;
+  std::atomic<int> releases{0};
+  IpcWaiterSet workers;
+  workers.open();
+  GcpInvocationSink sink(std::make_shared<RegisteredToolRuntime>(), &workers,
+                         &queue, &service.jobs(), [&] { ++releases; }, "inst-1");
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const auto started = dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "start", "inst-1", {{"tool", "observe"}}));
+  std::thread canceller([&] {
+    if (entered.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready) {
+      auto result = dispatcher.handle_frame(9, fixture::make_request_json(
+          "task.cancel", "stop", "inst-1", {{"task_id", started.task_id}}));
+      EXPECT_EQ(result.error, gcp::ErrorCode::result_unknown);
+      dispatcher.close_connection(9);
+      workers.cancel();
+    } else {
+      ADD_FAILURE() << "tool did not start";
+    }
+    release.set_value();
+  });
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (queue.stats().pending == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  queue.drain();
+  canceller.join();
+  queue.close();
+  workers.join();
+  dispatch::clear_handlers();
+  runtime_ops::set_editor_queue(nullptr);
+  EXPECT_EQ(calls, 1);
+  EXPECT_EQ(releases.load(), 1);
+  const auto record = service.jobs().get({"inst-1", 0, started.task_id});
+  ASSERT_TRUE(record);
+  EXPECT_EQ(record->state, gcp::TaskState::succeeded);
+  EXPECT_NE(record->result.find("finished"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, ProductionFastCompletionKeepsObservedState) {
+  ControlService service;
+  const auto key = service.jobs().create("inst-1", 0, "fast").key;
+  ASSERT_TRUE(service.jobs().set_result(key, "ok", SystemClock().now_ms()));
+  InvocationResult accepted;
+  accepted.task_id = key.task_id;
+  accepted.status = gcp::Status::pending;
+  FixedSink sink(accepted);
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const auto response = dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "fast-call", "inst-1", {{"tool", "observe"}}));
+  EXPECT_EQ(response.state, DispatchState::awaiting);
+  EXPECT_NE(response.response_text.find("succeeded"), std::string::npos);
+  EXPECT_EQ(service.jobs().get(key)->result, "ok");
+}
+
+TEST(GcpDispatcherTest, ProductionCancellationBeforeSubmissionCannotRunLater) {
+  godot_autopilot::CommandQueue queue;
+  auto execution = std::make_shared<godot_autopilot::CommandQueue::Execution>();
+  ControlService service;
+  const auto key = service.jobs().create("inst-1", 0, "ready").key;
+  ASSERT_TRUE(service.jobs().bind_execution(key, queue, execution));
+  GcpDispatcher dispatcher(service, "inst-1");
+  const auto response = dispatcher.handle_frame(9, fixture::make_request_json(
+      "task.cancel", "cancel", "inst-1", {{"task_id", key.task_id}}));
+  ASSERT_EQ(response.status, gcp::Status::ok);
+  int calls = 0;
+  auto late = queue.submit_tracked([&] { ++calls; }, execution.get());
+  queue.drain();
+  EXPECT_THROW(late.future.get(), std::runtime_error);
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(service.jobs().get(key)->state, gcp::TaskState::cancelled);
+}
+
+TEST(GcpDispatcherTest, ProductionCancelStopsQueuedWorkAndReleasesOnce) {
+  using namespace godot_autopilot;
+  CommandQueue queue;
+  queue.drain();
+  runtime_ops::set_editor_queue(&queue);
+  int calls = 0;
+  dispatch::replace_handlers({{"observe", [&](const util::JsonValue &) {
+    ++calls;
+    return util::JsonValue::Parse("{}");
+  }}}, {});
+  ControlService service;
+  std::atomic<int> releases{0};
+  IpcWaiterSet workers;
+  workers.open();
+  GcpInvocationSink sink(std::make_shared<RegisteredToolRuntime>(), &workers,
+                         &queue, &service.jobs(), [&] { ++releases; }, "inst-1");
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const auto started = dispatcher.handle_frame(9, fixture::make_request_json(
+      "call.start", "start", "inst-1", {{"tool", "observe"}}));
+  EXPECT_EQ(started.status, gcp::Status::pending);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (queue.stats().pending == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  EXPECT_EQ(queue.stats().pending, 1u);
+  const auto cancel = [&](const std::string &id) {
+    return dispatcher.handle_frame(9, fixture::make_request_json(
+        "task.cancel", id, "inst-1", {{"task_id", started.task_id}}));
+  };
+  EXPECT_EQ(cancel("cancel").status, gcp::Status::ok);
+  EXPECT_EQ(cancel("again").error, gcp::ErrorCode::result_unknown);
+  dispatcher.close_connection(9);
+  queue.drain();
+  workers.join();
+  dispatch::clear_handlers();
+  runtime_ops::set_editor_queue(nullptr);
+  EXPECT_EQ(releases.load(), 1);
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(queue.stats().cancelled, 1u);
+  const TaskKey key{"inst-1", 0, started.task_id};
+  const auto record = service.jobs().get(key);
+  ASSERT_TRUE(record);
+  EXPECT_EQ(record->state, gcp::TaskState::cancelled);
+  EXPECT_EQ(record->cancel_stage, gcp::CancelStage::completed);
+  for (const std::string method : {"call.get", "task.get"}) {
+    auto result = dispatcher.handle_frame(10, fixture::make_request_json(
+        method, method, "inst-1", {{"task_id", key.task_id}}));
+    EXPECT_NE(result.response_text.find("cancelled"), std::string::npos);
+  }
+  EXPECT_EQ(service.jobs().expire(record->updated_at_ms + record->ttl_ms), 1u);
+}
+
+TEST(GcpDispatcherTest, CancelErrorBelongsToCallingRequest) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  const auto frame = fixture::make_request_json(
+      "task.cancel", "failed-cancel", "inst-1", {{"task_id", "absent"}});
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).error, gcp::ErrorCode::task_not_found);
+  EXPECT_EQ(service.ledger().consume_new_errors({9, "inst-1", 0}, "failed-cancel"), 1);
+  dispatcher.close_connection(9);
+  EXPECT_EQ(service.ledger().partition_count(), 0u);
+}
+
+TEST(GcpDispatcherTest, PendingCallReservesIdThroughCompletionPerOwner) {
+  ControlService service;
+  InvocationResult pending;
+  pending.status = gcp::Status::pending;
+  pending.task_id = "pending-job";
+  FixedSink sink(pending);
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  const LedgerOwner owner{9, "inst-1", 0};
+  const auto frame = fixture::make_request_json(
+      "call.start", "retry", "inst-1", {{"tool", "scene"}});
+  ASSERT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::awaiting);
+  EXPECT_EQ(service.ledger().inflight_count(owner), 0u);
+  EXPECT_TRUE(dispatcher.was_written("retry"));
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).error, gcp::ErrorCode::result_unknown);
+  ASSERT_TRUE(service.jobs().set_result({"inst-1", 0, "pending-job"}, "done", 100));
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::duplicate_rejected);
+  EXPECT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(dispatcher.handle_frame(10, frame).state, DispatchState::awaiting);
+  dispatcher.close_connection(9);
+  EXPECT_EQ(service.ledger().partition_count(), 1u);
+  EXPECT_EQ(dispatcher.handle_frame(9, frame).state, DispatchState::awaiting);
+  EXPECT_EQ(sink.call_count(), 3u);
 }
 
 TEST(GcpDispatcherTest, DuplicateRequestIsResultUnknownWithoutRedispatch) {
@@ -625,4 +867,3 @@ TEST(GcpDispatcherTest, CloseConnectionDropsSubscriptionAndRequiresResubscribe) 
   ASSERT_NE(again_body, nullptr);
   EXPECT_NE(again_body->find("sub-"), std::string::npos);
 }
-

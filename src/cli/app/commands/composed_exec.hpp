@@ -38,7 +38,7 @@ struct TaskWaitResult {
 
 using TaskPollFetch = std::function<NativeCall()>;
 
-bool pending_task_from_result(const model::JsonValue& result, PendingTask& out);
+bool pending_task_from_result(const model::JsonValue& result, PendingTask& out, bool pending_envelope = false);
 
 bool task_state_is_terminal(std::string_view state);
 

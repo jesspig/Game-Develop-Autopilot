@@ -1,0 +1,2 @@
+scripts/install.sh text eol=lf
+tests/integration/macos_cli_package.sh text eol=lf

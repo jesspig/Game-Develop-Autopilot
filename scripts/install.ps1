@@ -228,16 +228,17 @@ $tmp = "$target.new-$PID"
 $old = ""
 Copy-Item -Force $bin.FullName $tmp
 if (Test-Path $target) {
-  $old = "$target.old-$(Get-Date -UFormat %s)"
-  Move-Item -Force $target $old
+  $old = "$target.old-$([guid]::NewGuid().ToString('N'))"
+  Move-Item -LiteralPath $target -Destination $old
 }
 try {
-  Move-Item -Force $tmp $target -ErrorAction Stop
+  Move-Item -LiteralPath $tmp -Destination $target -ErrorAction Stop
 } catch {
-  if ($old -ne "" -and (Test-Path $old)) {
-    Move-Item -Force $old $target -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+  if (-not $old) { throw "failed to install new binary; no previous installation" }
+  try { Move-Item -LiteralPath $old -Destination $target -ErrorAction Stop } catch {
+    throw "failed to install new binary; restore failed, backup retained at $old"
   }
-  Remove-Item -Force $tmp -ErrorAction SilentlyContinue
   throw "failed to install new binary; previous version was restored"
 }
 
@@ -284,19 +285,35 @@ if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
     throw "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
   }
   $addonTarget = Join-Path $Project "addons\game-develop-autopilot"
-  $addonBackup = ""
-  if (Test-Path $addonTarget -PathType Container) {
-    $addonBackup = "$addonTarget.old-$(Get-Date -UFormat %s)"
-    Move-Item -Force $addonTarget $addonBackup
-  }
-  New-Item -ItemType Directory -Force -Path (Split-Path $addonTarget -Parent) | Out-Null
+  $id = [guid]::NewGuid().ToString("N")
+  $stage = Join-Path (Split-Path $addonTarget -Parent) ".gda-install-$id"
+  New-Item -ItemType Directory -Path $stage -Force | Out-Null
+  $candidate = Join-Path $stage "plugin"
   try {
-    Copy-Item -Recurse -Force $addonSource $addonTarget -ErrorAction Stop
-  } catch {
-    if ($addonBackup -ne "" -and (Test-Path $addonBackup)) {
-      Move-Item -Force $addonBackup $addonTarget -ErrorAction SilentlyContinue
+    try {
+      Copy-Item -Recurse -Force $addonSource $candidate -ErrorAction Stop
+      if (-not (Test-Path -LiteralPath (Join-Path $candidate "game-develop-autopilot.gdextension") -PathType Leaf)) {
+        throw "missing extension"
+      }
+    } catch {
+      throw "failed to stage plugin; target unchanged: $_"
     }
-    throw "failed to install the plugin; previous version was restored"
+    $addonBackup = ""
+    if (Test-Path -LiteralPath $addonTarget -PathType Container) {
+    $addonBackup = Join-Path (Split-Path $addonTarget -Parent) ".game-develop-autopilot.old-$(Get-Date -Format yyyyMMddHHmmss)-$id"
+      [IO.Directory]::Move($addonTarget, $addonBackup)
+    }
+    try {
+      [IO.Directory]::Move($candidate, $addonTarget)
+    } catch {
+      if (-not $addonBackup) { throw "failed to install plugin; no previous installation: $_" }
+      try { [IO.Directory]::Move($addonBackup, $addonTarget) } catch {
+        throw "failed to install plugin; restore failed, backup retained at $addonBackup"
+      }
+      throw "failed to install plugin; previous version was restored"
+    }
+  } finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
   }
   Write-Output "installed plugin to $addonTarget"
 } elseif (-not [string]::IsNullOrEmpty($Project)) {

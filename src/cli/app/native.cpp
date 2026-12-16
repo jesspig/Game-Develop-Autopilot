@@ -61,12 +61,18 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
         }
         if (daemon_connection.connected()) {
           std::string daemon_error;
-          if (daemon_connection.request(frame, request_timeout, response_text,
-                                        daemon_error)) {
+          const auto delivery = daemon_connection.request(frame, request_timeout, response_text, daemon_error);
+          if (delivery == services::session::DaemonDelivery::Replied) {
             have_response = true;
             call.request_sent = true;
           } else {
             daemon_failed_key = daemon_key;
+            if (delivery == services::session::DaemonDelivery::Unknown) {
+              call.request_sent = true;
+              call.message = daemon_error;
+              call.suggestion = "Check the task or editor state before retrying.";
+              return call;
+            }
           }
         }
       }
@@ -133,6 +139,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   }
   call.ok = true;
   call.exit_code = 0;
+  call.pending = response.status == "pending";
   call.result = std::move(result);
   return call;
 }

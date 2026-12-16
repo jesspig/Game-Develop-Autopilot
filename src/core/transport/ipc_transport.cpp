@@ -548,6 +548,7 @@ void IpcTransport::stop() {
   bound_port_ = 0;
   token_.clear();
   line_handler_ = {};
+  close_handler_ = {};
   {
     std::lock_guard<std::mutex> lock(outbox_mutex_);
     outbox_.clear();

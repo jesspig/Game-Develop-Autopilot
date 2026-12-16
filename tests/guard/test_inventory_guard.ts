@@ -57,7 +57,7 @@ function baselineErrors(baseline: Baseline): string[] {
   let sum = 0;
   for (const layer of LAYERS) {
     const value = baseline.layers[layer.name];
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
       errors.push("baseline layer " + layer.name + " is not a non-negative number");
       continue;
     }
@@ -66,7 +66,7 @@ function baselineErrors(baseline: Baseline): string[] {
   if (sum !== baseline.total) errors.push("baseline layer sum " + sum + " != total " + baseline.total);
   for (const group of GROUPS) {
     const value = baseline.groups[group.name];
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
       errors.push("baseline group " + group.name + " is not a non-negative number");
     }
   }
@@ -75,7 +75,7 @@ function baselineErrors(baseline: Baseline): string[] {
       errors.push("baseline non_windows_extra layer " + name + " is not a known layer");
       continue;
     }
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
       errors.push("baseline non_windows_extra layer " + name + " is not a non-negative number");
     }
   }
@@ -121,23 +121,25 @@ function effectiveBaseline(baseline: Baseline, isWindows: boolean): Baseline {
 }
 
 function writeBaseline(counts: Counts): void {
-  const isWindows = process.platform === "win32";
-  let preservedExtra: Record<string, number> = {};
-  if (isWindows && fs.existsSync(BASELINE_FILE)) {
-    try {
-      preservedExtra = readBaseline().nonWindowsExtra;
-    } catch {
-      preservedExtra = {};
-    }
+  const preservedExtra = readBaseline().nonWindowsExtra;
+  if (Object.keys(preservedExtra).length === 0) throw new Error("missing non_windows_extra for inventory update");
+  const extra: Record<string, number> = process.platform === "win32" ? {} : preservedExtra;
+  const layers = Object.fromEntries([...counts.layers].sort(([a], [b]) => a.localeCompare(b)));
+  let total = counts.total;
+  for (const [name, value] of Object.entries(extra)) {
+    layers[name] -= value;
+    total -= value;
   }
-  const value: Baseline = {
-    total: counts.total,
-    layers: Object.fromEntries([...counts.layers].sort(([a], [b]) => a.localeCompare(b))),
-    groups: Object.fromEntries([...counts.groups].sort(([a], [b]) => a.localeCompare(b))),
-    nonWindowsExtra: preservedExtra,
-  };
-  const written: Record<string, unknown> = { schema: 1, source: "ctest --preset debug -N", total: value.total, layers: value.layers, groups: value.groups };
-  if (Object.keys(preservedExtra).length !== 0) written.non_windows_extra = preservedExtra;
+  const groups: Record<string, number> = {};
+  for (const group of GROUPS) {
+    const partExtra = group.parts.reduce((sum, name) => sum + (extra[name] ?? 0), 0);
+    groups[group.name] = counts.groups.get(group.name)! - partExtra;
+  }
+  const candidate = { total, layers, groups, nonWindowsExtra: preservedExtra };
+  const errors = baselineErrors(candidate);
+  errors.push(...evaluate(counts, effectiveBaseline(candidate, process.platform === "win32")));
+  if (errors.length !== 0) throw new Error("invalid test inventory update: " + errors.join("; "));
+  const written = { schema: 1, source: "ctest --preset debug -N", total, layers, groups, non_windows_extra: preservedExtra };
   fs.writeFileSync(BASELINE_FILE, JSON.stringify(written, null, 2) + "\n", "utf8");
 }
 
@@ -266,7 +268,7 @@ function main(): number {
   const counts = collect(preset);
   if (argv.includes("--update-baseline")) {
     writeBaseline(counts);
-    report(counts, readBaseline());
+    report(counts, effectiveBaseline(readBaseline(), process.platform === "win32"));
     console.log("test inventory baseline updated from runtime ctest output");
     return 0;
   }

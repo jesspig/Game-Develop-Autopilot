@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
 
+#include "support/source_tree.hpp"
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -27,21 +27,7 @@ namespace ipc_framing = godot_autopilot::ipc_framing;
 namespace ipc_transport = godot_autopilot::ipc_transport;
 
 std::string read_contract_fixture(const std::string &name) {
-  const std::vector<std::string> roots = {
-      "tests/contract/fixtures/",
-      "../tests/contract/fixtures/",
-      "../../tests/contract/fixtures/",
-      "../../../tests/contract/fixtures/"};
-  for (const std::string &root : roots) {
-    std::ifstream stream(root + name);
-    if (!stream.good()) {
-      continue;
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
-  }
-  return std::string();
+  return gda_test::read_source(std::filesystem::path("tests/contract/fixtures") / name);
 }
 
 } // namespace
@@ -299,7 +285,7 @@ TEST(GcpIpcContractTest, WrittenRequestIsNotRetriedAndMarksResultUnknown) {
   EXPECT_EQ(sink.call_count(), 1u);
 }
 
-TEST(GcpIpcContractTest, TaskCancelCancelsToolSideDeferredInSharedJobService) {
+TEST(GcpIpcContractTest, TaskCancelRejectsDeferredWithoutStopHandle) {
   control::ControlService service;
   control::GcpDispatcher dispatcher(service, "inst-1");
   EXPECT_EQ(&service.jobs(), &godot_autopilot::job_wait::service());
@@ -317,12 +303,15 @@ TEST(GcpIpcContractTest, TaskCancelCancelsToolSideDeferredInSharedJobService) {
   const gcp::GcpEnvelope response =
       control::fixture::parse_response(result.response_text, parsed);
   ASSERT_TRUE(parsed);
-  EXPECT_EQ(response.status, gcp::Status::ok);
+  EXPECT_EQ(response.status, gcp::Status::error);
+  EXPECT_EQ(response.error, gcp::ErrorCode::result_unknown);
 
   const std::optional<control::TaskRecord> record =
       godot_autopilot::job_wait::get(task_id);
   ASSERT_TRUE(record.has_value());
-  EXPECT_EQ(record->state, gcp::TaskState::cancelling);
+  EXPECT_EQ(record->state, gcp::TaskState::running);
+  EXPECT_TRUE(godot_autopilot::job_wait::finish(
+      task_id, godot_autopilot::util::JsonValue::Parse("{}")));
   EXPECT_TRUE(godot_autopilot::job_wait::release(task_id));
 }
 
@@ -358,4 +347,3 @@ TEST(GcpIpcContractTest, EventOutboxFramesAreLengthPrefixedGcpEvents) {
   EXPECT_TRUE(gcp::validate_envelope(first).empty());
   EXPECT_TRUE(gcp::validate_envelope(second).empty());
 }
-

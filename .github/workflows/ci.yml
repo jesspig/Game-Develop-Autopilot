@@ -67,11 +67,11 @@ jobs:
       - name: Agent text guard self-test
         run: bun tests/guard/agent_text_guard.ts --self-test
 
-      # devtools 单测（commands 下 clean、deploy、harness 与 lib 共 7 个 *.test.ts）：
-      # 与守卫同作业秒级失败。finding-evidence 两例依赖仓库外 .handoff/STATE.md，
-      # 全新检出不存在时由测试自身 skipIf 跳过；本地主工作区存在该文件时才断言关闭状态。
-      - name: Devtools unit tests
-        run: bun test devtools/
+      - name: Devtools and CLI artifact contracts
+        run: bun test devtools/ tests/guard/cli_artifact.test.ts
+
+      - name: Cross-platform inventory round trip
+        run: bun test tests/guard/test_inventory_guard.test.ts
 
   changes:
     runs-on: ubuntu-latest
@@ -349,7 +349,9 @@ jobs:
         run: bun tests/guard/test_inventory_guard.ts --preset debug
 
       - name: CLI golden compare
-        run: bun tests/cli/golden_compare.ts --exe build/debug/gda-cpp
+        run: |
+          bun tests/cli/golden_compare.ts
+          bun test tests/cli/golden_compare.test.ts
 
       - name: sccache stats
         if: always()
@@ -459,10 +461,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          exe="build/debug/gda-cpp"
+          exe="build/debug/gda"
           case "${{ matrix.os }}" in windows*) exe="${exe}.exe";; esac
           "${exe}" --version
           "${exe}" driver describe --backend godot > /dev/null
+
+      - name: Offline installer recovery
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export GDA_TEST_BASH="$(cygpath -w /usr/bin/bash.exe)"
+          fi
+          bun test tests/cli/install_archive.test.ts
 
       - name: CLI unit and contract tests
         shell: bash
