@@ -35,7 +35,16 @@ function fixture(shell: string) {
          "--archive", "archive", "--project", "new project", "--no-path", ...(skip ? ["--no-plugin"] : [])]
       : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), "-Version", version,
          "-Prefix", "bin", "-Archive", "archive", "-Project", "new project", "-NoPath", ...(skip ? ["-NoPlugin"] : [])];
-    if (fault) {
+    if (fault === "windows-tar") {
+      fs.writeFileSync(path.join(dir, "windows-tar.sh"), [
+        'command() {',
+        '  if [[ "$1" == -v && ( "$2" == unzip || "$2" == bsdtar ) ]]; then return 1; fi',
+        '  builtin command "$@"',
+        '}',
+        'source "$@"',
+      ].join("\n"));
+      command.splice(1, 0, "windows-tar.sh");
+    } else if (fault) {
       if (shell === "bash") {
         fs.writeFileSync(path.join(dir, "failure.sh"), [
           'mv() {',
@@ -142,5 +151,15 @@ for (const shell of shells) {
     const result = install(true);
     expect(result.code, result.output).toBe(0);
     expect(fs.readdirSync(project)).toEqual(["project.godot"]);
+  }, 90000);
+}
+
+if (process.platform === "win32") {
+  test("Git Bash extracts CLI and plugin with Windows tar when unzip and bsdtar are absent", () => {
+    const { dir, target, install } = fixture("bash");
+    const result = install(false, "windows-tar");
+    expect(result.code, result.output).toBe(0);
+    expect(fs.readFileSync(path.join(dir, "bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(target, "payload"), "utf8")).toBe("new");
   }, 90000);
 }
