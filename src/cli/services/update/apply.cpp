@@ -22,8 +22,6 @@ namespace {
 
 using gda::cli::model::JsonValue;
 
-constexpr std::int64_t kParentWaitMillis = 60000;
-
 std::string iso_now() { return gda::cli::platform::clock_format_iso_millis(gda::cli::platform::clock_now_millis()); }
 
 std::string normalize_key(std::string_view path) {
@@ -73,13 +71,12 @@ void write_result(const std::string& plugin_root, const JsonValue& document) {
   gda::cli::platform::fs_replace_file(temp, target, error);
 }
 
-bool wait_for_parent(std::int64_t parent_pid) {
+bool wait_for_parent(std::int64_t parent_pid, int timeout_millis) {
   if (parent_pid <= 0) return true;
-  const std::int64_t deadline = gda::cli::platform::clock_monotonic_millis() + kParentWaitMillis;
+  const std::int64_t deadline = gda::cli::platform::clock_monotonic_millis() + timeout_millis;
   while (gda::cli::platform::process_is_alive(parent_pid)) {
     if (gda::cli::platform::clock_monotonic_millis() >= deadline) {
-      gda::cli::platform::process_terminate(parent_pid, false);
-      break;
+      return false;
     }
     gda::cli::platform::sleep_millis(50);
   }
@@ -246,7 +243,7 @@ int cleanup_stale_new_files(const std::string& target) {
 }
 
 int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
-                 const std::string& current_executable, std::int64_t parent_pid) {
+                 const std::string& current_executable, std::int64_t parent_pid, int parent_wait_millis) {
   const std::int64_t effective_parent = parent_pid > 0 ? parent_pid : flags.parent_pid;
   if (flags.source.empty() || flags.target.empty() || flags.expected_version.empty() ||
       flags.expected_sha256.empty()) {
@@ -275,7 +272,11 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
                                               flags.expected_version));
     return 2;
   }
-  wait_for_parent(effective_parent);
+  if (!wait_for_parent(effective_parent, parent_wait_millis)) {
+    write_result(plugin_root, result_document(false, false, "", "parent process did not exit before timeout",
+                                               flags.expected_version));
+    return 1;
+  }
 
   const std::string directory = gda::cli::platform::path_parent(flags.target);
   const std::string temp = gda::cli::platform::path_join(
