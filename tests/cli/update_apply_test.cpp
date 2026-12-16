@@ -125,6 +125,23 @@ TEST_F(ApplyTest, RollsBackWhenTheVersionDoesNotMatch) {
   EXPECT_TRUE(performed->as_boolean());
 }
 
+TEST_F(ApplyTest, FailedFirstInstallDoesNotReportRestoringAnAbsentBinary) {
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_remove_file(target_, error)) << error;
+  EXPECT_EQ(gda::cli::services::update::apply_update(flags("9.9"), plugin_root_, target_, 0), 1);
+  EXPECT_FALSE(gda::cli::platform::fs_exists(target_));
+  std::string text;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(
+      gda::cli::services::update::update_result_path(plugin_root_), text, error)) << error;
+  gda::cli::model::JsonValue document;
+  ASSERT_TRUE(gda::cli::model::parse_json(text, document, error)) << error;
+  const auto* rollback = document.find("rollback");
+  ASSERT_NE(rollback, nullptr);
+  const auto* performed = rollback->find("performed");
+  ASSERT_NE(performed, nullptr);
+  EXPECT_FALSE(performed->as_boolean());
+}
+
 TEST_F(ApplyTest, RejectsSkipVerifyAndMismatchedTargets) {
   ApplyFlags skip = flags("4.7");
   skip.skip_verify = true;

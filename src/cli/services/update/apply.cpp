@@ -318,12 +318,15 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
   }
   std::string verify_error;
   if (!verify_binary(flags.target, flags.expected_version, verify_error)) {
-    if (had_target && gda::cli::platform::fs_exists(backup)) {
-      std::string restore_error;
-      gda::cli::platform::fs_remove_file(flags.target, restore_error);
-      gda::cli::platform::fs_rename(backup, flags.target, restore_error);
+    bool restored = false;
+    std::string recovery_error;
+    if (had_target) {
+      restored = gda::cli::platform::fs_replace_file(backup, flags.target, recovery_error);
+      if (!restored) verify_error += "; restore failed: " + recovery_error;
+    } else if (!gda::cli::platform::fs_remove_file(flags.target, recovery_error)) {
+      verify_error += "; failed to remove unverified binary: " + recovery_error;
     }
-    write_result(plugin_root, result_document(false, true, verify_error, verify_error, flags.expected_version));
+    write_result(plugin_root, result_document(false, restored, verify_error, verify_error, flags.expected_version));
     return 1;
   }
   std::string remove_error;
