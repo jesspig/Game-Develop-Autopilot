@@ -8,13 +8,19 @@ public partial class GdaCSharpBridge : RefCounted
 
     public Godot.Collections.Dictionary get_prop(Variant obj, StringName name, Variant allowNonPublic)
     {
+        beginRequest();
+        return withConversionError(GetProperty(obj, name, allowNonPublic));
+    }
+
+    private Godot.Collections.Dictionary GetProperty(Variant obj, StringName name, Variant allowNonPublic)
+    {
         try
         {
             GodotObject target = RequireObject(obj);
             string key = name.ToString();
             if (HasEngineProperty(target, key))
             {
-                return OkWithValue(WrapResult(target.Get(name), 0));
+                return OkWithValue(WrapResult(target.Get(name), 0, ref _lastConversionError));
             }
             Type t = target.GetType();
             BindingFlags flags = ResolveFlags(ReadAllowNonPublic(allowNonPublic));
@@ -30,12 +36,12 @@ public partial class GdaCSharpBridge : RefCounted
                 {
                     return Fail("property '" + key + "' on " + t.FullName + " has no getter");
                 }
-                return OkWithValue(WrapResult(prop.GetValue(getter.IsStatic ? null : (object)target), 0));
+                return OkWithValue(WrapResult(prop.GetValue(getter.IsStatic ? null : (object)target), 0, ref _lastConversionError));
             }
             FieldInfo field = t.GetField(key, flags);
             if (field != null)
             {
-                return OkWithValue(WrapResult(field.GetValue(field.IsStatic ? null : (object)target), 0));
+                return OkWithValue(WrapResult(field.GetValue(field.IsStatic ? null : (object)target), 0, ref _lastConversionError));
             }
             return Fail("property '" + key + "' not found on " + t.FullName);
         }
@@ -46,6 +52,12 @@ public partial class GdaCSharpBridge : RefCounted
     }
 
     public Godot.Collections.Dictionary set_prop(Variant obj, StringName name, Variant value, Variant allowNonPublic)
+    {
+        beginRequest();
+        return withConversionError(SetProperty(obj, name, value, allowNonPublic));
+    }
+
+    private Godot.Collections.Dictionary SetProperty(Variant obj, StringName name, Variant value, Variant allowNonPublic)
     {
         try
         {
