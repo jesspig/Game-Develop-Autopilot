@@ -532,16 +532,12 @@ godot_autopilot::util::JsonValue handle_get_selection(const godot_autopilot::uti
                             "get_editor_selection called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   auto *sel = editor->get_selection();
   if (!sel) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSelection not available");
-    return e;
+    return util::error_json("EditorSelection not available");
   }
   auto nodes = sel->get_selected_nodes();
   godot_autopilot::util::JsonValue result_arr(godot_autopilot::util::JsonValue::array_tag);
@@ -568,21 +564,15 @@ godot_autopilot::util::JsonValue handle_set_selection(const godot_autopilot::uti
                             "set_editor_selection called");
   auto *paths_p = args.Find("paths");
   if (!paths_p || !paths_p->IsArray()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: paths (array)");
-    return e;
+    return util::error_json("missing required parameter: paths (array)");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *sel = editor->get_selection();
   if (!sel) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSelection not available");
-    return e;
+    return util::error_json("EditorSelection not available");
   }
   sel->clear();
   auto *root = editor->get_edited_scene_root();
@@ -609,9 +599,7 @@ godot_autopilot::util::JsonValue handle_get_edited_scene_root(const godot_autopi
                             "get_editor_edited_scene_root called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   if (!root) {
@@ -635,15 +623,11 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
                             "save_editor_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   if (!root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no scene open");
-    return e;
+    return util::error_json("no scene open");
   }
   godot::Error err = editor->save_scene();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -729,9 +713,7 @@ godot_autopilot::util::JsonValue handle_save_all_scenes(const godot_autopilot::u
                             "save_editor_scenes called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   editor->save_all_scenes();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -746,9 +728,7 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
                             "reload_editor_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *sp = args.Find("scene_path");
   std::string scene_path;
@@ -757,16 +737,11 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
   } else {
     auto *root = editor->get_edited_scene_root();
     if (!root) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("no scene open, provide scene_path");
-      return e;
+      return util::error_json("no scene open, provide scene_path");
     }
     scene_path = util::to_std(root->get_scene_file_path());
     if (scene_path.empty()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("current scene has no file path, provide scene_path");
-      return e;
+      return util::error_json("current scene has no file path, provide scene_path");
     }
   }
   {
@@ -920,15 +895,11 @@ godot_autopilot::util::JsonValue handle_undo_redo_start(const godot_autopilot::u
   std::string action_name = an->GetString();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *undo_redo = editor->get_editor_undo_redo();
   if (!undo_redo) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorUndoRedoManager not available");
-    return e;
+    return util::error_json("EditorUndoRedoManager not available");
   }
   undo_redo->create_action(godot::String(action_name.c_str()),
                            godot::UndoRedo::MERGE_DISABLE, editor);
@@ -944,15 +915,11 @@ godot_autopilot::util::JsonValue handle_undo_redo_commit(const godot_autopilot::
                             "commit_editor_undo_redo called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *undo_redo = editor->get_editor_undo_redo();
   if (!undo_redo) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorUndoRedoManager not available");
-    return e;
+    return util::error_json("EditorUndoRedoManager not available");
   }
   undo_redo->commit_action();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -978,14 +945,10 @@ godot_autopilot::util::JsonValue handle_undo_redo_add_method(const godot_autopil
   auto *np = args.Find("node_path");
   auto *mt = args.Find("method");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!mt || !mt->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: method");
-    return e;
+    return util::error_json("missing required parameter: method");
   }
   std::string node_path = np->GetString();
   std::string method = mt->GetString();
@@ -999,23 +962,16 @@ godot_autopilot::util::JsonValue handle_undo_redo_add_method(const godot_autopil
     return e;
   }
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *undo_redo = editor->get_editor_undo_redo();
   if (!undo_redo) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorUndoRedoManager not available");
-    return e;
+    return util::error_json("EditorUndoRedoManager not available");
   }
   godot::UndoRedo *history = undo_redo->get_history_undo_redo(
       godot::EditorUndoRedoManager::GLOBAL_HISTORY);
   if (!history) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
-        "global undo history is not available — call editor_undo create first");
-    return e;
+    return util::error_json("global undo history is not available — call editor_undo create first");
   }
   auto *val = args.Find("value");
   const godot::Callable callable(node, godot::StringName(method.c_str()));
@@ -1093,15 +1049,11 @@ godot_autopilot::util::JsonValue handle_file_system_get_resources(const godot_au
                             "get_editor_file_system_tree called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
   godot::EditorFileSystemDirectory *dir = nullptr;
   std::string root_path;
@@ -1127,9 +1079,7 @@ godot_autopilot::util::JsonValue handle_file_system_get_resources(const godot_au
   if (depth_p && depth_p->IsInt()) {
     const int64_t requested = depth_p->GetInt();
     if (requested < 0) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("invalid parameter: depth must be >= 0");
-      return e;
+      return util::error_json("invalid parameter: depth must be >= 0");
     }
     max_depth = requested > MAX_TREE_DEPTH
                     ? MAX_TREE_DEPTH
@@ -1161,15 +1111,11 @@ godot_autopilot::util::JsonValue handle_file_system_scan(const godot_autopilot::
                             "scan_editor_file_system called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
   if (efs->is_scanning()) {
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -1192,16 +1138,12 @@ godot_autopilot::util::JsonValue handle_set_main_scene(const godot_autopilot::ut
                             "set_editor_main_scene called");
   auto *pp = args.Find("path");
   if (!pp || !pp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = pp->GetString();
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   {
     const util::ProjectPath checked =
@@ -1240,9 +1182,7 @@ godot_autopilot::util::JsonValue handle_play_current_scene(const godot_autopilot
                             "play_editor_current_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   if (editor->is_playing_scene()) {
     godot_autopilot::util::JsonValue a(godot_autopilot::util::JsonValue::object_tag);
@@ -1308,9 +1248,7 @@ godot_autopilot::util::JsonValue handle_stop_playing(const godot_autopilot::util
                             "stop_editor_playing called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   editor->stop_playing_scene();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -1325,15 +1263,11 @@ godot_autopilot::util::JsonValue handle_get_resource_filesystem(const godot_auto
                             "get_editor_file_system_status called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
   godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
   j["scanning"] = godot_autopilot::util::JsonValue(efs->is_scanning());
@@ -1351,22 +1285,16 @@ godot_autopilot::util::JsonValue handle_set_plugin_enabled(const godot_autopilot
   auto *pp = args.Find("plugin");
   auto *ep = args.Find("enabled");
   if (!pp || !pp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: plugin");
-    return e;
+    return util::error_json("missing required parameter: plugin");
   }
   if (!ep || !ep->IsBool()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: enabled (bool)");
-    return e;
+    return util::error_json("missing required parameter: enabled (bool)");
   }
   std::string plugin = pp->GetString();
   bool enabled = ep->GetBool();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   editor->set_plugin_enabled(godot::String(plugin.c_str()), enabled);
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -1536,15 +1464,11 @@ godot_autopilot::util::JsonValue advance_scene_switch(int64_t watch_id) {
       watch = it->second;
   }
   if (!watch) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("the scene switch wait state is gone");
-    return e;
+    return util::error_json("the scene switch wait state is gone");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   const int64_t now_ms = steady_now_ms();
   if (editor->get_edited_scene_root() == watch->node) {
@@ -1644,9 +1568,7 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
                             "open_editor_scene called");
   auto *pp = args.Find("path");
   if (!pp || !pp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = pp->GetString();
   {
@@ -1668,9 +1590,7 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   godot::PackedStringArray unsaved = editor_unsaved_scenes(editor);
   if (!unsaved.is_empty()) {
@@ -2100,9 +2020,7 @@ godot_autopilot::util::JsonValue handle_editor_state(const godot_autopilot::util
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return error;
+    return util::error_json("EditorInterface not available");
   }
   if (action == "open") {
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -2237,10 +2155,7 @@ godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util:
   if (action == "add_do" || action == "add_undo") {
     if (auto *side = args.Find("side")) {
       if (!side->IsString()) {
-        godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-        error["error"] =
-            godot_autopilot::util::JsonValue("invalid parameter: side must be 'do' or 'undo'");
-        return error;
+        return util::error_json("invalid parameter: side must be 'do' or 'undo'");
       }
       const std::string expected = action == "add_do" ? "do" : "undo";
       if (side->GetString() != expected) {

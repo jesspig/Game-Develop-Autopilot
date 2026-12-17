@@ -567,9 +567,7 @@ godot_autopilot::util::JsonValue handle_code_execute(const godot_autopilot::util
   ExecContext ctx;
   auto *src = args.Find("source_code");
   if (!src || !src->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: source_code");
-    return e;
+    return util::error_json("missing required parameter: source_code");
   }
   if (src->GetString().empty())
     return util::error_json("source_code must not be empty");

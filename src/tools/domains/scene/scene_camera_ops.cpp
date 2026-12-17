@@ -129,9 +129,7 @@ godot::Transform2D camera2d_canvas_transform(godot::Camera2D *cam2d,
 godot_autopilot::util::JsonValue handle_advance_path_follow(const godot_autopilot::util::JsonValue &args) {
   auto *p = args.Find("path");
   if (!p || !p->IsString() || p->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *o = args.Find("offset");
   if (!o || !o->IsNumber()) {
@@ -145,9 +143,7 @@ godot_autopilot::util::JsonValue handle_advance_path_follow(const godot_autopilo
   auto *editor = godot::EditorInterface::get_singleton();
   auto *scene_root = editor ? editor->get_edited_scene_root() : nullptr;
   if (!editor || !scene_root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no edited scene: open or create a scene first");
-    return e;
+    return util::error_json("no edited scene: open or create a scene first");
   }
   std::string hint;
   auto *node =
@@ -199,30 +195,22 @@ godot_autopilot::util::JsonValue handle_advance_path_follow(const godot_autopilo
 godot_autopilot::util::JsonValue handle_focus_camera_on_node(const godot_autopilot::util::JsonValue &args) {
   auto *cp = args.Find("camera_path");
   if (!cp || !cp->IsString() || cp->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: camera_path");
-    return e;
+    return util::error_json("missing required parameter: camera_path");
   }
   auto *tp = args.Find("target_path");
   if (!tp || !tp->IsString() || tp->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: target_path");
-    return e;
+    return util::error_json("missing required parameter: target_path");
   }
   double margin_value = 0.0;
   auto *mp = args.Find("margin");
   if (mp) {
     if (!mp->IsNumber()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'margin' must be a number");
-      return e;
+      return util::error_json("parameter 'margin' must be a number");
     }
     margin_value =
         mp->IsInt() ? static_cast<double>(mp->GetInt()) : mp->GetDouble();
     if (!(margin_value >= 0.0)) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'margin' must not be negative");
-      return e;
+      return util::error_json("parameter 'margin' must not be negative");
     }
   }
   std::string camera_path = cp->GetString();
@@ -230,9 +218,7 @@ godot_autopilot::util::JsonValue handle_focus_camera_on_node(const godot_autopil
   auto *editor = godot::EditorInterface::get_singleton();
   auto *scene_root = editor ? editor->get_edited_scene_root() : nullptr;
   if (!editor || !scene_root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no edited scene: open or create a scene first");
-    return e;
+    return util::error_json("no edited scene: open or create a scene first");
   }
   std::string hint;
   godot::Node *camera_node = godot_autopilot::util::resolve_scene_node(
@@ -393,9 +379,7 @@ godot_autopilot::util::JsonValue handle_focus_camera_on_node(const godot_autopil
 godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot::util::JsonValue &args) {
   auto *cp = args.Find("camera_path");
   if (!cp || !cp->IsString() || cp->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: camera_path");
-    return e;
+    return util::error_json("missing required parameter: camera_path");
   }
   auto *params_p = args.Find("params");
   if (!params_p || !params_p->IsObject()) {
@@ -426,10 +410,7 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
       double z = zoom_p->IsInt() ? static_cast<double>(zoom_p->GetInt())
                                  : zoom_p->GetDouble();
       if (!(z > 0.0)) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] =
-            godot_autopilot::util::JsonValue("parameter 'zoom' must be greater than 0");
-        return e;
+        return util::error_json("parameter 'zoom' must be greater than 0");
       }
       zoom2 = godot::Vector2(static_cast<float>(z), static_cast<float>(z));
       has_zoom = true;
@@ -437,26 +418,17 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
       auto *x = zoom_p->Find("x");
       auto *y = zoom_p->Find("y");
       if (!x || !x->IsNumber() || !y || !y->IsNumber()) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
-            "parameter 'zoom' object must have numeric x and y");
-        return e;
+        return util::error_json("parameter 'zoom' object must have numeric x and y");
       }
       double zx = util::json_number(x, 0.0);
       double zy = util::json_number(y, 0.0);
       if (!(zx > 0.0) || !(zy > 0.0)) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
-            "parameter 'zoom' components must be greater than 0");
-        return e;
+        return util::error_json("parameter 'zoom' components must be greater than 0");
       }
       zoom2 = godot::Vector2(static_cast<float>(zx), static_cast<float>(zy));
       has_zoom = true;
     } else {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("parameter 'zoom' must be a number or {x, y} object");
-      return e;
+      return util::error_json("parameter 'zoom' must be a number or {x, y} object");
     }
   }
   double fov_value = 0.0;
@@ -464,17 +436,12 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
   auto *fov_p = params_p->Find("fov");
   if (fov_p) {
     if (!fov_p->IsNumber()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'fov' must be a number");
-      return e;
+      return util::error_json("parameter 'fov' must be a number");
     }
     fov_value = fov_p->IsInt() ? static_cast<double>(fov_p->GetInt())
                                : fov_p->GetDouble();
     if (!(fov_value >= 1.0) || !(fov_value <= 179.0)) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("parameter 'fov' must be between 1 and 179");
-      return e;
+      return util::error_json("parameter 'fov' must be between 1 and 179");
     }
     has_fov = true;
   }
@@ -483,17 +450,12 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
   auto *near_p = params_p->Find("near");
   if (near_p) {
     if (!near_p->IsNumber()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'near' must be a number");
-      return e;
+      return util::error_json("parameter 'near' must be a number");
     }
     near_value = near_p->IsInt() ? static_cast<double>(near_p->GetInt())
                                  : near_p->GetDouble();
     if (!(near_value > 0.0)) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("parameter 'near' must be greater than 0");
-      return e;
+      return util::error_json("parameter 'near' must be greater than 0");
     }
     has_near = true;
   }
@@ -502,16 +464,12 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
   auto *far_p = params_p->Find("far");
   if (far_p) {
     if (!far_p->IsNumber()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'far' must be a number");
-      return e;
+      return util::error_json("parameter 'far' must be a number");
     }
     far_value = far_p->IsInt() ? static_cast<double>(far_p->GetInt())
                                : far_p->GetDouble();
     if (!(far_value > 0.0)) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'far' must be greater than 0");
-      return e;
+      return util::error_json("parameter 'far' must be greater than 0");
     }
     has_far = true;
   }
@@ -524,9 +482,7 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
   auto *limits_p = params_p->Find("limits");
   if (limits_p) {
     if (!limits_p->IsObject()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'limits' must be an object");
-      return e;
+      return util::error_json("parameter 'limits' must be an object");
     }
     for (const auto &kv : *limits_p) {
       bool known = false;
@@ -559,10 +515,7 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
             LimitEntry{limit_names[i], godot::Variant(static_cast<int>(v))});
       } else {
         if (!entry->IsBool()) {
-          godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-          e["error"] = godot_autopilot::util::JsonValue(
-              "parameter 'limits.limit_smoothed' must be a boolean");
-          return e;
+          return util::error_json("parameter 'limits.limit_smoothed' must be a boolean");
         }
         limit_entries.push_back(
             LimitEntry{limit_names[i], godot::Variant(entry->GetBool())});
@@ -587,9 +540,7 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
   auto *editor = godot::EditorInterface::get_singleton();
   auto *scene_root = editor ? editor->get_edited_scene_root() : nullptr;
   if (!editor || !scene_root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no edited scene: open or create a scene first");
-    return e;
+    return util::error_json("no edited scene: open or create a scene first");
   }
   std::string hint;
   godot::Node *node =
@@ -642,9 +593,7 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
     double eff_far =
         has_far ? far_value : static_cast<double>(cam3d->get_far());
     if (!(eff_near < eff_far)) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'near' must be below 'far'");
-      return e;
+      return util::error_json("parameter 'near' must be below 'far'");
     }
   }
   auto *undo_redo = editor->get_editor_undo_redo();
@@ -742,9 +691,7 @@ godot_autopilot::util::JsonValue handle_set_camera_params(const godot_autopilot:
 godot_autopilot::util::JsonValue handle_get_camera_view_rect(const godot_autopilot::util::JsonValue &args) {
   auto *cp = args.Find("camera_path");
   if (!cp || !cp->IsString() || cp->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: camera_path");
-    return e;
+    return util::error_json("missing required parameter: camera_path");
   }
   std::string path = cp->GetString();
   auto *editor = godot::EditorInterface::get_singleton();
@@ -790,9 +737,7 @@ godot_autopilot::util::JsonValue handle_get_camera_view_rect(const godot_autopil
   inner["space"] = godot_autopilot::util::JsonValue("window");
   if (space == "2d") {
     if (!vp2d) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("2D editor viewport not available");
-      return e;
+      return util::error_json("2D editor viewport not available");
     }
     godot::Vector2 world = cam2d->get_global_position();
     godot::Vector2 center = t2d.xform(world);
@@ -831,14 +776,10 @@ godot_autopilot::util::JsonValue handle_get_camera_view_rect(const godot_autopil
     inner["mapping"] = std::move(mapping);
   } else {
     if (!vp3d) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("3D editor viewport not available");
-      return e;
+      return util::error_json("3D editor viewport not available");
     }
     if (!editor_camera) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("3D editor viewport has no camera");
-      return e;
+      return util::error_json("3D editor viewport has no camera");
     }
     godot::Vector3 world = cam3d->get_global_position();
     godot::Vector2 local = editor_camera->unproject_position(world);

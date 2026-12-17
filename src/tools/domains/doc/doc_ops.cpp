@@ -419,10 +419,7 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
                             "get_docs_class called");
   if (const godot_autopilot::util::JsonValue *query = args.Find("query")) {
     if (!query->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("invalid parameter: query must be a string");
-      return e;
+      return util::error_json("invalid parameter: query must be a string");
     }
     if (const godot_autopilot::util::JsonValue *conflict = args.Find("class")) {
       if (conflict != nullptr && conflict->IsString()) {
@@ -437,9 +434,7 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
   }
   auto *np = args.Find("class");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: class");
-    return e;
+    return util::error_json("missing required parameter: class");
   }
   std::string class_name = np->GetString();
   std::string section_param;
@@ -456,20 +451,14 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
   std::string member_param;
   if (auto *mp = args.Find("member")) {
     if (!mp->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "invalid parameter: member must be a case-insensitive substring");
-      return e;
+      return util::error_json("invalid parameter: member must be a case-insensitive substring");
     }
     member_param = mp->GetString();
   }
   bool exact = false;
   if (auto *exact_p = args.Find("exact")) {
     if (!exact_p->IsBool()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("invalid parameter: exact must be a boolean");
-      return e;
+      return util::error_json("invalid parameter: exact must be a boolean");
     }
     exact = exact_p->GetBool();
   }
@@ -541,9 +530,7 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
   };
   auto *cd = godot::ClassDBSingleton::get_singleton();
   if (!cd) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ClassDBSingleton not available");
-    return e;
+    return util::error_json("ClassDBSingleton not available");
   }
   godot::StringName sn(class_name.c_str());
   if (!cd->class_exists(sn)) {
@@ -732,16 +719,12 @@ godot_autopilot::util::JsonValue handle_search(const godot_autopilot::util::Json
                             "get_docs_class query called");
   auto *qp = args.Find("query");
   if (!qp || !qp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: query");
-    return e;
+    return util::error_json("missing required parameter: query");
   }
   std::string query = qp->GetString();
   auto *cd = godot::ClassDBSingleton::get_singleton();
   if (!cd) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ClassDBSingleton not available");
-    return e;
+    return util::error_json("ClassDBSingleton not available");
   }
   const std::string query_lower = util::ascii_lowercase(query);
   godot::PackedStringArray all_classes = cd->get_class_list();

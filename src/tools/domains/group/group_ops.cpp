@@ -27,10 +27,7 @@ godot::Node *find_node(const std::string &path_str) {
 godot_autopilot::util::JsonValue handle_node_group(const godot_autopilot::util::JsonValue &args) {
   auto *action_p = args.Find("action");
   if (!action_p || !action_p->IsString() || action_p->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
-        "missing required parameter: action (one of: add, remove)");
-    return e;
+    return util::error_json("missing required parameter: action (one of: add, remove)");
   }
   const std::string action = action_p->GetString();
   if (action == "add")
@@ -48,14 +45,10 @@ godot_autopilot::util::JsonValue handle_add_node_to_group(const godot_autopilot:
   auto *gp = args.Find("group_name");
 
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!gp || !gp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: group_name");
-    return e;
+    return util::error_json("missing required parameter: group_name");
   }
 
   std::string node_path = np->GetString();
@@ -112,14 +105,10 @@ godot_autopilot::util::JsonValue handle_remove_node_from_group(const godot_autop
   auto *gp = args.Find("group_name");
 
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!gp || !gp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: group_name");
-    return e;
+    return util::error_json("missing required parameter: group_name");
   }
 
   std::string node_path = np->GetString();

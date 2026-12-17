@@ -49,24 +49,16 @@ godot_autopilot::util::JsonValue handle_signal_connect(const godot_autopilot::ut
   auto *it_method = args.Find("method");
   auto *it_persist = args.Find("persist");
   if (!it_source || !it_source->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: source_path");
-    return e;
+    return util::error_json("missing required parameter: source_path");
   }
   if (!it_signal || !it_signal->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: signal");
-    return e;
+    return util::error_json("missing required parameter: signal");
   }
   if (!it_target || !it_target->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: target_path");
-    return e;
+    return util::error_json("missing required parameter: target_path");
   }
   if (!it_method || !it_method->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: method");
-    return e;
+    return util::error_json("missing required parameter: method");
   }
 
   bool persist = true;
@@ -156,24 +148,16 @@ godot_autopilot::util::JsonValue handle_signal_disconnect(const godot_autopilot:
   auto *it_target = args.Find("target_path");
   auto *it_method = args.Find("method");
   if (!it_source || !it_source->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: source_path");
-    return e;
+    return util::error_json("missing required parameter: source_path");
   }
   if (!it_signal || !it_signal->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: signal");
-    return e;
+    return util::error_json("missing required parameter: signal");
   }
   if (!it_target || !it_target->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: target_path");
-    return e;
+    return util::error_json("missing required parameter: target_path");
   }
   if (!it_method || !it_method->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: method");
-    return e;
+    return util::error_json("missing required parameter: method");
   }
 
   std::string source_path = it_source->GetString();

@@ -518,15 +518,11 @@ godot_autopilot::util::JsonValue handle_verify_scene_saved(const godot_autopilot
                             "verify_scene_saved called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   if (!root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no scene open");
-    return e;
+    return util::error_json("no scene open");
   }
   std::string target_path;
   auto *sp = args.Find("scene_path");

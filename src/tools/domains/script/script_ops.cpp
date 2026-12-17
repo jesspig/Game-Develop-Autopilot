@@ -273,9 +273,7 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
   godot::Ref<godot::GDScript> script;
   script.instantiate();
   if (script.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("failed to create GDScript instance");
-    return e;
+    return util::error_json("failed to create GDScript instance");
   }
 
   {
@@ -351,10 +349,7 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
     if (temp_added && temp_node->get_parent())
       temp_node->get_parent()->remove_child(temp_node);
     memdelete(temp_node);
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] =
-        godot_autopilot::util::JsonValue("unexpected error: compiled script missing _run method");
-    return e;
+    return util::error_json("unexpected error: compiled script missing _run method");
   }
 
   size_t log_before = debugger_ops::capture_log_count();
@@ -400,9 +395,7 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
 godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 
@@ -419,15 +412,11 @@ godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonVa
 godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *it_code = args.Find("source_code");
   if (!it_code || !it_code->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: source_code");
-    return e;
+    return util::error_json("missing required parameter: source_code");
   }
   std::string path = it_path->GetString();
   std::string source_code = it_code->GetString();
@@ -463,9 +452,7 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
   godot::Ref<godot::GDScript> script;
   script.instantiate();
   if (script.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("failed to create GDScript");
-    return e;
+    return util::error_json("failed to create GDScript");
   }
 
   script->set_source_code(godot::String::utf8(source_code.c_str()));
@@ -480,9 +467,7 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
 
   auto *saver = godot::ResourceSaver::get_singleton();
   if (!saver) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceSaver not available");
-    return e;
+    return util::error_json("ResourceSaver not available");
   }
 
   std::string dir_created;
@@ -581,14 +566,10 @@ godot_autopilot::util::JsonValue handle_attach_to_node(const godot_autopilot::ut
   auto *it_node = args.Find("node_path");
   auto *it_script = args.Find("script_path");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!it_script || !it_script->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: script_path");
-    return e;
+    return util::error_json("missing required parameter: script_path");
   }
   std::string node_path = it_node->GetString();
   std::string script_path = it_script->GetString();
@@ -647,9 +628,7 @@ godot_autopilot::util::JsonValue handle_attach_to_node(const godot_autopilot::ut
 godot_autopilot::util::JsonValue handle_detach_from_node(const godot_autopilot::util::JsonValue &args) {
   auto *it_node = args.Find("node_path");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   std::string node_path = it_node->GetString();
 
@@ -688,9 +667,7 @@ godot_autopilot::util::JsonValue handle_detach_from_node(const godot_autopilot::
 godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util::JsonValue &args) {
   auto *it_prop = args.Find("property");
   if (!it_prop || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
   std::string property = it_prop->GetString();
 
@@ -731,9 +708,7 @@ godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util
     return r;
   }
 
-  godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-  e["error"] = godot_autopilot::util::JsonValue("must provide either script_path or node_path");
-  return e;
+  return util::error_json("must provide either script_path or node_path");
 }
 
 godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util::JsonValue &args) {
@@ -741,19 +716,13 @@ godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util
   auto *it_prop = args.Find("property");
   auto *it_val = args.Find("value");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!it_prop || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
   if (!it_val) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: value");
-    return e;
+    return util::error_json("missing required parameter: value");
   }
   std::string node_path = it_node->GetString();
   std::string property = it_prop->GetString();
@@ -791,15 +760,11 @@ godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util
 godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::util::JsonValue &args) {
   auto *it_node = args.Find("node_path");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   auto *it_func = args.Find("function");
   if (!it_func || !it_func->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: function");
-    return e;
+    return util::error_json("missing required parameter: function");
   }
   std::string node_path = it_node->GetString();
   std::string function = it_func->GetString();
@@ -883,9 +848,7 @@ godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::uti
 godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 
@@ -908,9 +871,7 @@ godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::Json
 godot_autopilot::util::JsonValue handle_get_variable_list(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 

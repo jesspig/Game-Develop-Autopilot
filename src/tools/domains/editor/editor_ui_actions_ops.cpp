@@ -334,10 +334,7 @@ godot_autopilot::util::JsonValue handle_editor_ui_action(const godot_autopilot::
   const std::string action =
       (action_p && action_p->IsString()) ? action_p->GetString() : std::string();
   if (action.empty()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] =
-        godot_autopilot::util::JsonValue("missing required parameter: action (click|type|shortcut)");
-    return error;
+    return util::error_json("missing required parameter: action (click|type|shortcut)");
   }
   if (action == "click") {
     return handle_click_editor_element(args);
@@ -348,10 +345,7 @@ godot_autopilot::util::JsonValue handle_editor_ui_action(const godot_autopilot::
   if (action == "shortcut") {
     return handle_run_editor_shortcut(args);
   }
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] =
-      godot_autopilot::util::JsonValue("invalid action: expected click|type|shortcut");
-  return error;
+  return util::error_json("invalid action: expected click|type|shortcut");
 }
 
 } // namespace editor_ui_actions

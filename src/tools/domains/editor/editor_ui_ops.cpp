@@ -1448,10 +1448,7 @@ godot_autopilot::util::JsonValue handle_editor_ui(const godot_autopilot::util::J
   if (action == "scene_tree_items") {
     return handle_scene_tree_items(args);
   }
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue(
-      "invalid action: expected elements|hit|geometry|scene_tree_items");
-  return error;
+  return util::error_json("invalid action: expected elements|hit|geometry|scene_tree_items");
 }
 
 } // namespace editor_ui_ops

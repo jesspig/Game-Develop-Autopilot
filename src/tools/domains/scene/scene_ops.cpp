@@ -1015,9 +1015,7 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
 
   auto *cdbs = godot::ClassDBSingleton::get_singleton();
   if (!cdbs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ClassDB singleton not available");
-    return e;
+    return util::error_json("ClassDB singleton not available");
   }
 
   if (!cdbs->is_parent_class(godot::StringName(type.c_str()),
@@ -1075,16 +1073,11 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
       obj->set_owner(scene_root);
   } else {
     if (!editor) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-      return e;
+      return util::error_json("EditorInterface not available");
     }
     auto *existing_root = editor->get_edited_scene_root();
     if (existing_root) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "scene already has a root, use parent_path to add children");
-      return e;
+      return util::error_json("scene already has a root, use parent_path to add children");
     }
     editor->add_root_node(obj);
   }
@@ -1411,9 +1404,7 @@ godot_autopilot::util::JsonValue handle_delete(const godot_autopilot::util::Json
 godot_autopilot::util::JsonValue handle_rename(const godot_autopilot::util::JsonValue &args) {
   auto *p = args.Find("path");
   if (!p || !p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *nn = args.Find("new_name");
   if (!nn || !nn->IsString() || nn->GetString().empty()) {
@@ -1486,16 +1477,11 @@ godot_autopilot::util::JsonValue handle_rename(const godot_autopilot::util::Json
 godot_autopilot::util::JsonValue handle_reparent(const godot_autopilot::util::JsonValue &args) {
   auto *p = args.Find("path");
   if (!p || !p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *npp = args.Find("new_parent_path");
   if (!npp || !npp->IsString() || npp->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] =
-        godot_autopilot::util::JsonValue("missing required parameter: new_parent_path");
-    return e;
+    return util::error_json("missing required parameter: new_parent_path");
   }
   std::string path = p->GetString();
   std::string new_parent_path = npp->GetString();
@@ -1668,17 +1654,13 @@ godot_autopilot::util::JsonValue handle_instance(const godot_autopilot::util::Js
 
   auto *p = args.Find("path");
   if (!p || !p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = p->GetString();
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::Ref<godot::Resource> res = loader->load(godot::String(path.c_str()));
@@ -1714,9 +1696,7 @@ godot_autopilot::util::JsonValue handle_instance(const godot_autopilot::util::Js
     }
   } else if (!scene_root) {
     memdelete(instance);
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no scene open");
-    return e;
+    return util::error_json("no scene open");
   } else {
     parent = scene_root;
   }
@@ -2161,9 +2141,7 @@ godot_autopilot::util::JsonValue handle_get_tree(const godot_autopilot::util::Js
 godot_autopilot::util::JsonValue handle_get_node_screen_rect(const godot_autopilot::util::JsonValue &args) {
   auto *paths_p = args.Find("paths");
   if (!paths_p || !paths_p->IsArray()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: paths (array)");
-    return e;
+    return util::error_json("missing required parameter: paths (array)");
   }
   const auto &paths_arr = paths_p->GetArray();
   if (paths_arr.empty() ||
@@ -2176,10 +2154,7 @@ godot_autopilot::util::JsonValue handle_get_node_screen_rect(const godot_autopil
   }
   for (const auto &p : paths_arr) {
     if (!p.IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("parameter 'paths' must be an array of strings");
-      return e;
+      return util::error_json("parameter 'paths' must be an array of strings");
     }
   }
 
@@ -2187,17 +2162,12 @@ godot_autopilot::util::JsonValue handle_get_node_screen_rect(const godot_autopil
   auto *vp_arg = args.Find("viewport");
   if (vp_arg) {
     if (!vp_arg->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("parameter 'viewport' must be a string");
-      return e;
+      return util::error_json("parameter 'viewport' must be a string");
     }
     viewport_mode = vp_arg->GetString();
     if (viewport_mode != "auto" && viewport_mode != "2d" &&
         viewport_mode != "3d") {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("parameter 'viewport' must be one of: auto, 2d, 3d");
-      return e;
+      return util::error_json("parameter 'viewport' must be one of: auto, 2d, 3d");
     }
   }
 
@@ -2397,10 +2367,7 @@ godot_autopilot::util::JsonValue handle_get_snapshot(const godot_autopilot::util
   bool has_paths = false;
   if (paths_p && !paths_p->IsNull()) {
     if (!paths_p->IsArray()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("parameter 'paths' must be an array of strings");
-      return e;
+      return util::error_json("parameter 'paths' must be an array of strings");
     }
     const auto &paths_arr = paths_p->GetArray();
     if (!paths_arr.empty()) {
@@ -2413,10 +2380,7 @@ godot_autopilot::util::JsonValue handle_get_snapshot(const godot_autopilot::util
       }
       for (const auto &entry : paths_arr) {
         if (!entry.IsString()) {
-          godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-          e["error"] = godot_autopilot::util::JsonValue(
-              "parameter 'paths' must be an array of strings");
-          return e;
+          return util::error_json("parameter 'paths' must be an array of strings");
         }
       }
       has_paths = true;
@@ -2527,15 +2491,11 @@ godot_autopilot::util::JsonValue handle_get_snapshot(const godot_autopilot::util
 godot_autopilot::util::JsonValue handle_create_path_node(const godot_autopilot::util::JsonValue &args) {
   auto *nm = args.Find("name");
   if (!nm || !nm->IsString() || nm->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *cv = args.Find("curve");
   if (!cv || !cv->IsString() || cv->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: curve");
-    return e;
+    return util::error_json("missing required parameter: curve");
   }
   std::string name = nm->GetString();
   std::string curve_name = cv->GetString();
@@ -2559,9 +2519,7 @@ godot_autopilot::util::JsonValue handle_create_path_node(const godot_autopilot::
   const std::string type = is_3d ? "Path3D" : "Path2D";
   auto *cdbs = godot::ClassDBSingleton::get_singleton();
   if (!cdbs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ClassDB singleton not available");
-    return e;
+    return util::error_json("ClassDB singleton not available");
   }
   godot::Variant obj_var = cdbs->instantiate(godot::StringName(type.c_str()));
   if (obj_var.get_type() == godot::Variant::NIL) {
@@ -2580,27 +2538,21 @@ godot_autopilot::util::JsonValue handle_create_path_node(const godot_autopilot::
     auto *path3d = godot::Object::cast_to<godot::Path3D>(node);
     if (!path3d) {
       memdelete(node);
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("instantiated object is not a Path3D");
-      return e;
+      return util::error_json("instantiated object is not a Path3D");
     }
     path3d->set_curve(c3);
   } else {
     auto *path2d = godot::Object::cast_to<godot::Path2D>(node);
     if (!path2d) {
       memdelete(node);
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("instantiated object is not a Path2D");
-      return e;
+      return util::error_json("instantiated object is not a Path2D");
     }
     path2d->set_curve(c2);
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
     memdelete(node);
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *pp = args.Find("parent_path");
   const bool has_parent =
@@ -2625,10 +2577,7 @@ godot_autopilot::util::JsonValue handle_create_path_node(const godot_autopilot::
     auto *existing_root = editor->get_edited_scene_root();
     if (existing_root) {
       memdelete(node);
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "scene already has a root, use parent_path to add children");
-      return e;
+      return util::error_json("scene already has a root, use parent_path to add children");
     }
     editor->add_root_node(node);
   }

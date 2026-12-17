@@ -652,9 +652,7 @@ bool try_resolve_resource_value(const godot_autopilot::util::JsonValue &val, god
 godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -672,10 +670,7 @@ godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonVa
       godot::ResourceLoader::CACHE_MODE_REUSE;
   if (auto *cache_p = args.Find("cache_mode")) {
     if (!cache_p->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("invalid parameter: cache_mode must be a string");
-      return e;
+      return util::error_json("invalid parameter: cache_mode must be a string");
     }
     const std::string mode = cache_p->GetString();
     if (mode == "reuse") {
@@ -685,18 +680,13 @@ godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonVa
     } else if (mode == "ignore") {
       cache_mode = godot::ResourceLoader::CACHE_MODE_IGNORE;
     } else {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "invalid parameter: cache_mode must be reuse, replace or ignore");
-      return e;
+      return util::error_json("invalid parameter: cache_mode must be reuse, replace or ignore");
     }
   }
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::Ref<godot::Resource> res;
@@ -718,9 +708,7 @@ godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonVa
 godot_autopilot::util::JsonValue handle_load_threaded(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -741,9 +729,7 @@ godot_autopilot::util::JsonValue handle_load_threaded(const godot_autopilot::uti
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   const godot::Error err = loader->load_threaded_request(
@@ -760,9 +746,7 @@ godot_autopilot::util::JsonValue handle_load_threaded(const godot_autopilot::uti
 godot_autopilot::util::JsonValue handle_load_threaded_get_status(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -773,9 +757,7 @@ godot_autopilot::util::JsonValue handle_load_threaded_get_status(const godot_aut
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::ResourceLoader::ThreadLoadStatus status =
@@ -796,9 +778,7 @@ godot_autopilot::util::JsonValue handle_load_threaded_get_status(const godot_aut
 godot_autopilot::util::JsonValue handle_load_threaded_wait(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -809,9 +789,7 @@ godot_autopilot::util::JsonValue handle_load_threaded_wait(const godot_autopilot
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::Ref<godot::Resource> res =
@@ -830,9 +808,7 @@ godot_autopilot::util::JsonValue handle_load_threaded_wait(const godot_autopilot
 godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -843,9 +819,7 @@ godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::Json
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::String path_gs(normalized_path.c_str());
@@ -876,9 +850,7 @@ godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::Json
 godot_autopilot::util::JsonValue handle_save(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   if (!path.empty()) {
@@ -986,9 +958,7 @@ godot_autopilot::util::JsonValue handle_save(const godot_autopilot::util::JsonVa
 
   auto *saver = godot::ResourceSaver::get_singleton();
   if (!saver) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceSaver not available");
-    return e;
+    return util::error_json("ResourceSaver not available");
   }
 
   godot::Ref<godot::Resource> cow_source;
@@ -1094,9 +1064,7 @@ godot_autopilot::util::JsonValue handle_save(const godot_autopilot::util::JsonVa
 godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args) {
   auto *it_type = args.Find("type");
   if (!it_type || !it_type->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: type");
-    return e;
+    return util::error_json("missing required parameter: type");
   }
   std::string type = it_type->GetString();
 
@@ -1131,9 +1099,7 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
 godot_autopilot::util::JsonValue handle_duplicate(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 
@@ -1149,9 +1115,7 @@ godot_autopilot::util::JsonValue handle_duplicate(const godot_autopilot::util::J
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::Ref<godot::Resource> res;
@@ -1164,9 +1128,7 @@ godot_autopilot::util::JsonValue handle_duplicate(const godot_autopilot::util::J
 
   godot::Ref<godot::Resource> dup = res->duplicate(deep);
   if (dup.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("duplicate returned null");
-    return e;
+    return util::error_json("duplicate returned null");
   }
 
   if (!name.empty()) {
@@ -1182,9 +1144,7 @@ godot_autopilot::util::JsonValue handle_duplicate(const godot_autopilot::util::J
 godot_autopilot::util::JsonValue handle_get_type(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -1196,9 +1156,7 @@ godot_autopilot::util::JsonValue handle_get_type(const godot_autopilot::util::Js
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::Ref<godot::Resource> res;
@@ -1220,9 +1178,7 @@ godot_autopilot::util::JsonValue handle_get_type(const godot_autopilot::util::Js
 godot_autopilot::util::JsonValue handle_exists(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -1234,9 +1190,7 @@ godot_autopilot::util::JsonValue handle_exists(const godot_autopilot::util::Json
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   bool exists = loader->exists(godot::String(path.c_str()));
@@ -1248,9 +1202,7 @@ godot_autopilot::util::JsonValue handle_exists(const godot_autopilot::util::Json
 godot_autopilot::util::JsonValue handle_list_types(const godot_autopilot::util::JsonValue &) {
   auto *cdbs = godot::ClassDBSingleton::get_singleton();
   if (!cdbs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ClassDB not available");
-    return e;
+    return util::error_json("ClassDB not available");
   }
 
   std::vector<std::string> names;
@@ -1316,9 +1268,7 @@ godot_autopilot::util::JsonValue handle_get_extensions(const godot_autopilot::ut
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::PackedStringArray exts =
@@ -1335,9 +1285,7 @@ godot_autopilot::util::JsonValue handle_get_extensions(const godot_autopilot::ut
 godot_autopilot::util::JsonValue handle_list_dir(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -1349,9 +1297,7 @@ godot_autopilot::util::JsonValue handle_list_dir(const godot_autopilot::util::Js
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::PackedStringArray entries =
@@ -1622,9 +1568,7 @@ godot_autopilot::util::JsonValue collect_reference_hits_budget(const std::string
 godot_autopilot::util::JsonValue handle_get_uid(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -1659,9 +1603,7 @@ godot_autopilot::util::JsonValue handle_get_uid(const godot_autopilot::util::Jso
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   int64_t uid = loader->get_resource_uid(godot::String(path.c_str()));
@@ -1673,9 +1615,7 @@ godot_autopilot::util::JsonValue handle_get_uid(const godot_autopilot::util::Jso
 godot_autopilot::util::JsonValue handle_set_uid(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -1687,9 +1627,7 @@ godot_autopilot::util::JsonValue handle_set_uid(const godot_autopilot::util::Jso
 
   auto *uid_svc = godot::ResourceUID::get_singleton();
   if (!uid_svc) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceUID not available");
-    return e;
+    return util::error_json("ResourceUID not available");
   }
 
   auto *it_uid = args.Find("uid");
@@ -1875,9 +1813,7 @@ godot_autopilot::util::JsonValue handle_set_uid(const godot_autopilot::util::Jso
 godot_autopilot::util::JsonValue handle_remove(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -2759,10 +2695,7 @@ godot_autopilot::util::JsonValue handle_rename(const godot_autopilot::util::Json
   auto *it_directory = args.Find("new_directory");
   if (it_directory != nullptr) {
     if (!it_directory->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "invalid parameter: new_directory must be a string");
-      return e;
+      return util::error_json("invalid parameter: new_directory must be a string");
     }
     return handle_move(args);
   }
@@ -2775,14 +2708,10 @@ godot_autopilot::util::JsonValue handle_rename(const godot_autopilot::util::Json
     it_to = args.Find("to");
   }
   if (!it_from || !it_from->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   if (!it_to || !it_to->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: new_path");
-    return e;
+    return util::error_json("missing required parameter: new_path");
   }
   std::string from = it_from->GetString();
   std::string to = it_to->GetString();
@@ -2864,15 +2793,11 @@ void collect_all_file_paths_budget(const std::string &dir,
 godot_autopilot::util::JsonValue handle_move(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *it_dir = args.Find("new_directory");
   if (!it_dir || !it_dir->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: new_directory");
-    return e;
+    return util::error_json("missing required parameter: new_directory");
   }
   const std::string raw_dir = it_dir->GetString();
   std::string target_dir;
@@ -3104,15 +3029,11 @@ godot_autopilot::util::JsonValue handle_move(const godot_autopilot::util::JsonVa
 godot_autopilot::util::JsonValue handle_copy(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *it_dest = args.Find("dest_path");
   if (!it_dest || !it_dest->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: dest_path");
-    return e;
+    return util::error_json("missing required parameter: dest_path");
   }
 
   std::string path;
@@ -3149,10 +3070,7 @@ godot_autopilot::util::JsonValue handle_copy(const godot_autopilot::util::JsonVa
   const godot_autopilot::util::JsonValue *overwrite_arg = args.Find("overwrite");
   if (overwrite_arg != nullptr) {
     if (!overwrite_arg->IsBool()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "invalid parameter: overwrite must be a boolean");
-      return e;
+      return util::error_json("invalid parameter: overwrite must be a boolean");
     }
     overwrite = overwrite_arg->GetBool();
   }
@@ -3160,9 +3078,7 @@ godot_autopilot::util::JsonValue handle_copy(const godot_autopilot::util::JsonVa
   const godot_autopilot::util::JsonValue *confirm_arg = args.Find("confirm");
   if (confirm_arg != nullptr) {
     if (!confirm_arg->IsBool()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("invalid parameter: confirm must be a boolean");
-      return e;
+      return util::error_json("invalid parameter: confirm must be a boolean");
     }
     confirm = confirm_arg->GetBool();
   }
@@ -3237,9 +3153,7 @@ godot_autopilot::util::JsonValue handle_copy(const godot_autopilot::util::JsonVa
 godot_autopilot::util::JsonValue handle_create_directory(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   const std::string raw = it_path->GetString();
   std::string dir;
@@ -3292,10 +3206,7 @@ godot_autopilot::util::JsonValue handle_get_references(const godot_autopilot::ut
     target_class = it_class->GetString();
   }
   if (target_path.empty() && target_uid.empty() && target_class.empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
-        "missing target: provide one of path, uid or class_name");
-    return e;
+    return util::error_json("missing target: provide one of path, uid or class_name");
   }
 
   ResourceScanBudget ref_budget;
@@ -3318,9 +3229,7 @@ godot_autopilot::util::JsonValue handle_get_references(const godot_autopilot::ut
 godot_autopilot::util::JsonValue handle_get_dependencies(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
   std::string normalized_path;
@@ -3332,9 +3241,7 @@ godot_autopilot::util::JsonValue handle_get_dependencies(const godot_autopilot::
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::PackedStringArray deps =
@@ -3342,10 +3249,7 @@ godot_autopilot::util::JsonValue handle_get_dependencies(const godot_autopilot::
   std::string dependency_filter;
   if (auto *dependency_p = args.Find("dependency")) {
     if (!dependency_p->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("invalid parameter: dependency must be a string");
-      return e;
+      return util::error_json("invalid parameter: dependency must be a string");
     }
     std::string normalized_dependency;
     std::string dependency_error;
@@ -3374,14 +3278,10 @@ godot_autopilot::util::JsonValue handle_has_dependency(const godot_autopilot::ut
   auto *it_path = args.Find("path");
   auto *it_dep = args.Find("dependency");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   if (!it_dep || !it_dep->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: dependency");
-    return e;
+    return util::error_json("missing required parameter: dependency");
   }
   std::string path = it_path->GetString();
   std::string dep = it_dep->GetString();
@@ -3399,9 +3299,7 @@ godot_autopilot::util::JsonValue handle_has_dependency(const godot_autopilot::ut
 
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
 
   godot::PackedStringArray deps =

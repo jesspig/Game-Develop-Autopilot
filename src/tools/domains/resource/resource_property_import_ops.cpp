@@ -57,24 +57,17 @@ namespace resource_ops {
 godot_autopilot::util::JsonValue handle_reimport(const godot_autopilot::util::JsonValue &args) {
   auto *engine = godot::Engine::get_singleton();
   if (engine && engine->is_editor_hint() == false) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] =
-        godot_autopilot::util::JsonValue("resource_reimport is only available in editor mode");
-    return e;
+    return util::error_json("resource_reimport is only available in editor mode");
   }
 
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
 
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
 
   const bool has_files = args.Contains("files");
@@ -239,9 +232,7 @@ godot_autopilot::util::JsonValue handle_import_status(const godot_autopilot::uti
 godot_autopilot::util::JsonValue handle_set_import_options(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *it_opts = args.Find("options");
   if (!it_opts || !it_opts->IsObject() || it_opts->GetObject().empty()) {
@@ -258,22 +249,15 @@ godot_autopilot::util::JsonValue handle_set_import_options(const godot_autopilot
                               "set import options only inside res://");
   auto *engine = godot::Engine::get_singleton();
   if (engine && engine->is_editor_hint() == false) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
-        "set_resource_import_options is only available in editor mode");
-    return e;
+    return util::error_json("set_resource_import_options is only available in editor mode");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
   if (is_import_in_progress()) {
     return busy_error();
@@ -372,14 +356,10 @@ godot_autopilot::util::JsonValue handle_set_import_options(const godot_autopilot
 godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util::JsonValue &args) {
   auto *it_prop = args.Find("property");
   if (!it_prop || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
   if (!args.Contains("value")) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: value");
-    return e;
+    return util::error_json("missing required parameter: value");
   }
   std::string prop = it_prop->GetString();
 
@@ -514,9 +494,7 @@ godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util
 godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util::JsonValue &args) {
   auto *it_prop = args.Find("property");
   if (!it_prop || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
   std::string prop = it_prop->GetString();
 

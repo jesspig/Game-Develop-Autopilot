@@ -403,9 +403,7 @@ godot_autopilot::util::JsonValue handle_set_transform(const godot_autopilot::uti
 godot_autopilot::util::JsonValue handle_get_list(const godot_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
 
   std::string path_str = it_path->GetString();

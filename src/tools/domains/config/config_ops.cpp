@@ -328,15 +328,11 @@ godot_autopilot::util::JsonValue handle_project_settings_get(const godot_autopil
                             "get_project_settings called");
   auto *np = args.Find("name");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   std::string name = np->GetString();
   godot::Variant default_var;
@@ -358,21 +354,15 @@ godot_autopilot::util::JsonValue handle_project_settings_set(const godot_autopil
                             "set_project_settings called");
   auto *np = args.Find("name");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *vp = args.Find("value");
   if (!vp) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: value");
-    return e;
+    return util::error_json("missing required parameter: value");
   }
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   std::string name = np->GetString();
   const bool canonical_key = canonicalize_viewport_key(name);
@@ -451,15 +441,11 @@ godot_autopilot::util::JsonValue handle_project_settings_has(const godot_autopil
                             "has_project_settings called");
   auto *np = args.Find("name");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   std::string name = np->GetString();
   bool has = ps->has_setting(godot::String(name.c_str()));
@@ -475,9 +461,7 @@ godot_autopilot::util::JsonValue handle_project_settings_save(const godot_autopi
                             "save_project_settings called");
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   godot::Error err = ps->save();
   if (err != godot::Error::OK) {
@@ -520,9 +504,7 @@ godot_autopilot::util::JsonValue handle_engine_get_version(const godot_autopilot
                             "get_engine_version called");
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   godot::Dictionary info = engine->get_version_info();
   godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
@@ -554,9 +536,7 @@ godot_autopilot::util::JsonValue handle_engine_get_fps(const godot_autopilot::ut
                             "get_engine_fps called");
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   double fps = engine->get_frames_per_second();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -571,9 +551,7 @@ godot_autopilot::util::JsonValue handle_engine_get_frames_drawn(const godot_auto
                             "get_engine_frames_drawn called");
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   uint64_t count = engine->get_frames_drawn();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -588,15 +566,11 @@ godot_autopilot::util::JsonValue handle_engine_set_time_scale(const godot_autopi
                             "set_engine_time_scale called");
   auto *sp = args.Find("scale");
   if (!sp || !sp->IsNumber()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: scale (number)");
-    return e;
+    return util::error_json("missing required parameter: scale (number)");
   }
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   double scale =
       sp->IsDouble() ? sp->GetDouble() : static_cast<double>(sp->GetInt());
@@ -620,9 +594,7 @@ godot_autopilot::util::JsonValue handle_engine_get_time_scale(const godot_autopi
                             "get_engine_time_scale called");
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   double scale = engine->get_time_scale();
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -637,15 +609,11 @@ godot_autopilot::util::JsonValue handle_engine_set_max_fps(const godot_autopilot
                             "set_engine_max_fps called");
   auto *fp = args.Find("fps");
   if (!fp || !fp->IsInt()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: fps (integer)");
-    return e;
+    return util::error_json("missing required parameter: fps (integer)");
   }
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   int64_t fps = fp->GetInt();
   if (!util::max_fps_is_valid(fps)) {
@@ -668,21 +636,15 @@ godot_autopilot::util::JsonValue handle_editor_settings_get(const godot_autopilo
                             "get_editor_settings called");
   auto *np = args.Find("name");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto es = editor->get_editor_settings();
   if (es.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSettings not available");
-    return e;
+    return util::error_json("EditorSettings not available");
   }
   std::string name = np->GetString();
   godot::Variant result = es->get_setting(godot::String(name.c_str()));
@@ -721,27 +683,19 @@ godot_autopilot::util::JsonValue handle_editor_settings_set(const godot_autopilo
                             "set_editor_settings called");
   auto *np = args.Find("name");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *vp = args.Find("value");
   if (!vp) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: value");
-    return e;
+    return util::error_json("missing required parameter: value");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto es = editor->get_editor_settings();
   if (es.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSettings not available");
-    return e;
+    return util::error_json("EditorSettings not available");
   }
   std::string name = np->GetString();
   godot::Variant value = VariantJson::deserialize(*vp);
@@ -758,21 +712,15 @@ godot_autopilot::util::JsonValue handle_editor_settings_has(const godot_autopilo
                             "has_editor_settings called");
   auto *np = args.Find("name");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto es = editor->get_editor_settings();
   if (es.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSettings not available");
-    return e;
+    return util::error_json("EditorSettings not available");
   }
   std::string name = np->GetString();
   bool has = es->has_setting(godot::String(name.c_str()));
@@ -788,9 +736,7 @@ godot_autopilot::util::JsonValue handle_autoload_list(const godot_autopilot::uti
                             "get_autoload_list called");
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   std::vector<AutoloadEntry> entries;
   collect_autoloads(ps, entries);
@@ -816,15 +762,11 @@ godot_autopilot::util::JsonValue handle_autoload_add(const godot_autopilot::util
                             "add_autoload called");
   auto *np = args.Find("name");
   if (!np || !np->IsString() || np->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *pp = args.Find("path");
   if (!pp || !pp->IsString() || pp->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   const std::string name = np->GetString();
   if (name.find('/') != std::string::npos) {
@@ -835,9 +777,7 @@ godot_autopilot::util::JsonValue handle_autoload_add(const godot_autopilot::util
   }
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   const std::string key = std::string(kAutoloadSettingPrefix) + name;
   if (ps->has_setting(godot::String(key.c_str()))) {
@@ -879,9 +819,7 @@ godot_autopilot::util::JsonValue handle_autoload_add(const godot_autopilot::util
   }
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceLoader not available");
-    return e;
+    return util::error_json("ResourceLoader not available");
   }
   const godot::String target(checked.value.c_str());
   if (!loader->exists(target)) {
@@ -953,16 +891,12 @@ godot_autopilot::util::JsonValue handle_autoload_remove(const godot_autopilot::u
                             "remove_autoload called");
   auto *np = args.Find("name");
   if (!np || !np->IsString() || np->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   const std::string name = np->GetString();
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   const std::string key = std::string(kAutoloadSettingPrefix) + name;
   const godot::String key_gs(key.c_str());
@@ -1025,24 +959,17 @@ godot_autopilot::util::JsonValue handle_autoload_move(const godot_autopilot::uti
                             "move_autoload called");
   auto *np = args.Find("name");
   if (!np || !np->IsString() || np->GetString().empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
-    return e;
+    return util::error_json("missing required parameter: name");
   }
   auto *ip = args.Find("new_index");
   if (!ip || !ip->IsInt()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] =
-        godot_autopilot::util::JsonValue("missing required parameter: new_index (integer)");
-    return e;
+    return util::error_json("missing required parameter: new_index (integer)");
   }
   const std::string name = np->GetString();
   const int64_t new_index = ip->GetInt();
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   std::vector<AutoloadEntry> entries;
   collect_autoloads(ps, entries);

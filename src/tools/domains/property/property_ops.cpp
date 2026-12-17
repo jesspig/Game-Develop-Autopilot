@@ -1770,9 +1770,7 @@ godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonVal
   auto *it_prop = args.Find("property");
   auto *it_props = args.Find("properties");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   if (args.IsObject()) {
     for (const auto &entry : args.GetObject()) {
@@ -1788,25 +1786,16 @@ godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonVal
   const bool has_single = it_prop != nullptr;
   const bool has_batch = it_props != nullptr;
   if (has_single && has_batch) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
-        "property and properties are mutually exclusive — pass exactly one");
-    return e;
+    return util::error_json("property and properties are mutually exclusive — pass exactly one");
   }
   std::vector<std::string> batch_names;
   if (has_batch) {
     if (!it_props->IsArray() || it_props->GetArray().empty()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "properties must be a non-empty array of property name strings");
-      return e;
+      return util::error_json("properties must be a non-empty array of property name strings");
     }
     for (const auto &item : it_props->GetArray()) {
       if (!item.IsString() || item.GetString().empty()) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
-            "properties must contain non-empty property name strings");
-        return e;
+        return util::error_json("properties must contain non-empty property name strings");
       }
       batch_names.push_back(item.GetString());
     }
@@ -1818,9 +1807,7 @@ godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonVal
       return e;
     }
   } else if (!has_single || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
 
   std::string path_str = it_path->GetString();
@@ -1890,9 +1877,7 @@ godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonVal
   auto *it_hint_early = args.Find("type_hint");
   auto *it_atomic_early = args.Find("atomic");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path_str = it_path->GetString();
   bool has_single_prop = it_prop != nullptr;
@@ -1912,28 +1897,19 @@ godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonVal
   }
   if (it_atomic_early != nullptr) {
     if (!it_atomic_early->IsBool()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("invalid parameter: atomic must be a boolean");
-      return e;
+      return util::error_json("invalid parameter: atomic must be a boolean");
     }
     if (!has_batch) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "atomic can only be used with the properties batch form");
-      return e;
+      return util::error_json("atomic can only be used with the properties batch form");
     }
     return handle_set_batch(args);
   }
   if (!has_batch) {
     if (!it_prop || !it_prop->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-      return e;
+      return util::error_json("missing required parameter: property");
     }
     if (!it_val) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("missing required parameter: value");
-      return e;
+      return util::error_json("missing required parameter: value");
     }
     if (args.IsObject()) {
       for (const auto &entry : args.GetObject()) {
@@ -1985,10 +1961,7 @@ godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonVal
     std::vector<std::string> object_props;
     for (const auto &entry : it_batch->GetObject()) {
       if (entry.first.empty()) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
-            "properties must contain non-empty property name strings");
-        return e;
+        return util::error_json("properties must contain non-empty property name strings");
       }
       if (!is_metadata_property(entry.first) &&
           batch_property_is_object_typed(node, entry.first, entry.second))

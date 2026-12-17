@@ -94,9 +94,7 @@ godot_autopilot::util::JsonValue handle_print(const godot_autopilot::util::JsonV
                             "print_debug_log called");
   auto *mp = args.Find("message");
   if (!mp || !mp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: message");
-    return e;
+    return util::error_json("missing required parameter: message");
   }
   std::string msg = mp->GetString();
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools, msg);
@@ -114,9 +112,7 @@ godot_autopilot::util::JsonValue handle_print_stack(const godot_autopilot::util:
   bool include_vars = ivp && ivp->IsBool() ? ivp->GetBool() : false;
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   auto traces = engine->capture_script_backtraces(include_vars);
   godot_autopilot::util::JsonValue result_arr(godot_autopilot::util::JsonValue::array_tag);
@@ -188,9 +184,7 @@ godot_autopilot::util::JsonValue handle_set_physics_fps(const godot_autopilot::u
                             "set_debug_physics_fps called");
   auto *fp = args.Find("fps");
   if (!fp || !fp->IsNumber()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: fps (integer)");
-    return e;
+    return util::error_json("missing required parameter: fps (integer)");
   }
   int64_t fps =
       fp->IsDouble() ? static_cast<int64_t>(fp->GetDouble()) : fp->GetInt();
@@ -203,9 +197,7 @@ godot_autopilot::util::JsonValue handle_set_physics_fps(const godot_autopilot::u
   }
   auto *engine = godot::Engine::get_singleton();
   if (!engine) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Engine not available");
-    return e;
+    return util::error_json("Engine not available");
   }
   engine->set_physics_ticks_per_second(static_cast<int32_t>(fps));
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -220,22 +212,16 @@ godot_autopilot::util::JsonValue handle_collision_debug(const godot_autopilot::u
                             "set_debug_collision_visual called");
   auto *ep = args.Find("enabled");
   if (!ep || !ep->IsBool()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: enabled (bool)");
-    return e;
+    return util::error_json("missing required parameter: enabled (bool)");
   }
   bool enabled = ep->GetBool();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto es = editor->get_editor_settings();
   if (es.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSettings not available");
-    return e;
+    return util::error_json("EditorSettings not available");
   }
   es->set_project_metadata("debug_options", "run_debug_collisions",
                            godot::Variant(enabled));
@@ -251,22 +237,16 @@ godot_autopilot::util::JsonValue handle_navigation_debug(const godot_autopilot::
                             "set_debug_navigation_visual called");
   auto *ep = args.Find("enabled");
   if (!ep || !ep->IsBool()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: enabled (bool)");
-    return e;
+    return util::error_json("missing required parameter: enabled (bool)");
   }
   bool enabled = ep->GetBool();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto es = editor->get_editor_settings();
   if (es.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSettings not available");
-    return e;
+    return util::error_json("EditorSettings not available");
   }
   es->set_project_metadata("debug_options", "run_debug_navigation",
                            godot::Variant(enabled));
@@ -282,22 +262,16 @@ godot_autopilot::util::JsonValue handle_performance_debug(const godot_autopilot:
                             "set_debug_performance_visual called");
   auto *ep = args.Find("enabled");
   if (!ep || !ep->IsBool()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: enabled (bool)");
-    return e;
+    return util::error_json("missing required parameter: enabled (bool)");
   }
   bool enabled = ep->GetBool();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto es = editor->get_editor_settings();
   if (es.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSettings not available");
-    return e;
+    return util::error_json("EditorSettings not available");
   }
   es->set_project_metadata("debug_options", "run_debug_performance",
                            godot::Variant(enabled));
@@ -313,18 +287,13 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
                             "get_debug_monitors called");
   auto *perf = godot::Performance::get_singleton();
   if (!perf) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Performance singleton not available");
-    return e;
+    return util::error_json("Performance singleton not available");
   }
   const int count =
       static_cast<int>(sizeof(s_monitors) / sizeof(s_monitors[0]));
   const godot_autopilot::util::JsonValue *catalog_p = args.Find("catalog");
   if (catalog_p != nullptr && !catalog_p->IsBool()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] =
-        godot_autopilot::util::JsonValue("invalid parameter: catalog must be a boolean");
-    return e;
+    return util::error_json("invalid parameter: catalog must be a boolean");
   }
   if (catalog_p != nullptr && catalog_p->GetBool()) {
     godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
@@ -344,10 +313,7 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
   const godot_autopilot::util::JsonValue *ids_p = args.Find("ids");
   if (ids_p != nullptr) {
     if (!ids_p->IsArray()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "invalid parameter: ids must be an array of integers");
-      return e;
+      return util::error_json("invalid parameter: ids must be an array of integers");
     }
     godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
     for (const auto &value : ids_p->GetArray()) {
@@ -357,10 +323,7 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
       } else if (value.IsDouble()) {
         monitor_id = static_cast<int64_t>(value.GetDouble());
       } else {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
-            "invalid parameter: ids entries must be integers");
-        return e;
+        return util::error_json("invalid parameter: ids entries must be integers");
       }
       if (monitor_id < 0 || monitor_id >= count) {
         godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
@@ -385,10 +348,7 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
   bool include_custom = false;
   if (const godot_autopilot::util::JsonValue *custom_p = args.Find("include_custom")) {
     if (!custom_p->IsBool()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
-          "invalid parameter: include_custom must be a boolean");
-      return e;
+      return util::error_json("invalid parameter: include_custom must be a boolean");
     }
     include_custom = custom_p->GetBool();
   }
@@ -425,15 +385,11 @@ godot_autopilot::util::JsonValue handle_remove_custom_monitor(const godot_autopi
                             "remove_debug_custom_monitor called");
   auto *id_p = args.Find("id");
   if (!id_p || !id_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: id");
-    return e;
+    return util::error_json("missing required parameter: id");
   }
   auto *perf = godot::Performance::get_singleton();
   if (!perf) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Performance singleton not available");
-    return e;
+    return util::error_json("Performance singleton not available");
   }
   perf->remove_custom_monitor(godot::StringName(id_p->GetString().c_str()));
   godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
@@ -448,15 +404,11 @@ godot_autopilot::util::JsonValue handle_get_custom_monitor(const godot_autopilot
                             "get_debug_custom_monitor called");
   auto *id_p = args.Find("id");
   if (!id_p || !id_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: id");
-    return e;
+    return util::error_json("missing required parameter: id");
   }
   auto *perf = godot::Performance::get_singleton();
   if (!perf) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Performance singleton not available");
-    return e;
+    return util::error_json("Performance singleton not available");
   }
   auto val =
       perf->get_custom_monitor(godot::StringName(id_p->GetString().c_str()));
@@ -472,9 +424,7 @@ godot_autopilot::util::JsonValue handle_get_info(const godot_autopilot::util::Js
                             "get_debug_info called");
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: action");
-    return e;
+    return util::error_json("missing required parameter: action");
   }
   const std::string action = ap->GetString();
   if (action == "monitors") {
@@ -530,9 +480,7 @@ godot_autopilot::util::JsonValue handle_set_visuals(const godot_autopilot::util:
                             "set_debug_visuals called");
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: action");
-    return e;
+    return util::error_json("missing required parameter: action");
   }
   const std::string action = ap->GetString();
   if (action == "collision") {
