@@ -33,7 +33,8 @@ TEST_F(KeycodeAliasSuite, QueueGameInputPrefixedKeycodeAcceptedToChannel) {
   game_develop_autopilot::util::JsonValue args = make_args();
   args["type"] = game_develop_autopilot::util::JsonValue("key");
   args["keycode"] = game_develop_autopilot::util::JsonValue("KEY_P");
-  game_develop_autopilot::util::JsonValue result = call("queue_game_input", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("queue");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   assert_risk_ack_required(result);
 }
 
@@ -41,7 +42,8 @@ TEST_F(KeycodeAliasSuite, QueueGameInputBareKeycodeAcceptedToChannel) {
   game_develop_autopilot::util::JsonValue args = make_args();
   args["type"] = game_develop_autopilot::util::JsonValue("key");
   args["keycode"] = game_develop_autopilot::util::JsonValue("P");
-  game_develop_autopilot::util::JsonValue result = call("queue_game_input", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("queue");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   assert_risk_ack_required(result);
 }
 

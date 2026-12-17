@@ -122,7 +122,8 @@ TEST_F(ClickUiCoordsSuite, QueueInputCoordSpaceIllegal) {
   args["type"] = game_develop_autopilot::util::JsonValue("key");
   args["keycode"] = game_develop_autopilot::util::JsonValue("A");
   args["coord_space"] = game_develop_autopilot::util::JsonValue("screen");
-  game_develop_autopilot::util::JsonValue result = call("queue_game_input", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("queue");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   assert_exact_error(result, "coord_space must be window|viewport");
 }
 
@@ -136,7 +137,8 @@ TEST_F(ClickUiCoordsSuite, SequenceInputsCoordSpaceIllegal) {
   inputs.PushBack(std::move(item));
   args["inputs"] = std::move(inputs);
   args["coord_space"] = game_develop_autopilot::util::JsonValue("screen");
-  game_develop_autopilot::util::JsonValue result = call("sequence_game_inputs", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("sequence");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   assert_exact_error(result, "coord_space must be window|viewport");
 }
 
@@ -149,7 +151,8 @@ TEST_F(ClickUiCoordsSuite, SequenceInputsAtFrameOverflowInvalid) {
   item["at_frame"] = game_develop_autopilot::util::JsonValue(int64_t{1} << 62);
   inputs.PushBack(std::move(item));
   args["inputs"] = std::move(inputs);
-  game_develop_autopilot::util::JsonValue result = call("sequence_game_inputs", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("sequence");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   ASSERT_TRUE(result.Find("error") != nullptr) << result.Dump();
   ASSERT_TRUE(result.Find("error")->IsString()) << result.Dump();
   EXPECT_EQ(result.Find("error")->GetString(),

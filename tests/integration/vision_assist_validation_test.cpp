@@ -115,9 +115,10 @@ TEST_F(VisionAssistSuite, GameTargetDiffImageRejected) {
 TEST_F(VisionAssistSuite, GameAnnotateNodesEmpty) {
   game_develop_autopilot::util::JsonValue args = make_args();
   args["annotate_nodes"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag);
-  game_develop_autopilot::util::JsonValue result = call("capture_game_viewport", args);
+  args["target"] = game_develop_autopilot::util::JsonValue("game");
+  game_develop_autopilot::util::JsonValue result = call("capture_editor_viewport", args);
   assert_exact_error(result,
-                     "annotate_nodes must be an array of 1-50 strings");
+      "invalid parameter: annotate_nodes must contain between 1 and 50 entries");
 }
 
 TEST_F(VisionAssistSuite, GameAnnotateNodesEmptyString) {
@@ -125,17 +126,19 @@ TEST_F(VisionAssistSuite, GameAnnotateNodesEmptyString) {
   game_develop_autopilot::util::JsonValue nodes(game_develop_autopilot::util::JsonValue::array_tag);
   nodes.PushBack(game_develop_autopilot::util::JsonValue(""));
   args["annotate_nodes"] = std::move(nodes);
-  game_develop_autopilot::util::JsonValue result = call("capture_game_viewport", args);
+  args["target"] = game_develop_autopilot::util::JsonValue("game");
+  game_develop_autopilot::util::JsonValue result = call("capture_editor_viewport", args);
   assert_exact_error(result,
-                     "annotate_nodes must be an array of non-empty strings");
+      "invalid parameter: annotate_nodes must contain non-empty path strings");
 }
 
 TEST_F(VisionAssistSuite, GameAnnotateNodesMaxZero) {
   game_develop_autopilot::util::JsonValue args = make_args();
   args["annotate_nodes_max"] = game_develop_autopilot::util::JsonValue(0);
-  game_develop_autopilot::util::JsonValue result = call("capture_game_viewport", args);
+  args["target"] = game_develop_autopilot::util::JsonValue("game");
+  game_develop_autopilot::util::JsonValue result = call("capture_editor_viewport", args);
   assert_exact_error(
-      result, "annotate_nodes_max must be an integer between 1 and 50");
+      result, "invalid parameter: annotate_nodes_max out of range (1-50): 0");
 }
 
 TEST_F(VisionAssistSuite, ReviewUnknownParameter) {

@@ -30,12 +30,14 @@ std::size_t results_count(const game_develop_autopilot::util::JsonValue &result)
   return results->GetArray().size();
 }
 
-TEST_F(MetaToolsSuite, PingReturnsPong) {
-  game_develop_autopilot::util::JsonValue result = call("ping", make_args());
-  const auto *v = result.Find("result");
-  ASSERT_NE(v, nullptr) << result.Dump();
-  ASSERT_TRUE(v->IsString()) << result.Dump();
-  EXPECT_EQ(v->GetString(), "pong");
+TEST_F(MetaToolsSuite, StatusReportsRunningInstance) {
+  const auto result = call("system_status", make_args());
+  const auto *status = result.Find("result");
+  ASSERT_NE(status, nullptr) << result.Dump();
+  const auto *running = status->Find("running");
+  ASSERT_NE(running, nullptr);
+  ASSERT_TRUE(running->IsBool());
+  EXPECT_TRUE(running->GetBool());
 }
 
 TEST_F(MetaToolsSuite, SearchToolsKeywordReturnsNonEmptyResults) {
@@ -85,7 +87,10 @@ TEST_F(MetaToolsSuite, SearchToolsLimitTenReturnsTenResults) {
 }
 
 TEST_F(MetaToolsSuite, SearchToolsLimitZeroReturnsAllTools) {
-  game_develop_autopilot::util::JsonValue categories = call("list_categories", make_args());
+  auto categories_args = make_args();
+  categories_args["categories"] = game_develop_autopilot::util::JsonValue(true);
+  categories_args["limit"] = game_develop_autopilot::util::JsonValue(int64_t{0});
+  game_develop_autopilot::util::JsonValue categories = call("search_tools", categories_args);
   const auto *category_list = categories.Find("categories");
   ASSERT_NE(category_list, nullptr) << categories.Dump();
   ASSERT_TRUE(category_list->IsArray()) << categories.Dump();
@@ -126,7 +131,10 @@ TEST_F(MetaToolsSuite, SearchToolsCategoryHonorsLimit) {
 }
 
 TEST_F(MetaToolsSuite, ListCategoriesReturnsNonEmptyCategories) {
-  game_develop_autopilot::util::JsonValue result = call("list_categories", make_args());
+  auto categories_args = make_args();
+  categories_args["categories"] = game_develop_autopilot::util::JsonValue(true);
+  categories_args["limit"] = game_develop_autopilot::util::JsonValue(int64_t{0});
+  game_develop_autopilot::util::JsonValue result = call("search_tools", categories_args);
   const auto *v = result.Find("categories");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsArray()) << result.Dump();

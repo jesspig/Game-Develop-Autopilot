@@ -236,8 +236,8 @@ TEST_F(NativeRegistrationFixture, EveryToolDetailReportsNonEmptySideEffect) {
 
 TEST_F(NativeRegistrationFixture, SchemaSampledTools) {
   const char *const kNonEmpty[] = {
-      "property_get",          "intersect_physics_2d_ray",
-      "execute_script",        "call_scene_tree_group",
+      "property_get",          "physics_query",
+      "execute_script",        "game_scene_tree",
       "set_tilemap_cells",     "game_input",
       "get_scene_tree",
       "code_execute",
@@ -536,19 +536,18 @@ TEST_F(NativeRegistrationFixture, JsonValueParametersOmitTypeInSchema) {
   const char *const kJsonValueTools[] = {
       "property_set",
       "set_script_property",
-      "execute_game_script",
-      "csharp_set_property",
-      "set_project_settings",
-      "set_editor_settings",
+      "game_script",
+      "csharp_member",
+      "update_project_settings",
+      "update_editor_settings",
       "insert_animation_keyframe",
       "set_physics_2d_body_state",
       "set_physics_3d_body_state",
       "set_physics_3d_area_param",
-      "set_render_material_param",
-      "set_render_shader_parameter_global",
-      "set_resource_property",
-      "add_editor_undo_redo_do",
-      "add_editor_undo_redo_undo"};
+      "render_material",
+      "render_shader",
+      "resource_property",
+      "editor_undo"};
   for (const char *name : kJsonValueTools) {
     auto info = catalog.get_tool(name);
     ASSERT_TRUE(info.has_value()) << name;
@@ -564,29 +563,21 @@ TEST_F(NativeRegistrationFixture, JsonValueParametersOmitTypeInSchema) {
 TEST_F(NativeRegistrationFixture, SceneWritingToolsDeclareWritesScene) {
   const char *const kSceneWriters[] = {
       "property_set",
-      "set_properties_batch",
       "set_node_transform",
       "create_scene_node",
-      "rename_scene_node",
-      "reparent_node",
-      "instantiate_scene",
-      "build_nodes_from_spec",
-      "spawn_node_bundle",
+      "edit_scene_node",
       "signal_connect",
       "signal_disconnect",
       "attach_script_to_node",
       "detach_script_from_node",
-      "add_group_node",
-      "remove_group_node",
+      "node_group",
       "create_scene_animation_player",
       "insert_animation_keyframe",
       "create_tilemap",
-      "set_tilemap_cell",
-      "fill_tilemap_rect",
+      "set_tilemap_cells",
       "create_gridmap",
       "assign_collision_shape",
-      "apply_theme_to_control",
-      "set_control_layout",
+      "update_control_layout",
       "set_particles_params",
       "assign_mesh_to_instance",
       "tween_editor_property"};
@@ -631,7 +622,7 @@ TEST_F(NativeRegistrationFixture, ClickGameUiElementSchemaDeclaresStrictHit) {
 }
 
 TEST_F(NativeRegistrationFixture, GetGameUiElementsDescriptionDocumentsMouseFilterAndZIndex) {
-  auto info = catalog.get_tool("get_game_ui_elements");
+  auto info = catalog.get_tool("get_game_ui");
   ASSERT_TRUE(info.has_value());
   EXPECT_NE(info->description.find("mouse_filter"), std::string::npos);
   EXPECT_NE(info->description.find("IGNORE"), std::string::npos);
@@ -649,7 +640,7 @@ TEST_F(NativeRegistrationFixture, ClickGameUiElementDescriptionDocumentsHitDiagn
 }
 
 TEST_F(NativeRegistrationFixture, ValidateGameUiLayoutDescriptionDocumentsOccluderFields) {
-  auto info = catalog.get_tool("validate_game_ui_layout");
+  auto info = catalog.get_tool("get_game_evidence");
   ASSERT_TRUE(info.has_value());
   const char *const kExpected[] = {
       "mouse_filter", "IGNORE", "effective z_index", "occluder_path",

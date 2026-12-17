@@ -28,7 +28,9 @@ void assert_exact_error(const game_develop_autopilot::util::JsonValue &result,
 }
 
 TEST_F(EditorInputSuite, ClickInputMouseMissingPosition) {
-  game_develop_autopilot::util::JsonValue result = call("click_input_mouse", make_args());
+  auto args = make_args();
+  args["action"] = game_develop_autopilot::util::JsonValue("click");
+  game_develop_autopilot::util::JsonValue result = call("input_mouse", args);
   assert_exact_error(result, "missing required parameter: position");
 }
 
@@ -39,7 +41,8 @@ TEST_F(EditorInputSuite, ScrollInputMouseInvalidDirection) {
   position["x"] = game_develop_autopilot::util::JsonValue(1);
   position["y"] = game_develop_autopilot::util::JsonValue(1);
   args["position"] = std::move(position);
-  game_develop_autopilot::util::JsonValue result = call("scroll_input_mouse", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("scroll");
+  game_develop_autopilot::util::JsonValue result = call("input_mouse", args);
   assert_exact_error(result, "invalid scroll direction: sideways");
 }
 
@@ -49,24 +52,30 @@ TEST_F(EditorInputSuite, DragInputMouseMissingTo) {
   from["x"] = game_develop_autopilot::util::JsonValue(0);
   from["y"] = game_develop_autopilot::util::JsonValue(0);
   args["from"] = std::move(from);
-  game_develop_autopilot::util::JsonValue result = call("drag_input_mouse", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("drag");
+  game_develop_autopilot::util::JsonValue result = call("input_mouse", args);
   assert_exact_error(result, "missing required parameter: to");
 }
 
 TEST_F(EditorInputSuite, TypeInputTextMissingText) {
-  game_develop_autopilot::util::JsonValue result = call("type_input_text", make_args());
+  auto args = make_args();
+  args["action"] = game_develop_autopilot::util::JsonValue("type");
+  game_develop_autopilot::util::JsonValue result = call("input_text", args);
   assert_exact_error(result, "missing required parameter: text");
 }
 
 TEST_F(EditorInputSuite, ClickEditorElementMissingPath) {
-  game_develop_autopilot::util::JsonValue result = call("click_editor_element", make_args());
+  auto args = make_args();
+  args["action"] = game_develop_autopilot::util::JsonValue("click");
+  game_develop_autopilot::util::JsonValue result = call("editor_ui_action", args);
   assert_exact_error(result, "missing required parameter: path");
 }
 
 TEST_F(EditorInputSuite, RunEditorShortcutUnknownKey) {
   game_develop_autopilot::util::JsonValue args = make_args();
   args["shortcut"] = game_develop_autopilot::util::JsonValue("ctrl+notakey");
-  game_develop_autopilot::util::JsonValue result = call("run_editor_shortcut", args);
+  args["action"] = game_develop_autopilot::util::JsonValue("shortcut");
+  game_develop_autopilot::util::JsonValue result = call("editor_ui_action", args);
   assert_exact_error(result, "invalid shortcut key: notakey");
 }
 
