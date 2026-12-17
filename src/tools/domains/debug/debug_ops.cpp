@@ -1,5 +1,6 @@
 #include "tools/domains/debug/debug_ops.hpp"
 #include "core/observability/log_system.hpp"
+#include "core/observability/monitor_definitions.hpp"
 #include "util/error_util.hpp"
 #include "util/input_guards.hpp"
 #include "util/variant_json.hpp"
@@ -16,76 +17,9 @@ namespace debug_ops {
 
 namespace {
 
-struct MonitorInfo {
-  const char *name;
-  const char *type;
-};
-
 constexpr int64_t kMonitorMemoryStatic = 4;
 constexpr int64_t kMonitorObjectCount = 7;
 constexpr int64_t kMonitorNodeCount = 9;
-
-static const MonitorInfo s_monitors[] = {
-    {"time/fps", "time"},
-    {"time/process", "time"},
-    {"time/physics_process", "time"},
-    {"time/navigation_process", "time"},
-    {"memory/static", "memory"},
-    {"memory/static_max", "memory"},
-    {"memory/message_buffer_max", "memory"},
-    {"object/count", "quantity"},
-    {"object/resource_count", "quantity"},
-    {"object/node_count", "quantity"},
-    {"object/orphan_node_count", "quantity"},
-    {"render/total_objects_in_frame", "quantity"},
-    {"render/total_primitives_in_frame", "quantity"},
-    {"render/total_draw_calls_in_frame", "quantity"},
-    {"render/video_mem_used", "memory"},
-    {"render/texture_mem_used", "memory"},
-    {"render/buffer_mem_used", "memory"},
-    {"physics/2d/active_objects", "quantity"},
-    {"physics/2d/collision_pairs", "quantity"},
-    {"physics/2d/island_count", "quantity"},
-    {"physics/3d/active_objects", "quantity"},
-    {"physics/3d/collision_pairs", "quantity"},
-    {"physics/3d/island_count", "quantity"},
-    {"audio/output_latency", "time"},
-    {"navigation/active_maps", "quantity"},
-    {"navigation/region_count", "quantity"},
-    {"navigation/agent_count", "quantity"},
-    {"navigation/link_count", "quantity"},
-    {"navigation/polygon_count", "quantity"},
-    {"navigation/edge_count", "quantity"},
-    {"navigation/edge_merge_count", "quantity"},
-    {"navigation/edge_connection_count", "quantity"},
-    {"navigation/edge_free_count", "quantity"},
-    {"navigation/obstacle_count", "quantity"},
-    {"pipeline/compilations_canvas", "quantity"},
-    {"pipeline/compilations_mesh", "quantity"},
-    {"pipeline/compilations_surface", "quantity"},
-    {"pipeline/compilations_draw", "quantity"},
-    {"pipeline/compilations_specialization", "quantity"},
-    {"navigation/2d/active_maps", "quantity"},
-    {"navigation/2d/region_count", "quantity"},
-    {"navigation/2d/agent_count", "quantity"},
-    {"navigation/2d/link_count", "quantity"},
-    {"navigation/2d/polygon_count", "quantity"},
-    {"navigation/2d/edge_count", "quantity"},
-    {"navigation/2d/edge_merge_count", "quantity"},
-    {"navigation/2d/edge_connection_count", "quantity"},
-    {"navigation/2d/edge_free_count", "quantity"},
-    {"navigation/2d/obstacle_count", "quantity"},
-    {"navigation/3d/active_maps", "quantity"},
-    {"navigation/3d/region_count", "quantity"},
-    {"navigation/3d/agent_count", "quantity"},
-    {"navigation/3d/link_count", "quantity"},
-    {"navigation/3d/polygon_count", "quantity"},
-    {"navigation/3d/edge_count", "quantity"},
-    {"navigation/3d/edge_merge_count", "quantity"},
-    {"navigation/3d/edge_connection_count", "quantity"},
-    {"navigation/3d/edge_free_count", "quantity"},
-    {"navigation/3d/obstacle_count", "quantity"},
-};
 
 } // namespace
 
@@ -289,8 +223,7 @@ game_develop_autopilot::util::JsonValue handle_get_all_monitors(const game_devel
   if (!perf) {
     return util::error_json("Performance singleton not available");
   }
-  const int count =
-      static_cast<int>(sizeof(s_monitors) / sizeof(s_monitors[0]));
+  constexpr int count = game_monitor::kMonitorCount;
   const game_develop_autopilot::util::JsonValue *catalog_p = args.Find("catalog");
   if (catalog_p != nullptr && !catalog_p->IsBool()) {
     return util::error_json("invalid parameter: catalog must be a boolean");
@@ -300,8 +233,8 @@ game_develop_autopilot::util::JsonValue handle_get_all_monitors(const game_devel
     for (int i = 0; i < count; i++) {
       game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
       item["id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(i));
-      item["name"] = game_develop_autopilot::util::JsonValue(s_monitors[i].name);
-      item["type"] = game_develop_autopilot::util::JsonValue(s_monitors[i].type);
+      item["name"] = game_develop_autopilot::util::JsonValue(game_monitor::kMonitors[i].name);
+      item["type"] = game_develop_autopilot::util::JsonValue(game_monitor::kMonitors[i].type);
       arr.PushBack(std::move(item));
     }
     game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
@@ -333,8 +266,8 @@ game_develop_autopilot::util::JsonValue handle_get_all_monitors(const game_devel
       }
       game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
       item["id"] = game_develop_autopilot::util::JsonValue(monitor_id);
-      item["name"] = game_develop_autopilot::util::JsonValue(s_monitors[monitor_id].name);
-      item["type"] = game_develop_autopilot::util::JsonValue(s_monitors[monitor_id].type);
+      item["name"] = game_develop_autopilot::util::JsonValue(game_monitor::kMonitors[monitor_id].name);
+      item["type"] = game_develop_autopilot::util::JsonValue(game_monitor::kMonitors[monitor_id].type);
       item["value"] = game_develop_autopilot::util::JsonValue(perf->get_monitor(
           static_cast<godot::Performance::Monitor>(monitor_id)));
       arr.PushBack(std::move(item));
@@ -355,8 +288,8 @@ game_develop_autopilot::util::JsonValue handle_get_all_monitors(const game_devel
   game_develop_autopilot::util::JsonValue monitors(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < count; i++) {
     game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
-    item["name"] = game_develop_autopilot::util::JsonValue(s_monitors[i].name);
-    item["type"] = game_develop_autopilot::util::JsonValue(s_monitors[i].type);
+    item["name"] = game_develop_autopilot::util::JsonValue(game_monitor::kMonitors[i].name);
+    item["type"] = game_develop_autopilot::util::JsonValue(game_monitor::kMonitors[i].type);
     item["value"] = game_develop_autopilot::util::JsonValue(perf->get_monitor(
         static_cast<godot::Performance::Monitor>(i)));
     monitors.PushBack(std::move(item));
