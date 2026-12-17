@@ -1,20 +1,17 @@
 # 测试体系说明
 
-> **本文件的定位**：程序化测试体系的**使用说明**（怎么构建、怎么跑、每层覆盖什么）。**全套数值的权威落点是 [docs/wiki/tests.md](../docs/wiki/tests.md) 的「数值核算总表」**——本文件不另立数值口径，出现不一致时以该页为准。
+> 构建、运行和分层查询方法见下文。注册数量由当前构建的 [CTest 清单](../docs/wiki/tests.md)给出。
 
 ## 1. 概述
 
-程序化测试按**测试性质**分三层 + 守卫与脚本项，全部**零引擎、零项目绑定**——`ctest --preset debug` 全绿不产生任何 Godot 进程。三层各带 ctest 标签，可用 `ctest --preset debug -L <label>` 单独执行：
+CLI 在 `src/cli/spec/` 将动词、目标和参数解析为 `InvocationPlan`。单步与批量计划都通过本地 IPC 的 `program.run` 提交给插件。插件独立预检所有步骤，再依次解析引用和执行。
 
-- **单元层**（`gda_unit_tests`，标签 `unit`）：合法输入下的模块行为——纯逻辑、编解码、注册与查询，不触碰 Godot API；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。
-- **边界层**（`gda_boundary_tests`，标签 `boundary`）：非法与极端输入下的确定性行为——参数校验、错误映射、预算与超时、门控与守卫；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。
-- **集成层**（`gda_integration_tests`，标签 `integration`）：进程内契约测试——注入 `CommandQueue`（owner 为测试线程）与处理器表，经 `dispatch::call_handler` inline 路径驱动 `call.start`→`call.get` 任务与域工具，断言错误全串与响应形状；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。夹具与覆盖清单见 [docs/wiki/tests.md](../docs/wiki/tests.md) 的「集成层」章节。
-- **回归属性**（跨载体）：各层基线断言承载——schema 基线、工具面动态枚举契约、错误全串契约、CLI wire 形状、skill 白名单；清单与更新 SOP 见 wiki「回归属性清单」小节。
-- **守卫与脚本项**：按 [测试体系](../docs/wiki/tests.md) 核对实际注册清单。
+- **单元层**（`unit`）检查解析、编解码和纯逻辑。
+- **边界层**（`boundary`）检查非法参数、预算、超时和安全条件。
+- **集成层**（`integration`）检查进程内协议、任务状态和错误响应。
+- **守卫与脚本**检查工程约束、CLI 契约和文档示例。
 
-真实引擎行为的端到端验证**不在仓库基建内**：由 `e2e-loop` Agent 闭环在固定沙盒或任意 Godot 工程场地自然发生（工具调用随真实开发操作驱动），串起测试—分析—授权修复；工具面口径见 [docs/wiki/tool_surface_baseline.md](../docs/wiki/tool_surface_baseline.md) 与 `tests/data/tool_catalog_baseline.json`，测试数值口径见 [docs/wiki/tests.md](../docs/wiki/tests.md)；语义蒸馏落点见 [docs/wiki/index.md](../docs/wiki/index.md) 索引页。
-
-架构一句话：进程内 GDExtension（EditorPlugin），CLI 把组合动词解析为 `InvocationPlan`（`src/cli/spec/`），经 GCP 原生 IPC（令牌认证 + 长度前缀 JSON 帧）以 `api_call` 调用 `locator` / `method` / `args` / `confirm`，每条命令输出 JSON 信封；插件侧由 `src/tools/base/register_all.cpp` 的 registry（`build_registry`，经 `refresh_derived` 派生 dispatch 映射）分发。
+上述测试可独立于 Godot 工程运行。实际场景写入、对象生命期、部分失败后的状态和持久化需要在隔离工程中另行验证。见[组合行为验收](../docs/wiki/tool_surface_baseline.md)和[计划执行](../docs/wiki/tool_base_design.md)。
 
 ## 2. 前置条件
 

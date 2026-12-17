@@ -21,8 +21,8 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 - 项目级技能目录：`<project>/.agents/skills`。
 - Agent 在安装前必须问你：技能书装全局、装项目内，还是跳过。
 - 一键脚本未识别到 Godot 工程时只安装 CLI，不安装插件；此时传入 `--project <工程目录>`。
-- 安装后用 `gda commands` 读取现场命令面、用 `gda driver status` 确认当前后端；无需配置客户端或 HTTP 端口。
-- 退出码是六态：`0` 成功、`1` 工具失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 `gda --help`。
+- 在图形编辑器中打开场景。用 `gda help get --scene` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
+- 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 `gda --help`。
 - 技能书为 25 个 Markdown 文件（7 册技能书的 SKILL.md + 18 篇 references/assets 下的 .md 文件），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
@@ -91,7 +91,7 @@ Run the verification commands in [Verify the installation](#verify-the-installat
 
 - Never use `sudo`, an elevated PowerShell, or administrator rights.
 - Never expose the GDA IPC endpoint beyond loopback; never proxy or forward it. There is no HTTP port service.
-- Do not pass `--confirm` to high-risk tools during installation (`destructive`, `process`, `code_execute`, `game_runtime`).
+- Verify the installation with read-only scene and class queries. Do not pass `--confirm` during installation.
 - Do not hand-write HTTP requests; use the CLI commands over the local IPC endpoint instead.
 - Do not use `--headless` for installation verification. The plugin disables the UI and IPC registration when the editor has no drawable window.
 - Modify only `addons/game-develop-autopilot` and the selected skill directory. Do not rewrite project files.
@@ -106,7 +106,7 @@ Include:
 - Installed CLI version and path.
 - Project path and plugin path.
 - Skill scope and skill directory, or “skipped”.
-- The selected backend from `gda driver status` and the result of a read command such as `gda get --scene Level/Player --property position`.
+- The selected backend from `gda driver status` and the result of a read command such as `gda get --scene . --property name`.
 - Every command that failed, with its exit code.
 - Any remaining risk (for example, the release predates 0.3.3 and cannot install the plugin).
 
@@ -370,7 +370,7 @@ gda --version
 
 On Windows the binary is `build\release\gda.exe`; copy it to `%USERPROFILE%\.game-develop-autopilot\bin\gda.exe` and run `gda.exe --version`.
 
-Self-update uses the same binary: `gda update cli` hands off to `--apply-update`, which replaces the running executable after the parent exits and verifies the new `--version`.
+To upgrade, follow the [upgrade procedure](#upgrade) and keep the CLI and plugin on the same release.
 
 ### C4 — Verify the source build
 
@@ -388,18 +388,25 @@ A source build contains only the host platform library. Use the release pipeline
 ## Connect through the CLI
 
 1. Open your project in a **graphical** Godot editor session. The CLI does not start or stop editors.
-2. Read the live command surface and confirm the selected backend:
+2. Explore the CLI locally.
+
    ```bash
+   gda help
+   gda help get
+   gda help get --scene
    gda commands --format json
    gda driver status
    ```
-   `gda commands --format json` is the authoritative list of verbs, dimensions and flags; `gda driver status` reports the active backend. The endpoint and authentication metadata live in the per-instance registration file under `<gda_home>/projects/<project>/instances/*.json` (`endpoints.ipc`). Any `port` field is legacy registration metadata; no HTTP service listens on it. There is no URL to copy into a client: every operation is a `gda` command that prints a JSON envelope.
-3. Compose a call from that surface, for example a read:
+
+   The help commands narrow the syntax from a verb to a target option. `gda commands --format json` gives automation the full grammar. `gda driver status` identifies the selected backend. These local checks can succeed even if the editor is unreachable.
+
+3. Open a scene and verify its root name.
+
    ```bash
-   gda get --scene Level/Player --property position
+   gda get --scene . --property name
    ```
-   Adjust the scene path to your project. High-risk verbs (`set` / `call` / `signal` / `exec` / `txn`) return a confirmation summary; re-run the same command with `--confirm` after reviewing it.
-4. Confirm with `gda driver status` that the backend is selected, and with the read command that the project is reachable.
+
+   Compare the returned name with the root in the scene tree. If multiple projects are open, select the project with `--project <dir>`. The plugin publishes `endpoints.ipc` in `<gda_home>/projects/<project>/instances/*.json`.
 
 The IPC endpoint is chosen and published by the plugin, not by the CLI. Never hardcode an endpoint from documentation or from another project; re-read the connection record after every editor restart.
 
@@ -416,16 +423,16 @@ gda --version
 gda commands --format json
 gda driver status
 gda list --class Node2D --what methods
-gda get --scene Level/Player --property position
+gda get --scene . --property name
 ```
 
 Expected:
 
 - `gda --version` prints the installed version.
-- `gda commands --format json` reports `surface=composed` and the verb and dimension list.
+- `gda commands --format json` describes the supported verbs and target options.
 - `gda driver status` reports the selected backend; the loopback IPC endpoint details (`endpoints.ipc`) are in the per-instance registration file.
 - `gda list --class Node2D --what methods` returns reflected members from the live instance.
-- `gda get --scene Level/Player --property position` returns a successful JSON envelope for a scene in your project.
+- `gda get --scene . --property name` returns the root name of the open scene.
 
 If a composed verb fails, open the graphical editor first and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
 
@@ -493,8 +500,8 @@ For manual upgrades, replace the CLI binary and repeat the B2 manual plugin step
 ## Security
 
 - The CLI reaches a loopback-only IPC instance. Never expose, proxy, or forward the endpoint; no HTTP port service exists.
-- High-risk tools (`destructive`, `process`, `code_execute`, `game_runtime`) require `confirm=true`; there is no global allow list.
-- Do not pass `--confirm` during installation. Review the tool description and target before confirming a high-risk call.
+- Only `get`, `list`, and `tree` can run without confirmation. Resource and managed targets always require `--confirm`.
+- Keep installation checks read-only. Review the target and arguments before confirming each step of a [batch plan](docs/wiki/modules/cli.md).
 - Verify downloaded archives against `sha256sums.txt` before installing.
 - Prefer the official GitHub Releases. If you use a mirror, set `GDA_GITHUB_BASE` only to a source you trust.
 - The CLI and plugin are installed in user directories; do not run the installers as root or administrator.

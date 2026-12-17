@@ -39,7 +39,7 @@ resource: docs/wiki/build.md
 
 ## 开发命令总览
 
-开发命令共 10 个顶层命令：`build`、`deploy`、`clean`、`package`、`package-check`、`test`、`audit-tools`、`jam`、`harness`、`tui`。
+执行 `bun run gda-dev-tools --help` 查看开发命令和参数。
 
 未知命令或未知参数以退出码 2 报错并打印用法；无参数调用时退出码也为 2。交互界面细节不在本页钉定的范围内。
 
@@ -51,7 +51,6 @@ resource: docs/wiki/build.md
 - `deploy` 与 `clean` 的 `--project` 可重复。
 - `package` 的 `--libs-dir` 与 `--preset` 不可组合，且 `--preset` 只接受 `debug` 或 `release`。
 - `test` 的 `--preset` 只接受 `debug` 或 `release`，且 `--single` 接正则。
-- `audit-tools` 的 `--report` 不可与 `--baseline` 组合；`--out` 必须带 `--report`。
 
 缺参时给出期望一个参数的错误。参数解析内部结构不在本页钉定的范围内。
 

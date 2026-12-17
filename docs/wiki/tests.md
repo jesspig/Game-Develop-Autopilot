@@ -51,6 +51,6 @@ ctest --preset debug -N -L '^(unit|boundary)$'
 
 ## 契约与黄金样本
 
-命令行黄金比对基于 19 条样本行，新鲜构建的输出须与样本逐行一致（经归一化）。归一化替换绝对路径与时间戳。样本采集过程不在本页钉定的范围内。
+按[组合行为验收](tool_surface_baseline.md)检查命令发现、确认门、计划输入和失败后的回读。文档示例由 `bun tests/guard/wiki_guard.ts --root .` 校验，夹具用 `bun tests/guard/wiki_guard.ts --self-test` 执行。
 
 构建与预设口径见[构建、部署、打包与流水线](build.md)，命令行契约见[命令行载体契约](modules/cli.md)。

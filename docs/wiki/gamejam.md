@@ -9,7 +9,7 @@ resource: docs/wiki/gamejam.md
 
 # 抽题与沙盒流程
 
-本页只写抽题流程行为与路径模式，不记录工具总数。工具与测试的计数结论见[工具面基线](tool_surface_baseline.md)与[测试总表](tests.md)，命令面分工见[命令行模块](modules/cli.md)。
+本页说明抽题流程与路径模式。演练按[组合行为](tool_surface_baseline.md)验证，命令示例见[命令行模块](modules/cli.md)。
 
 ## 题库数据
 
