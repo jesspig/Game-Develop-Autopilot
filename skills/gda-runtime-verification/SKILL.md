@@ -10,9 +10,9 @@ description: "用 GDA 运行并验证已构建工程的运行、调试、输入�
 ## 验证循环
 
 1. 校验身份：`gda --version`、`gda commands --format json`；`gda driver status`，必要时 `gda driver use godot`。
-2. 发现能力：`gda list --docs`，按需要反射 `--class`/`--singleton`/`--monitor`/`--debugger` 的成员。
-3. 启动或驱动：用 `exec`/`call`/`signal`/`watch` 组合；运行态工具面经 `call --process <tool> --args '<扁平参数 JSON 对象>' --confirm`；参数复杂时用 `--args-file`。
-4. 观察：读日志、监控值、调试状态；需要视觉证据时取证截图或录像到临时目录。
+2. 用 `gda help list` 和 `gda list --class Node --what signals` 核对可观察成员。
+3. 区分编辑中的场景和实际游戏实例。运行前核实项目提供的启动与观测方式，缺少运行证据就标未测。
+4. 审阅后用 `gda watch --scene . --confirm` 获取编辑器节点快照。另查游戏日志和产物，确需视觉证据时才截图。
 5. 读回：停止、输入释放、状态切换后都要再读一次，确认没有残留瞬时态。
 6. 归档结论：只保留失败点、证据路径、修复前后差异。
 
@@ -21,12 +21,12 @@ description: "用 GDA 运行并验证已构建工程的运行、调试、输入�
 - 启动/停止游戏、代码执行、进程操作、运行期高风险信号属于高风险：审阅目标、参数与副作用后，再加 `--confirm`。
 - 审阅后补 `--confirm`；非交互场景不自动补确认。
 - 运行状态用只读动词读回，超时不重启第二份。
-- 输出大时按字段裁剪、`--tail`/`--cursor` 分段。
+- 输出大时先限定节点、字段与树深度。
 
 ## 失败判读
 
 - usage/environment：修参数或恢复目标，不重跑原调用。
-- business/unknown：先读状态与日志，不重发；命令面没有 job 查询命令，未知结果只能只读读回确认。
+- business/unknown：先读状态与日志，不重发；运行态执行已返回请求标识时，用 `gda get --runtime REQUEST_ID` 查询，及时保存终态结果。
 - 视觉取证失败：说明是 GUI 未启动、取证权限还是目标不可见，不把空图当证据。
 
 ## 详细资料

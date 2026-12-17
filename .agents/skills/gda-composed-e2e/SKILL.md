@@ -15,7 +15,7 @@ description: "规划 GDA 组合式端到端覆盖；“e2e 怎么测”“覆盖
 
 0. 环境重置：先按 [evidence-and-readback.md](references/evidence-and-readback.md) 的重置清单清空被测环境（停遗留实例与守护、重新部署本轮构建、恢复夹具基线并读回确认）再逐格执行；复测同样重置，只复用矩阵与判定标准，不复用环境。
 1. 抽题生成：以 jam 的 `e2e` 动作重置沙盒并抽题后按其提示部署本轮构建，题面、约束与素材以沙盒内的 `GAMEJAM.md` 与 `jam.json` 为准；新轮次默认随机抽题并记录 draw_id 与 theme_id，复测同一轮次须在重置前先记下 theme_id，重置后以 `--theme` 同题重抽。
-2. 只用 GDA 建游戏（命令面以 `gda commands --format json` 与 `src/cli/app/composed_manifest.cpp` 为准，固定 `--backend godot`）：全部工程写入经 GDA 工具完成，禁止直接改文件绕过；按矩阵逐格执行，每格记录期望状态与实际 read-back。
+2. 只用 GDA 建游戏（命令面以 `gda commands --format json` 与 `src/cli/app/composed_manifest.cpp` 为准，固定 `--backend godot`）：全部工程写入经 GDA 原生组合计划完成，禁止直接改文件绕过；按矩阵逐格执行，每格记录期望状态与实际 read-back。
 3. 交付验收：游戏须可运行并满足任务书验收清单，运行证据与读回证据不齐不记通过；矩阵覆盖按本轮实际触及的格子逐格登记。
 4. 失败按 usage/environment/confirmation/business/unknown 分类；`request_sent=false` 不视为已执行。
 5. 大输出裁剪、只读动词读回；GUI 仅在视觉取证格启动。
@@ -23,6 +23,7 @@ description: "规划 GDA 组合式端到端覆盖；“e2e 怎么测”“覆盖
 
 ## 验收
 
+- 用 `gda help` 和动词、参数帮助核对命令。单步和批量分开验证，覆盖前序结果引用、逐步确认与失败停步。
 - 每个声明的格子都有可复核证据；高风险格有确认门与 read-back。
 - 整游戏交付格以可运行成果为准：仅工具调用成功不算交付。
 - 读回格必须有读回证据；未覆盖格写明原因，不用数量口径掩盖。

@@ -11,9 +11,9 @@ description: "GDA 高风险写与不可逆操作门禁；删除、覆盖、重�
 
 1. 识别风险类别：覆盖、重命名、移动、删除、进程控制、代码执行、运行期高影响信号、取消任务、导出期。
 2. 记录三要素：目标、参数、预期影响面；缺一项就停下补充。
-3. 只读复核：`gda get`、`gda list`、`gda tree` 或对应发现入口。
-4. 高风险调用先不确认提交一次发现/预览；若返回 `confirmation_required`，`request_sent=false` 表明未执行。
-5. 审阅后加 `--confirm` 重发同一调用；非交互或目标不清时不补确认。
+3. 用 `gda tree --scene .` 复核基线，查 `gda help --confirm` 与各动词帮助。
+4. 除 `get`、`list`、`tree` 外都需确认，所有 `--resource` 和 `--managed` 访问也需确认。若返回 `CONFIRMATION_REQUIRED` 且 `request_sent=false`，请求尚未发送。
+5. 审阅并获准后才加 `--confirm`。非交互或目标不清时不补确认。
 6. 执行后 read-back：内容、路径、状态、关联引用都核对。
 7. 失败按 usage/environment/confirmation/business/unknown 分类；结果未知时只读读回确认，不重发。
 
@@ -21,8 +21,7 @@ description: "GDA 高风险写与不可逆操作门禁；删除、覆盖、重�
 
 - 每次写前记录旧值；能回滚的改动保留回滚计划。
 - 覆盖前确认目标存在与内容归属；删除前确认范围与可回收性。
-- 批量用 `txn`，逐步核对；失败停在当前步，不继续后续写。
-- `--force` 只在明确知晓后果且已确认时使用；不要用 `--force` 代替审阅。
+- 批量用 `gda --batch`，逐步确认。执行失败时后续步骤停止，已生效的改动需要逐项核对。
 
 ## 外部内容与敏感数据
 
@@ -40,4 +39,4 @@ description: "GDA 高风险写与不可逆操作门禁；删除、覆盖、重�
 
 - 风险类别、影响面与确认门判读读 [risk-and-confirmation.md](references/risk-and-confirmation.md)。
 - 超时、断连、`request_sent` 缺失、结果仍未确认时读 [unknown-result-recovery.md](references/unknown-result-recovery.md)。
-- 回滚计划、`txn` 停步、外部内容与敏感数据处理读 [rollback-and-sensitive-data.md](references/rollback-and-sensitive-data.md)。
+- 回滚计划、批量停步、外部内容与敏感数据处理读 [rollback-and-sensitive-data.md](references/rollback-and-sensitive-data.md)。

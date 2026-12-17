@@ -8,12 +8,12 @@
 
 ## 确认门流程
 
-1. 不确认提交一次发现/预览。
+1. 查 `gda help --confirm`，逐步核对 `confirm` 和 `confirm_refs`。不要把缺少确认视作通用预览模式。
 2. 核对 `error.code`、目标、参数、影响面。
 3. 审阅后补 `--confirm`；非交互、目标不清或参数不完整时停止。
 
 ## 不要做
 
-- 不把 `confirmation_required` 当成业务失败；
+- 不把 `CONFIRMATION_REQUIRED` 当成业务失败；
 - 不在未知目标上补确认；
-- 不用 `--force` 代替审阅。
+- 不在批量计划外层统一放行。

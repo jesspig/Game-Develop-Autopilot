@@ -10,7 +10,7 @@ description: "维护 GDA 仓库文档口径；wiki、README、变更记录、命
 ## 维护流程
 
 1. 判定文档类别：用户说明、wiki 事实页、变更记录、维护索引；列出旧口径与新口径对照，不把历史记录改写成本轮状态。
-2. 命令示例用组合式 `gda [--backend name] <verb> --<dimension> value [flags]`、`driver` 子命令与 `commands --format json`。
+2. 命令示例用`gda help`、`gda help get`、`gda help get --scene` 逐层发现，按 `gda commands --format json` 核对单步和 `gda --batch` 示例，逐步检查确认门。
 3. 检查交叉链接、标题、术语；数值以运行时统计或明确来源为准。
 4. 只改授权文档，发现源码或技能问题只报告；校验链接与术语后记录结论，不把命令输出贴进文档。
 

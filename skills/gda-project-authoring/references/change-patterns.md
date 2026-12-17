@@ -10,21 +10,20 @@
 
 ## 资源
 
-- 资源创建、修改、保存用 `gda resource` 或 `gda file` 组合。
-- 路径必须规范化并留在工程内。
-- 修改后通过 `gda list --resource <path>` 或内容读取确认；引用变更回查引用方。
+- 先查 `gda help resource --resource`，确认加载风险后用 `gda resource --resource res://Theme.tres --confirm` 查看资源。
+- 路径必须留在工程内。核对引用方，分清内存状态和磁盘内容。
 
 ## 脚本
 
-- 脚本内容较大时用 `--args-file` 传 JSON 参数对象；不把长脚本文本拼进命令行。
-- 脚本生成后确认类名、挂载对象与引用路径；不要只凭写入成功判断完成。
+- 用 `gda help file --args` 查看文本读写格式。写入文件的参数用 `--args-file` 传递包含 `action` 与 `content` 的对象。
+- 读写均需审阅后确认。写后用 `gda file --resource res://Player.gd --confirm` 读回，另查类名、挂载对象和引用路径。
 
 ## 几何做法选型
 
 - 简单形体、原型灰盒：用原生基本体网格或 CSG 节点组合搭建；交付前把 CSG 转静态网格与碰撞体，不长期保留运行时 CSG。
-- 程序化或参数化几何（地形高度场、管道、自定义形体）：用 `mesh_surface` 的 SurfaceTool 会话逐面构建 ArrayMesh，顶点色、UV 与材质随面赋予；大量重复实例用 `multimesh` 散布。
+- 程序化或参数化几何（地形高度场、管道、自定义形体）：用 SurfaceTool逐面构建 ArrayMesh，顶点色、UV 与材质随面赋予；大量重复实例用 MultiMesh 散布。
 - 雕刻级网格、UV 展开、骨骼绑定：走 Blender 一次性脚本回路建模后导出 glTF，再在 Godot 侧导入核对比例与朝向。
-- 调用形状以现场契约为准：先用 `gda list --docs` 与反射发现当前网格相关工具与参数，不凭本节记忆拼调用。
+- 调用形状以现场契约为准：先用 `gda list --class SurfaceTool --what methods` 查可用方法与参数，不凭本节记忆拼调用。
 
 ## 不做
 
