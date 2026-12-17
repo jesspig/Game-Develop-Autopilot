@@ -1,53 +1,14 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { addonFixture, captureLogs, writeManifest, writeText } from "../lib/addon-fixture";
 
 import { cleanTargets } from "./clean";
-import { OWNED_FILES_MANIFEST, PLATFORM_LIBS, addonDir } from "../lib/config";
+import { OWNED_FILES_MANIFEST, PLATFORM_LIBS } from "../lib/config";
 import { GDEXTENSION_NAME } from "../lib/gdextension";
 
-const tempDirs: string[] = [];
-
-function makeProject(): { project: string; addon: string } {
-  const project = path.join(makeTempDir("gda-clean-project-"), "project");
-  fs.mkdirSync(project, { recursive: true });
-  fs.writeFileSync(path.join(project, "project.godot"), "[application]\n", "utf8");
-  return { project, addon: addonDir(project) };
-}
-
-function makeTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function writeText(file: string, content: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content, "utf8");
-}
-
-function writeManifest(addon: string, files: string[]): void {
-  writeText(
-    path.join(addon, OWNED_FILES_MANIFEST),
-    JSON.stringify({ schema: 1, version: "0.0.0", files }),
-  );
-}
-
-function captureLogs(): { logs: string[]; restore: () => void } {
-  const logs: string[] = [];
-  const spy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
-    logs.push(args.map(String).join(" "));
-  });
-  return { logs, restore: () => spy.mockRestore() };
-}
+const { createProject: makeProject } = addonFixture();
 
 describe("cleanTargets ownership", () => {
   test("removes only manifest-owned files and preserves user files and directories", () => {
