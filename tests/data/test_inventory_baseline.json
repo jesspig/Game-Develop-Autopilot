@@ -2,7 +2,7 @@
   "minimum": {
     "boundary": 403,
     "cli_contract": 9,
-    "cli_unit": 224,
+    "cli_unit": 196,
     "gcp_contract": 20,
     "guard": 40,
     "integration": 772,

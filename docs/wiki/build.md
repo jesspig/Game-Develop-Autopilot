@@ -106,7 +106,7 @@ resource: docs/wiki/build.md
 
 ## 源文件计数口径
 
-以仓库跟踪的全部自有 `.cpp` 源文件集合与构建清单登记集合逐项相等校验，本轮实测 `.cpp` 文件数为 171。该校验仅比对 `.cpp`，不计头文件，清单的组织方式不在本页钉定的范围内。
+运行 `bun tests/guard/source_manifest_guard.ts --list` 查看登记清单。CI 将它与 Git 跟踪的 `src/` 下全部 `.cpp` 路径逐项比对，新增和删除源文件都要同步构建清单。
 
 ## 持续集成与发布流水线
 

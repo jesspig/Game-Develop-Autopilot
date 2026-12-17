@@ -28,7 +28,6 @@ set(GDA_CLI_FOUNDATION_SOURCES
     src/cli/model/json_parse.cpp
     src/cli/model/exit_codes.cpp
     src/cli/model/envelope.cpp
-    src/cli/model/payload.cpp
     src/cli/model/version_output.cpp
     src/cli/spec/global_flags.cpp
     src/cli/spec/parse_options.cpp
@@ -40,27 +39,12 @@ ${CMAKE_SOURCE_DIR}/src/cli/app/composed_manifest.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/app/commands/driver.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
-    src/cli/app/catalog.cpp
     src/cli/app/native.cpp
     src/cli/app/output.cpp
     src/cli/app/commands/helpers.cpp
     src/cli/services/crypto/sha256.cpp
-    src/cli/services/docs/api.cpp
-    src/cli/services/docs/engine.cpp
-    src/cli/services/docs/search.cpp
-    src/cli/services/docs/store.cpp
     src/cli/services/gcp/request.cpp
-    src/cli/services/archive/crc32.cpp
-    src/cli/services/archive/download.cpp
-    src/cli/services/archive/release_asset.cpp
-    src/cli/services/archive/inflate.cpp
-    src/cli/services/archive/zip.cpp
-    src/cli/services/skills/asset.cpp
-    src/cli/services/skills/install.cpp
-    src/cli/services/store/cache.cpp
     src/cli/services/store/registry.cpp
-    src/cli/services/monitor/analyze.cpp
-    src/cli/services/store/tasks.cpp
     src/cli/services/session/session.cpp
     src/cli/services/session/socket_channel.cpp
     src/cli/services/session/daemon.cpp

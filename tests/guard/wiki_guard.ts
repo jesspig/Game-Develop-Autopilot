@@ -46,7 +46,6 @@ const EXPECTED = {
   aliasCount: 317,
   catalogRowCount: 568,
   matrixRowCount: 564,
-  srcCppCount: 171,
   catalogTotal: 253,
   metaTotal: 3,
   domainTotal: 249,
@@ -429,14 +428,12 @@ function checkToolSurfaceNumbers(root: string, violations: Violation[]): void {
   const baselinePageFile = path.join(root, "docs", "wiki", "tool_surface_baseline.md");
   const conventionsFile = path.join(root, "docs", "wiki", "tool_surface_conventions.md");
   const baseDesignFile = path.join(root, "docs", "wiki", "tool_base_design.md");
-  const buildFile = path.join(root, "docs", "wiki", "build.md");
   const hasOverview = fs.existsSync(overviewFile);
   const hasBaselinePage = fs.existsSync(baselinePageFile);
   const hasConventions = fs.existsSync(conventionsFile);
   const hasBaseDesign = fs.existsSync(baseDesignFile);
-  const hasBuild = fs.existsSync(buildFile);
   const hasSurfaceDoc = hasOverview || hasBaselinePage || hasConventions || hasBaseDesign;
-  if (!hasSurfaceDoc && !hasBuild) return;
+  if (!hasSurfaceDoc) return;
   const catalogRel = "tests/data/tool_catalog_baseline.json";
   const catalog = readJson(catalogFile);
   const catTotal = numberField(catalog, "catalog_total", catalogFile);
@@ -600,12 +597,6 @@ function checkToolSurfaceNumbers(root: string, violations: Violation[]): void {
     checkDocNumber(content, /有模式\s*(\d+)\s*个、无模式\s*(\d+)\s*个/, 1, "有模式工具", [EXPECTED.schemaNonEmpty, schemaNonEmpty], file, violations);
     checkDocNumber(content, /有模式\s*(\d+)\s*个、无模式\s*(\d+)\s*个/, 2, "无模式工具", [EXPECTED.schemaEmpty, schemaEmpty], file, violations);
   }
-  if (hasBuild) {
-    const content = readUtf8(buildFile);
-    const srcDir = path.join(root, "src");
-    const disk = fs.existsSync(srcDir) ? walkFiles(srcDir).filter((entry) => entry.endsWith(".cpp")).length : -1;
-    checkDocNumber(content, /\.cpp`\s*文件数为\s*(\d+)/, 1, "cpp 文件数", [EXPECTED.srcCppCount, ...(disk >= 0 ? [disk] : [])], "docs/wiki/build.md", violations);
-  }
 }
 
 function checkIndex(root: string, violations: Violation[]): void {
@@ -733,15 +724,13 @@ function checkNumbers(root: string, violations: Violation[]): { baseline: Baseli
   const wikiFile = relOf(wiki);
   const alias = rows.find((row) => row.label.includes("生产别名"));
   const matrix = rows.find((row) => row.label.includes("能力矩阵"));
-  const sources = rows.find((row) => row.label.includes("add_library 源文件"));
-  if (alias === undefined || matrix === undefined || sources === undefined) {
-    violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "数值核算总表缺少生产别名/能力矩阵/add_library 源文件三行" });
+  if (alias === undefined || matrix === undefined) {
+    violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "数值核算总表缺少生产别名或能力矩阵" });
     return { baseline, srcCppCount };
   }
   expectNumber(alias.value, /^(\d+)/, "生产别名", EXPECTED.aliasCount, baseline.aliasCount, wikiFile, alias.line, violations);
   expectNumber(matrix.value, /(\d+)\s*catalog\s*行/, "能力矩阵 catalog 行", EXPECTED.catalogRowCount, baseline.catalogRowCount, wikiFile, matrix.line, violations);
   expectNumber(matrix.value, /(\d+)\s*域行/, "能力矩阵域行", EXPECTED.matrixRowCount, baseline.matrixRowCount, wikiFile, matrix.line, violations);
-  expectNumber(sources.value, /^(\d+)/, "add_library 源文件", EXPECTED.srcCppCount, srcCppCount, wikiFile, sources.line, violations);
   if (baseline.rowsLength !== baseline.matrixRowCount) {
     violations.push({ file: "tests/data/capability_matrix.json", line: 1, rule: "numeric-drift", message: `rows 长度 ${baseline.rowsLength} 与 row_count ${baseline.matrixRowCount} 不一致` });
   }
@@ -788,8 +777,6 @@ type Fixture = {
   catalogRowCount?: number;
   wikiCatalogRowCount?: number;
   matrixRowCount?: number;
-  srcCppCount?: number;
-  wikiSrcCppCount?: number;
   rootFiles?: Record<string, string>;
   version?: string;
   surfaceTarget?: Record<string, unknown>;
@@ -805,10 +792,8 @@ function writeFixture(root: string, fixture: Fixture): void {
   const aliasValue = fixture.aliasCount ?? EXPECTED.aliasCount;
   const catalogValue = fixture.catalogRowCount ?? EXPECTED.catalogRowCount;
   const matrixValue = fixture.matrixRowCount ?? EXPECTED.matrixRowCount;
-  const srcValue = fixture.srcCppCount ?? EXPECTED.srcCppCount;
   const wikiAliasValue = fixture.wikiAliasCount ?? aliasValue;
   const wikiCatalogValue = fixture.wikiCatalogRowCount ?? catalogValue;
-  const wikiSrcValue = fixture.wikiSrcCppCount ?? srcValue;
   const tick = String.fromCharCode(96);
   const table = [
     "## 数值核算总表",
@@ -817,7 +802,6 @@ function writeFixture(root: string, fixture: Fixture): void {
     "| --- | --- | --- | --- |",
     `| 生产别名 | ${wikiAliasValue}（说明） | 命令 | 一致 |`,
     `| 能力矩阵 | ${matrixValue} 域行 / ${wikiCatalogValue} catalog 行；mapped 315 / kept 251 / missing 0 | 命令 | 一致 |`,
-    `| add_library 源文件 | ${wikiSrcValue} 个 ${tick}.cpp${tick} | 命令 | 一致 |`,
   ].join("\n");
   if (!fixture.omitWiki) write("docs/wiki/tests.md", table);
   for (const [relative, content] of Object.entries(fixture.wikiPages ?? {})) write(`docs/wiki/${relative}`, content);
@@ -844,7 +828,7 @@ function writeFixture(root: string, fixture: Fixture): void {
   write("tests/data/tool_surface_target.json", JSON.stringify({ ...defaultTarget, ...(fixture.surfaceTarget ?? {}) }));
   write("VERSION", (fixture.version ?? "0.4.1-dev") + "\n");
   for (const [relative, content] of Object.entries(fixture.rootFiles ?? {})) write(relative, content);
-  for (let i = 0; i < srcValue; i += 1) write(`src/probe_${i}.cpp`, "");
+  write("src/probe.cpp", "");
 }
 
 type Case = {
@@ -904,8 +888,6 @@ function selfTest(): number {
     { name: "baseline alias drift", fixture: { aliasCount: EXPECTED.aliasCount + 1 }, expected: ["numeric-drift"] },
     { name: "document catalog drift", fixture: { wikiCatalogRowCount: EXPECTED.catalogRowCount - 1 }, expected: ["numeric-drift"] },
     { name: "baseline catalog drift", fixture: { catalogRowCount: EXPECTED.catalogRowCount + 1 }, expected: ["numeric-drift"] },
-    { name: "document src count drift", fixture: { wikiSrcCppCount: EXPECTED.srcCppCount - 1 }, expected: ["numeric-drift"] },
-    { name: "disk src count drift", fixture: { srcCppCount: EXPECTED.srcCppCount + 1, wikiSrcCppCount: EXPECTED.srcCppCount }, expected: ["numeric-drift"] },
     {
       name: "historical whitelist",
       fixture: { wikiPages: { "history.md": `旧路径 ${String.fromCharCode(96)}tests/probe/mcp_transport_probe.cpp${String.fromCharCode(96)}` } },
@@ -1026,11 +1008,6 @@ function selfTest(): number {
       expected: ["numeric-drift"],
     },
     {
-      name: "build cpp count drift",
-      fixture: { wikiPages: { "build.md": "# 构建\n\n本轮实测 " + tick + ".cpp" + tick + " 文件数为 169。\n" } },
-      expected: ["numeric-drift"],
-    },
-    {
       name: "tool surface numbers aligned",
       fixture: {
         wikiPages: {
@@ -1038,7 +1015,6 @@ function selfTest(): number {
           "tool_surface_baseline.md": "# 工具面基线数据\n\n目录总数 253 等于域工具 249 加元工具 3 加系统工具 1；37 个域的工具数之和等于 249。\n\n当前值 " + tick + "catalog_current" + tick + " 为 253，目标值 " + tick + "catalog_target" + tick + " 与期望值 " + tick + "catalog_expected" + tick + " 均为 280，目标区间为 252 到 308。\n\n能力矩阵：行数 564，唯一工具 564，另有目录行 568 与严格冗余 32。\n",
           "tool_surface_conventions.md": "# 约定\n\n目录口径下副作用分布共 10 类，合计 253：\n\n| side_effect | 计数 |\n| --- | --- |\n| " + tick + "None" + tick + " | 147 |\n| " + tick + "WritesScene" + tick + " | 29 |\n| " + tick + "Destructive" + tick + " | 7 |\n| " + tick + "ModifiesWindow" + tick + " | 20 |\n| " + tick + "WritesFile" + tick + " | 21 |\n| " + tick + "WritesConfig" + tick + " | 8 |\n| " + tick + "CodeExecute" + tick + " | 5 |\n| " + tick + "ShowsAlert" + tick + " | 4 |\n| " + tick + "Process" + tick + " | 5 |\n| " + tick + "GameRuntime" + tick + " | 7 |\n\n仅域工具口径下，" + tick + "None" + tick + " 为 144 且 " + tick + "CodeExecute" + tick + " 为 4，其余以基线为准。\n",
           "tool_base_design.md": "# 设计\n\n统计基于基线数据：本轮基线有模式 236 个、无模式 17 个。\n",
-          "build.md": "# 构建\n\n本轮实测 " + tick + ".cpp" + tick + " 文件数为 171。\n",
         },
       },
       expected: [],
