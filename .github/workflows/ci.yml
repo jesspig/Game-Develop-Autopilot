@@ -36,8 +36,6 @@ jobs:
       - name: Check build and protocol dependencies
         run: bun tests/guard/dependency_guard.ts
 
-      - name: Generate tool data and wiki pages
-        run: bun devtools/render-tools-pages.ts
 
       - name: Wiki guard
         run: bun tests/guard/wiki_guard.ts
@@ -262,7 +260,6 @@ jobs:
           fi
           echo "dynamic source count: $(printf '%s\n' "$tracked" | grep -c .)"
           bun tests/guard/source_manifest_guard.ts
-          bun devtools/render-tools-pages.ts
           bun tests/guard/wiki_guard.ts --root "$GITHUB_WORKSPACE"
 
       - name: sccache stats

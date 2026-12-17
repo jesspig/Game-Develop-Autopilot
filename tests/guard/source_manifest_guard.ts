@@ -34,10 +34,6 @@ const LIBRARY_BLOCK_PATTERN = /add_library\s*\(([^)]*)\)/gs;
 const VAR_REF_PATTERN = /\$\{[^}]+\}/;
 const COMMENT_PATTERN = /#[^\n]*/g;
 const CMAKE_SOURCE_PREFIX = "${CMAKE_SOURCE_DIR}/";
-const TEST_OPS_GLOBS = [
-  "src/tools/domains/*/*_ops.cpp",
-  "src/tools/base/*_ops.cpp",
-];
 const REVERSE_EXEMPT = new Set([
   "src/core/mode_detector.cpp",
   "src/core/observability/monitor_env.cpp",
@@ -46,11 +42,13 @@ const REVERSE_EXEMPT = new Set([
   "src/runtime/game_bridge_eval.cpp",
   "src/runtime/game_bridge_input.cpp",
   "src/runtime/game_bridge_verify.cpp",
-  "src/tools/base/autopilot_tools.cpp",
+  "src/composition/managed.cpp",
+  "src/composition/engine.cpp",
+  "src/composition/lifecycle.cpp",
+  "src/composition/reflection.cpp",
+  "src/composition/scripting.cpp",
   "src/ui/gda_log_dock.cpp",
 ]);
-const OPS_GLOB_BLOCK_PATTERN = /file\s*\(\s*GLOB_RECURSE\s+GDA_TOOLS_OPS_SOURCES([^)]*)\)/s;
-const QUOTED_PATTERN = /"([^"]+)"/g;
 
 class ManifestReadError extends Error {}
 
@@ -60,7 +58,6 @@ type ScanResult = {
   l1Entries: Set<string>;
   testEntries: Set<string>;
   testActual: Set<string>;
-  globExemptOps: Set<string>;
   reverseExempt: Set<string>;
   errors: string[];
 };
@@ -144,7 +141,6 @@ function scanRoot(root: string): ScanResult {
       l1Entries: new Set<string>(),
       testEntries: new Set<string>(),
       testActual: new Set<string>(),
-      globExemptOps: new Set<string>(),
       reverseExempt: new Set<string>(),
       errors: [`src directory is not a directory: ${toPosix(path.relative(root, srcRoot))}`],
     };
@@ -164,11 +160,6 @@ function scanRoot(root: string): ScanResult {
     walkFiles(srcRoot)
       .filter((file) => file.endsWith(".cpp"))
       .map((file) => relativeSource(root, file)),
-  );
-  const globExemptOps = new Set(
-    [...productionEntries].filter((item) =>
-      TEST_OPS_GLOBS.some((pattern) => globMatches(item, pattern)),
-    ),
   );
   const reverseExempt = new Set(
     [...productionEntries].filter((item) => REVERSE_EXEMPT.has(item)),
@@ -196,7 +187,6 @@ function scanRoot(root: string): ScanResult {
       (item) =>
         srcActual.has(item) &&
         !l1Entries.has(item) &&
-        !globExemptOps.has(item) &&
         !reverseExempt.has(item),
     )
     .sort()) {
@@ -227,11 +217,11 @@ function scanRoot(root: string): ScanResult {
   }
 
 
-  return { productionEntries, srcActual, l1Entries, testEntries, testActual, globExemptOps, reverseExempt, errors };
+  return { productionEntries, srcActual, l1Entries, testEntries, testActual, reverseExempt, errors };
 }
 
 function summary(result: ScanResult): string {
-  return `source-manifest-guard src/*.cpp=${result.srcActual.size}, production=${result.productionEntries.size}, L1=${result.l1Entries.size}, tests=${result.testEntries.size}, glob-covered ops=${result.globExemptOps.size}, L1-exempt=${result.reverseExempt.size}; bidirectional closure clean`;
+  return `source-manifest-guard src/*.cpp=${result.srcActual.size}, production=${result.productionEntries.size}, L1=${result.l1Entries.size}, tests=${result.testEntries.size}, L1-exempt=${result.reverseExempt.size}; bidirectional closure clean`;
 }
 
 function report(result: ScanResult): number {
@@ -285,45 +275,7 @@ function writeFixture(root: string, spec: FixtureSpec): void {
   if (spec.omitSrc) fs.rmSync(path.join(root, "src"), { recursive: true, force: true });
 }
 
-function opsGlobDrift(): string | null {
-  const file = path.join(ROOT, "tests", "CMakeLists.txt");
-  let text: string;
-  try {
-    text = decodeUtf8Strict(readBytes(file));
-  } catch (error) {
-    return `tests/CMakeLists.txt read error: ${(error as Error).message}`;
-  }
-  const block = text.replace(COMMENT_PATTERN, "").match(OPS_GLOB_BLOCK_PATTERN);
-  if (!block) return "tests/CMakeLists.txt missing GDA_TOOLS_OPS_SOURCES glob block";
-  const actual = [...block[1].matchAll(QUOTED_PATTERN)]
-    .map((item) => item[1])
-    .map((item) =>
-      item.startsWith(CMAKE_SOURCE_PREFIX) ? item.slice(CMAKE_SOURCE_PREFIX.length) : item,
-    )
-    .sort();
-  const expected = [...TEST_OPS_GLOBS].sort();
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    return `GDA_TOOLS_OPS_SOURCES glob drift: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`;
-  }
-  return null;
-}
-
 function runSelfTests(): number {
-  const repository = scanRoot(ROOT);
-  if (repository.errors.length > 0) {
-    for (const item of repository.errors) console.error(item);
-    console.error("source-manifest-guard self-test FAIL: repository scan is not clean");
-    return 1;
-  }
-  console.log(summary(repository));
-
-  const drift = opsGlobDrift();
-  if (drift !== null) {
-    console.error(`source-manifest-guard self-test FAIL: ${drift}`);
-    return 1;
-  }
-  console.log("source-manifest-guard glob drift OK");
-
   const cases: FixtureCase[] = [
     {
       name: "clean",
@@ -331,14 +283,26 @@ function runSelfTests(): number {
       expectedErrors: [],
     },
     {
-      name: "domains glob 例外",
-      spec: { production: ["src/core.cpp", "src/tools/domains/unlisted/unlisted_ops.cpp"] },
+      name: "组合引擎绑定",
+      spec: { production: ["src/core.cpp", "src/composition/engine.cpp"] },
       expectedErrors: [],
     },
     {
-      name: "base glob 例外",
-      spec: { production: ["src/core.cpp", "src/tools/base/standalone_ops.cpp"] },
-      expectedErrors: [],
+      name: "运行时和调试器必须登记 L1",
+      spec: { production: ["src/core.cpp",
+        "src/runtime/runtime_ops.cpp", "src/runtime/debugger_access.cpp",
+        "src/runtime/debugger_ops.cpp",
+      ] },
+      expectedErrors: [
+        "production source missing from L1 manifests: src/runtime/runtime_ops.cpp",
+        "production source missing from L1 manifests: src/runtime/debugger_access.cpp",
+        "production source missing from L1 manifests: src/runtime/debugger_ops.cpp",
+      ],
+    },
+    {
+      name: "组合程序必须登记 L1",
+      spec: { production: ["src/core.cpp", "src/composition/program.cpp"] },
+      expectedErrors: ["production source missing from L1 manifests: src/composition/program.cpp"],
     },
     {
       name: "显式豁免",
@@ -348,7 +312,7 @@ function runSelfTests(): number {
     {
       name: "L1 并集",
       spec: {
-        production: ["src/core.cpp", "src/tools/base/tool_args.cpp"],
+        production: ["src/core.cpp", "src/composition/program.cpp"],
         l1: [
           {
             file: "gda_unit_sources.cmake",
@@ -358,7 +322,7 @@ function runSelfTests(): number {
           {
             file: "api_unit_instance_guard.cmake",
             variable: "GDA_UNIT_INSTANCE_GUARD_SOURCES",
-            sources: ["src/tools/base/tool_args.cpp"],
+            sources: ["src/composition/program.cpp"],
           },
         ],
       },
@@ -395,16 +359,16 @@ function runSelfTests(): number {
     },
     {
       name: "后缀陷阱",
-      spec: { production: ["src/core.cpp", "src/tools/domains/unlisted/unlisted_extra.cpp"] },
+      spec: { production: ["src/core.cpp", "src/composition/new_ops.cpp"] },
       expectedErrors: [
-        "production source missing from L1 manifests: src/tools/domains/unlisted/unlisted_extra.cpp",
+        "production source missing from L1 manifests: src/composition/new_ops.cpp",
       ],
     },
     {
       name: "层级陷阱",
-      spec: { production: ["src/core.cpp", "src/tools/domains/a/b/deep_ops.cpp"] },
+      spec: { production: ["src/core.cpp", "src/composition/sub/engine.cpp"] },
       expectedErrors: [
-        "production source missing from L1 manifests: src/tools/domains/a/b/deep_ops.cpp",
+        "production source missing from L1 manifests: src/composition/sub/engine.cpp",
       ],
     },
     {
@@ -502,6 +466,7 @@ function runSelfTests(): number {
     }
   }
 
+  if (report(scanRoot(ROOT)) !== 0) return 1;
   console.log("source-manifest-guard self-test OK");
   return 0;
 }
