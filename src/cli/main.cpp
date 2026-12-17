@@ -1,4 +1,6 @@
+#include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,13 +26,13 @@
 #include "services/target/plugin_index.hpp"
 #include "services/update/apply.hpp"
 #include "spec/composed_tokens.hpp"
+#include "spec/global_flags.hpp"
 #include "spec/parse_global_options_ext.hpp"
 #include "spec/parse_options.hpp"
 
 namespace {
 
 using gda::cli::model::EnvelopeMeta;
-using gda::cli::model::ExitCode;
 
 std::string current_directory() {
   std::string cwd;
@@ -97,166 +99,156 @@ int usage_error(const std::string& message, const std::string& suggestion) {
   return gda::cli::model::exit_value(gda::cli::model::ExitCode::kUsage);
 }
 
-std::vector<std::string> global_args_for(const std::vector<std::string>& args) {
-  std::vector<std::string> out;
-  bool only_positionals = false;
+using namespace gda::cli;
+
+int append_step(const app::CommandContext& context, app::Program& program,
+                std::vector<std::string> args, const std::string& backend) {
+  const bool batch = program.command == "batch";
+  const auto fail = [&](const std::string& message, const std::string& suggestion = "run gda help") {
+    const auto prefix = batch ? "step " + std::to_string(program.count + 1) + ": " : "";
+    return app::report_failure(context, program.command, prefix + message, suggestion, 3, false, true);
+  };
   for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string& token = args[i];
-    if (token == "--") {
-      only_positionals = true;
-      out.push_back(token);
-      continue;
+    const auto name = args[i].substr(0, args[i].find('='));
+    spec::FlagType type;
+    if (batch && spec::global_flag_type(name, type)) return fail(name + " belongs outside batch steps");
+    if (name != "--args-file") continue;
+    std::string path;
+    if (args[i] == name) {
+      if (i + 1 >= args.size() || args[i + 1].rfind("--", 0) == 0) return fail("missing --args-file path");
+      path = args[i + 1];
+      args.erase(args.begin() + i + 1);
+    } else {
+      path = args[i].substr(name.size() + 1);
     }
-    if (!only_positionals && !token.empty() && token[0] == '-') {
-      const std::size_t eq = token.find('=');
-      std::string name = eq == std::string::npos ? token : token.substr(0, eq);
-      while (!name.empty() && name[0] == '-') name.erase(name.begin());
-      if (gda::cli::spec::is_composed_option(name)) {
-        if (eq == std::string::npos && name != "confirm" && i + 1 < args.size() &&
-            (args[i + 1].empty() || args[i + 1][0] != '-')) {
-          ++i;
-        }
-        continue;
-      }
-    }
-    out.push_back(token);
+    std::string content;
+    std::string error;
+    if (path.empty() || !platform::fs_read_file(path, content, error)) return fail("cannot read --args-file");
+    if (content.find('\0') != std::string::npos) return fail("invalid --args-file content");
+    args[i] = "--args=" + content;
   }
-  return out;
+  auto parsed = spec::parse_composed(args);
+  if (!parsed.ok) return fail(parsed.error, parsed.suggestion);
+  parsed.plan.backend = backend;
+  return program.append(context, parsed.plan);
 }
 
-int confirmation_error(const std::string& message, const std::string& suggestion) {
-  const gda::cli::model::JsonValue envelope = gda::cli::model::failure_envelope(
-      "", gda::cli::model::ExitCode::kConfirmationRequired, message, false, suggestion, nullptr, EnvelopeMeta());
-  std::string text = gda::cli::model::render_json(envelope, false);
-  text.push_back('\n');
-  gda::cli::platform::write_stdout(text);
-  gda::cli::platform::write_stderr("[gda] " + message + "\n");
-  return gda::cli::model::exit_value(gda::cli::model::ExitCode::kConfirmationRequired);
+int run_batch(const app::CommandContext& context, const std::string& backend) {
+  app::Program program;
+  program.command = "batch";
+  std::string line;
+  while (std::getline(std::cin, line)) {
+    model::JsonValue row;
+    std::string error;
+    std::vector<std::string> args;
+    if (line.find('\0') == std::string::npos && model::parse_json(line, row, error) && row.is_array()) {
+      for (const auto& item : row.items()) {
+        if (!item.is_string() || item.as_string().find('\0') != std::string::npos) {
+          args.clear();
+          break;
+        }
+        args.push_back(item.as_string());
+      }
+    }
+    if (args.empty()) {
+      return app::report_failure(context, "batch", "expected a non-empty JSON argv array on line " +
+                                 std::to_string(program.count + 1), {}, 3, false, true);
+    }
+    const int code = append_step(context, program, std::move(args), backend);
+    if (code != 0) return code;
+  }
+  if (!std::cin.eof() || std::cin.bad()) {
+    return app::report_failure(context, "batch", "cannot read batch input", {}, 3, false, true);
+  }
+  return app::execute_composed(context, std::move(program));
+}
+
+int run_composed_command(const std::vector<std::string>& args) {
+  if (args.empty() || args.front() == "help" || args.front() == "--help" ||
+      (args.size() > 1 && args[1] == "--help") ||
+      (args.size() == 3 && (args[0] == "task" || args[0] == "driver") && args.back() == "--help")) {
+    model::JsonValue help;
+    std::string error;
+    if (!app::composed_help(args, help, error)) return usage_error(error, "run gda help");
+    app::CommandContext context;
+    context.pretty = args.size() > 2 && args.back() == "--pretty";
+    app::write_payload(context, std::move(help), "help", true);
+    return 0;
+  }
+  std::vector<std::string> globals;
+  std::vector<std::string> step;
+  bool batch = false;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const auto& arg = args[i];
+    if (arg == "--batch") {
+      if (batch) return usage_error("duplicate --batch", "run gda help");
+      batch = true;
+      continue;
+    }
+    const auto eq = arg.find('=');
+    spec::FlagType type;
+    if (spec::global_flag_type(arg.substr(0, eq), type)) {
+      globals.push_back(arg);
+      if (type != spec::FlagType::kBoolean && eq == std::string::npos) {
+        if (i + 1 >= args.size() || args[i + 1].rfind("-", 0) == 0) return usage_error("missing value for " + arg, "run gda help");
+        globals.push_back(args[++i]);
+      }
+    } else {
+      step.push_back(arg);
+    }
+  }
+  spec::OptionsView options;
+  spec::ParseFailure failure;
+  if (!spec::parse_global_options(globals, options, failure)) return usage_error(failure.message, failure.suggestion);
+  for (const auto& option : options.values()) {
+    if (option.name != "--wait" && option.name != "--auth-timeout" && option.name != "--timeout") continue;
+    if (option.name == "--wait" && (option.text == "true" || option.text == "0")) continue;
+    char* end = nullptr;
+    const double millis = std::strtod(option.text.c_str(), &end) * 1000.0;
+    const int limit = std::numeric_limits<int>::max() / (option.name == "--auth-timeout" ? 5 : 1);
+    if (*end != '\0' || !(millis >= 1 && millis <= limit)) {
+      return usage_error("invalid duration for " + option.name, "specify seconds");
+    }
+  }
+  if (options.has("--help") || (batch && (!step.empty() || options.has("--version")))) {
+    return usage_error("unexpected command or option", "run gda help");
+  }
+  if (options.boolean("--version")) {
+    return platform::write_stdout(model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
+  }
+  const auto cli_home = cli_home_path(services::target::plugin_index_root());
+  const auto context = make_context(cli_home, options);
+  if (!batch && !step.empty() && step[0] == "commands") {
+    if (step.size() != 1) return usage_error("unexpected commands argument", "run gda commands");
+    app::write_payload(context, app::composed_manifest(), "commands", true);
+    return 0;
+  }
+  if (!batch && !step.empty() && step[0] == "task") {
+    if (step.size() != 3 || step[1] != "get" || step[2].empty() || step[2].rfind("--", 0) == 0) {
+      return usage_error("expected task get ID", "run gda help task");
+    }
+    return app::query_task(context, step[2]);
+  }
+  if (!batch && !step.empty() && step[0] == "driver") {
+    const std::string sub = step.size() > 1 ? step[1] : "status";
+    std::vector<std::string> positional;
+    if (step.size() > 2) positional.assign(step.begin() + 2, step.end());
+    return app::driver_command(context, sub, positional);
+  }
+  std::string backend;
+  if (!options.option_text("backend", backend) && !spec::backend_from_environment(backend)) {
+    backend = app::default_backend(cli_home);
+  }
+  if (!backends::find_backend(backend)) return usage_error("unknown backend: " + backend, "run gda driver list");
+  if (batch) return run_batch(context, backend);
+  app::Program program;
+  const int code = append_step(context, program, std::move(step), backend);
+  if (code != 0) return code;
+  return app::execute_composed(context, std::move(program));
 }
 
 }  // namespace
 
-int run_composed_command(std::vector<std::string> args) {
-  std::string env_backend;
-  if (gda::cli::spec::backend_from_environment(env_backend)) {
-    bool backend_arg = false;
-    for (const std::string& arg : args) {
-      if (arg == "--backend" || arg.rfind("--backend=", 0) == 0) { backend_arg = true; break; }
-    }
-    if (!backend_arg) {
-      std::vector<std::string> env_args = {"--backend", env_backend};
-      for (const std::string& arg : args) env_args.push_back(arg);
-      args = std::move(env_args);
-    }
-  }
-
-  gda::cli::spec::OptionsView options;
-  gda::cli::spec::ParseFailure failure;
-  if (!gda::cli::spec::parse_global_options(global_args_for(args), options, failure)) return usage_error(failure.message, failure.suggestion);
-
-  if (options.boolean("--version")) {
-    return gda::cli::platform::write_stdout(gda::cli::model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
-  }
-
-  const std::string plugin_root = gda::cli::services::target::plugin_index_root();
-  const std::string cli_home = cli_home_path(plugin_root);
-
-  if (!options.positionals().empty() && options.positionals()[0] == "commands") {
-    const gda::cli::model::JsonValue payload = gda::cli::model::success_envelope("commands", gda::cli::app::composed_manifest(), EnvelopeMeta(), gda::cli::model::JsonValue::array());
-    std::string text = gda::cli::model::render_json(payload, options.boolean("--pretty"));
-    text.push_back('\n');
-    gda::cli::platform::write_stdout(text);
-    return 0;
-  }
-
-  if (!options.positionals().empty() && options.positionals()[0] == "driver") {
-    std::vector<std::string> positional(options.positionals().begin() + 1, options.positionals().end());
-    const std::string sub = positional.empty() ? std::string("status") : positional[0];
-    if (!positional.empty()) positional.erase(positional.begin());
-    return gda::cli::app::driver_command(make_context(cli_home, options), sub, positional);
-  }
-
-  gda::cli::spec::ComposedParseResult parsed = gda::cli::spec::parse_composed(args);
-  if (!parsed.ok) return usage_error(parsed.error, parsed.suggestion);
-  if (!parsed.plan.confirm && gda::cli::spec::is_high_risk_verb(parsed.plan.verb)) {
-    return confirmation_error("confirmation required for " + gda::cli::spec::verb_name(parsed.plan.verb),
-                              "pass --confirm to run this verb");
-  }
-
-  std::string backend = parsed.plan.backend;
-  if (backend.empty()) backend = gda::cli::app::default_backend(cli_home);
-  if (gda::cli::backends::find_backend(backend) == nullptr) return usage_error("unknown backend: " + backend, "run gda driver list");
-  parsed.plan.backend = backend;
-
-  return gda::cli::app::execute_composed(make_context(cli_home, options), parsed.plan);
-}
-
-bool split_batch_line(const std::string& line, std::vector<std::string>& out) {
-  out.clear();
-  std::size_t begin = 0;
-  while (begin < line.size() && (line[begin] == ' ' || line[begin] == '\t')) ++begin;
-  std::size_t end = line.size();
-  while (end > begin && (line[end - 1] == ' ' || line[end - 1] == '\t' || line[end - 1] == '\r')) --end;
-  if (begin >= end) {
-    return true;
-  }
-  const std::string trimmed = line.substr(begin, end - begin);
-  if (trimmed[0] == '[') {
-    gda::cli::model::JsonValue doc;
-    std::string error;
-    if (!gda::cli::model::parse_json(trimmed, doc, error) || !doc.is_array()) {
-      return false;
-    }
-    for (const gda::cli::model::JsonValue& item : doc.items()) {
-      if (!item.is_string()) {
-        return false;
-      }
-      out.push_back(item.as_string());
-    }
-    return true;
-  }
-  std::string current;
-  for (const char c : trimmed) {
-    if (c == ' ' || c == '\t') {
-      if (!current.empty()) {
-        out.push_back(current);
-        current.clear();
-      }
-    } else {
-      current.push_back(c);
-    }
-  }
-  if (!current.empty()) {
-    out.push_back(current);
-  }
-  return true;
-}
-
-int run_batch_commands() {
-  std::string line;
-  int first_failure = 0;
-  while (std::getline(std::cin, line)) {
-    if (!line.empty() && line.back() == '\r') {
-      line.pop_back();
-    }
-    std::vector<std::string> cmd_args;
-    if (!split_batch_line(line, cmd_args)) {
-      gda::cli::platform::write_stderr("[gda] batch: invalid line: " + line + "\n");
-      if (first_failure == 0) {
-        first_failure = 3;
-      }
-      continue;
-    }
-    if (cmd_args.empty()) {
-      continue;
-    }
-    const int code = run_composed_command(cmd_args);
-    if (code != 0 && first_failure == 0) {
-      first_failure = code;
-    }
-  }
-  return first_failure;
-}
 int main(int argc, char** argv) {
   gda::cli::platform::configure_binary_stdio();
   gda::cli::platform::install_interrupt_handler();
@@ -287,9 +279,6 @@ int main(int argc, char** argv) {
     if (gda::cli::platform::process_executable_path(executable)) {
       gda::cli::services::update::cleanup_stale_new_files(executable);
     }
-  }
-  if (!args.empty() && args[0] == "--batch") {
-    return run_batch_commands();
   }
 
   return run_composed_command(args);

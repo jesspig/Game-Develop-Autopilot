@@ -72,8 +72,8 @@ TEST(ComposedTokens, ClassifiesHighRiskVerbs) {
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kList));
   EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kTree));
   EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kWatch));
-  EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kResource));
-  EXPECT_FALSE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kFile));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kResource));
+  EXPECT_TRUE(gda::cli::spec::is_high_risk_verb(gda::cli::spec::Verb::kFile));
 }
 
 TEST(ComposedTokens, ParsesArgsIntoCallArgsNotValue) {
@@ -88,7 +88,6 @@ TEST(ComposedTokens, ParsesArgsIntoCallArgsNotValue) {
   EXPECT_DOUBLE_EQ(result.plan.call_args.items()[2].as_number(), 3.0);
 }
 
-
 TEST(ComposedTokens, SkipsEqualsFormGlobalOptionWithoutConsumingNextToken) {
   std::vector<std::string> argv = {"get", "--scene", "Level", "--property", "p",
                                    "--project=/tmp/some-project", "--format", "json"};
@@ -96,30 +95,6 @@ TEST(ComposedTokens, SkipsEqualsFormGlobalOptionWithoutConsumingNextToken) {
   ASSERT_TRUE(result.ok) << result.error;
   EXPECT_EQ(result.plan.ref.value, "Level");
   EXPECT_TRUE(result.plan.flags.empty());
-}
-
-TEST(ComposedTokens, TrailingStringGlobalFlagDoesNotSwallowVerb) {
-  std::vector<std::string> argv = {"get", "--scene", "Level", "--property", "p", "--project"};
-  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
-  ASSERT_TRUE(result.ok) << result.error;
-  EXPECT_EQ(result.plan.member.name, "p");
-}
-
-TEST(ComposedTokens, StringGlobalFlagFollowedByFlagDoesNotConsumeIt) {
-  std::vector<std::string> argv = {"get", "--scene", "Level", "--project", "--format", "json",
-                                   "--property", "p"};
-  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
-  ASSERT_TRUE(result.ok) << result.error;
-  EXPECT_EQ(result.plan.member.name, "p");
-  EXPECT_TRUE(result.plan.flags.empty());
-}
-
-TEST(ComposedTokens, DashDashSeparatesPositionalsIntoFlags) {
-  std::vector<std::string> argv = {"get", "--scene", "Level", "--property", "p", "--", "--notaflag"};
-  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
-  ASSERT_TRUE(result.ok) << result.error;
-  ASSERT_EQ(result.plan.flags.size(), 1u);
-  EXPECT_EQ(result.plan.flags[0], "--notaflag");
 }
 
 TEST(ComposedTokens, MissingRefValueAtEndIsRejected) {
@@ -142,16 +117,6 @@ TEST(ComposedTokens, EqualsFormComposedOptionParsesValue) {
   ASSERT_TRUE(result.ok) << result.error;
   EXPECT_EQ(result.plan.ref.value, "Level");
   EXPECT_EQ(result.plan.member.name, "p");
-}
-TEST(ComposedTokens, AcceptsObjectArgs) {
-  std::vector<std::string> argv = {"call", "--scene", "Level", "--method", "go",
-                                   "--args", "{\"x\":1}", "--confirm"};
-  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
-  ASSERT_TRUE(result.ok) << result.error;
-  ASSERT_TRUE(result.plan.call_args.is_object());
-  const gda::cli::model::JsonValue* x = result.plan.call_args.find("x");
-  ASSERT_NE(x, nullptr);
-  EXPECT_DOUBLE_EQ(x->as_number(), 1.0);
 }
 
 TEST(ComposedTokens, RejectsInvalidJsonArgs) {
@@ -247,27 +212,101 @@ TEST(ComposedTokens, RejectsUnknownDashOption) {
   EXPECT_NE(result.error.find("unknown option"), std::string::npos);
 }
 
-TEST(ComposedTokens, ParsesProcessToolCallWithObjectArgs) {
-  std::vector<std::string> argv = {"call", "--process", "game_input", "--args",
-                                   "{\"action\":\"queue\",\"type\":\"key\",\"keycode\":\"A\"}",
-                                   "--confirm"};
-  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
-  ASSERT_TRUE(result.ok) << result.error;
-  EXPECT_EQ(result.plan.verb, gda::cli::spec::Verb::kCall);
-  EXPECT_EQ(result.plan.ref.dimension, "process");
-  EXPECT_EQ(result.plan.ref.value, "game_input");
-  ASSERT_TRUE(result.plan.call_args.is_object());
-  const gda::cli::model::JsonValue* action = result.plan.call_args.find("action");
-  ASSERT_NE(action, nullptr);
-  EXPECT_EQ(action->as_string(), "queue");
-  EXPECT_TRUE(result.plan.confirm);
+TEST(ComposedTokens, RejectsConflictingUnknownOrIncompleteOptions) {
+  const std::vector<std::vector<std::string>> invalid = {
+      {"get", "--scene", ".", "--project"},
+      {"get", "--scene", ".", "--project", "P", "--id", "X"},
+      {"get", "--scene", ".", "--project", "--format", "json"},
+      {"get", "--scene", ".", "--", "--unknown"},
+      {"get", "--scene", ".", "unexpected"},
+      {"get", "--scene", ".", "-x"},
+      {"get", "--scene", ".", "--property", "name", "--method", "go"},
+      {"get", "--scene", ".", "--scene", "Child"},
+      {"get", "--scene", ".", "--confirm=false", "--confirm"},
+      {"get", "--scene", ".", "--value", "null"},
+      {"get", "--scene", ".", "--as", "a.b"},
+      {"get", "--object-id", "18446744073709551616"},
+      {"create", "--class", "Node", "--scene", "."},
+      {"create", "--class", "Node", "--args", "[]"},
+      {"set", "--scene", ".", "--property", "name"},
+      {"set", "--scene", ".", "--value", "1"},
+      {"list", "--class", "Node", "--what", "unknown"},
+      {"list", "--class", "Node", "--what", "methods", "--method", "go"},
+      {"call", "--process", "name", "--args", "{}"},
+      {"call", "--scene", ".", "--method", "go", "--args", "{}"},
+      {"signal", "--scene", ".", "--method", "go"},
+      {"exec", "--scene", "."},
+      {"exec", "--scene", ".", "--args", "null"},
+  };
+  for (const auto& args : invalid) {
+    SCOPED_TRACE(::testing::PrintToString(args));
+    const auto result = gda::cli::spec::parse_composed(args);
+    EXPECT_FALSE(result.ok);
+    EXPECT_FALSE(result.error.empty());
+  }
 }
 
-TEST(ComposedTokens, RejectsProcessToolCallWithNonObjectArgs) {
-  std::vector<std::string> argv = {"call", "--process", "get_game_state", "--args",
-                                   "[\"status\"]", "--confirm"};
-  const gda::cli::spec::ComposedParseResult result = gda::cli::spec::parse_composed(argv);
-  EXPECT_FALSE(result.ok);
-  EXPECT_NE(result.error.find("--args"), std::string::npos);
-  EXPECT_NE(result.error.find("object"), std::string::npos);
+TEST(ComposedTokens, ManagedReflectionRequiresConfirmationAndChecksMembers) {
+  using namespace gda::cli::spec;
+  const std::vector<std::vector<std::string>> valid = {
+      {"get", "--managed", "Player", "--property", "Health"},
+      {"set", "--managed", "Player", "--property", "Health", "--value", "42"},
+      {"list", "--managed", "Player"},
+      {"list", "--managed", "Player", "--what", "methods"},
+      {"list", "--managed", "Player", "--signal", "Changed"},
+      {"call", "--managed", "Player", "--method", "Heal", "--args", "[5]"},
+  };
+  for (const auto& args : valid) {
+    auto result = parse_composed(args);
+    ASSERT_TRUE(result.ok) << result.error;
+    EXPECT_TRUE(requires_confirmation(result.plan));
+    EXPECT_FALSE(result.plan.confirm);
+  }
+  EXPECT_FALSE(parse_composed({"get", "--managed", "Player"}).ok);
+  EXPECT_FALSE(parse_composed({"list", "--managed", "Player", "--what", "enums"}).ok);
+  EXPECT_FALSE(parse_composed({"signal", "--managed", "Player", "--signal", "Changed"}).ok);
+  EXPECT_FALSE(parse_composed({"call", "--managed", "Player", "--method", "Heal", "--args",
+                               "[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]"}).ok);
+}
+
+TEST(ComposedTokens, DistinguishesRuntimeSessionsAndRequestIds) {
+  using namespace gda::cli::spec;
+  auto submit = parse_composed({"exec", "--runtime", "0", "--args", R"({"code":"return 1"})", "--confirm"});
+  ASSERT_TRUE(submit.ok) << submit.error;
+  EXPECT_TRUE(requires_confirmation(submit.plan));
+  EXPECT_TRUE(submit.plan.confirm);
+  auto query = parse_composed({"get", "--runtime", "9223372036854775807"});
+  ASSERT_TRUE(query.ok) << query.error;
+  EXPECT_FALSE(requires_confirmation(query.plan));
+  EXPECT_FALSE(parse_composed({"get", "--runtime", "0"}).ok);
+  EXPECT_FALSE(parse_composed({"get", "--runtime", "9223372036854775808"}).ok);
+  EXPECT_FALSE(parse_composed({"get", "--runtime", "1", "--property", "name"}).ok);
+  EXPECT_FALSE(parse_composed({"get", "--runtime", "1", "--scene", "."}).ok);
+  EXPECT_FALSE(parse_composed({"exec", "--runtime", "2147483648", "--args", "{}"}).ok);
+  EXPECT_FALSE(parse_composed({"exec", "--runtime=-1", "--args", "{}"}).ok);
+  EXPECT_FALSE(parse_composed({"exec", "--runtime", "0"}).ok);
+}
+
+TEST(ComposedTokens, BindsObjectsAndReferencesAcrossSteps) {
+  using namespace gda::cli::spec;
+  auto result = parse_composed({"create", "--class", "Node2D", "--args", R"({"parent":".","name":"Hero"})",
+                                "--as", "hero", "--confirm"});
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.plan.as, "hero");
+  EXPECT_TRUE(result.plan.call_args.is_object());
+  EXPECT_TRUE(parse_composed({"get", "--memory", "hero"}).ok);
+  EXPECT_TRUE(parse_composed({"call", "--memory", "hero", "--method", "go", "--args", R"({"$ref":"arguments"})"}).ok);
+  EXPECT_TRUE(parse_composed({"get", "--object-id", "18446744073709551615"}).ok);
+  EXPECT_TRUE(parse_composed({"set", "--scene", ".", "--property", "z_index", "--value", "-1"}).ok);
+  EXPECT_TRUE(parse_composed({"set", "--scene", ".", "--property", "texture", "--value", "null"}).ok);
+  EXPECT_TRUE(parse_composed({"set", "--scene", ".", "--property", "position", "--value", R"({"$ref":"pos"})",
+                              "--type-hint", "Vector2"}).ok);
+  EXPECT_TRUE(parse_composed({"exec", "--scene", ".", "--args", R"({"code":"return root.name"})"}).ok);
+  EXPECT_TRUE(parse_composed({"list", "--class", "Node2D", "--method", "rotate"}).ok);
+  for (const auto* verb : {"get", "list"}) {
+    const auto resource = parse_composed({verb, "--resource", "res://hero.tres"});
+    ASSERT_TRUE(resource.ok);
+    EXPECT_TRUE(requires_confirmation(resource.plan));
+    EXPECT_FALSE(requires_confirmation(parse_composed({verb, "--scene", "."}).plan));
+  }
 }

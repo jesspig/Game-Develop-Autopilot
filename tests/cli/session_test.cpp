@@ -13,6 +13,8 @@
 
 namespace {
 
+constexpr char kTestCredential[] = "token-1";
+
 using namespace gda::cli::services::session;
 
 std::string frame_of(const std::string& payload) { return encode_frame(payload); }
@@ -55,7 +57,7 @@ Endpoint tcp_endpoint() {
   endpoint.kind = EndpointKind::kTcp;
   endpoint.host = "127.0.0.1";
   endpoint.port = 6505;
-  endpoint.token = "token-1";
+  endpoint.token = kTestCredential;
   return endpoint;
 }
 
@@ -209,7 +211,7 @@ TEST(SessionSocket, AuthenticatesAndExchangesFramesOverLoopback) {
   endpoint.kind = EndpointKind::kTcp;
   endpoint.host = "127.0.0.1";
   endpoint.port = port;
-  endpoint.token = "token-1";
+  endpoint.token = kTestCredential;
 
   SocketChannel channel;
   std::string error_text;
@@ -311,7 +313,8 @@ TEST(NativeCall, MarksRequestSentWhenResultIsMalformed) {
     return channel;
   };
   const gda::cli::app::NativeCall call =
-      gda::cli::app::native_call(tcp_endpoint(), "call.start", {}, "instance-1", 100, factory);
+      gda::cli::app::native_call(tcp_endpoint(), "program.run",
+          {{"program", R"({"steps":[{"verb":"get","backend":"godot","ref":{"dimension":"scene","value":"."}}]})"}}, "instance-1", 100, factory);
   EXPECT_FALSE(call.ok);
   EXPECT_TRUE(call.request_sent);
   EXPECT_NE(call.message.find("malformed"), std::string::npos);

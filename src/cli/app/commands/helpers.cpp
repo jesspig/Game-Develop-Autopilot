@@ -43,10 +43,7 @@ int wait_timeout_millis(const spec::OptionsView& options) {
     const int millis = seconds_to_millis(text, 0);
     if (millis > 0) return millis;
   }
-  if (text == "true" || options.option_boolean("callWait")) {
-    return request_timeout_millis(options);
-  }
-  return 0;
+  return text == "0" ? 0 : request_timeout_millis(options);
 }
 
 int auth_timeout_millis(const spec::OptionsView& options) {

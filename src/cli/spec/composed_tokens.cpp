@@ -2,201 +2,151 @@
 
 #include "backends/backend.hpp"
 #include "backends/variant_bridge.hpp"
-
 #include "model/json_parse.hpp"
 #include "spec/global_flags.hpp"
+#include "spec/parse_options.hpp"
 
-namespace gda {
-namespace cli {
-namespace spec {
+namespace gda::cli::spec {
 namespace {
 
-bool is_ref_dimension(const std::string& name) {
-  for (std::size_t i = 0; i < kRefDimensionCount; ++i) {
-    if (name == kRefDimensions[i]) return true;
+const ComposedFlag* find_flag(std::string_view name) {
+  for (const auto& flag : composed_flags) if (flag.name == name) return &flag;
+  return nullptr;
+}
+
+bool result_reference(const model::JsonValue& value) {
+  const auto* name = value.find("$ref");
+  return name && value.size() == 1 && name->is_string() && composition::valid_alias(name->as_string());
+}
+
+bool read_confirm(std::string text, bool& confirm) {
+  for (char& ch : text) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch + ('a' - 'A'));
+  if (composition::contains({"yes", "true", "1", "on"}, text)) confirm = true;
+  else if (composition::contains({"no", "false", "0", "off"}, text)) confirm = false;
+  else return false;
+  return true;
+}
+
+}
+
+bool ComposedFlag::accepts(const composition::Rule& rule) const {
+  switch (role) {
+    case FlagRole::Ref: return rule.accepts_ref(name);
+    case FlagRole::Member: return rule.accepts_member(name);
+    case FlagRole::Value:
+    case FlagRole::Hint: return rule.value_required;
+    case FlagRole::Args: return rule.args != composition::Args::None;
+    default: return true;
   }
-  return false;
 }
 
-bool is_member_flag(const std::string& name) {
-  return name == "property" || name == "method" || name == "signal" ||
-         name == "what" || name == "monitor" || name == "node";
-}
-
-bool is_value_flag(const std::string& name) {
-  return name == "value" || name == "args" || name == "events" || name == "content";
-}
-
-}  // namespace
-
-bool is_composed_option(std::string_view name) {
-  const std::string text(name);
-  if (is_ref_dimension(text)) return true;
-  if (is_member_flag(text)) return true;
-  if (is_value_flag(text)) return true;
-  return text == "backend" || text == "confirm" || text == "type-hint";
-}
+bool is_composed_option(std::string_view name) { return find_flag(name) != nullptr; }
 
 ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
-  ComposedParseResult result;
   InvocationPlan plan;
-  bool verb_seen = false;
-  bool only_positionals = false;
-
+  const composition::Rule* rule = nullptr;
+  std::vector<const ComposedFlag*> seen;
+  std::vector<std::string> globals;
+  bool has_value = false;
+  auto fail = [&](std::string error) {
+    return ComposedParseResult{false, std::move(error), rule ? "run gda help " + std::string(rule->name) : "run gda help", {}};
+  };
   for (std::size_t i = 0; i < argv.size(); ++i) {
-    const std::string& token = argv[i];
-    if (token == "--") { only_positionals = true; continue; }
-    if (only_positionals) { plan.flags.push_back(token); continue; }
-
-    if (!token.empty() && token[0] == '-') {
-      const std::size_t eq = token.find('=');
-      std::string name = eq == std::string::npos ? token : token.substr(0, eq);
-      if (name.size() > 2 && name[0] == '-' && name[1] == '-') name = name.substr(2);
-      if (name == "confirm") {
-        if (eq == std::string::npos) {
-          plan.confirm = true;
-          continue;
-        }
-        std::string lowered = token.substr(eq + 1);
-        for (char &ch : lowered) {
-          if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
-        }
-        if (lowered == "false" || lowered == "0" || lowered == "no" ||
-            lowered == "off") {
-          plan.confirm = false;
-        } else if (lowered == "true" || lowered == "1" || lowered == "yes" ||
-                   lowered == "on" || lowered.empty()) {
-          plan.confirm = true;
-        } else {
-          result.error = "invalid boolean for --confirm: " + lowered;
-          return result;
-        }
-        continue;
-      }
-      const bool composed_option = is_ref_dimension(name) || is_member_flag(name) ||
-                                   is_value_flag(name) || name == "backend" || name == "type-hint";
-      if (!composed_option) {
-        FlagType flag_type;
-        if (global_flag_type("--" + name, flag_type)) {
-          if (eq == std::string::npos && flag_type != FlagType::kBoolean && i + 1 < argv.size() &&
-              (argv[i + 1].empty() || argv[i + 1][0] != '-')) {
-            ++i;
-          }
-          continue;
-        }
-        if (token.size() > 2 && token[0] == '-' && token[1] == '-') {
-          result.error = "unknown option: --" + name;
-          result.suggestion = "run gda --help for the option set";
-          return result;
-        }
-      }
-      std::string text;
-      if (eq != std::string::npos) text = token.substr(eq + 1);
-      else if (i + 1 < argv.size() && (argv[i + 1].empty() || argv[i + 1][0] != '-')) text = argv[++i];
-
-      if (name == "backend") {
-        if (text.empty() || backends::find_backend(text) == nullptr) {
-          result.error = "unknown backend: " + text;
-          result.suggestion = "run gda driver list";
-          return result;
-        }
-        plan.backend = text;
-        continue;
-      }
-      if (name == "type-hint") {
-        if (text.empty()) { result.error = "missing value for --type-hint"; return result; }
-        if (!backends::is_variant_type(text)) {
-          result.error = "unknown variant type: " + text;
-          result.suggestion = "run gda commands for supported type hints";
-          return result;
-        }
-        plan.type_hint = text;
-        continue;
-      }
-      if (name == "args") {
-        std::string error;
-        if (!model::parse_json(text, plan.call_args, error) ||
-            !(plan.call_args.is_array() || plan.call_args.is_object())) {
-          result.error =
-              "invalid JSON for --args: " + (error.empty() ? "expected a JSON array or object" : error);
-          return result;
-        }
-        continue;
-      }
-      if (is_ref_dimension(name)) {
-        if (text.empty()) { result.error = "missing value for --" + name; return result; }
-        plan.ref.dimension = name;
-        plan.ref.value = text;
-        continue;
-      }
-      if (is_member_flag(name)) {
-        if (text.empty()) { result.error = "missing value for --" + name; return result; }
-        plan.member.kind = name;
-        plan.member.name = text;
-        continue;
-      }
-      if (is_value_flag(name)) {
-        std::string error;
-        if (!model::parse_json(text, plan.value, error)) {
-          result.error = "invalid JSON for --" + name + ": " + error;
-          return result;
-        }
-        continue;
-      }
-
-      plan.flags.push_back(token);
+    const auto& token = argv[i];
+    if (token.empty() || token.front() != '-') {
+      if (rule) return fail("unexpected argument: " + token);
+      rule = composition::find_rule(token);
+      if (!rule) return fail("unknown verb: " + token);
+      plan.verb = rule->verb;
       continue;
     }
-
-    if (!verb_seen) {
-      if (!parse_verb(token, plan.verb)) {
-        result.error = "unknown verb: " + token;
-        result.suggestion = "run gda --help for the verb set";
-        return result;
+    const auto eq = token.find('=');
+    const auto key = token.substr(0, eq);
+    const auto* flag = key.rfind("--", 0) == 0 ? find_flag(key.substr(2)) : nullptr;
+    if (!flag) {
+      FlagType type;
+      if (!global_flag_type(key, type)) return fail("unknown option: " + key);
+      globals.push_back(token);
+      if (type != FlagType::kBoolean && eq == std::string::npos) {
+        if (i + 1 == argv.size() || argv[i + 1].rfind("-", 0) == 0) return fail("missing value for " + key);
+        globals.push_back(argv[++i]);
       }
-      verb_seen = true;
       continue;
     }
-    plan.flags.push_back(token);
-  }
-
-  if (!verb_seen) {
-    result.error = "missing verb";
-    result.suggestion = "run gda --help for the verb set";
-    return result;
-  }
-  if (plan.ref.dimension.empty()) {
-    result.error = "missing ref dimension";
-    result.suggestion = "specify --scene, --resource, --class or another ref dimension";
-    return result;
-  }
-  if (plan.verb == Verb::kCall && plan.ref.dimension == "process" &&
-      !plan.call_args.is_null() && !plan.call_args.is_object()) {
-    result.error = "invalid JSON for --args: process tool calls require a JSON object";
-    result.suggestion = "pass a JSON object with the tool's flat arguments";
-    return result;
-  }
-  const std::string effective_backend = plan.backend.empty() ? std::string(backends::kDefaultBackend) : plan.backend;
-  const backends::BackendSpec* backend = backends::find_backend(effective_backend);
-  if (backend == nullptr) { result.error = "unknown backend: " + effective_backend; return result; }
-  if (!backends::supports(*backend, verb_name(plan.verb), plan.ref.dimension)) {
-    result.error = "backend " + effective_backend + " does not support " + verb_name(plan.verb) + " on " + plan.ref.dimension;
-    result.suggestion = "run gda driver describe " + effective_backend;
-    return result;
-  }
-  if (!plan.type_hint.empty() && !plan.value.is_null()) {
+    for (const auto* previous : seen) {
+      if (previous->role == flag->role) return fail("conflicting options: --" + std::string(previous->name) + " and " + key);
+    }
+    seen.push_back(flag);
+    if (flag->role == FlagRole::Confirm) {
+      if (eq == std::string::npos) plan.confirm = true;
+      else if (!read_confirm(token.substr(eq + 1), plan.confirm)) return fail("invalid boolean for --confirm");
+      continue;
+    }
     std::string text;
+    if (eq != std::string::npos) text = token.substr(eq + 1);
+    else if (i + 1 < argv.size() && (argv[i + 1].rfind("-", 0) != 0 || flag->role == FlagRole::Value)) text = argv[++i];
+    if (text.empty()) return fail("missing value for " + key);
     std::string error;
-    if (!backends::json_to_variant_text(plan.value, plan.type_hint, text, error)) {
-      result.error = error;
-      return result;
+    switch (flag->role) {
+      case FlagRole::Backend:
+        if (!backends::find_backend(text)) return fail("unknown backend: " + text);
+        plan.backend = text;
+        break;
+      case FlagRole::Ref:
+        if (key == "--memory" && !composition::valid_alias(text)) return fail("invalid --memory name");
+        plan.ref = {std::string(flag->name), text};
+        break;
+      case FlagRole::Member:
+        if (key == "--what" && !composition::valid_what(text)) return fail("unknown --what category: " + text);
+        plan.member = {std::string(flag->name), text};
+        break;
+      case FlagRole::Alias:
+        if (!composition::valid_alias(text)) return fail("invalid --as name");
+        plan.as = text;
+        break;
+      case FlagRole::Hint:
+        if (!backends::is_variant_type(text)) return fail("unknown variant type: " + text);
+        plan.type_hint = text;
+        break;
+      case FlagRole::Value:
+        if (!model::parse_json(text, plan.value, error)) return fail("invalid JSON for --value: " + error);
+        has_value = true;
+        break;
+      case FlagRole::Args:
+        if (key == "--args-file") return fail("expand --args-file before parsing the plan");
+        if (!model::parse_json(text, plan.call_args, error)) return fail("invalid JSON for --args: " + error);
+        if (!plan.call_args.is_array() && !plan.call_args.is_object()) return fail("--args requires an array or object");
+        break;
+      case FlagRole::Confirm: break;
     }
   }
-  result.ok = true;
-  result.plan = std::move(plan);
-  return result;
+  if (!rule) return fail("missing verb");
+  if (!globals.empty()) {
+    OptionsView options;
+    ParseFailure failure;
+    if (!parse_global_options(globals, options, failure)) return fail(failure.message);
+  }
+  for (const auto* flag : seen) {
+    if (!flag->accepts(*rule)) return fail("unsupported option for " + std::string(rule->name) + ": --" + std::string(flag->name));
+  }
+  if (plan.ref.dimension.empty()) return fail("missing ref dimension");
+  if (!rule->valid_target(plan.ref.dimension, plan.ref.value)) return fail("invalid --" + plan.ref.dimension);
+  if (!rule->valid_member(plan.ref.dimension, plan.member.kind, plan.member.name)) {
+    if (plan.member.kind.empty()) return fail("missing --" + std::string(*rule->members.begin()));
+    return fail("invalid --" + plan.member.kind + " for --" + plan.ref.dimension);
+  }
+  if (rule->value_required && !has_value) return fail("missing --value");
+  if (rule->args_required && plan.call_args.is_null()) return fail("missing --args");
+  if (!plan.call_args.is_null() && !result_reference(plan.call_args)) {
+    if (rule->args == composition::Args::Array && !plan.call_args.is_array()) return fail("--args requires a JSON array");
+    if (!rule->valid_arg_count(plan.ref.dimension, plan.call_args.size())) return fail("too many --args for --" + plan.ref.dimension);
+    if (rule->args == composition::Args::Object && !plan.call_args.is_object()) return fail("--args requires a JSON object");
+  }
+  if (!plan.type_hint.empty() && !result_reference(plan.value)) {
+    std::string text, error;
+    if (!backends::json_to_variant_text(plan.value, plan.type_hint, text, error)) return fail(error);
+  }
+  return {true, {}, {}, std::move(plan)};
 }
 
-}  // namespace spec
-}  // namespace cli
-}  // namespace gda
+}

@@ -1,5 +1,6 @@
 #include "services/gcp/request.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -63,26 +64,16 @@ std::string build_request_frame(std::string_view method, const std::vector<Reque
   frame += ",\"method\":";
   frame += quote(method);
   frame += ",\"params\":[";
-  std::vector<RequestParam> sorted = params;
-  for (std::size_t outer = 0; outer < sorted.size(); ++outer) {
-    for (std::size_t inner = outer + 1; inner < sorted.size(); ++inner) {
-      if (sorted[inner].key < sorted[outer].key) {
-        const RequestParam swap = sorted[outer];
-        sorted[outer] = sorted[inner];
-        sorted[inner] = swap;
-      }
-    }
-  }
+  std::vector<const RequestParam*> sorted;
+  sorted.reserve(params.size());
+  for (const auto& param : params) sorted.push_back(&param);
+  std::sort(sorted.begin(), sorted.end(), [](const auto* a, const auto* b) { return a->key < b->key; });
   for (std::size_t index = 0; index < sorted.size(); ++index) {
     if (index > 0) frame.push_back(',');
     frame += "{\"key\":";
-    frame += quote(sorted[index].key);
+    json::append_string(frame, sorted[index]->key);
     frame += ",\"value\":";
-    frame += quote(sorted[index].value);
-    if (!sorted[index].typed_value.empty()) {
-      frame += ",\"typed_value\":";
-      frame += sorted[index].typed_value;
-    }
+    json::append_string(frame, sorted[index]->value);
     frame += "}";
   }
   frame += "],\"trace\":{\"traceparent\":";

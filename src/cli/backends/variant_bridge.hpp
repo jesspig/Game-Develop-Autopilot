@@ -19,7 +19,7 @@ const char* const kVariantTypeNames[] = {
   "PackedFloat64Array", "PackedStringArray", "PackedVector2Array",
   "PackedVector3Array", "PackedColorArray", "PackedVector4Array"
 };
-constexpr std::size_t kVariantTypeCount = 38;
+constexpr std::size_t kVariantTypeCount = sizeof(kVariantTypeNames) / sizeof(*kVariantTypeNames);
 
 bool is_variant_type(const std::string& type_hint);
 bool json_to_variant_text(const model::JsonValue& value, const std::string& type_hint,

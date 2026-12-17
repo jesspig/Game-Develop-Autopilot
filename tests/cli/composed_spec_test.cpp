@@ -1,37 +1,86 @@
 #include <gtest/gtest.h>
 
-#include <string>
-
-#include "spec/invocation_plan.hpp"
+#include "app/composed_manifest.hpp"
+#include "spec/composed_tokens.hpp"
 
 namespace {
-using gda::cli::spec::InvocationPlan;
-using gda::cli::spec::Verb;
-}  // namespace
 
-TEST(ComposedSpec, VerbSetIsFrozen) {
-  ASSERT_EQ(gda::cli::spec::kVerbCount, 11u);
-  const char* const expected[11] = {"get", "set", "list", "call", "signal", "tree",
-                                    "resource", "file", "exec", "txn", "watch"};
-  for (std::size_t i = 0; i < 11; ++i) EXPECT_EQ(std::string(gda::cli::spec::kVerbNames[i]), expected[i]);
+using namespace gda::cli;
+
+TEST(ComposedSpec, ManifestHelpAndGrammarAgree) {
+  const auto manifest = app::composed_manifest();
+  ASSERT_NE(manifest.find("capabilities"), nullptr);
+  ASSERT_NE(manifest.find("contract"), nullptr);
+  const auto* locals = manifest.find("contract")->find("local_flags");
+  ASSERT_NE(locals, nullptr);
+  EXPECT_EQ(manifest.dump_compact().find("--process"), std::string::npos);
+  for (const auto& rule : gda::composition::rules) {
+    const std::string name(rule.name);
+    SCOPED_TRACE(name);
+    EXPECT_EQ(spec::verb_name(rule.verb), name);
+    const auto* info = manifest.find("capabilities")->find(name);
+    ASSERT_NE(info, nullptr);
+    ASSERT_NE(locals->find(name), nullptr);
+    model::JsonValue help;
+    std::string error;
+    ASSERT_TRUE(app::composed_help({"help", name}, help, error)) << error;
+    ASSERT_NE(help.find("flags"), nullptr);
+    EXPECT_EQ(help.find("flags")->dump_compact(), locals->find(name)->dump_compact());
+    EXPECT_EQ(info->find("ref_dimensions")->dump_compact(), help.find("ref_dimensions")->dump_compact());
+    EXPECT_EQ(info->find("confirm")->as_boolean(), spec::is_high_risk_verb(rule.verb));
+    for (const auto& flag : locals->find(name)->items()) {
+      const auto& key = flag.as_string();
+      EXPECT_TRUE(spec::is_composed_option(key.substr(2)));
+      ASSERT_TRUE(app::composed_help({"help", name, key}, help, error)) << error;
+      ASSERT_NE(help.find("description"), nullptr);
+      EXPECT_FALSE(help.find("description")->as_string().empty());
+    }
+  }
 }
 
-TEST(ComposedSpec, RefDimensionsAreFrozen) {
-  ASSERT_EQ(gda::cli::spec::kRefDimensionCount, 12u);
-  EXPECT_EQ(std::string(gda::cli::spec::kRefDimensions[0]), "scene");
-  EXPECT_EQ(std::string(gda::cli::spec::kRefDimensions[11]), "process");
+TEST(ComposedSpec, DescribesBridgeLocators) {
+  model::JsonValue help;
+  std::string error;
+  ASSERT_TRUE(app::composed_help({"help", "get", "--managed"}, help, error));
+  EXPECT_TRUE(help.find("confirm")->as_boolean());
+  EXPECT_TRUE(help.find("member_required")->as_boolean());
+  ASSERT_TRUE(app::composed_help({"help", "list", "--managed"}, help, error));
+  EXPECT_EQ(help.find("what")->dump_compact(), R"(["properties","methods","signals"])");
+  EXPECT_FALSE(app::composed_help({"help", "signal", "--managed"}, help, error));
+  ASSERT_TRUE(app::composed_help({"help", "exec", "--runtime"}, help, error));
+  EXPECT_EQ(help.find("target")->as_string(), "session_id");
+  EXPECT_TRUE(help.find("confirm")->as_boolean());
+  ASSERT_NE(help.find("result"), nullptr);
+  for (auto op : {"session", "log", "breakpoints", "request_id"}) {
+    EXPECT_NE(help.find("result")->as_string().find(op), std::string::npos);
+  }
+  ASSERT_TRUE(app::composed_help({"help", "get", "--runtime"}, help, error));
+  EXPECT_EQ(help.find("target")->as_string(), "request_id");
+  EXPECT_FALSE(help.find("confirm")->as_boolean());
+  EXPECT_FALSE(app::composed_help({"help", "list", "--runtime"}, help, error));
 }
 
-TEST(ComposedSpec, PlanIsBackendNeutral) {
-  InvocationPlan plan;
-  plan.backend = "godot";
-  plan.verb = Verb::kGet;
-  plan.ref.dimension = "scene";
-  plan.ref.value = "Level/Player";
-  plan.member.kind = "property";
-  plan.member.name = "position";
-  EXPECT_EQ(plan.backend, "godot");
-  EXPECT_EQ(plan.ref.dimension, "scene");
-  EXPECT_EQ(plan.member.name, "position");
-  EXPECT_TRUE(plan.value.is_null());
+TEST(ComposedSpec, NarrowsHelpByFlagAndVerb) {
+  model::JsonValue help;
+  std::string error;
+  ASSERT_TRUE(app::composed_help({}, help, error));
+  EXPECT_NE(help.find("commands"), nullptr);
+  EXPECT_EQ(help.find("capabilities"), nullptr);
+  ASSERT_TRUE(app::composed_help({"help", "--class"}, help, error));
+  ASSERT_NE(help.find("verbs"), nullptr);
+  EXPECT_EQ(help.find("verbs")->dump_compact(), R"(["list","create"])");
+  ASSERT_TRUE(app::composed_help({"help", "get", "--resource"}, help, error));
+  ASSERT_NE(help.find("confirm"), nullptr);
+  EXPECT_TRUE(help.find("confirm")->as_boolean());
+  ASSERT_TRUE(app::composed_help({"help", "create", "--args", "--pretty"}, help, error));
+  EXPECT_EQ(help.find("args")->as_string(), "object");
+  EXPECT_NE(help.find("args_help")->as_string().find("parent"), std::string::npos);
+  ASSERT_TRUE(app::composed_help({"call", "--help"}, help, error));
+  EXPECT_EQ(help.find("args")->as_string(), "array");
+  EXPECT_FALSE(app::composed_help({"help", "get", "--method"}, help, error));
+  EXPECT_FALSE(app::composed_help({"help", "--unknown"}, help, error));
+  EXPECT_FALSE(app::composed_help({"help", "unknown"}, help, error));
+  EXPECT_FALSE(app::composed_help({"help", "get", "--scene", "--group"}, help, error));
+}
+
 }

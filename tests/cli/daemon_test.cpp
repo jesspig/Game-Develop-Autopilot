@@ -93,7 +93,7 @@ class DaemonTest : public testing::Test {
         const auto header = receive(peer);
         ASSERT_EQ(header.substr(0, 2), "F ");
         const auto request = receive(peer, std::stoul(header.substr(2)));
-        ASSERT_NE(request.find("call.start"), std::string::npos);
+        ASSERT_NE(request.find("program.run"), std::string::npos);
         ++forwarded;
         if (mode == "reply" || mode == "slow") {
           if (mode == "slow") sleep_millis(1200);
@@ -110,13 +110,14 @@ class DaemonTest : public testing::Test {
         EXPECT_NE(direct_frame(peer).find("auth"), std::string::npos);
         EXPECT_TRUE(net_ok(net_send_all(peer, encode_frame(R"({"kind":"auth_response","status":"ok"})"))));
         const auto request = direct_frame(peer);
-        EXPECT_NE(request.find("call.start"), std::string::npos);
+        EXPECT_NE(request.find("program.run"), std::string::npos);
         ++direct_requests;
         EXPECT_TRUE(net_ok(net_send_all(peer, encode_frame(reply(request)))));
         net_close(peer);
       }
     });
-    const auto call = gda::cli::app::native_call(direct, "call.start", {}, info.instance_id,
+    const auto call = gda::cli::app::native_call(direct, "program.run",
+          {{"program", R"({"steps":[{"verb":"get","backend":"godot","ref":{"dimension":"scene","value":"."}}]})"}}, info.instance_id,
                                                   mode == "timeout" ? 100 : 2000);
     server.join();
     net_close(plugin);

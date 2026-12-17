@@ -15,12 +15,13 @@ namespace gda {
 namespace cli {
 namespace app {
 
-struct ApiInvocation {
-  std::string tool;
-  model::JsonValue args;
-};
+struct Program {
+  std::string steps;
+  std::size_t count = 0;
+  std::string command;
 
-ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan);
+  int append(const CommandContext& context, const spec::InvocationPlan& plan);
+};
 
 struct PendingTask {
   std::string task_id;
@@ -49,7 +50,9 @@ bool task_poll_outcome(const model::JsonValue& poll_result, std::string& state,
 TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budget_millis,
                                   std::int64_t interval_millis);
 
-int execute_composed(const CommandContext& context, const spec::InvocationPlan& plan,
+int query_task(const CommandContext& context, const std::string& id);
+
+int execute_composed(const CommandContext& context, Program program,
                       const ChannelFactory& factory = ChannelFactory());
 
 }  // namespace app
