@@ -1,11 +1,6 @@
 #include "plugin_config.hpp"
 
 #include <exception>
-#include <filesystem>
-#include <fstream>
-#include <mutex>
-#include <set>
-#include <sstream>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -15,7 +10,6 @@
 
 #include "util/json_value.hpp"
 
-#include "core/storage/legacy_store.hpp"
 #include "core/path_util.hpp"
 #include "core/storage/storage_paths.hpp"
 #include "core/observability/log_system.hpp"
@@ -69,57 +63,16 @@ ConfigReadStatus read_config_object(const std::string &path,
   return ConfigReadStatus::kParseFailed;
 }
 
-std::string read_config_text(const std::string &path) {
-  godot::Ref<godot::FileAccess> file =
-      godot::FileAccess::open(godot::String::utf8(path.c_str()),
-                              godot::FileAccess::READ);
-  if (file.is_null()) {
-    return std::string();
-  }
-  godot::String content = file->get_as_text();
-  file->close();
-  return std::string(content.utf8().get_data());
-}
-
-void note_legacy_config_source(const char *key) {
-  static std::mutex mutex;
-  static std::set<std::string> reported;
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!reported.insert(key).second) {
-      return;
-    }
-  }
-  LogSystem::instance().log_detailed(
-      LogLevel::Info, LogCategory::System,
-      "Plugin config value read from legacy path",
-      std::string("key=") + key +
-          " path=" + LegacyStore::legacy_config_path() +
-          " note=save the value in the new location to stop reading the "
-          "legacy path");
-}
-
-bool find_config_value_with_legacy(const std::string &primary_path,
-                                   const char *key, game_develop_autopilot::util::JsonValue &out,
-                                   bool &from_legacy) {
-  from_legacy = false;
-  const std::string legacy_path = LegacyStore::legacy_config_path();
-  const std::string primary_text = read_config_text(primary_path);
-  const std::string legacy_text = read_config_text(legacy_path);
+util::JsonValue read_config_value(const std::string &path, const char *key) {
+  util::JsonValue::Object doc;
   std::string error;
-  const bool found = LegacyStore::select_config_value(
-      primary_text, legacy_text, key, out, from_legacy, error);
-  if (!error.empty()) {
+  if (read_config_object(path, doc, error) == ConfigReadStatus::kParseFailed) {
     LogSystem::instance().log_detailed(
         LogLevel::Error, LogCategory::System, "Plugin config read failed",
-        std::string("key=") + key + " path=" + primary_path +
-            " legacy_path=" + legacy_path + " reason=" + error);
+        std::string("key=") + key + " path=" + path + " reason=" + error);
   }
-  if (!found || !from_legacy) {
-    return found;
-  }
-  note_legacy_config_source(key);
-  return true;
+  const auto it = doc.find(key);
+  return it == doc.end() ? util::JsonValue() : std::move(it->second);
 }
 
 bool write_config_value(const std::string &path, const char *key,
@@ -171,13 +124,8 @@ int PluginConfig::load_port() {
         "Plugin config path unavailable for port lookup");
     return -1;
   }
-  game_develop_autopilot::util::JsonValue value;
-  bool from_legacy = false;
-  if (!find_config_value_with_legacy(path, kPortKey, value, from_legacy) ||
-      !value.IsInt()) {
-    return -1;
-  }
-  return static_cast<int>(value.GetInt());
+  auto value = read_config_value(path, kPortKey);
+  return value.IsInt() ? static_cast<int>(value.GetInt()) : -1;
 }
 
 bool PluginConfig::save_port(int port) {
@@ -193,13 +141,8 @@ bool PluginConfig::load_show_time() {
         "Plugin config path unavailable for show_time lookup");
     return true;
   }
-  game_develop_autopilot::util::JsonValue value;
-  bool from_legacy = false;
-  if (!find_config_value_with_legacy(path, kShowTimeKey, value, from_legacy) ||
-      !value.IsBool()) {
-    return true;
-  }
-  return value.GetBool();
+  auto value = read_config_value(path, kShowTimeKey);
+  return !value.IsBool() || value.GetBool();
 }
 
 bool PluginConfig::save_show_time(bool show) {
@@ -215,14 +158,8 @@ bool PluginConfig::load_desensitize() {
         "Plugin config path unavailable for desensitize lookup");
     return true;
   }
-  game_develop_autopilot::util::JsonValue value;
-  bool from_legacy = false;
-  if (!find_config_value_with_legacy(path, kDesensitizeKey, value,
-                                     from_legacy) ||
-      !value.IsBool()) {
-    return true;
-  }
-  return value.GetBool();
+  auto value = read_config_value(path, kDesensitizeKey);
+  return !value.IsBool() || value.GetBool();
 }
 
 bool PluginConfig::save_desensitize(bool value) {
