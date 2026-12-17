@@ -342,59 +342,6 @@ function parseParamCounts(text: string): Map<string, number> {
   return counts;
 }
 
-type AliasMapping = { name: string; canonical: string; action: string };
-
-function aliasActionOf(text: string): string {
-  const helper = text.match(/_with_action\([^,]+,\s*"([^"]+)"\)/);
-  if (helper) return helper[1];
-  const assignment = text.match(/\["action"\]\s*=\s*util::JsonValue\("([^"]+)"\)/);
-  return assignment ? assignment[1] : "";
-}
-
-function parseAliasMappings(text: string): AliasMapping[] {
-  const mappings: AliasMapping[] = [];
-  let searchFrom = 0;
-  while (true) {
-    const index = text.indexOf("ToolAlias{", searchFrom);
-    if (index < 0) break;
-    const open = index + "ToolAlias".length;
-    const end = findBlockEnd(text, open);
-    const fields = splitTopLevel(text.slice(open + 1, end));
-    if (fields.length >= 2) {
-      const names = parseStringLiterals(fields[0]);
-      const canonicals = parseStringLiterals(fields[1]);
-      if (names.length === 0 || canonicals.length === 0) {
-        throw new Error(`ToolAlias at offset ${index} has no string name/canonical`);
-      }
-      mappings.push({
-        name: names[0],
-        canonical: canonicals[0],
-        action: fields.length >= 3 ? aliasActionOf(fields[2]) : "",
-      });
-    }
-    searchFrom = end + 1;
-  }
-  for (const match of text.matchAll(
-    /[A-Za-z_]\w*_alias\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"(?:\s*,\s*"([^"]+)")?/g,
-  )) {
-    mappings.push({
-      name: match[1],
-      canonical: match[2],
-      action: match[3] ?? "",
-    });
-  }
-  for (const match of text.matchAll(
-    /physics_query_alias\s*\(\s*"([^"]+)"\s*,\s*[23]\s*,\s*"([^"]+)"/g,
-  )) {
-    mappings.push({
-      name: match[1],
-      canonical: "physics_query",
-      action: match[2],
-    });
-  }
-  return mappings;
-}
-
 function extractCallArgument(text: string, open: number): { arg: string; end: number } {
   const backslash = String.fromCharCode(92);
   let depth = 0;
@@ -431,7 +378,7 @@ function deriveFlags(sideEffect: string, explicitFlags: string[]): string[] {
 
 function parseBuilderArgs(text: string, start: number, end: number): BuilderArgs {
   const args: BuilderArgs = {};
-  const methods = ["name", "desc", "category", "tags", "side_effect", "flags", "params", "handler", "raw_schema", "aliases", "examples", "risk"];
+  const methods = ["name", "desc", "category", "tags", "side_effect", "flags", "params", "handler", "raw_schema", "examples", "risk"];
   const chain = text.slice(start, end);
   for (const method of methods) {
     const match = new RegExp("\\." + method + "\\(").exec(chain);
@@ -640,7 +587,6 @@ function buildAudit() {
 
   const domainTools: ToolRecord[] = [];
   const domainOrder: string[] = [];
-  const aliasMappings: AliasMapping[] = [];
   for (const dir of dirs) {
     const file = path.join(DOMAINS_DIR, dir, `${dir}_tools.hpp`);
     const source = relativeToRoot(file);
@@ -649,19 +595,12 @@ function buildAudit() {
     const records = parseToolSpecs(text, source, DOMAIN_LABELS[dir], paramCounts);
     domainOrder.push(DOMAIN_LABELS[dir]);
     domainTools.push(...records);
-    aliasMappings.push(...parseAliasMappings(text));
   }
 
   const registerText = fs.readFileSync(REGISTER_ALL, "utf8");
-  aliasMappings.push(...parseAliasMappings(registerText));
   const { meta, system } = parseSystemSpecs(registerText);
   const allTools = [...domainTools, ...system, ...meta];
   const names = allTools.map((tool) => tool.name);
-  const toolNameSet = new Set(names);
-  const uniqueAliasMappings = [
-    ...new Map(aliasMappings.map((mapping) => [mapping.name, mapping])).values(),
-  ].filter((mapping) => !toolNameSet.has(mapping.name));
-  const aliasNames = uniqueAliasMappings.map((mapping) => mapping.name);
   const duplicateNames = names.filter((name, index) => names.indexOf(name) !== index);
   if (duplicateNames.length > 0) {
     throw new Error(`duplicate tool names: ${[...new Set(duplicateNames)].join(", ")}`);
@@ -682,13 +621,6 @@ function buildAudit() {
   const systemWithParams = system.filter(schemaCount).length;
   const metaWithParams = meta.filter((tool) => META_TOOLS_WITH_PARAMS.has(tool.name)).length;
   const schemaNonEmpty = domainWithParams + systemWithParams + metaWithParams;
-  const duplicateAliases = aliasNames.filter(
-    (name, index) => aliasNames.indexOf(name) !== index,
-  );
-  if (duplicateAliases.length > 0) {
-    throw new Error(`duplicate aliases: ${[...new Set(duplicateAliases)].join(", ")}`);
-  }
-
   const sideEffectReview = domainTools.filter(
     (tool) =>
       tool.side_effect === "None" &&
@@ -715,11 +647,6 @@ function buildAudit() {
     domain_by_category: countValues(domainTools.map((tool) => tool.category)),
     by_side_effect: countValues(allTools.map((tool) => tool.side_effect)),
     domain_by_side_effect: countValues(domainTools.map((tool) => tool.side_effect)),
-    alias_count: aliasNames.length,
-    alias_names: [...aliasNames].sort(),
-    alias_mappings: [...uniqueAliasMappings].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    ),
     schema_non_empty: schemaNonEmpty,
     schema_empty: allTools.length - schemaNonEmpty,
     tool_names: names,
@@ -751,7 +678,6 @@ function buildReport(audit: ReturnType<typeof buildAudit>) {
       system: audit.system_total,
       domain_count: audit.domain_count,
     },
-    alias_count: audit.alias_count,
     parameter_schema: {
       non_empty: audit.schema_non_empty,
       empty: audit.schema_empty,
@@ -796,7 +722,6 @@ function renderReportText(report: ReturnType<typeof buildReport>): string {
       ["meta_total", catalog.meta],
       ["system_total", catalog.system],
       ["domain_count", catalog.domain_count],
-      ["alias_count", report.alias_count],
       ["schema_non_empty", schema.non_empty],
       ["schema_empty", schema.empty],
     ]),
@@ -830,7 +755,7 @@ function printSummary(audit: ReturnType<typeof buildAudit>): void {
     `[AUDIT] catalog=${audit.catalog_total} domain=${audit.domain_total} meta=${audit.meta_total} system=${audit.system_total}`,
   );
   console.log(
-    `[AUDIT] domains=${audit.domain_count} aliases=${audit.alias_count} schema_non_empty=${audit.schema_non_empty} schema_empty=${audit.schema_empty}`,
+    `[AUDIT] domains=${audit.domain_count} schema_non_empty=${audit.schema_non_empty} schema_empty=${audit.schema_empty}`,
   );
   console.log(`[AUDIT] baseline=${relativeToRoot(BASELINE_PATH)}`);
 }

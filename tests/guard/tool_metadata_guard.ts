@@ -5,7 +5,6 @@ import { ROOT, relOf, walkFiles } from "./guard_support";
 
 const DOMAINS_DIR = path.join(ROOT, "src", "tools", "domains");
 const REGISTER_ALL = path.join(ROOT, "src", "tools", "base", "register_all.cpp");
-const LIFECYCLE = path.join(ROOT, "src", "tools", "base", "tool_lifecycle.hpp");
 const BASELINE = path.join(ROOT, "tests", "data", "tool_catalog_baseline.json");
 const DERIVED_FLAGS = ["kMutating", "kUndoable"];
 
@@ -24,10 +23,6 @@ function specText(text: string, label: string): string[] {
       const line = text.slice(0, match.index).split("\n").length;
       problems.push(label + ":" + line + ": flags 不得显式声明派生位 kMutating/kUndoable");
     }
-  }
-  for (const match of text.matchAll(/(?:deprecated_since|removal_version)\s*=\s*"[^"]+"/g)) {
-    const line = text.slice(0, match.index).split("\n").length;
-    problems.push(label + ":" + line + ": 别名退役不得写死版本字面量");
   }
   return problems;
 }
@@ -58,9 +53,8 @@ function selfTest(): number {
   const good = "ToolSpec::builder().name(\"x\").side_effect(SideEffect::None).flags(tool_flags::kMeta).build()";
   const badPositional = "ToolSpec spec{\"x\", \"d\", \"C\", {}}";
   const badFlags = "ToolSpec::builder().side_effect(SideEffect::None).flags(tool_flags::kMutating).build()";
-  const badVersion = "alias.removal_version = \"9.9.9\"";
   if (specText(good, "self").length !== 0 || specText(badPositional, "self").length !== 1 ||
-      specText(badFlags, "self").length !== 1 || specText(badVersion, "self").length !== 1) {
+      specText(badFlags, "self").length !== 1) {
     console.error("tool-metadata-guard self-test FAIL: 判据未按预期触发");
     return 1;
   }
@@ -71,17 +65,6 @@ function selfTest(): number {
 function main(): number {
   if (process.argv.slice(2).includes("--self-test")) return selfTest();
   const problems: string[] = [];
-  if (!fs.existsSync(LIFECYCLE)) {
-    problems.push("tool_lifecycle.hpp 缺失");
-  } else {
-    const lifecycle = fs.readFileSync(LIFECYCLE, "utf8");
-    if (!lifecycle.includes("kDeprecatedSince") || !lifecycle.includes("kRemovalVersion")) {
-      problems.push("tool_lifecycle.hpp 缺少集中版本常量");
-    }
-    if (/k(?:DeprecatedSince|RemovalVersion)\s*=\s*"[^"]+"/.test(lifecycle)) {
-      problems.push("tool_lifecycle.hpp 不得设置版本化退役承诺");
-    }
-  }
   if (!fs.existsSync(DOMAINS_DIR)) {
     problems.push("src/tools/domains 缺失");
   } else {

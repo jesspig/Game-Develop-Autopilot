@@ -8,7 +8,6 @@
 
 #include "tools/domains/property/property_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace property_tools {
@@ -25,7 +24,7 @@ const std::vector<ParamSpec> kPropertySetParams = {
     {"property", "string", "Single property name to set, dot-separated paths allowed (e.g. 'position', 'material.albedo_color'). Mutually exclusive with 'properties'; required in single form", false},
     {"value", "json", "Single property value. Resource references use two forms: {\"path\": \"res://xxx.tres\"} or {\"resource\": \"memory://name\"} (memory rejected on nodes). Dictionary properties take a JSON object; SpriteFrames 'animations' accepts an array or an object mapping names to {frames, speed, loop}. Required in single form", false},
     {"properties", "object", "Batch map of property names to values applied in one call (e.g. {\"position\": {\"x\": 1, \"y\": 2}, \"visible\": false}). Object-typed entries run first, then the rest, mirroring create_scene_node; mutually exclusive with property/value; max 32 entries", false},
-    {"atomic", "boolean", "Batch form only: when true (default for the batch alias) the batch is all-or-nothing; when false best-effort partial success is returned with applied_properties plus failed entries", false},
+    {"atomic", "boolean", "Batch form only: when true the batch is all-or-nothing; when false best-effort partial success is returned with applied_properties plus failed entries", false},
     {"type_hint", "string", "Variant type hint for single form only (e.g. Vector2, Color, int, float). Omit to infer from metadata; must not be used with 'properties'", false},
 };
 
@@ -58,41 +57,6 @@ const std::vector<ParamSpec> kSignalDisconnectParams = {
     {"method", "string", "Method name of the connected callable (string, e.g. 'set_health')", true},
 };
 
-inline game_develop_autopilot::util::JsonValue set_properties_batch_args(
-    const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  const game_develop_autopilot::util::JsonValue *properties = args.Find("properties");
-  if (path != nullptr) out["path"] = *path;
-  if (properties != nullptr) out["properties"] = *properties;
-  const game_develop_autopilot::util::JsonValue *atomic = args.Find("atomic");
-  out["atomic"] = atomic != nullptr ? *atomic : game_develop_autopilot::util::JsonValue(true);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue validate_set_properties_batch(
-    const game_develop_autopilot::util::JsonValue &args) {
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  const game_develop_autopilot::util::JsonValue *properties = args.Find("properties");
-  const game_develop_autopilot::util::JsonValue *atomic = args.Find("atomic");
-  if (path == nullptr || !path->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
-    return error;
-  }
-  if (properties == nullptr || !properties->IsObject()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: properties");
-    return error;
-  }
-  if (atomic != nullptr && !atomic->IsBool()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("invalid parameter: atomic must be a boolean");
-    return error;
-  }
-  return game_develop_autopilot::util::JsonValue();
-}
-
 } // namespace
 
 inline ToolSpec make_set_node_transform_spec();
@@ -110,7 +74,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kPropertyGetParams)
       .handler(property_ops::handle_get)
       .build()));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("property_set")
       .desc("Set properties on a scene node. Color values must be objects {r, g, b, a} with 0-1 components (a optional), e.g. {\"r\":1.0,\"g\":0.5,\"b\":0.5,\"a\":1.0}, not [r,g,b,a] arrays. Single form requires 'path', 'property' and 'value'; batch form passes 'properties' as an object map instead (mutually exclusive, max 32, object-typed entries first then the rest, mirroring create_scene_node). Batch form accepts optional 'atomic' to select all-or-nothing rollback versus best-effort partial success. Property names accept dot paths (a.b.c) into sub-resources with full-path errors and candidates. Omit 'type_hint' to infer the Variant type from metadata (single form only). Resource values resolve via {\"path\": \"res://...\"}; object-typed properties accept inline {\"type\": \"RectangleShape2D\", \"properties\": {...}} (nesting limit 4, echoed in 'inline_resources'). Dictionary properties take JSON objects; SpriteFrames 'animations' accepts an engine array or a dict mapping names to {frames, speed, loop} assembled into the engine array form. memory:// rejected on nodes. Returns 'ok' with undo info and editor undo registration (undoable:false for object values). Script global-class typed arrays validate each element by script identity and build script-typed arrays (failures carry 'element_script_loaded'). Properties starting with 'metadata/' address node metadata: keys must be non-empty without spaces, :, (), [], / or .., values are stored directly from JSON without type checks via set_meta with editor undo (set_meta/remove_meta) and echo 'meta_old'/'meta_new'.")
       .category("Properties")
@@ -119,13 +83,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .flags(tool_flags::kNone | tool_flags::kSceneTarget)
       .params(kPropertySetParams)
       .handler(property_ops::handle_set)
-      .build(),
-      {
-          ToolAlias{
-              "set_properties_batch", "property_set",
-              set_properties_batch_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              validate_set_properties_batch},
-      })));
+      .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("property_get_list")
       .desc("List every property of a scene node with its metadata. Requires 'path'; returns an array of entries with name, type (Variant type name and id), hint (property hint name), hint_string, usage flags and class_name. Use it to discover valid property names and enum ordering before property_get or property_set.")

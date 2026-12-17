@@ -13,7 +13,7 @@ resource: docs/wiki/tool_surface_baseline.md
 
 ## 基线数据文件
 
-基线数据文件为 `tool_catalog_baseline.json`，字段含 `catalog_total`、`domain_total`、`meta_total`、`system_total`、`domain_count`、`by_domain`、`by_category`、`by_side_effect`、`alias_count`、`schema_non_empty`、`schema_empty`、`tools` 等；`schema` 字段恒为 1。
+基线数据文件为 `tool_catalog_baseline.json`，字段含 `catalog_total`、`domain_total`、`meta_total`、`system_total`、`domain_count`、`by_domain`、`by_category`、`by_side_effect`、`schema_non_empty`、`schema_empty`、`tools` 等；`schema` 字段恒为 1。
 
 ## 总数构成
 

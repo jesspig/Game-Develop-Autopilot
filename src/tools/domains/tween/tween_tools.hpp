@@ -8,7 +8,6 @@
 
 #include "tools/domains/tween/tween_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace tween_tools {
@@ -62,34 +61,6 @@ const std::vector<ParamSpec> kTweenEditorPropertyParams = {
     {"loops", "integer", "Loop count, an integer >= 0 (0 means infinite loop; default 1)", false},
 };
 
-inline game_develop_autopilot::util::JsonValue tween_alias_action(const game_develop_autopilot::util::JsonValue &args,
-                                         const char *action) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    out = args;
-  }
-  out["action"] = game_develop_autopilot::util::JsonValue(action);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue tween_alias_rename(const game_develop_autopilot::util::JsonValue &args,
-                                         const char *from, const char *to,
-                                         const char *action) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    out = args;
-  }
-  auto *value = args.Find(from);
-  if (value != nullptr) {
-    out[to] = *value;
-  }
-  if (out.IsObject()) {
-    out.GetObject().erase(from);
-  }
-  out["action"] = game_develop_autopilot::util::JsonValue(action);
-  return out;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -108,19 +79,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(tween_ops::handle_game_tween_bundle)
       .raw_schema(schema::build_action_schema(kGameTweenActions, kGameTweenParams,
                                   "Tween action: create|control|callback|method|interval"))
-      .aliases({
-          ToolAlias{"create_game_tween", "game_tween",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return tween_alias_action(args, "create");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"control_game_tween", "game_tween",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return tween_alias_rename(args, "action", "tween_action",
-                                               "control");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"create\",\"node_path\":\"/root/Main/Player\",\"property\":\"position\",\"target_value\":{\"x\":10,\"y\":20},\"duration\":1.0}",
        "{\"action\":\"callback\",\"node_path\":\"/root/Main/Player\",\"callback_method\":\"queue_free\"}",
        "{\"action\":\"interval\",\"duration\":0.5,\"parallel\":true}",
@@ -149,7 +107,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kTweenEditorPropertyActions, kTweenEditorPropertyParams,
           "Preview step: property|callback|method|interval"))
-      .aliases({})
       .examples({"{\"action\":\"property\",\"path\":\"Player/Sprite2D\",\"property\":\"position\",\"target_value\":{\"x\":10,\"y\":20},\"duration\":1.0}",
        "{\"action\":\"callback\",\"path\":\"Player\",\"callback_method\":\"queue_free\"}",
        "{\"action\":\"interval\",\"path\":\"Player\",\"duration\":0.5,\"parallel\":true}"})

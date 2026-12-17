@@ -204,19 +204,11 @@ TEST_F(SearchQualityTest, StandardQueriesHitTopTen) {
   std::size_t unresolved_expected = 0;
 
   for (const SearchQueryEntry &query : queries) {
-    std::vector<std::string> accepted;
-    accepted.reserve(query.expect_any.size());
-    for (const std::string &expected : query.expect_any) {
-      const std::optional<game_develop_autopilot::ToolInfo> resolved =
-          catalog.get_tool(expected);
-      if (resolved.has_value()) {
-        accepted.push_back(resolved->name);
-      } else {
-        accepted.push_back(expected);
+    const auto &accepted = query.expect_any;
+    for (const auto &name : accepted) {
+      if (!catalog.get_tool(name)) {
         ++unresolved_expected;
-        EXPECT_TRUE(resolved.has_value())
-            << "query id=" << query.id << " expect_any entry is neither a tool "
-            << "nor an alias: " << expected;
+        ADD_FAILURE() << "query id=" << query.id << " unknown tool: " << name;
       }
     }
 
@@ -241,12 +233,10 @@ TEST_F(SearchQualityTest, StandardQueriesHitTopTen) {
     }
     std::cout << "[search-quality] id=" << query.id << " rank=" << best_rank
               << " hit=" << best_name
-              << " expected_raw=" << join_names(query.expect_any)
               << " expected=" << join_names(accepted)
               << " top10=" << join_results(results) << "\n";
     EXPECT_GT(best_rank, 0)
         << "query id=" << query.id << " text=\"" << query.text
-        << "\" expected_raw=" << join_names(query.expect_any)
         << " expected=" << join_names(accepted)
         << " top10=" << join_results(results);
   }

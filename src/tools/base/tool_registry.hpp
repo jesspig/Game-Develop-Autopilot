@@ -40,19 +40,12 @@ public:
     if (find_instantiated_locked(name) != nullptr) {
       throw std::invalid_argument("duplicate tool name: " + name);
     }
-    aliases_.erase(name);
-    auto *spec_tool = dynamic_cast<SpecTool *>(tool.get());
     if ((tool->tool_flags() & tool_flags::kMeta) != 0) {
       meta_[name] = std::shared_ptr<ToolBase>(std::move(tool));
       meta_size_.fetch_add(1, std::memory_order_relaxed);
     } else {
       tools_[name] = std::shared_ptr<ToolBase>(std::move(tool));
       size_.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (spec_tool != nullptr) {
-      for (const ToolAlias &alias : spec_tool->spec().aliases) {
-        register_alias_locked(alias);
-      }
     }
   }
 
@@ -108,7 +101,6 @@ public:
     std::lock_guard<std::mutex> lock(mutex_);
     copy->tools_ = tools_;
     copy->meta_ = meta_;
-    copy->aliases_ = aliases_;
     copy->dynamic_names_ = dynamic_names_;
     copy->size_.store(size_.load(std::memory_order_relaxed),
                       std::memory_order_relaxed);
@@ -141,15 +133,7 @@ public:
     if (removed_meta) {
       meta_size_.fetch_sub(1, std::memory_order_relaxed);
     }
-    const bool removed = removed_tools || removed_meta;
-    for (auto it = aliases_.begin(); it != aliases_.end();) {
-      if (it->first == name || it->second.canonical == name) {
-        it = aliases_.erase(it);
-        continue;
-      }
-      ++it;
-    }
-    return removed;
+    return removed_tools || removed_meta;
   }
 
   std::vector<std::string> categories() const {
@@ -168,30 +152,6 @@ public:
     return result;
   }
 
-  std::optional<ToolAlias> resolve_alias(const std::string& name) const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    auto it = aliases_.find(name);
-    if (it == aliases_.end()) {
-      return std::nullopt;
-    }
-    return it->second;
-  }
-
-  std::unordered_map<std::string, std::string> alias_map() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    std::unordered_map<std::string, std::string> result;
-    result.reserve(aliases_.size());
-    for (const auto& entry : aliases_) {
-      result[entry.first] = entry.second.canonical;
-    }
-    return result;
-  }
-
-  size_t alias_count() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return aliases_.size();
-  }
-
 private:
   std::shared_ptr<ToolBase> find_instantiated_locked(
       const std::string& name) const {
@@ -201,19 +161,6 @@ private:
     }
     auto meta = meta_.find(name);
     return meta != meta_.end() ? meta->second : nullptr;
-  }
-
-  void register_alias_locked(const ToolAlias& alias) {
-    if (alias.name.empty() || alias.canonical.empty() ||
-        alias.name == alias.canonical) {
-      return;
-    }
-    if (tools_.find(alias.name) != tools_.end() ||
-        meta_.find(alias.name) != meta_.end() ||
-        aliases_.find(alias.name) != aliases_.end()) {
-      return;
-    }
-    aliases_[alias.name] = alias;
   }
 
   std::vector<std::shared_ptr<ToolBase>> collect(
@@ -231,7 +178,6 @@ private:
   mutable std::mutex mutex_;
   std::unordered_map<std::string, std::shared_ptr<ToolBase>> tools_;
   std::unordered_map<std::string, std::shared_ptr<ToolBase>> meta_;
-  std::unordered_map<std::string, ToolAlias> aliases_;
   std::unordered_set<std::string> dynamic_names_;
   mutable std::atomic<size_t> size_{0};
   mutable std::atomic<size_t> meta_size_{0};

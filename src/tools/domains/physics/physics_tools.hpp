@@ -8,7 +8,6 @@
 
 #include "tools/domains/physics/physics_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace physics_tools {
@@ -300,39 +299,6 @@ inline game_develop_autopilot::util::JsonValue physics_query_schema() {
   return schema_value;
 }
 
-inline game_develop_autopilot::util::JsonValue physics_query_alias_args(const game_develop_autopilot::util::JsonValue &args,
-                                               int dimension,
-                                               const char *mode) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject())
-    out = args;
-  out["dimension"] = game_develop_autopilot::util::JsonValue(dimension);
-  out["mode"] = game_develop_autopilot::util::JsonValue(mode);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue physics_query_legacy_project(game_develop_autopilot::util::JsonValue result) {
-  if (!result.IsObject())
-    return result;
-  result.GetObject().erase("dimension");
-  result.GetObject().erase("mode");
-  return result;
-}
-
-inline ToolAlias physics_query_alias(const char *name, int dimension,
-                                     const char *mode) {
-  ToolAlias alias;
-  alias.name = name;
-  alias.canonical = "physics_query";
-  alias.adapt_args = [dimension, mode](const game_develop_autopilot::util::JsonValue &args) {
-    return physics_query_alias_args(args, dimension, mode);
-  };
-  alias.project_result = physics_query_legacy_project;
-  alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
-  alias.removal_version = tool_lifecycle::kRemovalVersion;
-  return alias;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -363,18 +329,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kPhysicsQueryParams)
       .handler(physics_ops::handle_physics_query)
       .raw_schema(physics_query_schema())
-      .aliases({
-          physics_query_alias("intersect_physics_2d_point", 2,
-                              "intersect_point"),
-          physics_query_alias("intersect_physics_2d_ray", 2, "intersect_ray"),
-          physics_query_alias("intersect_physics_2d_shape", 2,
-                              "intersect_shape"),
-          physics_query_alias("intersect_physics_3d_point", 3,
-                              "intersect_point"),
-          physics_query_alias("intersect_physics_3d_ray", 3, "intersect_ray"),
-          physics_query_alias("intersect_physics_3d_shape", 3,
-                              "intersect_shape"),
-      })
       .examples({"{\"dimension\":3,\"mode\":\"intersect_ray\",\"space_rid\":7,\"from\":{\"x\":0,\"y\":1,\"z\":0},\"to\":{\"x\":0,\"y\":-1,\"z\":0}}",
        "{\"dimension\":3,\"mode\":\"cast_motion\",\"space_rid\":7,\"shape_rid\":9,\"transform\":{\"origin\":{\"x\":0,\"y\":1,\"z\":0}},\"motion\":{\"x\":0,\"y\":-2,\"z\":0}}",
        "{\"dimension\":3,\"mode\":\"test_motion\",\"body_rid\":11,\"from\":{\"origin\":{\"x\":0,\"y\":1,\"z\":0}},\"motion\":{\"x\":0,\"y\":-2,\"z\":0}}",

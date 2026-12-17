@@ -147,7 +147,6 @@ game_develop_autopilot::util::JsonValue export_blocked_json_result();
 
 std::string export_blocked_error_text();
 
-std::optional<std::string> resolve_alias_canonical(const std::string &name);
 
 } // namespace dispatch
 } // namespace game_develop_autopilot

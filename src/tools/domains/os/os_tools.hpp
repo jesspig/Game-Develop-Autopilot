@@ -13,7 +13,6 @@
 #include "tools/domains/os/os_ops.hpp"
 #include "tools/domains/text/text_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace os_tools {
@@ -114,38 +113,15 @@ inline ToolSpec os_action_spec(ToolSpec spec,
   return spec;
 }
 
-inline game_develop_autopilot::util::JsonValue os_args_with_action(const game_develop_autopilot::util::JsonValue &args,
-                                          const char *action) {
-  game_develop_autopilot::util::JsonValue out = args.IsObject()
-                           ? args
-                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue(action);
-  return out;
-}
-
-inline ToolAlias os_alias(const char *name, const char *canonical,
-                          const char *action) {
-  ToolAlias alias;
-  alias.name = name;
-  alias.canonical = canonical;
-  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
-    return os_args_with_action(args, action);
-  };
-  alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
-  alias.removal_version = tool_lifecycle::kRemovalVersion;
-  return alias;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
   std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(12);
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_process")
-              .desc("Manage external processes, actions: create, execute, kill, status, exit_code, is_running. create starts an executable as a detached background process and returns its PID immediately for long-running or fire-and-forget programs. execute runs a command and returns exit_code plus optional stdout/stderr while the editor main thread stays responsive; timeout_ms defaults to 5000 and bounds the wait, and the process is ended with code main_thread_timeout when the deadline passes. status reports is_running plus exit_code (null while running) and available; exit_code reports the same exit-code view; is_running reports only the liveness boolean; all three take pid and return structured unavailable fields instead of failing when the platform cannot report the state. The kill action (pid) stops the process identified by pid immediately, so unsaved data in the target is lost. Requires confirm=true for mutating actions; create and execute capture output capped at 2 MiB per stream. Deprecated aliases: create_os_process, execute_os_process, kill_os_process.")
+              .desc("Manage external processes, actions: create, execute, kill, status, exit_code, is_running. create starts an executable as a detached background process and returns its PID immediately for long-running or fire-and-forget programs. execute runs a command and returns exit_code plus optional stdout/stderr while the editor main thread stays responsive; timeout_ms defaults to 5000 and bounds the wait, and the process is ended with code main_thread_timeout when the deadline passes. status reports is_running plus exit_code (null while running) and available; exit_code reports the same exit-code view; is_running reports only the liveness boolean; all three take pid and return structured unavailable fields instead of failing when the platform cannot report the state. The kill action (pid) stops the process identified by pid immediately, so unsaved data in the target is lost. Requires confirm=true for mutating actions; create and execute capture output capped at 2 MiB per stream.")
               .category("OS")
               .tags({"os", "process", "execute", "kill", "status", "exit_code",
                "is_running", "create_os_process", "execute_os_process",
@@ -160,17 +136,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
            "{\"action\":\"create\",\"path\":\"notepad.exe\",\"arguments\":[]}",
            "{\"action\":\"kill\",\"pid\":1234}",
            "{\"action\":\"status\",\"pid\":1234}",
-           "{\"action\":\"is_running\",\"pid\":1234}"}),
-      {
-          os_alias("create_os_process", "os_process", "create"),
-          os_alias("execute_os_process", "os_process", "execute"),
-          os_alias("kill_os_process", "os_process", "kill"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+           "{\"action\":\"is_running\",\"pid\":1234}"})));
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_environment")
-              .desc("Read and write environment variables of the editor process, actions: get (value string, empty when unset), set (session-only change, not persisted) and has (boolean existence check). variable is the variable name; value is only used by set. The editor process environment inherits the launch shell and can carry cloud credentials or tokens, the set action is a mutating Process-tier call. Deprecated aliases: get_os_environment, set_os_environment.")
+              .desc("Read and write environment variables of the editor process, actions: get (value string, empty when unset), set (session-only change, not persisted) and has (boolean existence check). variable is the variable name; value is only used by set. The editor process environment inherits the launch shell and can carry cloud credentials or tokens, the set action is a mutating Process-tier call.")
               .category("OS")
               .tags({"os", "environment", "variable", "get_os_environment",
                "set_os_environment"})
@@ -182,16 +152,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
           {"get", "set", "has"},
           {"{\"action\":\"get\",\"variable\":\"PATH\"}",
            "{\"action\":\"has\",\"variable\":\"PATH\"}",
-           "{\"action\":\"set\",\"variable\":\"MY_FLAG\",\"value\":\"1\"}"}),
-      {
-          os_alias("get_os_environment", "os_environment", "get"),
-          os_alias("set_os_environment", "os_environment", "set"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+           "{\"action\":\"set\",\"variable\":\"MY_FLAG\",\"value\":\"1\"}"})));
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_time")
-              .desc("Read system time, actions: datetime (calendar dictionary with year, month, day, weekday, hour, minute, second, dst and related fields; utc selects UTC over local time) and unix_time (floating-point seconds since the epoch, preserving sub-second precision). Deprecated aliases: get_os_datetime, get_os_unix_time.")
+              .desc("Read system time, actions: datetime (calendar dictionary with year, month, day, weekday, hour, minute, second, dst and related fields; utc selects UTC over local time) and unix_time (floating-point seconds since the epoch, preserving sub-second precision).")
               .category("OS")
               .tags({"os", "time", "datetime", "unix_time", "get_os_datetime",
                "get_os_unix_time"})
@@ -202,16 +167,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
               .build(),
           {"datetime", "unix_time"},
           {"{\"action\":\"datetime\",\"utc\":true}",
-           "{\"action\":\"unix_time\"}"}),
-      {
-          os_alias("get_os_datetime", "os_time", "datetime"),
-          os_alias("get_os_unix_time", "os_time", "unix_time"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+           "{\"action\":\"unix_time\"}"})));
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_system_info")
-              .desc("Read host system information, actions: info (name, version, processor_count and processor_name of the host), locale (system locale string such as 'en' or 'zh_CN'), fonts (names of installed system fonts), memory_info (OS.get_memory_info dictionary such as physical/free/available/stack), static_memory ({usage, peak_usage} of the engine static allocator), video_adapter (driver info fields from the active rendering adapter, typically vendor/model/api/version) and cmdline_args (editor process command-line arguments). Machine identity and user data paths are separate read-only tools. Deprecated aliases: get_os_system_info, get_os_locale, get_os_system_fonts.")
+              .desc("Read host system information, actions: info (name, version, processor_count and processor_name of the host), locale (system locale string such as 'en' or 'zh_CN'), fonts (names of installed system fonts), memory_info (OS.get_memory_info dictionary such as physical/free/available/stack), static_memory ({usage, peak_usage} of the engine static allocator), video_adapter (driver info fields from the active rendering adapter, typically vendor/model/api/version) and cmdline_args (editor process command-line arguments). Machine identity and user data paths are separate read-only tools.")
               .category("OS")
               .tags({"os", "system", "info", "locale", "fonts", "memory_info",
                "static_memory", "video_adapter", "cmdline_args",
@@ -229,12 +189,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
            "{\"action\":\"memory_info\"}",
            "{\"action\":\"static_memory\"}",
            "{\"action\":\"video_adapter\"}",
-           "{\"action\":\"cmdline_args\"}"}),
-      {
-          os_alias("get_os_system_info", "os_system_info", "info"),
-          os_alias("get_os_locale", "os_system_info", "locale"),
-          os_alias("get_os_system_fonts", "os_system_info", "fonts"),
-      })));
+           "{\"action\":\"cmdline_args\"}"})));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_os_unique_id")
       .desc("Read the machine unique identifier string. Use it to distinguish machines or persist device-bound state across sessions. Returns the unique ID string, which is stable for the machine; takes no parameters. This is a read-only call: it reads host identity state and does not execute a process or modify the host.")
@@ -255,11 +210,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kGetOsUserDataDirParams)
       .handler(os_ops::handle_os_get_user_data_dir)
       .build()));
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_file_text")
-              .desc("Read and search text files with plain file I/O and no editor resource tracking, actions: read (full text content of path; files larger than 2 MiB fail with structured_error.code file_too_large carrying max_bytes and size_bytes) and find (recursive text search under dir for query; optional extensions, case_sensitive and max_results; stops early with truncated: true). Paths accept res:// and user:// below the namespace root, and absolute paths only inside the project root. Writing text lives in os_file_write action='write'. Deprecated aliases: read_file, find_in_files.")
+              .desc("Read and search text files with plain file I/O and no editor resource tracking, actions: read (full text content of path; files larger than 2 MiB fail with structured_error.code file_too_large carrying max_bytes and size_bytes) and find (recursive text search under dir for query; optional extensions, case_sensitive and max_results; stops early with truncated: true). Paths accept res:// and user:// below the namespace root, and absolute paths only inside the project root. Writing text lives in os_file_write action='write'.")
               .category("OS")
               .tags({"os", "file", "text", "read", "find", "read_file",
                "find_in_files"})
@@ -270,16 +224,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
               .build(),
           {"read", "find"},
           {"{\"action\":\"read\",\"path\":\"res://project.godot\"}",
-           "{\"action\":\"find\",\"query\":\"autoload\",\"dir\":\"res://\",\"max_results\":50}"}),
-      {
-          os_alias("read_file", "os_file_text", "read"),
-          os_alias("find_in_files", "os_file_text", "find"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+           "{\"action\":\"find\",\"query\":\"autoload\",\"dir\":\"res://\",\"max_results\":50}"})));
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_file_write")
-              .desc("Write-side file operations with plain byte-for-byte filesystem I/O, actions: write (write or append text content; res:// paths are engine-managed with automatic reimport/update_file sync and script diagnostics, user:// and absolute paths are plain I/O), copy (copy path to dest_path, creating missing parents; an existing destination is rejected unless overwrite=true and confirm=true are both supplied, and the staged copy is hash-verified before atomic replacement), ensure (create a directory and missing parents; idempotent with already_existed) and trash (move a file or folder to the system trash; path is validated against the project namespaces first). Paths accept res:// and user:// below the namespace root. The .import and .uid sidecars are not copied by copy. Deprecated aliases: write_file, copy_file, ensure_directory, move_os_file_to_trash.")
+              .desc("Write-side file operations with plain byte-for-byte filesystem I/O, actions: write (write or append text content; res:// paths are engine-managed with automatic reimport/update_file sync and script diagnostics, user:// and absolute paths are plain I/O), copy (copy path to dest_path, creating missing parents; an existing destination is rejected unless overwrite=true and confirm=true are both supplied, and the staged copy is hash-verified before atomic replacement), ensure (create a directory and missing parents; idempotent with already_existed) and trash (move a file or folder to the system trash; path is validated against the project namespaces first). Paths accept res:// and user:// below the namespace root. The .import and .uid sidecars are not copied by copy.")
               .category("OS")
               .tags({"os", "file", "write", "copy", "directory", "trash",
                "write_file", "copy_file", "ensure_directory",
@@ -293,18 +242,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
           {"{\"action\":\"write\",\"path\":\"user://notes.txt\",\"content\":\"hello\"}",
            "{\"action\":\"copy\",\"path\":\"res://a.txt\",\"dest_path\":\"res://b.txt\"}",
            "{\"action\":\"ensure\",\"path\":\"res://assets/audio\"}",
-           "{\"action\":\"trash\",\"path\":\"user://old.txt\"}"}),
-      {
-          os_alias("write_file", "os_file_write", "write"),
-          os_alias("copy_file", "os_file_write", "copy"),
-          os_alias("ensure_directory", "os_file_write", "ensure"),
-          os_alias("move_os_file_to_trash", "os_file_write", "trash"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(
-      os_action_spec(
+           "{\"action\":\"trash\",\"path\":\"user://old.txt\"}"})));
+  v.push_back(make_spec_tool(os_action_spec(
           ToolSpec::builder()
               .name("os_file_manager")
-              .desc("Read-only file and directory inspection with plain filesystem I/O and no editor resource tracking, actions: list (entries of a directory as {name, path, is_dir} objects, with include_hidden and max_entries; sets truncated when more entries exist) and info (path, exists, is_dir, is_file, size in bytes, modified_time plus sha256 and md5 for files, empty strings otherwise). Paths accept res:// and user:// below the namespace root. Mutating file operations live in os_file_write. Deprecated aliases: list_directory, get_file_info.")
+              .desc("Read-only file and directory inspection with plain filesystem I/O and no editor resource tracking, actions: list (entries of a directory as {name, path, is_dir} objects, with include_hidden and max_entries; sets truncated when more entries exist) and info (path, exists, is_dir, is_file, size in bytes, modified_time plus sha256 and md5 for files, empty strings otherwise). Paths accept res:// and user:// below the namespace root. Mutating file operations live in os_file_write.")
               .category("OS")
               .tags({"os", "file", "directory", "list", "info", "sha256", "md5",
                "list_directory", "get_file_info"})
@@ -315,11 +257,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
               .build(),
           {"list", "info"},
           {"{\"action\":\"list\",\"path\":\"res://\",\"max_entries\":100}",
-           "{\"action\":\"info\",\"path\":\"res://project.godot\"}"}),
-      {
-          os_alias("list_directory", "os_file_manager", "list"),
-          os_alias("get_file_info", "os_file_manager", "info"),
-      })));
+           "{\"action\":\"info\",\"path\":\"res://project.godot\"}"})));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_csharp_script")
       .desc("Create a new C# script file under res:// with pre-write validation. Requires path (must end in .cs) and source_code; overwrite defaults to false. Three gates fail with an actionable patch instead of a silent ok: the file stem must equal the declared class name, the class must be partial and derive from a ClassDB-known Godot base class, and the res:// root .csproj must reference the file (SDK-style globs count as referenced). Returns the CSharpFileRecord {path, class_name, csproj_ref_exists} plus base_class, project_file, is_dotnet_editor, verified/readback and a diagnostics object; the .cs diagnostics hint reports the .NET-editor state, the assembly build state and where in get_debugger_log to look. C# compiles out of band: run build_csharp_assembly afterwards and confirm via get_debugger_log, since nothing hot-reloads.")

@@ -10,7 +10,6 @@
 
 #include "tools/domains/animation/animation_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace animation_tools {
@@ -135,28 +134,6 @@ inline game_develop_autopilot::util::JsonValue animation_optional_action_schema(
   return raw;
 }
 
-inline game_develop_autopilot::util::JsonValue animation_alias_args_with_action(
-    const game_develop_autopilot::util::JsonValue &args, const char *action) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject())
-    out = args;
-  out["action"] = game_develop_autopilot::util::JsonValue(action);
-  return out;
-}
-
-inline ToolAlias animation_action_alias(const char *name, const char *canonical,
-                                        const char *action) {
-  ToolAlias alias;
-  alias.name = name;
-  alias.canonical = canonical;
-  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
-    return animation_alias_args_with_action(args, action);
-  };
-  alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
-  alias.removal_version = tool_lifecycle::kRemovalVersion;
-  return alias;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -205,7 +182,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(animation_optional_action_schema(
           kGetAnimationListParams, {"list", "inspect", "library"},
           "Animation read/edit action: list (default)|inspect|library"))
-      .aliases({})
       .examples({"{\"action\":\"list\",\"player_path\":\"AnimationPlayer\"}",
        "{\"action\":\"inspect\",\"player_path\":\"AnimationPlayer\",\"anim_name\":\"walk\",\"time\":0.5,\"max_tracks\":16,\"max_keys\":32}",
        "{\"action\":\"library\",\"player_path\":\"AnimationPlayer\",\"library_action\":\"add\",\"library\":\"combat\"}",
@@ -265,7 +241,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kAnimationRuntimeActions, kAnimationRuntimeParams,
           "Runtime action: play|pause|stop|seek|play_backwards|set_speed|queue|current|get_parameter|set_parameter"))
-      .aliases({})
       .examples({"{\"action\":\"play\",\"player_path\":\"AnimationPlayer\",\"animation\":\"walk\"}",
        "{\"action\":\"seek\",\"player_path\":\"AnimationPlayer\",\"position\":0.5,\"update\":true}",
        "{\"action\":\"set_speed\",\"player_path\":\"AnimationPlayer\",\"speed_scale\":2}",
@@ -275,7 +250,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("animation_tree")
-      .desc("Create and edit an AnimationTree in the edited scene in one action tool. action='create' adds the node under 'parent_path' with an empty AnimationNodeStateMachine tree_root, optional 'name' (default AnimationTree) and optional 'anim_player' wired into its animation_player property. action='inspect' reports tree_root, animation_player, node_count, nodes:[{name,type,animation?}] and transition_count, transitions:[{index,from,to,priority,switch_mode,switch_mode_name,advance_mode,advance_mode_name,advance_condition,xfade}], all resolved through the AnimationNodeStateMachine tree_root. action='add_node' adds state 'state_name' (optional 'animation' assigned to its AnimationNodeAnimation); action='remove_node' deletes a state and its transitions; action='rename_node' renames 'state_name' to 'new_name' and updates transition endpoints. action='connect' adds a transition 'from_state'->'to_state' with optional 'condition', 'priority', 'switch_mode', 'advance_mode' and 'xfade'. action='set_transition' updates those parameters on an existing transition, where 'advance_condition' \"\" clears the condition and a non-empty condition defaults advance_mode to auto unless 'advance_mode' is given. action='remove_transition' deletes the transition 'from_state'->'to_state'. Every action requires 'animation_tree_path' except create; inspect is read-only, all other actions are WritesScene and mark the scene modified. Unknown states and transitions error with the available candidates. Deprecated aliases: create_scene_animation_tree (action=create), add_animation_machine_state (action=add_node), connect_animation_states (action=connect).")
+      .desc("Create and edit an AnimationTree in the edited scene in one action tool. action='create' adds the node under 'parent_path' with an empty AnimationNodeStateMachine tree_root, optional 'name' (default AnimationTree) and optional 'anim_player' wired into its animation_player property. action='inspect' reports tree_root, animation_player, node_count, nodes:[{name,type,animation?}] and transition_count, transitions:[{index,from,to,priority,switch_mode,switch_mode_name,advance_mode,advance_mode_name,advance_condition,xfade}], all resolved through the AnimationNodeStateMachine tree_root. action='add_node' adds state 'state_name' (optional 'animation' assigned to its AnimationNodeAnimation); action='remove_node' deletes a state and its transitions; action='rename_node' renames 'state_name' to 'new_name' and updates transition endpoints. action='connect' adds a transition 'from_state'->'to_state' with optional 'condition', 'priority', 'switch_mode', 'advance_mode' and 'xfade'. action='set_transition' updates those parameters on an existing transition, where 'advance_condition' \"\" clears the condition and a non-empty condition defaults advance_mode to auto unless 'advance_mode' is given. action='remove_transition' deletes the transition 'from_state'->'to_state'. Every action requires 'animation_tree_path' except create; inspect is read-only, all other actions are WritesScene and mark the scene modified. Unknown states and transitions error with the available candidates.")
       .category("Animation")
       .tags({"animation", "tree", "state_machine", "create", "inspect",
                     "add_node", "remove_node", "rename_node", "connect",
@@ -291,14 +266,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kAnimationTreeActions, kAnimationTreeParams,
           "Tree action: create|inspect|add_node|remove_node|rename_node|connect|remove_transition|set_transition"))
-      .aliases({
-          animation_action_alias("create_scene_animation_tree", "animation_tree",
-                                 "create"),
-          animation_action_alias("add_animation_machine_state", "animation_tree",
-                                 "add_node"),
-          animation_action_alias("connect_animation_states", "animation_tree",
-                                 "connect"),
-      })
       .examples({"{\"action\":\"create\",\"parent_path\":\"Root\",\"anim_player\":\"Root/AnimationPlayer\"}",
        "{\"action\":\"inspect\",\"animation_tree_path\":\"Root/AnimationTree\"}",
        "{\"action\":\"add_node\",\"animation_tree_path\":\"Root/AnimationTree\",\"state_name\":\"idle\",\"animation\":\"idle\"}",

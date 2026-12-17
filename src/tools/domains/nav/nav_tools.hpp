@@ -9,7 +9,6 @@
 
 #include "tools/domains/nav/nav_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace nav_tools {
@@ -152,46 +151,6 @@ inline game_develop_autopilot::util::JsonValue nav_query_schema(
   return raw;
 }
 
-inline game_develop_autopilot::util::JsonValue nav_query_alias_args(const game_develop_autopilot::util::JsonValue &args,
-                                           const char *mode,
-                                           int64_t dimension) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    out = args;
-  }
-  out["mode"] = game_develop_autopilot::util::JsonValue(mode);
-  out["dimension"] = game_develop_autopilot::util::JsonValue(dimension);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue nav_query_path_alias_args(const game_develop_autopilot::util::JsonValue &args,
-                                                int64_t dimension) {
-  game_develop_autopilot::util::JsonValue out = nav_query_alias_args(args, "path_query", dimension);
-  const game_develop_autopilot::util::JsonValue *optimize = out.Find("optimize");
-  if (optimize != nullptr && optimize->IsBool()) {
-    out["simplify"] = *optimize;
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue nav_query_path_alias_project(
-    const game_develop_autopilot::util::JsonValue &canonical) {
-  if (canonical.Find("error") != nullptr) {
-    return canonical;
-  }
-  const game_develop_autopilot::util::JsonValue *result = canonical.Find("result");
-  if (result == nullptr || !result->IsObject()) {
-    return canonical;
-  }
-  const game_develop_autopilot::util::JsonValue *path = result->Find("path");
-  if (path == nullptr) {
-    return canonical;
-  }
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["result"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::Object{{"path", *path}});
-  return out;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -199,7 +158,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
   v.reserve(15);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_nav_2d_map")
-      .desc("Create a 2D navigation map on NavigationServer2D. Optional 'active' (default false) marks the map for pathfinding use. Returns the map RID as 'rid' — keep it and pass it to create_nav_2d_region and nav_query mode=path_query (deprecated alias get_nav_2d_map_path). RIDs exist only in the running process; they are never persisted to scene files.")
+      .desc("Create a 2D navigation map on NavigationServer2D. Optional 'active' (default false) marks the map for pathfinding use. Returns the map RID as 'rid' — keep it and pass it to create_nav_2d_region and nav_query mode=path_query. RIDs exist only in the running process; they are never persisted to scene files.")
       .category("Navigation")
       .tags({"nav", "2d", "map", "create"})
       .side_effect(SideEffect::None)
@@ -239,7 +198,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_nav_3d_map")
-      .desc("Create a 3D navigation map on NavigationServer3D. Optional 'active' (default false), 'cell_size' (meters), 'cell_height' (meters) and 'up' ({x,y,z} direction, default Vector3.UP). Returns the map RID as 'rid' — pass it to create_nav_3d_region and nav_query mode=path_query (deprecated alias get_nav_3d_map_path). RIDs exist only in the running process; they are never persisted to scene files.")
+      .desc("Create a 3D navigation map on NavigationServer3D. Optional 'active' (default false), 'cell_size' (meters), 'cell_height' (meters) and 'up' ({x,y,z} direction, default Vector3.UP). Returns the map RID as 'rid' — pass it to create_nav_3d_region and nav_query mode=path_query. RIDs exist only in the running process; they are never persisted to scene files.")
       .category("Navigation")
       .tags({"nav", "3d", "map", "create"})
       .side_effect(SideEffect::None)
@@ -279,7 +238,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_nav_3d_agent")
-      .desc("Create a 3D navigation agent on a map for avoidance-based movement. Requires 'map_rid' and 'position' ({x,y,z}); optional 'radius', 'height', 'max_speed' and 'use_3d_avoidance' (default false). Returns the agent RID as 'rid'. Feed it a desired velocity each frame with set_nav_3d_agent_velocity. Read its state back with nav_query mode=agent_state (deprecated alias get_nav_3d_agent_state).")
+      .desc("Create a 3D navigation agent on a map for avoidance-based movement. Requires 'map_rid' and 'position' ({x,y,z}); optional 'radius', 'height', 'max_speed' and 'use_3d_avoidance' (default false). Returns the agent RID as 'rid'. Feed it a desired velocity each frame with set_nav_3d_agent_velocity. Read its state back with nav_query mode=agent_state.")
       .category("Navigation")
       .tags({"nav", "3d", "agent", "create"})
       .side_effect(SideEffect::None)
@@ -309,7 +268,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("nav_query")
-      .desc("Query a 2D or 3D navigation map in one mode-based tool. 'dimension' (required) selects NavigationServer2D (2) or NavigationServer3D (3); 'map_rid' comes from create_nav_2d_map/create_nav_3d_map. mode='path_query' runs NavigationServer.query_path with NavigationPathQueryParameters/Result: 'origin' and 'destination' are {x,y} or {x,y,z}, optional 'metadata' (default false) adds path_types, path_rids and path_owner_ids, 'navigation_layers' (default 1) filters region layers, 'excluded_regions' is an array of region RID integers, 'simplify' (default true) and 'simplify_epsilon' tune simplification, and 'path_postprocessing' selects corridorfunnel|edgecentered|none; the result carries 'path' and 'path_length'. mode='closest_point' returns the map point closest to 'point'; 'closest_point_normal' (dimension=3 only) returns its normal; 'closest_point_owner' returns owner_rid and valid. mode='closest_point_to_segment' (dimension=3 only) returns the point closest to the 'start'/'end' segment, with optional 'use_collision'. mode='regions', 'agents' and 'links' return the RIDs registered on the map; mode='iteration' returns the map iteration id; mode='force_update' synchronously updates the map; mode='agent_state' returns the registered 'position' and 'velocity' of 'agent_rid'. Read-only except force_update, which only advances the map. Deprecated aliases: get_nav_2d_map_path (mode=path_query, dimension=2), get_nav_3d_map_path (mode=path_query, dimension=3), get_nav_3d_map_closest_point_to_segment (mode=closest_point_to_segment), get_nav_3d_agent_state (mode=agent_state).")
+      .desc("Query a 2D or 3D navigation map in one mode-based tool. 'dimension' (required) selects NavigationServer2D (2) or NavigationServer3D (3); 'map_rid' comes from create_nav_2d_map/create_nav_3d_map. mode='path_query' runs NavigationServer.query_path with NavigationPathQueryParameters/Result: 'origin' and 'destination' are {x,y} or {x,y,z}, optional 'metadata' (default false) adds path_types, path_rids and path_owner_ids, 'navigation_layers' (default 1) filters region layers, 'excluded_regions' is an array of region RID integers, 'simplify' (default true) and 'simplify_epsilon' tune simplification, and 'path_postprocessing' selects corridorfunnel|edgecentered|none; the result carries 'path' and 'path_length'. mode='closest_point' returns the map point closest to 'point'; 'closest_point_normal' (dimension=3 only) returns its normal; 'closest_point_owner' returns owner_rid and valid. mode='closest_point_to_segment' (dimension=3 only) returns the point closest to the 'start'/'end' segment, with optional 'use_collision'. mode='regions', 'agents' and 'links' return the RIDs registered on the map; mode='iteration' returns the map iteration id; mode='force_update' synchronously updates the map; mode='agent_state' returns the registered 'position' and 'velocity' of 'agent_rid'. Read-only except force_update, which only advances the map.")
       .category("Navigation")
       .tags({"nav", "query", "path", "closest_point", "closest_point_normal",
                      "closest_point_owner", "regions", "agents", "links",
@@ -327,29 +286,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
            "closest_point_owner", "closest_point_to_segment", "regions",
            "agents", "links", "iteration", "force_update", "agent_state"},
           "Query mode: path_query|closest_point|closest_point_normal|closest_point_owner|closest_point_to_segment|regions|agents|links|iteration|force_update|agent_state"))
-      .aliases({
-          ToolAlias{"get_nav_2d_map_path", "nav_query",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return nav_query_path_alias_args(args, 2);
-                    },
-                    nav_query_path_alias_project, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_nav_3d_map_path", "nav_query",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return nav_query_path_alias_args(args, 3);
-                    },
-                    nav_query_path_alias_project, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_nav_3d_map_closest_point_to_segment", "nav_query",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return nav_query_alias_args(
-                          args, "closest_point_to_segment", 3);
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_nav_3d_agent_state", "nav_query",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return nav_query_alias_args(args, "agent_state", 3);
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"mode\":\"path_query\",\"dimension\":3,\"map_rid\":1,\"origin\":{\"x\":0,\"y\":0,\"z\":0},\"destination\":{\"x\":10,\"y\":0,\"z\":5},\"simplify\":true}",
        "{\"mode\":\"path_query\",\"dimension\":2,\"map_rid\":1,\"origin\":{\"x\":0,\"y\":0},\"destination\":{\"x\":10,\"y\":5},\"metadata\":true,\"excluded_regions\":[2]}",
        "{\"mode\":\"closest_point\",\"dimension\":2,\"map_rid\":1,\"point\":{\"x\":3,\"y\":4}}",
@@ -366,7 +302,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kBakeNavigationMeshParams)
       .handler(nav_ops::handle_bake_navigation_mesh)
       .raw_schema({})
-      .aliases({})
       .examples({"{\"navmesh_path\":\"res://navmesh/level.tres\",\"root_path\":\"Level\",\"timeout_ms\":60000}"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -381,7 +316,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kAstarPathActions, kAstarPathParams,
           "AStar action: create|free|set_region|fill_solid_region|set_point_solid|get_id_path|get_point_path|add_point|connect|disconnect|get_path"))
-      .aliases({})
       .examples({"{\"action\":\"create\",\"kind\":\"grid_2d\",\"region\":{\"x\":0,\"y\":0,\"width\":16,\"height\":16},\"cell_size\":{\"x\":1,\"y\":1}}",
        "{\"action\":\"fill_solid_region\",\"handle\":1,\"region\":{\"x\":4,\"y\":4,\"width\":2,\"height\":2}}",
        "{\"action\":\"get_id_path\",\"handle\":1,\"from\":{\"x\":0,\"y\":0},\"to\":{\"x\":15,\"y\":15}}",

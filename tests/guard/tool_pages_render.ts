@@ -11,7 +11,6 @@ export type ToolPageTool = {
 export type ToolPageBaseline = {
   by_domain: Record<string, number>;
   tools: ToolPageTool[];
-  alias_mappings?: Array<{ name: string; canonical: string }>;
   domain_total?: number;
 };
 
@@ -25,7 +24,6 @@ function isGroupAdomain(domain: string): boolean {
 export function renderToolPageBody(baseline: ToolPageBaseline, group: ToolPageGroup): string {
   const byDomain: Record<string, number> = baseline.by_domain ?? {};
   const tools: ToolPageTool[] = Array.isArray(baseline.tools) ? baseline.tools : [];
-  const aliasMappings = Array.isArray(baseline.alias_mappings) ? baseline.alias_mappings : [];
   const allDomains = Object.keys(byDomain).sort();
   const groupDomains = allDomains.filter((domain) => (group === "A" ? isGroupAdomain(domain) : !isGroupAdomain(domain)));
   const otherGroup: ToolPageGroup = group === "A" ? "B" : "A";
@@ -42,13 +40,6 @@ export function renderToolPageBody(baseline: ToolPageBaseline, group: ToolPageGr
     return typeof declared === "number" && Number.isFinite(declared) ? declared : (toolsByDomain.get(domain) ?? []).length;
   };
   const groupToolTotal = groupDomains.reduce((sum, domain) => sum + countOf(domain), 0);
-  const aliasesByCanonical = new Map<string, string[]>();
-  for (const mapping of aliasMappings) {
-    if (typeof mapping?.name !== "string" || typeof mapping?.canonical !== "string") continue;
-    const list = aliasesByCanonical.get(mapping.canonical) ?? [];
-    list.push(mapping.name);
-    aliasesByCanonical.set(mapping.canonical, list);
-  }
   const domainList = groupDomains.length > 0 ? groupDomains.join("、") : "无";
   const lines: string[] = [
     `# 域工具数据表（${group} 组）：${groupDomains.length} 域 ${groupToolTotal} 工具`,
@@ -57,19 +48,17 @@ export function renderToolPageBody(baseline: ToolPageBaseline, group: ToolPageGr
     "",
     `${group} 组含 ${groupDomains.length} 个域：${domainList}。固定域集为基线 \`by_domain\` 的 ${allDomains.length} 个键，本组 ${groupDomains.length} 域与 ${otherGroup} 组 ${otherCount} 域的并集恰为该域集，无重复无遗漏；同一工具不跨组重复出现。元工具与系统工具不在本组，其构成见注册页。计数方法为基线 \`tools\` 数组中按 \`domain\` 归属统计，本轮总计 ${groupToolTotal} 个。`,
     "",
-    "各域小节的表格中，工具列逐行列出工具名，副作用列写基线 `side_effect` 取值原文；别名列只列基线别名映射中存在且规范指向为该行工具的别名，无别名时留空。别名条目不重复计入工具总数。本页由 `bun devtools/render-tools-pages.ts` 从 `tests/data/tool_catalog_baseline.json` 生成，勿手改。",
+    "本页由 `bun devtools/render-tools-pages.ts` 根据当前工具目录生成。",
   ];
   for (const domain of groupDomains) {
     lines.push("");
     lines.push(`## ${domain}（${countOf(domain)}）`);
     lines.push("");
-    lines.push("| 工具 | 副作用 | 别名 |");
-    lines.push("| --- | --- | --- |");
+    lines.push("| 工具 | 副作用 |");
+    lines.push("| --- | --- |");
     for (const tool of toolsByDomain.get(domain) ?? []) {
       const sideEffect = typeof tool.side_effect === "string" ? tool.side_effect : "";
-      const aliases = aliasesByCanonical.get(tool.name) ?? [];
-      const aliasCell = aliases.map((alias) => "`" + alias + "`").join(" ");
-      lines.push(`| \`${tool.name}\` | ${sideEffect} | ${aliasCell} |`);
+      lines.push("| `" + tool.name + "` | " + sideEffect + " |");
     }
   }
   return lines.join("\n") + "\n";

@@ -155,7 +155,6 @@ TEST_F(NativeRegistrationFixture, SchemaStatisticsBaseline) {
   EXPECT_GT(empty, 0);
   const auto registry = game_develop_autopilot::get_active_registry();
   ASSERT_NE(registry, nullptr);
-  EXPECT_EQ(registry->alias_count(), baseline.expected_alias_count);
   ASSERT_EQ(baseline.tools.size() + 4, baseline.expected_catalog_total);
   for (const auto &record : baseline.tools) {
     const auto info = catalog.get_tool(record.name);

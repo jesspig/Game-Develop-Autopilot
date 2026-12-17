@@ -434,11 +434,9 @@ game_develop_autopilot::util::JsonValue tool_detail_for(const std::string &name,
         err["error"] = game_develop_autopilot::util::JsonValue("tool surface unavailable");
         return err;
     }
-    const std::optional<ToolAlias> alias = surface->registry->resolve_alias(name);
-    const std::string canonical = alias ? alias->canonical : name;
-    auto info = surface->catalog->get_tool(canonical);
+    auto info = surface->catalog->get_tool(name);
     if (!info) {
-        err["error"] = game_develop_autopilot::util::JsonValue("tool not found: " + canonical);
+        err["error"] = game_develop_autopilot::util::JsonValue("tool not found: " + name);
         return err;
     }
 
@@ -460,7 +458,7 @@ game_develop_autopilot::util::JsonValue tool_detail_for(const std::string &name,
     t["examples"] = std::move(examples);
     const char* se = "none";
     uint32_t flags = 0;
-    if (auto tool = surface->registry->find_any(canonical)) {
+    if (auto tool = surface->registry->find_any(name)) {
         se = ::game_develop_autopilot::side_effect_name(
             ::game_develop_autopilot::side_effect_of(*tool));
         flags = tool->tool_flags();
@@ -468,20 +466,6 @@ game_develop_autopilot::util::JsonValue tool_detail_for(const std::string &name,
     t["side_effect"] = game_develop_autopilot::util::JsonValue(se);
     t["dynamic"] = game_develop_autopilot::util::JsonValue((flags & tool_flags::kDynamic) != 0);
     t["mutating"] = game_develop_autopilot::util::JsonValue((flags & tool_flags::kMutating) != 0);
-    if (alias) {
-        j["deprecated_alias"] = game_develop_autopilot::util::JsonValue(name);
-        j["canonical_name"] = game_develop_autopilot::util::JsonValue(canonical);
-        if (!alias->removal_version.empty()) {
-            j["alias_removal_version"] = game_develop_autopilot::util::JsonValue(alias->removal_version);
-        }
-        if (!alias->deprecated_since.empty()) {
-            j["deprecated_since"] = game_develop_autopilot::util::JsonValue(alias->deprecated_since);
-        }
-        t["canonical_name"] = game_develop_autopilot::util::JsonValue(canonical);
-        LogSystem::instance().log(
-            LogLevel::Warning, LogCategory::Tools,
-            "tool alias '" + name + "' resolved to '" + canonical + "'");
-    }
     j["tool"] = std::move(t);
     return j;
 }
@@ -509,7 +493,6 @@ static game_develop_autopilot::util::JsonValue meta_get_tool_detail_impl(
 struct DerivedSnapshot {
     std::vector<ToolInfo> catalog_tools;
     std::vector<Bm25Index::Entry> index_entries;
-    std::unordered_map<std::string, std::string> aliases;
 };
 
 static DerivedSnapshot build_derived_snapshot(
@@ -520,7 +503,6 @@ static DerivedSnapshot build_derived_snapshot(
         snapshot.index_entries.push_back({t->meta().name, t->meta().description,
                                           t->meta().category, t->meta().tags});
     }
-    snapshot.aliases = registry->alias_map();
     return snapshot;
 }
 
@@ -547,12 +529,6 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
     }
 
     auto gcp_catalog = std::make_shared<std::vector<gda::control::CatalogEntry>>();
-    std::unordered_map<std::string, std::vector<std::string>>
-        aliases_by_canonical;
-    aliases_by_canonical.reserve(derived.aliases.size());
-    for (const auto& alias : derived.aliases) {
-        aliases_by_canonical[alias.second].push_back(alias.first);
-    }
     for (const ToolInfo& info : derived.catalog_tools) {
         gda::control::CatalogEntry entry;
         entry.name = info.name;
@@ -565,15 +541,10 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
             effect = side_effect_of(*tool);
         }
         entry.high_risk = confirmation::required_for(effect);
-        const auto found_aliases = aliases_by_canonical.find(info.name);
-        if (found_aliases != aliases_by_canonical.end()) {
-            entry.aliases = found_aliases->second;
-        }
         gcp_catalog->push_back(std::move(entry));
     }
 
     snapshot_catalog->replace_tools(std::move(derived.catalog_tools));
-    snapshot_catalog->replace_aliases(std::move(derived.aliases));
     auto param_types = std::make_shared<ParamTypeView>();
     for (const auto& t : registry->all_any()) {
         const auto *spec_tool = dynamic_cast<const SpecTool *>(t.get());
@@ -615,7 +586,6 @@ void refresh_derived(const std::shared_ptr<const ToolRegistry>& registry,
     const SurfacePtr current = acquire_tool_surface();
     publish_surface(registry, current != nullptr ? current->port : 0, derived);
     catalog.replace_tools(derived.catalog_tools);
-    catalog.replace_aliases(derived.aliases);
     index.replace_entries(derived.index_entries);
 }
 
@@ -705,15 +675,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
             return r;
         };
         spec.raw_schema = schema::build_schema({});
-        registry->add(make_spec_tool(with_aliases(
-            std::move(spec),
-            {ToolAlias{"ping", "system_status", {},
-                       [](const game_develop_autopilot::util::JsonValue &) {
-                         game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-                         out["result"] = game_develop_autopilot::util::JsonValue("pong");
-                         return out;
-                       },
-                       tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion}})));
+        registry->add(make_spec_tool(std::move(spec)));
     }
 
     auto add_domain_tools = [&registry](auto& make_fn) {
@@ -810,16 +772,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
         s["properties"] = std::move(props);
         s["required"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag);
         spec.raw_schema = std::move(s);
-        registry->add(make_spec_tool(with_aliases(
-            std::move(spec),
-            {ToolAlias{"list_categories", "search_tools",
-                       [](const game_develop_autopilot::util::JsonValue &) {
-                         game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-                         out["categories"] = game_develop_autopilot::util::JsonValue(true);
-                         out["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
-                         return out;
-                       },
-                       {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion}})));
+        registry->add(make_spec_tool(std::move(spec)));
     }
 
     {

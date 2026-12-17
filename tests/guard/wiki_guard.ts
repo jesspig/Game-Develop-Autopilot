@@ -20,7 +20,6 @@ type Violation = {
 };
 
 type Baseline = {
-  aliasCount: number;
   catalogTotal: number;
   metaTotal: number;
 };
@@ -40,7 +39,6 @@ const PATH_ROOTS = [
 ];
 
 const EXPECTED = {
-  aliasCount: 317,
   catalogTotal: 253,
   metaTotal: 3,
   domainTotal: 249,
@@ -127,7 +125,6 @@ function collectBaseline(root: string): Baseline {
   const catalogFile = path.join(root, "tests", "data", "tool_catalog_baseline.json");
   const catalog = readJson(catalogFile);
   return {
-    aliasCount: numberField(catalog, "alias_count", catalogFile),
     catalogTotal: numberField(catalog, "catalog_total", catalogFile),
     metaTotal: numberField(catalog, "meta_total", catalogFile),
   };
@@ -229,7 +226,7 @@ function checkReleaseNoteLinks(root: string, violations: Violation[]): number {
 }
 
 type ToolRecord = { name: string; domain: string; side_effect: string };
-type ToolPageRow = { domain: string; declared: number; tools: Array<{ name: string; effect?: string; aliases: string[] }> };
+type ToolPageRow = { domain: string; declared: number; tools: Array<{ name: string; effect?: string }> };
 
 function parseToolPage(text: string): { rows: ToolPageRow[]; headingTotal?: { domains: number; tools: number } } {
   const lines = text.split("\n");
@@ -268,12 +265,9 @@ function parseToolPage(text: string): { rows: ToolPageRow[]; headingTotal?: { do
     const effectIndex = cols.indexOf("副作用");
     const effectCell = effectIndex >= 0 ? (cells[effectIndex] ?? "").trim() : "";
     const parts = effectCell.split("/").map((part) => part.trim()).filter((part) => part !== "");
-    const aliasIndex = cols.findIndex((cell) => cell.includes("旧名") || cell.includes("别名"));
-    const aliasCell = aliasIndex > 0 ? (cells[aliasIndex] ?? "") : "";
-    const aliases = [...aliasCell.matchAll(/`([a-z0-9_]+)`/g)].map((match) => match[1]);
     names.forEach((name, index) => {
       const effect = effectIndex < 0 ? undefined : parts.length === names.length ? parts[index] : parts.length === 1 ? parts[0] : undefined;
-      current!.tools.push({ name, effect, aliases });
+      current!.tools.push({ name, effect });
     });
   }
   return { rows, headingTotal };
@@ -309,9 +303,6 @@ function checkToolPages(root: string, violations: Violation[]): void {
   if (!Array.isArray(toolList) || rawByDomain === null || typeof rawByDomain !== "object") return;
   const tools = toolList as ToolRecord[];
   const byDomain = rawByDomain as Record<string, number>;
-  const aliasMappings = Array.isArray(baseline.alias_mappings) ? (baseline.alias_mappings as Array<{ name: string; canonical: string }>) : [];
-  const aliasToCanon = new Map(aliasMappings.map((mapping) => [mapping.name, mapping.canonical]));
-  const baselineNames = new Set(tools.map((tool) => tool.name));
   const domainTotal = typeof baseline.domain_total === "number" ? baseline.domain_total : tools.length;
   const expectedDomains = Object.keys(byDomain).sort();
   for (const page of ["docs/wiki/modules/tools_ops_a.md", "docs/wiki/modules/tools_ops_b.md"]) {
@@ -345,14 +336,6 @@ function checkToolPages(root: string, violations: Violation[]): void {
         }
         if (entry.effect !== undefined && entry.effect !== tool.side_effect) {
           violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${entry.name}: 表内副作用[${entry.effect}]，基线 ${tool.side_effect}` });
-        }
-        for (const alias of entry.aliases) {
-          const canonical = aliasToCanon.get(alias);
-          if (canonical === undefined) {
-            violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${entry.name}: 别名 ${alias} 不在基线 alias_mappings` });
-          } else if (baselineNames.has(canonical) && canonical !== entry.name) {
-            violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${entry.name}: 别名 ${alias} 实指 ${canonical}` });
-          }
         }
       }
     }
@@ -622,54 +605,11 @@ function checkDocNumber(content: string, pattern: RegExp, groupIndex: number, la
   expectCaptured(Number(match[groupIndex]), expected, label, file, lineAt(content, match.index), violations);
 }
 
-function tableRows(content: string): Array<{ label: string; value: string; line: number }> {
-  const rows: Array<{ label: string; value: string; line: number }> = [];
-  const lines = content.split("\n");
-  const start = lines.findIndex((line) => /^\|\s*条目\s*\|\s*当前数值/.test(line));
-  if (start < 0) return rows;
-  for (let i = start; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (i > start && /^##\s/.test(line)) break;
-    if (!/^\s*\|/.test(line)) continue;
-    const cells = line.split("|").map((cell) => cell.trim());
-    if (cells.length < 4) continue;
-    rows.push({ label: cells[1], value: cells[2], line: i + 1 });
-  }
-  return rows;
-}
-
-function expectNumber(value: string, pattern: RegExp, label: string, expected: number, actual: number, file: string, line: number, violations: Violation[]): void {
-  const match = pattern.exec(value);
-  if (match === null) {
-    violations.push({ file, line, rule: "numeric-drift", message: `数值核算总表「${label}」缺少可核对的数字` });
-    return;
-  }
-  const documentValue = Number(match[1]);
-  if (documentValue !== expected || documentValue !== actual) {
-    violations.push({
-      file,
-      line,
-      rule: "numeric-drift",
-      message: `数值核算总表「${label}」=${documentValue}，基线/磁盘=${actual}，期望=${expected}`,
-    });
-  }
-}
-
 function checkNumbers(root: string, violations: Violation[]): { baseline: Baseline; srcCppCount: number } {
-  const wiki = path.join(root, "docs", "wiki", "tests.md");
-  const content = readUtf8(wiki);
   const baseline = collectBaseline(root);
   const srcCppCount = walkFiles(path.join(root, "src")).filter((file) => file.endsWith(".cpp")).length;
-  const rows = tableRows(content);
-  const wikiFile = relOf(wiki);
-  const alias = rows.find((row) => row.label.includes("生产别名"));
-  if (alias === undefined) {
-    violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "数值核算总表缺少生产别名" });
-    return { baseline, srcCppCount };
-  }
-  expectNumber(alias.value, /^(\d+)/, "生产别名", EXPECTED.aliasCount, baseline.aliasCount, wikiFile, alias.line, violations);
-  if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogTotal !== EXPECTED.catalogTotal || baseline.metaTotal !== EXPECTED.metaTotal) {
-    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_total=${baseline.catalogTotal}, meta_total=${baseline.metaTotal}` });
+  if (baseline.catalogTotal !== EXPECTED.catalogTotal || baseline.metaTotal !== EXPECTED.metaTotal) {
+    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：catalog_total=${baseline.catalogTotal}, meta_total=${baseline.metaTotal}` });
   }
   return { baseline, srcCppCount };
 }
@@ -695,7 +635,7 @@ function report(result: ScanResult): number {
     process.stderr.write(`wiki-guard FAILED with ${result.violations.length} violation(s)\n`);
     return 1;
   }
-  process.stdout.write(`wiki-guard OK (${result.references} path references, ${result.releaseLinks} release-note links, alias=${result.baseline.aliasCount}, catalog=${result.baseline.catalogTotal}, src_cpp=${result.srcCppCount})\n`);
+  process.stdout.write(`wiki-guard OK (${result.references} path references, ${result.releaseLinks} release-note links, catalog=${result.baseline.catalogTotal}, src_cpp=${result.srcCppCount})\n`);
   return 0;
 }
 type Fixture = {
@@ -706,11 +646,8 @@ type Fixture = {
   toolBaseline?: Record<string, unknown>;
   catalogTotal?: number;
   metaTotal?: number;
-  aliasCount?: number;
-  wikiAliasCount?: number;
   rootFiles?: Record<string, string>;
   version?: string;
-  omitWiki?: boolean;
 };
 
 function writeFixture(root: string, fixture: Fixture): void {
@@ -719,22 +656,12 @@ function writeFixture(root: string, fixture: Fixture): void {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, content, "utf8");
   };
-  const aliasValue = fixture.aliasCount ?? EXPECTED.aliasCount;
-  const wikiAliasValue = fixture.wikiAliasCount ?? aliasValue;
-  const table = [
-    "## 数值核算总表",
-    "",
-    "| 条目 | 当前数值 | 复算命令 | 结论 |",
-    "| --- | --- | --- | --- |",
-    `| 生产别名 | ${wikiAliasValue}（说明） | 命令 | 一致 |`,
-  ].join("\n");
-  if (!fixture.omitWiki) write("docs/wiki/tests.md", table);
+  write("docs/wiki/tests.md", "# 测试体系");
   for (const [relative, content] of Object.entries(fixture.wikiPages ?? {})) write(`docs/wiki/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.skills ?? {})) write(`.agents/skills/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.releaseNotes ?? {})) write(`docs/release-notes/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.toolPages ?? {})) write(`docs/wiki/modules/${relative}`, content);
   const defaultBaseline = {
-    alias_count: aliasValue,
     catalog_total: fixture.catalogTotal ?? EXPECTED.catalogTotal,
     meta_total: fixture.metaTotal ?? EXPECTED.metaTotal,
     domain_total: EXPECTED.domainTotal,
@@ -769,7 +696,6 @@ function selfTest(): number {
       { name: "get_scene", domain: "Scene", side_effect: "None" },
       { name: "print_debug_log", domain: "Debug", side_effect: "None" },
     ],
-    alias_mappings: [{ name: "log_debug", canonical: "print_debug_log" }],
   };
   const alignedToolPageA = toolPageFrontmatter + renderToolPageBody(alignedBaseline, "A");
   const alignedToolPageB = toolPageFrontmatter + renderToolPageBody(alignedBaseline, "B");
@@ -777,7 +703,6 @@ function selfTest(): number {
     domain_total: 1,
     by_domain: { Scene: 1 },
     tools: [{ name: "create_scene", domain: "Scene", side_effect: "WritesScene" }],
-    alias_mappings: [],
   };
   const sideEffectToolPageA = toolPageFrontmatter + renderToolPageBody(sideEffectBaseline, "A");
   const sideEffectToolPageB = (toolPageFrontmatter + renderToolPageBody(sideEffectBaseline, "B")).replace("| `create_scene` | WritesScene |", "| `create_scene` | None |");
@@ -788,10 +713,9 @@ function selfTest(): number {
       { name: "create_scene", domain: "Scene", side_effect: "WritesScene" },
       { name: "print_debug_log", domain: "Debug", side_effect: "None" },
     ],
-    alias_mappings: [],
   };
   const missingDomainToolPageA = toolPageFrontmatter + renderToolPageBody(missingDomainBaseline, "A");
-  const missingDomainToolPageB = toolPageFrontmatter + renderToolPageBody({ by_domain: { Debug: 1 }, tools: [{ name: "print_debug_log", domain: "Debug", side_effect: "None" }], alias_mappings: [] }, "B");
+  const missingDomainToolPageB = toolPageFrontmatter + renderToolPageBody({ by_domain: { Debug: 1 }, tools: [{ name: "print_debug_log", domain: "Debug", side_effect: "None" }] }, "B");
   const handEditedToolPageA = alignedToolPageA.replace("守卫只校验", "守卫仅校验");
   const cases: Case[] = [
     { name: "clean", fixture: {}, expected: [] },
@@ -805,8 +729,6 @@ function selfTest(): number {
       fixture: { skills: { "demo/SKILL.md": `见 ${String.fromCharCode(96)}tests/guard/wiki_guard_absent_probe.ts${String.fromCharCode(96)}` } },
       expected: ["missing-path"],
     },
-    { name: "document alias drift", fixture: { wikiAliasCount: EXPECTED.aliasCount - 1 }, expected: ["numeric-drift"] },
-    { name: "baseline alias drift", fixture: { aliasCount: EXPECTED.aliasCount + 1 }, expected: ["numeric-drift"] },
     {
       name: "historical whitelist",
       fixture: { wikiPages: { "history.md": `旧路径 ${String.fromCharCode(96)}tests/probe/mcp_transport_probe.cpp${String.fromCharCode(96)}` } },

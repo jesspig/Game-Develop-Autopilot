@@ -102,82 +102,45 @@ void record_dispatch_exception(const std::string &name,
           " queue=0ms args=" + args_text + " err=internal");
 }
 
-void log_alias_hit(const ToolAlias &alias) {
-  LogSystem::instance().log(
-      LogLevel::Warning, LogCategory::Tools,
-      "tool alias '" + alias.name + "' resolved to '" + alias.canonical + "'");
-}
-
-std::optional<ToolAlias> resolve_tool_alias(const std::string &name) {
-  const SurfacePtr surface = acquire_tool_surface();
-  if (!surface || !surface->registry) {
-    return std::nullopt;
-  }
-  return surface->registry->resolve_alias(name);
-}
-
 game_develop_autopilot::util::JsonValue call_handler_impl(const std::string &name,
                                  const game_develop_autopilot::util::JsonValue &args) {
   if (game_develop_autopilot::ExportGuard::is_exporting()) {
     return export_blocked_json_result();
   }
   game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
-  std::optional<ToolAlias> alias;
   const SurfacePtr surface = acquire_tool_surface();
-  if (surface && surface->registry) {
-    alias = surface->registry->resolve_alias(name);
-  }
-  game_develop_autopilot::util::JsonValue alias_error;
-  if (alias && alias->validate_args) {
-    alias_error = alias->validate_args(args);
-  }
-  const bool has_alias_error = alias && !alias_error.IsNull();
-  const std::string lookup_name = alias ? alias->canonical : name;
-  const game_develop_autopilot::util::JsonValue call_args =
-      alias && !has_alias_error ? apply_alias_args(*alias, args) : args;
   HandlerFn handler;
   if (surface && surface->handlers && surface->meta_handlers) {
-    auto it = surface->handlers->find(lookup_name);
+    auto it = surface->handlers->find(name);
     if (it != surface->handlers->end()) {
       handler = it->second;
     } else {
-      auto meta_it = surface->meta_handlers->find(lookup_name);
+      auto meta_it = surface->meta_handlers->find(name);
       if (meta_it != surface->meta_handlers->end()) {
         handler = meta_it->second;
       }
     }
   }
-  if (has_alias_error) {
-    result = std::move(alias_error);
-  } else if (handler) {
+  if (handler) {
     try {
-      result = handler(call_args);
+      result = handler(args);
     } catch (const std::exception &ex) {
       result = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
       result["error"] =
-          game_develop_autopilot::util::JsonValue(dispatch_exception_message(name, ex.what(), call_args));
-      record_dispatch_exception(name, call_args, result);
+          game_develop_autopilot::util::JsonValue(dispatch_exception_message(name, ex.what(), args));
+      record_dispatch_exception(name, args, result);
     } catch (...) {
       result = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
       result["error"] = game_develop_autopilot::util::JsonValue(
-          dispatch_exception_message(name, "unexpected C++ exception", call_args));
-      record_dispatch_exception(name, call_args, result);
+          dispatch_exception_message(name, "unexpected C++ exception", args));
+      record_dispatch_exception(name, args, result);
     }
   } else {
     result = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
     result["error"] =
-        game_develop_autopilot::util::JsonValue("domain tool '" + lookup_name +
+        game_develop_autopilot::util::JsonValue("domain tool '" + name +
                        "' not found" + util::received_keys_suffix(args) +
-                       " — use search_tools to discover available "
-                       "tools");
-  }
-  if (alias) {
-    log_alias_hit(*alias);
-    if (has_deferred_marker(result)) {
-      result = annotate_alias_result(*alias, std::move(result));
-    } else {
-      result = apply_alias_result(*alias, std::move(result), args);
-    }
+                       " — use search_tools to discover available tools");
   }
   const bool has_error = !spec_detail::verdict_of(result).ok;
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
@@ -336,18 +299,6 @@ ScopedDepthContext::~ScopedDepthContext() { g_depth = saved_depth_; }
 
 bool has_deferred_marker(const game_develop_autopilot::util::JsonValue &result) {
   return job_wait::is_deferred(result);
-}
-
-std::optional<std::string> resolve_alias_canonical(const std::string &name) {
-  const SurfacePtr surface = acquire_tool_surface();
-  if (!surface || !surface->registry) {
-    return std::nullopt;
-  }
-  auto alias = surface->registry->resolve_alias(name);
-  if (!alias) {
-    return std::nullopt;
-  }
-  return alias->canonical;
 }
 
 std::string dispatch_exception_message(const std::string &name,
@@ -697,9 +648,6 @@ game_develop_autopilot::util::JsonValue resolve_deferred_wait(const std::string 
   if (has_deferred_trace) {
     spec_detail::finish_deferred_trace(deferred_trace_key, result);
   }
-  if (auto alias = resolve_tool_alias(name)) {
-    result = apply_alias_result(*alias, std::move(result));
-  }
   return result;
 }
 
@@ -727,10 +675,6 @@ game_develop_autopilot::util::JsonValue call_handler(const std::string &name,
   if (surface && surface->registry) {
     if (auto tool = surface->registry->find_any(name)) {
       flags = tool->tool_flags();
-    } else if (auto alias = surface->registry->resolve_alias(name)) {
-      if (auto tool = surface->registry->find_any(alias->canonical)) {
-        flags = tool->tool_flags();
-      }
     }
   }
   SubmitRequest request;

@@ -8,7 +8,6 @@
 
 #include "tools/domains/render/render_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace render_tools {
@@ -218,64 +217,6 @@ const std::vector<std::string> kRenderInspectActions = {
     "global_shader_parameter_get", "global_shader_parameter_list",
     "global_shader_parameter_remove"};
 
-inline game_develop_autopilot::util::JsonValue render_action_args(const game_develop_autopilot::util::JsonValue &args,
-                                         const char *action) {
-  game_develop_autopilot::util::JsonValue out = args.IsObject()
-                           ? args
-                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue(action);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue render_environment_group_args(const game_develop_autopilot::util::JsonValue &args,
-                                                    const char *group) {
-  game_develop_autopilot::util::JsonValue group_values(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    for (const auto &entry : args.GetObject()) {
-      if (entry.first == "environment_rid" || entry.first == "action" ||
-          entry.first == "params" || entry.first == "confirm") {
-        continue;
-      }
-      group_values[entry.first] = entry.second;
-    }
-  }
-  game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
-  params[group] = std::move(group_values);
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (const game_develop_autopilot::util::JsonValue *environment = args.Find("environment_rid")) {
-    out["environment_rid"] = *environment;
-  }
-  out["action"] = game_develop_autopilot::util::JsonValue("set_params");
-  out["params"] = std::move(params);
-  return out;
-}
-
-inline ToolAlias render_alias(const char *name, const char *canonical,
-                              const char *action) {
-  ToolAlias alias;
-  alias.name = name;
-  alias.canonical = canonical;
-  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
-    return render_action_args(args, action);
-  };
-  alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
-  alias.removal_version = tool_lifecycle::kRemovalVersion;
-  return alias;
-}
-
-inline ToolAlias render_environment_alias(const char *name,
-                                          const char *group) {
-  ToolAlias alias;
-  alias.name = name;
-  alias.canonical = "render_environment";
-  alias.adapt_args = [group](const game_develop_autopilot::util::JsonValue &args) {
-    return render_environment_group_args(args, group);
-  };
-  alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
-  alias.removal_version = tool_lifecycle::kRemovalVersion;
-  return alias;
-}
-
 const std::vector<ParamSpec> kCreateRenderMaterialParams = {};
 const std::vector<ParamSpec> kCreateRenderSkyParams = {};
 const std::vector<ParamSpec> kCreateRenderReflectionProbeParams = {};
@@ -308,7 +249,7 @@ const std::vector<ParamSpec> kGetParticlesStateParams = {
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
   std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(29);
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_environment")
       .desc("Create and configure a server-side Environment RID for background, ambient light, glow, SSR, tone mapping, SDFGI and volumetric fog (None side effect). action selects the operation: 'create' calls environment_create and returns result.rid; 'set_params' applies a nested params object whose optional bg, ambient, glow, ssr, tonemap, sdfgi and volumetric_fog groups use the same fields as the former dedicated environment tools, and groups omitted from params keep their stored values; 'set_sky' attaches sky_rid with environment_set_sky; 'get' returns the stored params. Attach the environment to a scenario with set_render_scenario_environment. Example: {\"action\": \"create\"} then {\"action\": \"set_params\", \"environment_rid\": 7, \"params\": {\"bg\": {\"mode\": 1, \"color\": {\"r\": 0.1, \"g\": 0.2, \"b\": 0.4, \"a\": 1}}, \"glow\": {\"enabled\": true, \"level\": 0.85}}}.")
       .category("Render")
@@ -320,24 +261,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderEnvironmentActions, kRenderEnvironmentParams,
           "create: create an environment RID; set_params: apply nested bg/ambient/glow/ssr/tonemap/sdfgi/volumetric_fog groups; set_sky: attach a sky RID; get: return the stored params"))
-      .aliases({})
       .examples({"render_environment action=create",
        "render_environment action=set_params environment_rid=7 params={\"bg\":{\"mode\":1,\"color\":{\"r\":0.1,\"g\":0.2,\"b\":0.4,\"a\":1}},\"glow\":{\"enabled\":true}}",
        "render_environment action=set_sky environment_rid=7 sky_rid=8"})
-      .build(),
-      {
-          render_environment_alias("set_render_environment_bg_color", "bg"),
-          render_environment_alias("set_render_environment_ambient_light",
-                                   "ambient"),
-          render_environment_alias("set_render_environment_glow", "glow"),
-          render_environment_alias("set_render_environment_ssr", "ssr"),
-          render_environment_alias("set_render_environment_tonemap",
-                                   "tonemap"),
-          render_environment_alias("set_render_environment_sdfgi", "sdfgi"),
-          render_environment_alias("set_render_environment_volumetric_fog",
-                                   "volumetric_fog"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_instance")
       .desc("Create and control a RenderingServer instance that makes a mesh or another RID renderable (None side effect). action selects the operation: 'create' calls instance_create2(base_rid, scenario_rid) and returns result.rid, with scenario_rid optional; 'attach' moves the instance to scenario_rid; 'set_transform' builds a Transform3D from optional transform/origin/basis objects or rotation/origin_x/y/z with Euler degrees; 'set_visible' toggles visibility; 'set_layer_mask' sets the mask bitfield; 'free' is destructive and requires confirm=true; instance_rid must be owned by the GDA render RID store (external RIDs must use render_rid_free, which is Destructive); it then calls free_rid and invalidates the RID in the store. Example: {\"action\": \"create\", \"base_rid\": 12, \"scenario_rid\": 3} or {\"action\": \"set_transform\", \"instance_rid\": 9, \"origin\": {\"x\": 0, \"y\": 1, \"z\": -4}, \"rotation\": {\"x\": 0, \"y\": 180, \"z\": 0}}.")
       .category("Render")
@@ -349,18 +277,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderInstanceActions, kRenderInstanceParams,
           "create: instance a base RID into a scenario; attach: move the instance to another scenario; set_transform: set origin, basis or Euler rotation; set_visible: toggle visibility; set_layer_mask: set the layer mask; free: free the instance RID"))
-      .aliases({})
       .examples({"render_instance action=create base_rid=12 scenario_rid=3",
        "render_instance action=set_transform instance_rid=9 origin={\"x\":0,\"y\":1,\"z\":-4} rotation={\"x\":0,\"y\":180,\"z\":0}}",
        "render_instance action=free instance_rid=9 confirm=true"})
-      .build(),
-      {
-          render_alias("set_render_instance_visible", "render_instance",
-                       "set_visible"),
-          render_alias("set_render_instance_layer_mask", "render_instance",
-                       "set_layer_mask"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_viewport")
       .desc("Create and wire a server-side Viewport RID and optionally capture its texture as PNG (None side effect). action selects the operation: 'create' returns result.rid; 'attach_camera' binds camera_rid; 'set_scenario' binds scenario_rid; 'attach_canvas' binds canvas_rid; 'attach_to_screen' maps the viewport to the screen with optional rect {x, y, width, height} and screen; 'set_size' sets width and height; 'set_clear_mode' sets 0=always, 1=never, 2=only_next_frame; 'capture_texture' forces a draw, reads viewport_get_texture plus texture_2d_get, retries after one more rendered frame when the image is still empty, and returns result {format: 'png', data, width, height}; a still-empty texture returns code viewport_texture_not_ready. Example: {\"action\": \"create\"} then {\"action\": \"capture_texture\", \"viewport_rid\": 11}.")
       .category("Render")
@@ -372,19 +293,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderViewportActions, kRenderViewportParams,
           "create: create a viewport RID; attach_camera: bind a camera; set_scenario: bind a scenario; attach_canvas: bind a canvas; attach_to_screen: map to a screen rectangle; set_size: resize the render target; set_clear_mode: select the clear mode; capture_texture: read the viewport texture back as PNG"))
-      .aliases({})
       .examples({"render_viewport action=create",
        "render_viewport action=set_size viewport_rid=11 width=640 height=480",
        "render_viewport action=capture_texture viewport_rid=11"})
-      .build(),
-      {
-          render_alias("create_render_viewport", "render_viewport", "create"),
-          render_alias("set_render_viewport_size", "render_viewport",
-                       "set_size"),
-          render_alias("set_render_viewport_clear_mode", "render_viewport",
-                       "set_clear_mode"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_camera")
       .desc("Create and configure a server-side 3D camera (None side effect). action selects the operation: 'create' returns result.rid; 'transform' accepts a Transform3D via transform/origin/basis objects or rotation/origin_x/y/z Euler degrees; 'perspective' sets fovy_degrees, z_near and z_far; 'orthogonal' sets size, z_near and z_far. Example: {\"action\": \"transform\", \"camera_rid\": 4, \"origin\": {\"x\": 0, \"y\": 2, \"z\": -8}, \"rotation\": {\"x\": -10, \"y\": 0, \"z\": 0}}.")
       .category("Render")
@@ -396,21 +309,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderCameraActions, kRenderCameraParams,
           "create: create a camera RID; transform: set origin, basis or Euler rotation; perspective: set a frustum projection; orthogonal: set an orthogonal projection"))
-      .aliases({})
       .examples({"render_camera action=create",
        "render_camera action=transform camera_rid=4 origin={\"x\":0,\"y\":2,\"z\":-8} rotation={\"x\":-10,\"y\":0,\"z\":0}",
        "render_camera action=perspective camera_rid=4 fovy_degrees=60"})
-      .build(),
-      {
-          render_alias("create_render_camera", "render_camera", "create"),
-          render_alias("set_render_camera_transform", "render_camera",
-                       "transform"),
-          render_alias("set_render_camera_perspective", "render_camera",
-                       "perspective"),
-          render_alias("set_render_camera_orthogonal", "render_camera",
-                       "orthogonal"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_canvas_item")
       .desc("Create and draw on a server-side 2D canvas item (None side effect). action selects the operation: 'create' returns result.rid; 'add_rect', 'add_circle', 'add_line', 'add_texture_rect' and 'add_polygon' append draw commands (points and colors arrays for polygons); 'set_transform' sets the 2D transform; 'set_visible' toggles visibility. Use get_render_canvas_item_rid to obtain the RID of an edited-scene CanvasItem node. Example: {\"action\": \"create\"} then {\"action\": \"add_rect\", \"canvas_item_rid\": 5, \"rect\": {\"position\": {\"x\": 0, \"y\": 0}, \"size\": {\"x\": 64, \"y\": 32}}, \"color\": {\"r\": 1, \"g\": 0.5, \"b\": 0, \"a\": 1}}.")
       .category("Render")
@@ -422,28 +325,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderCanvasItemActions, kRenderCanvasItemParams,
           "create: create a canvas item RID; add_rect/add_circle/add_line/add_texture_rect/add_polygon: append draw commands; set_transform: set the 2D transform; set_visible: toggle visibility"))
-      .aliases({})
       .examples({"render_canvas_item action=create",
        "render_canvas_item action=add_polygon canvas_item_rid=5 points=[{\"x\":0,\"y\":0},{\"x\":32,\"y\":0},{\"x\":16,\"y\":32}] colors=[{\"r\":1,\"g\":0,\"b\":0,\"a\":1}]",
        "render_canvas_item action=set_visible canvas_item_rid=5 visible=false"})
-      .build(),
-      {
-          render_alias("create_render_canvas_item", "render_canvas_item",
-                       "create"),
-          render_alias("add_render_canvas_item_rect", "render_canvas_item",
-                       "add_rect"),
-          render_alias("add_render_canvas_item_circle", "render_canvas_item",
-                       "add_circle"),
-          render_alias("add_render_canvas_item_line", "render_canvas_item",
-                       "add_line"),
-          render_alias("add_render_canvas_item_texture_rect",
-                       "render_canvas_item", "add_texture_rect"),
-          render_alias("set_render_canvas_item_transform", "render_canvas_item",
-                       "set_transform"),
-          render_alias("set_render_canvas_item_visible", "render_canvas_item",
-                       "set_visible"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_light")
       .desc("Create and configure a server-side light (None side effect). action selects the operation: 'create' creates a directional, omni or spot light and returns result.rid; 'set_param' sets a numeric parameter (0=energy, 1=specular, 2=range, 3=size, 4=attenuation); 'set_color' sets the light color, alpha is ignored. Example: {\"action\": \"create\", \"type\": \"omni\"} then {\"action\": \"set_param\", \"light_rid\": 6, \"param\": 0, \"value\": 2.0}.")
       .category("Render")
@@ -455,16 +341,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderLightActions, kRenderLightParams,
           "create: create a directional/omni/spot light RID; set_param: set a numeric light parameter; set_color: set the light color"))
-      .aliases({})
       .examples({"render_light action=create type=omni",
        "render_light action=set_param light_rid=6 param=0 value=2.0"})
-      .build(),
-      {
-          render_alias("create_render_light", "render_light", "create"),
-          render_alias("set_render_light_param", "render_light", "set_param"),
-          render_alias("set_render_light_color", "render_light", "set_color"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_particles")
       .desc("Create and control server-side particle systems or edited-scene particle nodes (None side effect except scene writes for node actions). action selects the operation: 'create' creates a server particle system (mode 0=2D, 1=3D) and returns result.rid; 'set_emitting' starts or stops emission; 'restart' restarts the emission cycle; 'set_lifetime' sets particle lifetime in seconds; 'set_params' sets emitting, amount, lifetime, one_shot, speed_scale and explosiveness on a particle node; 'get_state' reads the playback state of a particle node. Server actions use particles_rid, node actions use path. Example: {\"action\": \"create\", \"mode\": 1} or {\"action\": \"get_state\", \"path\": \"Level1/Sparks\"}.")
       .category("Render")
@@ -476,24 +356,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderParticlesActions, kRenderParticlesParams,
           "create: create a server particle system RID; set_emitting: toggle emission; restart: restart emission; set_lifetime: set server particle lifetime; set_params: write node playback parameters; get_state: read node playback state"))
-      .aliases({})
       .examples({"render_particles action=create mode=1",
        "render_particles action=set_emitting particles_rid=8 emitting=false",
        "render_particles action=get_state path=Level1/Sparks"})
-      .build(),
-      {
-          render_alias("create_render_particles", "render_particles", "create"),
-          render_alias("set_render_particles_emitting", "render_particles",
-                       "set_emitting"),
-          render_alias("restart_render_particles", "render_particles",
-                       "restart"),
-          render_alias("set_render_particles_lifetime", "render_particles",
-                       "set_lifetime"),
-          render_alias("restart_particles", "render_particles", "restart"),
-          render_alias("set_particles_params", "render_particles", "set_params"),
-          render_alias("get_particles_state", "render_particles", "get_state"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_material")
       .desc("Create a server-side material and set its parameters (None side effect). action selects the operation: 'create' returns result.rid; 'set_param' writes a named parameter from a JSON value, with type_hint controlling Variant deserialization (e.g. Vector2, Color, int, float) and the value matching the shader's declared parameter type. Example: {\"action\": \"create\"} then {\"action\": \"set_param\", \"material_rid\": 3, \"parameter\": \"albedo_color\", \"value\": {\"r\": 1, \"g\": 0, \"b\": 0, \"a\": 1}, \"type_hint\": \"Color\"}.")
       .category("Render")
@@ -505,16 +372,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderMaterialActions, kRenderMaterialParams,
           "create: create a material RID; set_param: write a named material parameter"))
-      .aliases({})
       .examples({"render_material action=create",
        "render_material action=set_param material_rid=3 parameter=albedo_color value={\"r\":1,\"g\":0,\"b\":0,\"a\":1} type_hint=Color"})
-      .build(),
-      {
-          render_alias("create_render_material", "render_material", "create"),
-          render_alias("set_render_material_param", "render_material",
-                       "set_param"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_shader")
       .desc("Create a server-side shader, replace its code and set global shader parameters (None side effect). action selects the operation: 'create' creates a shader and optionally applies code, returning result.rid; 'set_code' replaces the shader source, which must be a full shader file; 'set_global_param' writes a global shader parameter declared with the global keyword, with type_hint controlling Variant deserialization. Example: {\"action\": \"create\", \"code\": \"shader_type canvas_item;\"} or {\"action\": \"set_global_param\", \"name\": \"wind\", \"value\": {\"x\": 1, \"y\": 0}}.")
       .category("Render")
@@ -526,17 +387,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderShaderActions, kRenderShaderParams,
           "create: create a shader RID with optional code; set_code: replace the shader source; set_global_param: write a global shader parameter"))
-      .aliases({})
       .examples({"render_shader action=create code=shader_type canvas_item;",
        "render_shader action=set_global_param name=wind value={\"x\":1,\"y\":0}"})
-      .build(),
-      {
-          render_alias("create_render_shader", "render_shader", "create"),
-          render_alias("set_render_shader_code", "render_shader", "set_code"),
-          render_alias("set_render_shader_parameter_global", "render_shader",
-                       "set_global_param"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_sky")
       .desc("Create a server-side sky and assign its material (None side effect). action selects the operation: 'create' returns result.rid; 'set_material' assigns a material RID from render_material action=create to define the sky appearance. Attach the sky to an environment with render_environment action=set_sky. Example: {\"action\": \"create\"} then {\"action\": \"set_material\", \"sky_rid\": 8, \"material_rid\": 3}.")
       .category("Render")
@@ -548,15 +402,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderSkyActions, kRenderSkyParams,
           "create: create a sky RID; set_material: assign a material to the sky"))
-      .aliases({})
       .examples({"render_sky action=create",
        "render_sky action=set_material sky_rid=8 material_rid=3"})
-      .build(),
-      {
-          render_alias("create_render_sky", "render_sky", "create"),
-          render_alias("set_render_sky_material", "render_sky", "set_material"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_fog_volume")
       .desc("Create a server-side fog volume and change its shape (None side effect). action selects the operation: 'create' creates a fog volume with optional shape and size and returns result.rid; 'set_shape' changes the shape later (0=ellipsoid, 1=cone, 2=cylinder, 3=box, 4=world). Combine with an environment that has volumetric fog enabled. Example: {\"action\": \"create\", \"shape\": 3, \"size\": {\"x\": 4, \"y\": 2, \"z\": 4}}.")
       .category("Render")
@@ -568,17 +417,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderFogVolumeActions, kRenderFogVolumeParams,
           "create: create a fog volume RID with optional shape and size; set_shape: change the fog volume shape"))
-      .aliases({})
       .examples({"render_fog_volume action=create shape=3 size={\"x\":4,\"y\":2,\"z\":4}",
        "render_fog_volume action=set_shape fog_rid=10 shape=0"})
-      .build(),
-      {
-          render_alias("create_render_fog_volume", "render_fog_volume",
-                       "create"),
-          render_alias("set_render_fog_volume_shape", "render_fog_volume",
-                       "set_shape"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_decal")
       .desc("Create a server-side decal that projects a texture onto nearby surfaces (None side effect). action='create' returns result.rid; instance the decal with render_instance action=create to place it in a scenario. Example: {\"action\": \"create\"}.")
       .category("Render")
@@ -589,13 +431,9 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(render_ops::handle_decal_action)
       .raw_schema(schema::build_action_schema(kRenderDecalActions, kRenderDecalParams,
                                   "create: create a decal RID"))
-      .aliases({})
       .examples({"render_decal action=create"})
-      .build(),
-      {
-          render_alias("create_render_decal", "render_decal", "create"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_reflection_probe")
       .desc("Create a server-side reflection probe that captures surrounding geometry and lights for reflective materials (None side effect). action='create' returns result.rid; instance the probe with render_instance action=create to place it in a scenario. Example: {\"action\": \"create\"}.")
       .category("Render")
@@ -607,14 +445,9 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(kRenderReflectionProbeActions,
                                   kRenderReflectionProbeParams,
                                   "create: create a reflection probe RID"))
-      .aliases({})
       .examples({"render_reflection_probe action=create"})
-      .build(),
-      {
-          render_alias("create_render_reflection_probe",
-                       "render_reflection_probe", "create"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_mesh")
       .desc("Create a server-side mesh, add surfaces from vertex arrays and assign surface materials (None side effect). action selects the operation: 'create' returns result.rid; 'add_surface' appends a surface built from vertices, normals, tangents, colors, uvs and indices with an optional primitive type; 'set_surface_material' assigns a material RID to a 0-based surface. A mesh alone is not visible; instance it with render_instance action=create. Example: {\"action\": \"create\"} then {\"action\": \"add_surface\", \"mesh_rid\": 12, \"arrays\": {\"vertices\": [{\"x\": 0, \"y\": 0, \"z\": 0}]}}.")
       .category("Render")
@@ -626,18 +459,11 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderMeshActions, kRenderMeshParams,
           "create: create a mesh RID; add_surface: append a surface from vertex arrays; set_surface_material: assign a material to a surface"))
-      .aliases({})
       .examples({"render_mesh action=create",
        "render_mesh action=add_surface mesh_rid=12 arrays={\"vertices\":[{\"x\":0,\"y\":0,\"z\":0},{\"x\":1,\"y\":0,\"z\":0},{\"x\":0,\"y\":1,\"z\":0}]}",
        "render_mesh action=set_surface_material mesh_rid=12 surface=0 material_rid=3"})
-      .build(),
-      {
-          render_alias("create_render_mesh", "render_mesh", "create"),
-          render_alias("add_render_mesh_surface", "render_mesh", "add_surface"),
-          render_alias("set_render_mesh_surface_material", "render_mesh",
-                       "set_surface_material"),
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_texture")
       .desc("Create a server-side 2D texture from an image file (None side effect). action='create_from_image' loads image_path (res://, user:// or absolute; relative paths are not supported) and returns result.rid for use with render_canvas_item action=add_texture_rect or add_polygon. Example: {\"action\": \"create_from_image\", \"image_path\": \"res://icon.svg\"}.")
       .category("Render")
@@ -648,13 +474,8 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(render_ops::handle_texture_action)
       .raw_schema(schema::build_action_schema(kRenderTextureActions, kRenderTextureParams,
                                   "create_from_image: create a 2D texture RID from an image file"))
-      .aliases({})
       .examples({"render_texture action=create_from_image image_path=res://icon.svg"})
-      .build(),
-      {
-          render_alias("create_render_texture_from_image", "render_texture",
-                       "create_from_image"),
-      })));
+      .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("render_inspect")
       .desc("Read back RenderingServer objects without mutating them (None side effect). action selects the operation: 'material_get_param' reads a named material parameter (material_rid, parameter); 'shader_get_code' returns the shader source (shader_rid); 'shader_get_param_list' parses uniform declarations from the shader source and returns parameters with name, type, hint and global (shader_rid); 'mesh_surface_get_arrays' returns the vertex arrays of a mesh surface (mesh_rid, surface); 'texture_2d_get' reads a texture back as PNG (texture_rid); 'global_shader_parameter_get' reads a global parameter by name; 'global_shader_parameter_list' lists every global parameter; 'global_shader_parameter_remove' removes one by name. Example: {\"action\": \"texture_2d_get\", \"texture_rid\": 14} or {\"action\": \"shader_get_param_list\", \"shader_rid\": 8}.")
@@ -667,7 +488,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kRenderInspectActions, kRenderInspectParams,
           "material_get_param: read a material parameter; shader_get_code: read shader source; shader_get_param_list: list shader uniforms; mesh_surface_get_arrays: read mesh surface arrays; texture_2d_get: read a texture back as PNG; global_shader_parameter_get/list/remove: manage global shader parameters"))
-      .aliases({})
       .examples({"render_inspect action=material_get_param material_rid=3 parameter=albedo_color",
        "render_inspect action=global_shader_parameter_list",
        "render_inspect action=texture_2d_get texture_rid=14"})
@@ -682,7 +502,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kFreeRenderRidParams)
       .handler(render_ops::handle_free_rid)
       .raw_schema({})
-      .aliases({})
       .examples({"free_render_rid rid=123 confirm=true"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -695,7 +514,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kCreateRenderScenarioParams)
       .handler(render_ops::handle_scenario_create)
       .raw_schema({})
-      .aliases({})
       .examples({"create_render_scenario"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -708,7 +526,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kSetRenderScenarioEnvironmentParams)
       .handler(render_ops::handle_scenario_set_environment)
       .raw_schema({})
-      .aliases({})
       .examples({"set_render_scenario_environment scenario_rid=3 environment_rid=7"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -721,7 +538,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kGetRenderCanvasItemRidParams)
       .handler(render_ops::handle_canvas_item_get_rid)
       .raw_schema({})
-      .aliases({})
       .examples({"get_render_canvas_item_rid path=/root/Node2D/Sprite"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -734,7 +550,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kFindRenderNodeFromRidParams)
       .handler(render_ops::handle_resolve_rid)
       .raw_schema({})
-      .aliases({})
       .examples({"find_render_node_from_rid rid=123"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()

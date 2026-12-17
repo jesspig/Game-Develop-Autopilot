@@ -108,7 +108,6 @@ const ToolCatalogBaseline &load_tool_catalog_baseline() {
     result.expected_catalog_total = require_int(root, "catalog_total");
     result.expected_non_empty = require_int(root, "schema_non_empty");
     result.expected_empty = require_int(root, "schema_empty");
-    result.expected_alias_count = require_int(root, "alias_count");
     result.schema_version = static_cast<int>(require_int(root, "schema"));
     const auto *tools = require_member(root, "tools", "root");
     if (!tools->IsArray()) throw std::runtime_error("tool catalog baseline tools is not an array");

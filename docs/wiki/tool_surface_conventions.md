@@ -1,19 +1,15 @@
 ---
 type: wiki
-title: "别名与动作约定"
+title: "工具分类与副作用"
 description: "工具类别、副作用分布与动态工具注册约定。"
 tags: [wiki, tool-surface]
 timestamp: 2026-12-15T00:20:20+08:00
 resource: docs/wiki/tool_surface_conventions.md
 ---
 
-# 别名与动作约定
+# 工具分类与副作用
 
 计数依据见[工具面基线](tool_surface_baseline.md)。
-
-## 别名计数方法
-
-别名为基线中的 `alias_mappings` 数组长度，本轮实测 317 条；每条含 `name`、`canonical`、`action` 三字段。别名不计入目录总数。逐条别名映射的呈现形式见 本地生成的域工具表 的别名节。
 
 ## 类别分布口径
 

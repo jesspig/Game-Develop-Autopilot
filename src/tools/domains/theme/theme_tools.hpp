@@ -8,7 +8,6 @@
 
 #include "tools/domains/theme/theme_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace theme_tools {
@@ -46,212 +45,6 @@ const std::vector<ParamSpec> kUpdateControlLayoutParams = {
 const std::vector<std::string> kUpdateThemeActions = {"create", "bundle"};
 const std::vector<std::string> kUpdateControlLayoutActions = {"apply", "layout"};
 
-inline game_develop_autopilot::util::JsonValue theme_item_bundle_args(const game_develop_autopilot::util::JsonValue &args,
-                                             const char *kind,
-                                             const char *value_field) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue("bundle");
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  if (path != nullptr) {
-    out["path"] = *path;
-  }
-  game_develop_autopilot::util::JsonValue type_map(game_develop_autopilot::util::JsonValue::object_tag);
-  game_develop_autopilot::util::JsonValue item_map(game_develop_autopilot::util::JsonValue::object_tag);
-  const game_develop_autopilot::util::JsonValue *varname = args.Find("varname");
-  const game_develop_autopilot::util::JsonValue *value = args.Find(value_field);
-  if (varname != nullptr && value != nullptr) {
-    item_map[varname->GetString()] = *value;
-  }
-  const game_develop_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
-  if (theme_type != nullptr) {
-    type_map[theme_type->GetString()] = std::move(item_map);
-  }
-  out[kind] = std::move(type_map);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue validate_theme_item_args(const game_develop_autopilot::util::JsonValue &args,
-                                               const char *value_field,
-                                               bool require_int,
-                                               bool require_object,
-                                               const char *value_error) {
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  const game_develop_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
-  const game_develop_autopilot::util::JsonValue *varname = args.Find("varname");
-  if (path == nullptr || !path->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
-    return error;
-  }
-  if (theme_type == nullptr || !theme_type->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: theme_type");
-    return error;
-  }
-  if (varname == nullptr || !varname->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: varname");
-    return error;
-  }
-  const game_develop_autopilot::util::JsonValue *value = args.Find(value_field);
-  if (value == nullptr || (require_int && !value->IsInt()) ||
-      (require_object && !value->IsObject())) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue(value_error);
-    return error;
-  }
-  return game_develop_autopilot::util::JsonValue();
-}
-
-inline game_develop_autopilot::util::JsonValue project_theme_item_result(
-    const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["result"] = game_develop_autopilot::util::JsonValue("ok");
-  const game_develop_autopilot::util::JsonValue *path = result.Find("path");
-  if (path == nullptr) {
-    path = args.Find("path");
-  }
-  if (path != nullptr) {
-    out["path"] = *path;
-  }
-  const game_develop_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
-  if (theme_type != nullptr) {
-    out["theme_type"] = *theme_type;
-  }
-  const game_develop_autopilot::util::JsonValue *varname = args.Find("varname");
-  if (varname != nullptr) {
-    out["varname"] = *varname;
-  }
-  const game_develop_autopilot::util::JsonValue *saved = result.Find("saved");
-  out["saved"] = saved != nullptr ? *saved : game_develop_autopilot::util::JsonValue(true);
-  const game_develop_autopilot::util::JsonValue *verified = result.Find("verified");
-  out["verified"] =
-      verified != nullptr ? *verified : game_develop_autopilot::util::JsonValue(false);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue create_theme_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue("create");
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  if (path != nullptr) {
-    out["path"] = *path;
-  }
-  const game_develop_autopilot::util::JsonValue *base_type = args.Find("base_type");
-  if (base_type != nullptr) {
-    out["base_type"] = *base_type;
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue theme_bundle_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue("bundle");
-  const char *keys[] = {"path", "colors", "constants", "font_sizes",
-                        "styleboxes"};
-  for (const char *key : keys) {
-    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
-    if (value != nullptr) {
-      out[key] = *value;
-    }
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue apply_theme_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue("apply");
-  const char *keys[] = {"theme_path", "control_path"};
-  for (const char *key : keys) {
-    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
-    if (value != nullptr) {
-      out[key] = *value;
-    }
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue layout_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue("layout");
-  const char *keys[] = {"path",     "preset",      "keep_offsets",
-                        "anchors",  "offsets",     "size_flags_h",
-                        "size_flags_v", "grow_h",   "grow_v",
-                        "min_size"};
-  for (const char *key : keys) {
-    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
-    if (value != nullptr) {
-      out[key] = *value;
-    }
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue control_anchor_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["action"] = game_develop_autopilot::util::JsonValue("layout");
-  const game_develop_autopilot::util::JsonValue *control_path = args.Find("control_path");
-  if (control_path != nullptr) {
-    out["path"] = *control_path;
-  }
-  const game_develop_autopilot::util::JsonValue *preset = args.Find("preset");
-  if (preset != nullptr) {
-    out["preset"] = *preset;
-  }
-  const game_develop_autopilot::util::JsonValue *keep_offsets = args.Find("keep_offsets");
-  if (keep_offsets != nullptr) {
-    out["keep_offsets"] = *keep_offsets;
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue validate_control_anchor_args(
-    const game_develop_autopilot::util::JsonValue &args) {
-  const game_develop_autopilot::util::JsonValue *control_path = args.Find("control_path");
-  const game_develop_autopilot::util::JsonValue *preset = args.Find("preset");
-  if (control_path == nullptr || !control_path->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: control_path");
-    return error;
-  }
-  if (preset == nullptr || !preset->IsInt()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue(
-        "missing or invalid required parameter: preset (Control LayoutPreset "
-        "integer)");
-    return error;
-  }
-  return game_develop_autopilot::util::JsonValue();
-}
-
-inline game_develop_autopilot::util::JsonValue project_control_anchor_result(
-    const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["result"] = game_develop_autopilot::util::JsonValue("ok");
-  const game_develop_autopilot::util::JsonValue *control_path = args.Find("control_path");
-  if (control_path != nullptr) {
-    out["control_path"] = *control_path;
-  }
-  const game_develop_autopilot::util::JsonValue *preset = result.Find("preset");
-  if (preset == nullptr) {
-    preset = args.Find("preset");
-  }
-  if (preset != nullptr) {
-    out["preset"] = *preset;
-  }
-  const game_develop_autopilot::util::JsonValue *keep_offsets = result.Find("keep_offsets");
-  if (keep_offsets == nullptr) {
-    keep_offsets = args.Find("keep_offsets");
-  }
-  out["keep_offsets"] =
-      keep_offsets != nullptr ? *keep_offsets : game_develop_autopilot::util::JsonValue(false);
-  const game_develop_autopilot::util::JsonValue *note = result.Find("note");
-  if (note != nullptr) {
-    out["note"] = *note;
-  }
-  return out;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -267,7 +60,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kGetThemeInfoParams)
       .handler(theme_ops::handle_get_theme_info)
       .build()));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("update_theme")
       .desc("Create or update a Theme resource on disk (WritesFile, no confirmation). action selects the operation: 'create' writes a new empty Theme at path (res:// .tres only; user:// rejected; missing directories are created and an existing file is never overwritten) and optionally stores base_type as resource metadata; 'bundle' loads the theme at path, applies every requested item from colors, constants, font_sizes and styleboxes (mapping theme_type to {varname: value}), then saves back once with a reload verification. Colors accept hex strings like \"#rrggbb\" or \"#rrggbbaa\" or objects {r,g,b,a} with floats in 0..1; constants and font_sizes take integers; styleboxes take StyleBoxFlat definitions with the same fields as the former set_theme_stylebox_flat. Use get_theme_info to discover valid type and name pairs. Example: {\"action\": \"create\", \"path\": \"res://themes/main.tres\"} or {\"action\": \"bundle\", \"path\": \"res://themes/main.tres\", \"colors\": {\"Button\": {\"font_color\": \"#ff0000\"}}}.")
       .category("Theme")
@@ -279,69 +72,10 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kUpdateThemeActions, kUpdateThemeParams,
           "create: write a new empty theme resource at path; bundle: apply colors, constants, font_sizes and styleboxes to an existing theme and save once"))
-      .aliases({})
       .examples({"update_theme action=create path=res://themes/main.tres",
        "update_theme action=bundle path=res://themes/main.tres colors={\"Button\":{\"font_color\":\"#ff0000\"}}"})
-      .build(),
-      {
-          ToolAlias{
-              "create_theme_resource", "update_theme",
-              create_theme_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "set_theme_item_bundle", "update_theme",
-              theme_bundle_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "set_theme_color", "update_theme",
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return theme_item_bundle_args(args, "colors", "color");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return validate_theme_item_args(
-                    args, "color", false, false,
-                    "missing required parameter: color");
-              },
-              project_theme_item_result},
-          ToolAlias{
-              "set_theme_constant", "update_theme",
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return theme_item_bundle_args(args, "constants", "constant");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return validate_theme_item_args(
-                    args, "constant", true, false,
-                    "missing or invalid required parameter: constant (integer)");
-              },
-              project_theme_item_result},
-          ToolAlias{
-              "set_theme_font_size", "update_theme",
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return theme_item_bundle_args(args, "font_sizes", "font_size");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return validate_theme_item_args(
-                    args, "font_size", true, false,
-                    "missing or invalid required parameter: font_size (integer)");
-              },
-              project_theme_item_result},
-          ToolAlias{
-              "set_theme_stylebox_flat", "update_theme",
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return theme_item_bundle_args(args, "styleboxes", "stylebox");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                return validate_theme_item_args(
-                    args, "stylebox", false, true,
-                    "missing or invalid required parameter: stylebox (object "
-                    "with optional bg_color, border_color, border_width, "
-                    "corner_radius, content_margin)");
-              },
-              project_theme_item_result},
-      })));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+      .build()));
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("update_control_layout")
       .desc("Change a Control node in the edited scene in one undo step (WritesScene, no confirmation). action selects the operation: 'apply' requires theme_path and control_path and assigns that .tres theme to the Control — only the in-memory scene changes, call save_editor_scene afterwards; 'layout' requires path (the Control node) and applies an optional preset (LayoutPreset integer 0..15) first, then anchors, offsets, size flags, grow directions and custom minimum size in fixed order — preset and anchors are mutually exclusive, and only the in-memory scene changes, call save_editor_scene to persist. Example: {\"action\": \"apply\", \"theme_path\": \"res://themes/main.tres\", \"control_path\": \"UI/Panel\"} or {\"action\": \"layout\", \"path\": \"UI/Panel\", \"preset\": 8}.")
       .category("Theme")
@@ -353,22 +87,9 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kUpdateControlLayoutActions, kUpdateControlLayoutParams,
           "apply: assign a .tres theme to a Control node; layout: apply preset, anchors, offsets, size flags, grow and minimum size to a Control node"))
-      .aliases({})
       .examples({"update_control_layout action=apply theme_path=res://themes/main.tres control_path=UI/Panel",
        "update_control_layout action=layout path=UI/Panel preset=8"})
-      .build(),
-      {
-          ToolAlias{
-              "apply_theme_to_control", "update_control_layout",
-              apply_theme_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "set_control_layout", "update_control_layout",
-              layout_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "set_control_anchor_preset", "update_control_layout",
-              control_anchor_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              validate_control_anchor_args, project_control_anchor_result},
-      })));
+      .build()));
   return v;
 }
 

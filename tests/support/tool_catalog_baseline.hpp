@@ -22,7 +22,6 @@ struct ToolCatalogBaseline {
   std::size_t expected_catalog_total = 0;
   std::size_t expected_non_empty = 0;
   std::size_t expected_empty = 0;
-  std::size_t expected_alias_count = 0;
   std::vector<ToolCatalogRecord> tools;
 };
 

@@ -1,5 +1,4 @@
 #include "tools/base/tool_pipeline.hpp"
-#include "tools/base/tool_lifecycle.hpp"
 #include "tools/base/tool_spec.hpp"
 #include "util/tool_image_content.hpp"
 
@@ -92,11 +91,6 @@ TEST(ToolLifecycleBuilderTest, RejectsDerivedFlagsAndMismatchedRisk) {
                    .risk(game_develop_autopilot::ToolRisk::kHigh)
                    .build(),
                std::invalid_argument);
-}
-
-TEST(ToolLifecycleVersionTest, ConstantsAreCentralized) {
-  EXPECT_STREQ(game_develop_autopilot::tool_lifecycle::kDeprecatedSince, "");
-  EXPECT_STREQ(game_develop_autopilot::tool_lifecycle::kRemovalVersion, "");
 }
 
 TEST(ToolPipelineTraitsTest, AttachImageDataTopLevel) {

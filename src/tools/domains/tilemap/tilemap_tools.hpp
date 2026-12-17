@@ -8,7 +8,6 @@
 
 #include "tools/domains/tilemap/tilemap_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace tilemap_tools {
@@ -39,67 +38,6 @@ const std::vector<ParamSpec> kCreateTilemapTilesetParams = {
     {"tile_size", "integer", "Base tile size in pixels (default: 16)", false},
 };
 
-inline game_develop_autopilot::util::JsonValue tilemap_cell_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  if (path != nullptr) {
-    out["node_path"] = *path;
-  }
-  const game_develop_autopilot::util::JsonValue *layer = args.Find("layer");
-  if (layer != nullptr) {
-    out["layer"] = *layer;
-  }
-  game_develop_autopilot::util::JsonValue cell(game_develop_autopilot::util::JsonValue::object_tag);
-  const game_develop_autopilot::util::JsonValue *x = args.Find("x");
-  const game_develop_autopilot::util::JsonValue *y = args.Find("y");
-  if (x != nullptr) cell["x"] = *x;
-  if (y != nullptr) cell["y"] = *y;
-  const game_develop_autopilot::util::JsonValue *source_id = args.Find("source_id");
-  cell["source_id"] =
-      source_id != nullptr ? *source_id : game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
-  const game_develop_autopilot::util::JsonValue *atlas = args.Find("atlas_coords");
-  if (atlas != nullptr) {
-    cell["atlas_coords"] = *atlas;
-  } else {
-    game_develop_autopilot::util::JsonValue default_atlas(game_develop_autopilot::util::JsonValue::object_tag);
-    default_atlas["x"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
-    default_atlas["y"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
-    cell["atlas_coords"] = std::move(default_atlas);
-  }
-  game_develop_autopilot::util::JsonValue cells(game_develop_autopilot::util::JsonValue::array_tag);
-  cells.PushBack(std::move(cell));
-  out["cells"] = std::move(cells);
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue validate_tilemap_cell_args(const game_develop_autopilot::util::JsonValue &args) {
-  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
-  const game_develop_autopilot::util::JsonValue *x = args.Find("x");
-  const game_develop_autopilot::util::JsonValue *y = args.Find("y");
-  if (path == nullptr || !path->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
-    return error;
-  }
-  if (x == nullptr || !x->IsInt()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: x");
-    return error;
-  }
-  if (y == nullptr || !y->IsInt()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: y");
-    return error;
-  }
-  return game_develop_autopilot::util::JsonValue();
-}
-
-inline game_develop_autopilot::util::JsonValue project_tilemap_cell_result(const game_develop_autopilot::util::JsonValue &) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["result"] = game_develop_autopilot::util::JsonValue("ok");
-  return out;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -115,7 +53,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kCreateTilemapParams)
       .handler(tilemap_ops::handle_create)
       .build()));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("set_tilemap_cells")
       .desc("Set cells on a TileMap or TileMapLayer node in one call, in three forms. Single or batch: pass 'cells', an array of explicit cells. Rect: pass 'from' and 'to' inclusive corner cells (order does not matter) plus source_id/atlas_coords/alternative, or erase=true to clear the rect; the rect is capped at 100000 cells per call, so split bigger areas into chunks. Single cell: a cells array with one entry. An entry or rect with source_id -1 / erase clears cells. Invalid cell entries are skipped and reported via error plus warnings. Keep batches reasonably sized; generate big layouts programmatically with execute_script or code_execute. Returns set_count and layer for the cells form, or the rect metadata (set_count, from, to, width, height, undo) for the from/to form. Example: {\"node_path\": \"TileMap\", \"cells\": [{\"x\": 0, \"y\": 0, \"source_id\": 0, \"atlas_coords\": {\"x\": 0, \"y\": 0}}]} or {\"node_path\": \"TileMap\", \"from\": {\"x\": 0, \"y\": 0}, \"to\": {\"x\": 9, \"y\": 9}, \"source_id\": 0, \"atlas_coords\": {\"x\": 0, \"y\": 0}}.")
       .category("TileMap")
@@ -125,43 +63,9 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kSetTilemapCellsParams)
       .handler(tilemap_ops::handle_set_cells)
       .raw_schema({})
-      .aliases({})
       .examples({"{\"node_path\": \"TileMap\", \"cells\": [{\"x\": 0, \"y\": 0, \"source_id\": 0}]}",
        "{\"node_path\": \"TileMap\", \"from\": {\"x\": 0, \"y\": 0}, \"to\": {\"x\": 9, \"y\": 9}, \"source_id\": 0, \"atlas_coords\": {\"x\": 0, \"y\": 0}}"})
-      .build(),
-      {
-          ToolAlias{
-              "set_tilemap_cell", "set_tilemap_cells",
-              tilemap_cell_args, project_tilemap_cell_result, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              validate_tilemap_cell_args},
-          ToolAlias{
-              "fill_tilemap_rect", "set_tilemap_cells",
-              {}, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
-                const game_develop_autopilot::util::JsonValue *from = args.Find("from");
-                const game_develop_autopilot::util::JsonValue *to = args.Find("to");
-                if (path == nullptr || !path->IsString()) {
-                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-                  error["error"] = game_develop_autopilot::util::JsonValue(
-                      "missing required parameter: node_path");
-                  return error;
-                }
-                if (from == nullptr || !from->IsObject()) {
-                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-                  error["error"] =
-                      game_develop_autopilot::util::JsonValue("missing required parameter: from");
-                  return error;
-                }
-                if (to == nullptr || !to->IsObject()) {
-                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-                  error["error"] =
-                      game_develop_autopilot::util::JsonValue("missing required parameter: to");
-                  return error;
-                }
-                return game_develop_autopilot::util::JsonValue();
-              }},
-      })));
+      .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_tilemap_tileset")
       .desc("Create a TileSet resource in memory and register it as memory://<name>; nothing is written to disk. Optional name (default TileSet) and tile_size in pixels (default 16). update_tileset (actions add_atlas_source, add_physics_layer, set_tile_collision) references it by name. Returns class, name, path and object_id.")

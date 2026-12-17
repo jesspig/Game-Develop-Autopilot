@@ -42,7 +42,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(
           kGameMonitorActions, kGameMonitorParams,
           "Monitor action: status|sessions|report|export"))
-      .aliases({})
       .examples({"{\"action\":\"sessions\"}",
        "{\"action\":\"report\",\"session\":\"123456-1\",\"slow_ms\":25}",
        "{\"action\":\"export\",\"session\":\"123456-1\"}"})

@@ -298,7 +298,6 @@ protected:
         game_develop_autopilot::util::JsonValue::Parse(
         R"({"type":"object","properties":{"action":{"type":"string","enum":["status","errors","output","log","get","set","create","delete","list","play","stop","validate_scene","sample","sequence","object","node","memory","catalog","monitors","replace","trash","install","save","read","write","query","describe","call","batch"]},"path":{"type":"string"},"confirm":{"type":"boolean"}}})"));
     catalog.add_tool(info);
-    catalog.replace_aliases({{"call", "tool_call"}});
   }
 
   const game_develop_autopilot::ToolCatalog &registry_catalog() const {
@@ -421,9 +420,6 @@ TEST_F(SkillCatalogFixture, ToolNamesExistInConstructedCatalog) {
         allowed.insert(entry.first);
       }
     }
-  }
-  for (const std::string &alias : registry_catalog().alias_names()) {
-    allowed.insert(alias);
   }
   for (const char *word : kManualWhitelist) {
     allowed.insert(word);

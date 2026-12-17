@@ -11,7 +11,6 @@
 #include "tools/domains/editor/editor_ui_actions_ops.hpp"
 #include "tools/domains/editor/editor_ui_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace editor_tools {
@@ -180,16 +179,6 @@ const std::vector<ParamSpec> kBuildCsharpAssemblyParams = {
 
 const std::vector<ParamSpec> kDotnetEnvironmentParams = {};
 
-inline game_develop_autopilot::util::JsonValue editor_alias_action(const game_develop_autopilot::util::JsonValue &args,
-                                          const char *action) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    out = args;
-  }
-  out["action"] = game_develop_autopilot::util::JsonValue(action);
-  return out;
-}
-
 inline game_develop_autopilot::util::JsonValue editor_optional_action_schema(
     const std::vector<std::string> &actions,
     const std::vector<ParamSpec> &params, const std::string &description) {
@@ -224,18 +213,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_state)
       .raw_schema(schema::build_action_schema(kGetEditorStateActions, kGetEditorStateParams,
                                   "State to read: selection|root|open|unsaved|playing|info"))
-      .aliases({
-          ToolAlias{"get_editor_selection", "get_editor_state",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "selection");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_editor_edited_scene_root", "get_editor_state",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "root");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"selection\"}", "{\"action\":\"info\"}"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -249,28 +226,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ui_ops::handle_editor_ui)
       .raw_schema(schema::build_action_schema(kGetEditorUiActions, kGetEditorUiParams,
                                   "UI data to read: elements|hit|geometry|scene_tree_items"))
-      .aliases({
-          ToolAlias{"get_editor_ui_elements", "get_editor_ui",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "elements");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"hit_test_editor_point", "get_editor_ui",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "hit");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_editor_viewport_geometry", "get_editor_ui",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "geometry");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"scene_tree_items", "get_editor_ui",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "scene_tree_items");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"elements\",\"query\":\"Save\",\"interactive_only\":true}",
        "{\"action\":\"scene_tree_items\",\"filter\":\"Player\"}"})
       .build()));
@@ -285,23 +240,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_files)
       .raw_schema(schema::build_action_schema(kGetEditorFilesActions, kGetEditorFilesParams,
                                   "File-system action: tree|status|scan"))
-      .aliases({
-          ToolAlias{"get_editor_file_system_tree", "get_editor_files",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "tree");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_editor_file_system_status", "get_editor_files",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "status");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"scan_editor_file_system", "get_editor_files",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "scan");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"tree\",\"path\":\"res://\",\"depth\":3}",
        "{\"action\":\"status\"}"})
       .build()));
@@ -317,38 +255,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(kEditorSceneControlActions,
                                   kEditorSceneControlParams,
                                   "Scene lifecycle action: create|open|close|reload|play|stop"))
-      .aliases({
-          ToolAlias{"create_editor_scene", "editor_scene_control",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "create");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"open_editor_scene", "editor_scene_control",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "open");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"close_editor_scene", "editor_scene_control",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "close");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"reload_editor_scene", "editor_scene_control",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "reload");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"play_editor_current_scene", "editor_scene_control",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "play");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"stop_editor_playing", "editor_scene_control",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "stop");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"open\",\"path\":\"res://game.tscn\"}",
        "{\"action\":\"play\"}"})
       .build()));
@@ -364,18 +270,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(editor_optional_action_schema(kSaveEditorSceneActions,
                                     kSaveEditorSceneParams,
                                     "Save action: save (default when omitted)|save_as|save_all"))
-      .aliases({
-          ToolAlias{"save_editor_scene_as", "save_editor_scene",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "save_as");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"save_editor_scenes", "save_editor_scene",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "save_all");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"save\"}",
        "{\"action\":\"save_as\",\"path\":\"res://levels/level1.tscn\"}"})
       .build()));
@@ -391,18 +285,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(kEditorSelectionSetActions,
                                   kEditorSelectionSetParams,
                                   "Selection action: set|select_tree"))
-      .aliases({
-          ToolAlias{"set_editor_selection", "editor_selection_set",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "set");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"select_scene_tree_node", "editor_selection_set",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "select_tree");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"set\",\"paths\":[\"Player\"]}",
        "{\"action\":\"select_tree\",\"path\":\"Player\",\"focus\":true}"})
       .build()));
@@ -417,28 +299,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_undo)
       .raw_schema(schema::build_action_schema(kEditorUndoActions, kEditorUndoParams,
                                   "Undo history action: create|add_do|add_undo|commit|undo|redo|history|clear"))
-      .aliases({
-          ToolAlias{"create_editor_undo_redo_action", "editor_undo",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "create");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"add_editor_undo_redo_do", "editor_undo",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "add_do");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"add_editor_undo_redo_undo", "editor_undo",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "add_undo");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"commit_editor_undo_redo", "editor_undo",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "commit");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"create\",\"name\":\"Move player\"}",
        "{\"action\":\"add_do\",\"node_path\":\"Player\",\"method\":\"set_position\",\"value\":{\"x\":10,\"y\":20}}",
        "{\"action\":\"history\"}"})
@@ -454,7 +314,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_script_editor)
       .raw_schema(schema::build_action_schema(kScriptEditorActions, kScriptEditorParams,
                                   "Script editor action: open|goto|list_open|current|unsaved|save_all|reload_open|close"))
-      .aliases({})
       .examples({"{\"action\":\"open\",\"path\":\"res://scripts/player.gd\",\"line\":12,\"column\":5}",
        "{\"action\":\"goto\",\"line\":42}"})
       .build()));
@@ -469,13 +328,12 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_session)
       .raw_schema(schema::build_action_schema(kEditorSessionActions, kEditorSessionParams,
                                   "Session action: get|mark_unsaved|play_main|play_custom"))
-      .aliases({})
       .examples({"{\"action\":\"get\"}",
        "{\"action\":\"play_custom\",\"path\":\"res://levels/level1.tscn\"}"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("editor_inspect")
-      .desc("Inspect resources and scene nodes in the editor Inspector in one action tool. action='inspect_object' opens resource_path or node_path in the Inspector (optional for_property, inspector_only); action='edit_resource' opens resource_path as an edited resource; action='edit_node' focuses node_path in the Inspector and scene dock; action='selected_path' reports the selected property path and the edited object; action='expand_all' and action='collapse_all' fold the Inspector tree. inspect_object/edit_resource/edit_node modify editor window state, selected_path/expand_all/collapse_all are read-tier; none require confirmation. inspect_editor_resource is the legacy alias of action=edit_resource.")
+      .desc("Inspect resources and scene nodes in the editor Inspector in one action tool. action='inspect_object' opens resource_path or node_path in the Inspector (optional for_property, inspector_only); action='edit_resource' opens resource_path as an edited resource; action='edit_node' focuses node_path in the Inspector and scene dock; action='selected_path' reports the selected property path and the edited object; action='expand_all' and action='collapse_all' fold the Inspector tree. inspect_object/edit_resource/edit_node modify editor window state, selected_path/expand_all/collapse_all are read-tier; none require confirmation.")
       .category("Editor")
       .tags({"editor", "inspect", "inspector", "resource", "node", "selected_path", "expand_all", "collapse_all", "inspect_editor_resource"})
       .side_effect(SideEffect::ModifiesWindow)
@@ -484,20 +342,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_inspect)
       .raw_schema(schema::build_action_schema(kEditorInspectActions, kEditorInspectParams,
                                   "Inspector action: inspect_object|edit_resource|edit_node|selected_path|expand_all|collapse_all"))
-      .aliases({
-          ToolAlias{"inspect_editor_resource", "editor_inspect",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "edit_resource");
-                    },
-                    [](const game_develop_autopilot::util::JsonValue &result) -> game_develop_autopilot::util::JsonValue {
-                      if (result.Find("error") != nullptr)
-                        return result;
-                      game_develop_autopilot::util::JsonValue legacy(game_develop_autopilot::util::JsonValue::object_tag);
-                      legacy["result"] = game_develop_autopilot::util::JsonValue("ok");
-                      return legacy;
-                    },
-                    tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"edit_node\",\"node_path\":\"Player\"}",
        "{\"action\":\"edit_resource\",\"resource_path\":\"res://player.tres\"}"})
       .build()));
@@ -513,7 +357,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(kEditorFilesPanelActions,
                                   kEditorFilesPanelParams,
                                   "FileSystem dock action: select|selected_paths|current_path|current_dir|navigate|file_meta"))
-      .aliases({})
       .examples({"{\"action\":\"file_meta\",\"path\":\"res://scripts/player.gd\"}",
        "{\"action\":\"navigate\",\"path\":\"res://scenes\"}"})
       .build()));
@@ -528,7 +371,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_info)
       .raw_schema(schema::build_action_schema(kEditorInfoActions, kEditorInfoParams,
                                   "Editor info action: theme|scale|language|paths|multi_window|distraction_free|toast"))
-      .aliases({})
       .examples({"{\"action\":\"scale\"}",
        "{\"action\":\"toast\",\"message\":\"Build finished\",\"severity\":\"info\"}"})
       .build()));
@@ -544,23 +386,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .raw_schema(schema::build_action_schema(kEditorUiActionActions,
                                   kEditorUiActionParams,
                                   "UI action to run: click|type|shortcut"))
-      .aliases({
-          ToolAlias{"click_editor_element", "editor_ui_action",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "click");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"type_editor_element_text", "editor_ui_action",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "type");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"run_editor_shortcut", "editor_ui_action",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "shortcut");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"click\",\"path\":\"root/Editor/.../Save\"}",
        "{\"action\":\"shortcut\",\"shortcut\":\"ctrl+s\"}"})
       .build()));
@@ -575,18 +400,6 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .handler(editor_ops::handle_editor_config)
       .raw_schema(schema::build_action_schema(kEditorConfigActions, kEditorConfigParams,
                                   "Configuration action: main_scene|plugin_enable"))
-      .aliases({
-          ToolAlias{"set_editor_main_scene", "editor_config",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "main_scene");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"set_editor_plugin_enabled", "editor_config",
-                    [](const game_develop_autopilot::util::JsonValue &args) {
-                      return editor_alias_action(args, "plugin_enable");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"main_scene\",\"path\":\"res://game.tscn\"}",
        "{\"action\":\"plugin_enable\",\"plugin\":\"game-develop-autopilot\",\"enabled\":true}"})
       .build()));

@@ -194,7 +194,7 @@ TEST_F(MetaToolsSuite, GetToolDetailMissingNameReportsMissingParameter) {
 
 
 TEST_F(MetaToolsSuite, RetiredMetaToolNamesAreUnknown) {
-  for (const char *name : {"call_tool", "batch_execute"}) {
+  for (const char *name : {"call_tool", "batch_execute", "ping", "list_categories", "read_file", "capture_game_viewport"}) {
     game_develop_autopilot::util::JsonValue result = call(name, make_args());
     const auto *error = result.Find("error");
     ASSERT_NE(error, nullptr) << result.Dump();

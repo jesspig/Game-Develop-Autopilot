@@ -8,7 +8,6 @@
 
 #include "tools/domains/gridmap/gridmap_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
 namespace game_develop_autopilot {
 namespace gridmap_tools {
@@ -42,72 +41,6 @@ const std::vector<ParamSpec> kGetGridmapUsedCellsParams = {
     {"by_item", "integer", "Only return cells holding this MeshLibrary item id (default: return every used cell)", false},
 };
 
-inline game_develop_autopilot::util::JsonValue gridmap_cell_args(const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
-  if (path == nullptr) {
-    path = args.Find("path");
-  }
-  if (path != nullptr) {
-    out["node_path"] = *path;
-  }
-  const game_develop_autopilot::util::JsonValue *position = args.Find("position");
-  if (position != nullptr) {
-    out["from"] = *position;
-    out["to"] = *position;
-  }
-  const game_develop_autopilot::util::JsonValue *item = args.Find("item");
-  if (item != nullptr && item->IsInt() && item->GetInt() == -1) {
-    out["erase"] = game_develop_autopilot::util::JsonValue(true);
-  } else if (item != nullptr) {
-    out["item"] = *item;
-  }
-  const game_develop_autopilot::util::JsonValue *orientation = args.Find("orientation");
-  if (orientation != nullptr) {
-    out["orientation"] = *orientation;
-  }
-  return out;
-}
-
-inline game_develop_autopilot::util::JsonValue validate_gridmap_cell_args(
-    const game_develop_autopilot::util::JsonValue &args) {
-  const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
-  if (path == nullptr) {
-    path = args.Find("path");
-  }
-  const game_develop_autopilot::util::JsonValue *position = args.Find("position");
-  const game_develop_autopilot::util::JsonValue *item = args.Find("item");
-  if (path == nullptr || !path->IsString()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: node_path");
-    return error;
-  }
-  if (position == nullptr || !position->IsObject()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: position");
-    return error;
-  }
-  if (item == nullptr || !item->IsInt()) {
-    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: item");
-    return error;
-  }
-  return game_develop_autopilot::util::JsonValue();
-}
-
-inline game_develop_autopilot::util::JsonValue project_gridmap_cell_result(
-    const game_develop_autopilot::util::JsonValue &result) {
-  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
-  out["result"] = game_develop_autopilot::util::JsonValue("ok");
-  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
-  const game_develop_autopilot::util::JsonValue *undo =
-      inner != nullptr && inner->IsObject() ? inner->Find("undo") : nullptr;
-  if (undo != nullptr) {
-    out["undo"] = *undo;
-  }
-  return out;
-}
-
 } // namespace
 
 inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
@@ -133,7 +66,7 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kCreateMeshLibraryItemParams)
       .handler(gridmap_ops::handle_create_library_item)
       .build()));
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("set_gridmap_cells")
       .desc("Set GridMap cells in one call, in single-cell, batch-box or fill forms. Requires node_path plus from and to {x, y, z} corner cells (both inclusive; the corner order does not matter; a single cell uses the same position for both). Pass item and optional orientation 0-23 (default 0) to place one item in every cell, or erase=true to clear the box instead (item and orientation are then ignored). The box is capped at 100000 cells per call, so split bigger volumes into chunks. Implemented as a per-cell set_cell_item loop: it saves round trips and produces a single undo action, but does not make the fill itself faster. Returns set_count, from, to, size_x, size_y, size_z and undo. Example: {\"node_path\": \"GridMap\", \"from\": {\"x\": 0, \"y\": 0, \"z\": 0}, \"to\": {\"x\": 0, \"y\": 0, \"z\": 0}, \"item\": 0} or {\"node_path\": \"GridMap\", \"from\": {\"x\": 0, \"y\": 0, \"z\": 0}, \"to\": {\"x\": 9, \"y\": 0, \"z\": 9}, \"item\": 0, \"orientation\": 0}.")
       .category("TileMap")
@@ -143,43 +76,9 @@ inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_too
       .params(kSetGridmapCellsParams)
       .handler(gridmap_ops::handle_fill_box)
       .raw_schema({})
-      .aliases({})
       .examples({"{\"node_path\": \"GridMap\", \"from\": {\"x\": 0, \"y\": 0, \"z\": 0}, \"to\": {\"x\": 0, \"y\": 0, \"z\": 0}, \"item\": 0}",
        "{\"node_path\": \"GridMap\", \"from\": {\"x\": 0, \"y\": 0, \"z\": 0}, \"to\": {\"x\": 9, \"y\": 0, \"z\": 9}, \"item\": 0}"})
-      .build(),
-      {
-          ToolAlias{
-              "set_gridmap_cell", "set_gridmap_cells",
-              gridmap_cell_args, project_gridmap_cell_result, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              validate_gridmap_cell_args},
-          ToolAlias{
-              "fill_gridmap_box", "set_gridmap_cells",
-              {}, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const game_develop_autopilot::util::JsonValue &args) {
-                const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
-                const game_develop_autopilot::util::JsonValue *from = args.Find("from");
-                const game_develop_autopilot::util::JsonValue *to = args.Find("to");
-                if (path == nullptr || !path->IsString()) {
-                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-                  error["error"] = game_develop_autopilot::util::JsonValue(
-                      "missing required parameter: node_path");
-                  return error;
-                }
-                if (from == nullptr || !from->IsObject()) {
-                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-                  error["error"] =
-                      game_develop_autopilot::util::JsonValue("missing required parameter: from");
-                  return error;
-                }
-                if (to == nullptr || !to->IsObject()) {
-                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
-                  error["error"] =
-                      game_develop_autopilot::util::JsonValue("missing required parameter: to");
-                  return error;
-                }
-                return game_develop_autopilot::util::JsonValue();
-              }},
-      })));
+      .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_gridmap_used_cells")
       .desc("List the used cells of a GridMap node. Requires node_path; optional by_item limits the result to cells holding that MeshLibrary item id. Returns cells (each with position {x, y, z}, item and orientation) and count.")

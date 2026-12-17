@@ -27,7 +27,6 @@
 #include <tools/base/runtime_ops.hpp>
 #include <tools/base/schema_builder.hpp>
 #include <tools/base/confirmation.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 #include <tools/base/tool_args.hpp>
 #include <tools/base/tool_base.hpp>
 #include <tools/base/tool_invoke.hpp>
@@ -48,18 +47,6 @@ constexpr uint32_t kUndoable = 1u << 6;
 constexpr uint32_t kHealthProbe = 1u << 7;
 constexpr uint32_t kLongBlocking = 1u << 8;
 } // namespace tool_flags
-
-struct ToolAlias {
-  std::string name;
-  std::string canonical;
-  std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> adapt_args;
-  std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> project_result;
-  std::string deprecated_since;
-  std::string removal_version;
-  std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> validate_args;
-  std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &, const game_develop_autopilot::util::JsonValue &)>
-      project_result_with_args;
-};
 
 enum class ToolRisk { kNone, kLow, kHigh };
 
@@ -84,7 +71,6 @@ struct ToolSpec {
   std::vector<ParamSpec> params;
   std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> handler;
   game_develop_autopilot::util::JsonValue raw_schema;
-  std::vector<ToolAlias> aliases;
   std::vector<std::string> examples;
   ToolRisk risk = ToolRisk::kNone;
 };
@@ -138,16 +124,6 @@ public:
 
   Builder &raw_schema(game_develop_autopilot::util::JsonValue value) {
     spec_.raw_schema = std::move(value);
-    return *this;
-  }
-
-  Builder &aliases(std::vector<ToolAlias> values) {
-    spec_.aliases = std::move(values);
-    return *this;
-  }
-
-  Builder &aliases(std::initializer_list<ToolAlias> values) {
-    spec_.aliases.assign(values.begin(), values.end());
     return *this;
   }
 
@@ -760,60 +736,6 @@ inline SideEffect SpecTool::side_effects() const { return spec_.side_effect; }
 inline uint32_t SpecTool::tool_flags() const { return spec_.flags; }
 
 inline const ToolSpec &SpecTool::spec() const { return spec_; }
-
-inline game_develop_autopilot::util::JsonValue apply_alias_args(const ToolAlias &alias,
-                                       const game_develop_autopilot::util::JsonValue &args) {
-  game_develop_autopilot::util::JsonValue adapted = alias.adapt_args ? alias.adapt_args(args) : args;
-  if (args.IsObject() && adapted.IsObject()) {
-    const game_develop_autopilot::util::JsonValue *confirm = args.Find("confirm");
-    if (confirm != nullptr && adapted.Find("confirm") == nullptr) {
-      adapted["confirm"] = *confirm;
-    }
-  }
-  return adapted;
-}
-
-inline game_develop_autopilot::util::JsonValue annotate_alias_result(const ToolAlias &alias,
-                                            game_develop_autopilot::util::JsonValue result) {
-  if (!result.IsObject()) {
-    game_develop_autopilot::util::JsonValue wrapped(game_develop_autopilot::util::JsonValue::object_tag);
-    wrapped["result"] = std::move(result);
-    result = std::move(wrapped);
-  }
-  result["deprecated_alias"] = game_develop_autopilot::util::JsonValue(alias.name);
-  result["canonical_name"] = game_develop_autopilot::util::JsonValue(alias.canonical);
-  if (!alias.removal_version.empty()) {
-    result["alias_removal_version"] = game_develop_autopilot::util::JsonValue(alias.removal_version);
-  }
-  if (!alias.deprecated_since.empty()) {
-    result["deprecated_since"] = game_develop_autopilot::util::JsonValue(alias.deprecated_since);
-  }
-  return result;
-}
-
-inline game_develop_autopilot::util::JsonValue apply_alias_result(const ToolAlias &alias,
-                                         game_develop_autopilot::util::JsonValue result) {
-  if (alias.project_result) {
-    result = alias.project_result(result);
-  }
-  return annotate_alias_result(alias, std::move(result));
-}
-
-inline game_develop_autopilot::util::JsonValue apply_alias_result(const ToolAlias &alias,
-                                         game_develop_autopilot::util::JsonValue result,
-                                         const game_develop_autopilot::util::JsonValue &args) {
-  if (alias.project_result_with_args) {
-    result = alias.project_result_with_args(result, args);
-  } else if (alias.project_result) {
-    result = alias.project_result(result);
-  }
-  return annotate_alias_result(alias, std::move(result));
-}
-
-inline ToolSpec with_aliases(ToolSpec spec, std::vector<ToolAlias> aliases) {
-  spec.aliases = std::move(aliases);
-  return spec;
-}
 
 inline std::unique_ptr<ToolBase> make_spec_tool(ToolSpec spec) {
   return std::make_unique<SpecTool>(std::move(spec));

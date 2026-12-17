@@ -394,10 +394,9 @@ int64_t AutopilotTools::register_tool(const godot::Dictionary &definition,
     }
   }
   if (auto registry = get_active_registry()) {
-    if (registry->find_any(name) != nullptr ||
-        registry->resolve_alias(name).has_value()) {
+    if (registry->find_any(name) != nullptr) {
       return reject_registration("register_tool: tool '" + name +
-                                 "' collides with a built-in tool or alias");
+                                 "' collides with a built-in tool");
     }
   }
 

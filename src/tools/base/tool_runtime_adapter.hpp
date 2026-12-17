@@ -42,9 +42,6 @@ public:
         for (const ParamSpec &param : spec.params) {
           description.param_types[param.name] = param.type;
         }
-        for (const ToolAlias &alias : spec.aliases) {
-          description.aliases.push_back(alias.name);
-        }
       }
       built.push_back(std::move(description));
     }
@@ -82,7 +79,6 @@ public:
       entry.description = description.description;
       entry.category = description.category;
       entry.tags = description.tags;
-      entry.aliases = description.aliases;
       entry.mutating = (description.flags & tool_flags::kMutating) != 0;
       SideEffect effect = SideEffect::None;
       if (parse_side_effect(description.risk, effect)) {
