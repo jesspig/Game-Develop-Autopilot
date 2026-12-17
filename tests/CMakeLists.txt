@@ -23,6 +23,23 @@ if(NOT GDA_BUN_EXECUTABLE)
     message(FATAL_ERROR "[gda] 未找到 Bun。源码守卫与 CLI 契约测试均由 Bun 执行；请安装 Bun 并确保 bun 在 PATH。")
 endif()
 
+file(GLOB GDA_TOOL_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/tools/domains/*/*_tools.hpp")
+add_custom_command(
+    OUTPUT
+        "${CMAKE_SOURCE_DIR}/tests/data/tool_catalog_baseline.json"
+        "${CMAKE_SOURCE_DIR}/tests/data/tool_surface_target.json"
+        "${CMAKE_SOURCE_DIR}/docs/wiki/modules/tools_ops_a.md"
+        "${CMAKE_SOURCE_DIR}/docs/wiki/modules/tools_ops_b.md"
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/devtools/render-tools-pages.ts"
+    DEPENDS ${GDA_TOOL_HEADERS}
+        "${CMAKE_SOURCE_DIR}/src/tools/base/register_all.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/data/capability_matrix.json"
+        "${CMAKE_SOURCE_DIR}/devtools/commands/tool-audit.ts"
+        "${CMAKE_SOURCE_DIR}/devtools/render-tools-pages.ts"
+        "${CMAKE_SOURCE_DIR}/tests/guard/tool_pages_render.ts"
+    VERBATIM)
+add_custom_target(gda_tool_data ALL DEPENDS "${CMAKE_SOURCE_DIR}/tests/data/tool_catalog_baseline.json")
+
 # 业务子集源码 (从仓库根引用; ops 实现文件经 make_tools() 被 register_all.cpp 引用, 链接必需)
 # resource_registry.cpp 被 code_exec_ops.cpp / resource_ops.cpp 引用 (grep 确认)
 file(GLOB_RECURSE GDA_TOOLS_OPS_SOURCES CONFIGURE_DEPENDS
@@ -88,7 +105,7 @@ if(GDA_UNIT_SOURCES)
     add_executable(gda_unit_tests ${GDA_UNIT_ALL_SOURCES} $<TARGET_OBJECTS:gda_test_business>)
 
     # skill 内容头 skill_content_embedded.h 由 cmake/skill_gen.cmake 构建期生成
-    add_dependencies(gda_unit_tests gda_skill_embed_header)
+    add_dependencies(gda_unit_tests gda_skill_embed_header gda_tool_data)
 
     target_include_directories(gda_unit_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests ${CMAKE_BINARY_DIR}/generated)

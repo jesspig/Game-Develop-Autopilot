@@ -9,7 +9,7 @@ resource: docs/wiki/tool_surface_baseline.md
 
 # 工具面基线数据
 
-本页是工具面基线数据的权威页：目录总数构成、目标面数值、能力矩阵口径、审计命令输出与域工具分布以本页为准，其余页面引用本页数值。逐域工具清单见 [A 组页](modules/tools_ops_a.md) 与 [B 组页](modules/tools_ops_b.md)；计数方法约定见 [工具面约定](tool_surface_conventions.md)。
+本页是工具面基线数据的权威页：目录总数构成、目标面数值、能力矩阵口径、审计命令输出与域工具分布以本页为准，其余页面引用本页数值。逐域工具清单见 本地生成的域工具表；计数方法约定见 [工具面约定](tool_surface_conventions.md)。
 
 ## 基线数据文件
 
@@ -45,4 +45,4 @@ Physics 46、Render 29、Editor 16、Nav 14 为最大的四个域，单域工具
 
 ## 基线变更
 
-任何工具的增删改须同步更新基线三文件（`tool_catalog_baseline.json`、`tool_surface_target.json`、`capability_matrix.json`），并通过审计与契约测试两道校验；数值不一致即视为漂移。
+测试构建和 CI 会执行 `bun devtools/render-tools-pages.ts`，从注册源码重建目录、目标数据与两份域工具表。单独执行文档守卫前也可运行此命令。历史能力矩阵单独维护。

@@ -13,7 +13,7 @@ resource: docs/wiki/tool_surface_conventions.md
 
 ## 别名计数方法
 
-别名为基线中的 `alias_mappings` 数组长度，本轮实测 317 条；每条含 `name`、`canonical`、`action` 三字段。别名不计入目录总数。逐条别名映射的呈现形式见 [A 组页](modules/tools_ops_a.md) 的别名节。
+别名为基线中的 `alias_mappings` 数组长度，本轮实测 317 条；每条含 `name`、`canonical`、`action` 三字段。别名不计入目录总数。逐条别名映射的呈现形式见 本地生成的域工具表 的别名节。
 
 ## 动作计数方法
 
@@ -25,7 +25,7 @@ resource: docs/wiki/tool_surface_conventions.md
 
 ## 类别分布口径
 
-`by_category` 共 29 个类别键，合计 253；该分类口径与按域分布的口径不同，但总数一致。域分布含 37 个域键，合计 249 仅计域工具，域分布明细见 [A 组页](modules/tools_ops_a.md) 与 [B 组页](modules/tools_ops_b.md)。
+`by_category` 共 29 个类别键，合计 253；该分类口径与按域分布的口径不同，但总数一致。域分布含 37 个域键，合计 249 仅计域工具，域分布明细见 本地生成的域工具表。
 
 ## 副作用分布口径
 

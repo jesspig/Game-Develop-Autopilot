@@ -1,3 +1,9 @@
+# Generated tool data and documentation
+/tests/data/tool_catalog_baseline.json
+/tests/data/tool_surface_target.json
+/docs/wiki/modules/tools_ops_a.md
+/docs/wiki/modules/tools_ops_b.md
+
 # Build
 build/
 out/

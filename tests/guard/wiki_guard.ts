@@ -629,7 +629,7 @@ function checkIndex(root: string, violations: Violation[]): void {
   }
   const actual = new Set(
     walkFiles(wikiDir)
-      .filter((file) => file.endsWith(".md"))
+      .filter((file) => file.endsWith(".md") && !/^tools_ops_[ab]\.md$/.test(path.basename(file)))
       .map((file) => path.relative(root, file).split(path.sep).join("/")),
   );
   for (const page of [...actual].sort()) {

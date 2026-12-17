@@ -1516,6 +1516,13 @@ function printSummary(audit: ReturnType<typeof buildAudit>, matrixRows: number):
   console.log(`[AUDIT] matrix=${relativeToRoot(MATRIX_PATH)}`);
 }
 
+export function writeToolData() {
+  const audit = buildAudit();
+  writeJson(BASELINE_PATH, audit);
+  writeJson(TARGET_PATH, buildTarget(audit));
+  return audit;
+}
+
 export function runToolAudit(options: ToolAuditOptions): number {
   const audit = buildAudit();
   const matrix = buildCapabilityMatrix(audit);
