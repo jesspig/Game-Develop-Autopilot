@@ -9,6 +9,7 @@
 # api_unit_transport / api_unit_cli / api_unit_docs）。
 # ====================================================================
 set(GDA_UNIT_BUSINESS_SOURCES
+    ${CMAKE_SOURCE_DIR}/src/composition/program.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_persist.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/game_monitor.cpp

@@ -1,0 +1,201 @@
+#include <gtest/gtest.h>
+
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+#include "composition/program.hpp"
+
+namespace {
+
+using game_develop_autopilot::composition::run_program;
+using Json = game_develop_autopilot::util::JsonValue;
+
+Json plan(const char *verb = "get", const char *dimension = "scene", const char *target = ".") {
+  return Json::Object{{"backend", "godot"}, {"verb", verb},
+                      {"ref", Json::Object{{"dimension", dimension}, {"value", target}}}};
+}
+
+Json batch(Json::Array steps) {
+  Json program(Json::object_tag);
+  program["steps"] = std::move(steps);
+  return program;
+}
+
+Json success(Json value = nullptr) {
+  Json result(Json::object_tag);
+  result["ok"] = true;
+  result["value"] = std::move(value);
+  return result;
+}
+
+void rejected(const Json &program) {
+  int calls = 0;
+  const auto response = run_program(program, [&](const Json &) {
+    ++calls;
+    return success();
+  });
+  EXPECT_EQ(calls, 0);
+  EXPECT_FALSE(response.At("ok").GetBool());
+  EXPECT_FALSE(response.At("error").GetString().empty());
+}
+
+TEST(CompositionProgramTest, SingleStepReturnsExactResponse) {
+  auto step = plan();
+  step["member"] = Json::Object{{"kind", ""}, {"name", ""}};
+  step["value"] = nullptr;
+  step["call_args"] = nullptr;
+  step["type_hint"] = "";
+  step["confirm"] = false;
+  step["flags"] = Json::Array{};
+  const Json error = Json::Object{{"ok", false}, {"error", "unavailable"}};
+  for (const auto &result : {success(42), error}) {
+    EXPECT_EQ(run_program(batch({step}), [&](const Json &input) {
+      EXPECT_EQ(input, step);
+      return result;
+    }), result);
+  }
+}
+
+TEST(CompositionProgramTest, ChecksEveryConfirmationBeforeDispatch) {
+  auto first = plan("delete", "scene", "Child");
+  first["confirm"] = true;
+  for (auto step : {plan("delete"), plan("resource", "resource", "res://x.tres"),
+                    plan("get", "resource", "res://x.tres"), plan("list", "resource", "res://x.tres")}) {
+    rejected(batch({first, step}));
+    step["confirm"] = "true";
+    rejected(batch({first, step}));
+    step["confirm"] = true;
+    EXPECT_TRUE(run_program(batch({first, step}), [](const Json &) { return success(); }).At("ok").GetBool());
+  }
+}
+
+TEST(CompositionProgramTest, ValidatesAllShapesAndReferencesUpFront) {
+  auto first = plan();
+  first["as"] = "root";
+  auto call = plan("call");
+  call["confirm"] = true;
+  call["member"] = Json::Object{{"kind", "method"}, {"name", "spawn"}};
+  for (const auto &step : {first, plan("bad"), plan("get", "object-id", "0"),
+                           plan("get", "memory", "missing"), plan("get", "bad"), plan("set")}) {
+    rejected(batch({first, step}));
+  }
+  for (const auto &args : {R"({})", R"([{"$ref":7}])", R"([{"$ref":"root","extra":1}])",
+                           R"([{"nested":{"$ref":"future"}}])"}) {
+    call["call_args"] = Json::Parse(args);
+    auto later = plan();
+    later["as"] = "future";
+    rejected(batch({first, call, later}));
+  }
+  for (const auto &field : {"backend", "member", "flags", "type_hint", "as", "unexpected"}) {
+    auto step = plan();
+    step[field] = 1;
+    rejected(batch({first, step}));
+  }
+}
+
+TEST(CompositionProgramTest, ResolvesPriorValuesAndPreservesLiteralReturnedReferences) {
+  auto first = plan();
+  first["as"] = "root";
+  auto set = plan("set", "memory", "root");
+  set["member"] = Json::Object{{"kind", "property"}, {"name", "data"}};
+  set["value"] = Json::Parse(R"({"$ref":"root"})");
+  set["confirm"] = true;
+  set["as"] = "saved";
+  auto call = plan("call", "memory", "root");
+  call["member"] = Json::Object{{"kind", "method"}, {"name", "apply"}};
+  call["call_args"] = Json::Parse(R"([{"field":[{"$ref":"saved"}]}])");
+  call["confirm"] = true;
+  const auto program = batch({first, set, call});
+  const auto object = Json::Parse(R"({"object_id":"18446744073709551615","data":{"$ref":"literal"}})");
+  int calls = 0;
+  const auto response = run_program(program, [&](const Json &step) {
+    if (++calls == 1) return success(object);
+    EXPECT_EQ(step.At("ref").At("dimension").GetString(), "object-id");
+    EXPECT_EQ(step.At("ref").At("value"), object.At("object_id"));
+    if (calls == 2) EXPECT_EQ(step.At("value"), object);
+    if (calls == 3) EXPECT_EQ(step.At("call_args"), Json::Parse(R"([{"field":[false]}])"));
+    return success(false);
+  });
+  EXPECT_TRUE(response.At("ok").GetBool());
+  EXPECT_EQ(response.At("results").Size(), 3u);
+  EXPECT_EQ(program, batch({first, set, call}));
+}
+
+TEST(CompositionProgramTest, StopsAtFirstFailureAndKeepsPartialResults) {
+  for (const auto &failed : {Json::Parse(R"({"ok":false,"error":"denied"})"), Json(),
+                             Json::Parse(R"({"ok":true})")}) {
+    int calls = 0;
+    const auto response = run_program(batch({plan(), plan("tree"), plan("list")}), [&](const Json &) {
+      return ++calls == 1 ? success() : failed;
+    });
+    EXPECT_EQ(calls, 2);
+    EXPECT_FALSE(response.At("ok").GetBool());
+    EXPECT_EQ(response.At("results").Size(), 2u);
+  }
+  const auto thrown = run_program(batch({plan()}), [](const Json &) -> Json { throw std::runtime_error("failed"); });
+  EXPECT_FALSE(thrown.At("ok").GetBool());
+}
+
+TEST(CompositionProgramTest, RejectsInvalidMemoryAndExcessiveExpansionBeforeSecondCall) {
+  auto first = plan();
+  first["as"] = "item";
+  for (const auto &value : {Json(), Json::Parse(R"({"object_id":"-1"})"), Json::Parse(R"({"object_id":1})")}) {
+    int calls = 0;
+    const auto result = run_program(batch({first, plan("get", "memory", "item")}), [&](const Json &) {
+      ++calls;
+      return success(value);
+    });
+    EXPECT_FALSE(result.At("ok").GetBool());
+    EXPECT_EQ(calls, 1);
+  }
+  auto tree = plan("tree");
+  tree["call_args"] = Json::Parse(R"({"a":{"$ref":"item"},"b":{"$ref":"item"}})");
+  int calls = 0;
+  const auto result = run_program(batch({first, tree}), [&](const Json &) {
+    ++calls;
+    return success(std::string(2 * 1024 * 1024, 'x'));
+  });
+  EXPECT_FALSE(result.At("ok").GetBool());
+  EXPECT_EQ(calls, 1);
+}
+
+TEST(CompositionProgramTest, ChecksRuntimeIdsAndManagedArgumentsBeforeAndAfterResolution) {
+  rejected(batch({plan("get", "runtime", "0")}));
+  auto runtime = plan("exec", "runtime", "2147483648");
+  runtime["confirm"] = true;
+  runtime["call_args"] = Json::Object{};
+  rejected(batch({runtime}));
+  auto first = plan();
+  first["as"] = "args";
+  auto call = plan("call", "managed", "Player");
+  call["confirm"] = true;
+  call["member"] = Json::Object{{"kind", "method"}, {"name", "Move"}};
+  call["call_args"] = Json::Array(17, 1);
+  rejected(batch({first, call}));
+  call["call_args"] = Json::Object{{"$ref", "args"}};
+  for (const int count : {16, 17}) {
+    int calls = 0;
+    const auto response = run_program(batch({first, call}), [&](const Json &) {
+      ++calls;
+      return success(Json::Array(count, 1));
+    });
+    EXPECT_EQ(response.At("ok").GetBool(), count == 16);
+    EXPECT_EQ(calls, count == 16 ? 2 : 1);
+  }
+}
+
+TEST(CompositionProgramTest, EnforcesEnvelopeAndInputLimits) {
+  rejected(nullptr);
+  rejected(batch({}));
+  rejected(batch(Json::Array(1025, plan())));
+  auto step = plan("tree");
+  step["call_args"] = Json::Object{{"x", std::string(4 * 1024 * 1024, 'x')}};
+  rejected(batch({step}));
+  Json deep;
+  for (int i = 0; i < 65; ++i) deep = Json::Object{{"next", deep}};
+  step["call_args"] = std::move(deep);
+  rejected(batch({step}));
+}
+
+}
