@@ -50,6 +50,8 @@ struct ComposedParseResult {
   InvocationPlan plan;
 };
 
+bool read_confirm(std::string text, bool& confirm);
+
 bool is_composed_option(std::string_view name);
 
 ComposedParseResult parse_composed(const std::vector<std::string>& argv);

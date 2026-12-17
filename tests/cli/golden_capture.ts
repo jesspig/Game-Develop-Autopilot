@@ -91,9 +91,9 @@ function parseArgs(argv: string[]): {
 function buildComposedCases(source: ComposedManifest): { cases: GoldenCase[]; topLevel: string[] } {
   const topLevel = [...new Set(source.data.commands.map(name => name.split(" ")[0]))];
   const cases: GoldenCase[] = [
-    { id: "help.get.scene", kind: "flag.help", argv: ["help", "get", "--scene"] },
-    { id: "help.batch", kind: "flag.help", argv: ["help", "--batch"] },
-    { id: "help.binding", kind: "flag.help", argv: ["help", "--as"] },
+    { id: "help.get.scene", kind: "flag.help", argv: ["get", "--scene", "--help"] },
+    { id: "help.batch", kind: "flag.help", argv: ["--batch", "--help"] },
+    { id: "help.binding", kind: "flag.help", argv: ["--as", "--help"] },
     { id: "err.retired-process", kind: "error.path", argv: ["call", "--process", "obsolete"] },
     { id: "root.version", kind: "root.version", argv: ["--version"] },
     { id: "root.help", kind: "root.help", argv: ["--help"] },
@@ -107,7 +107,7 @@ function buildComposedCases(source: ComposedManifest): { cases: GoldenCase[]; to
     { id: "call.args", kind: "command.base", argv: ["call", "--scene", "Level/Player", "--method", "do_work", "--args", "[1,2]", "--confirm"] },
     { id: "variant.pretty.driver.status", kind: "variant.pretty", argv: ["driver", "status", "--pretty"] },
     { id: "help.task.get", kind: "flag.help", argv: ["task", "get", "--help"] },
-    { id: "help.exec.runtime", kind: "flag.help", argv: ["help", "exec", "--runtime"] },
+    { id: "help.exec.runtime", kind: "flag.help", argv: ["exec", "--runtime", "--help"] },
     { id: "err.unknown-verb", kind: "error.path", argv: ["nosuchverb", "--scene", "X"] },
     { id: "err.missing-ref", kind: "error.path", argv: ["get"] },
     { id: "err.unknown-backend", kind: "error.path", argv: ["get", "--backend", "blender", "--scene", "X"] },

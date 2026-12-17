@@ -20,6 +20,26 @@ JsonValue strings(const Range& names) {
   return result;
 }
 
+std::string_view operation_help(Verb verb) {
+  switch (verb) {
+    case Verb::kGet: return "Read a property or object, or collect a game response by request ID.";
+    case Verb::kSet: return "Assign a JSON value to a property and return the result.";
+    case Verb::kList: return "Discover members, signatures, constants or classes without invoking them.";
+    case Verb::kCall: return "Invoke a method with positional arguments and return its result.";
+    case Verb::kSignal: return "Emit a signal with optional positional arguments.";
+    case Verb::kTree: return "Inspect the selected scene subtree with optional depth and node limits.";
+    case Verb::kResource: return "Load a project resource and inspect its metadata.";
+    case Verb::kFile: return "Read or write a UTF-8 project file.";
+    case Verb::kExec: return "Run trusted script code in the editor or send a request to a game session.";
+    case Verb::kTxn: return "Inspect, undo or redo the edited scene history.";
+    case Verb::kWatch: return "Take a single snapshot of node and scene state.";
+    case Verb::kCreate: return "Instantiate a node and attach it to the edited scene.";
+    case Verb::kDelete: return "Remove a non-root node from the edited scene.";
+    case Verb::kSave: return "Save the edited scene to its current path or a new project path.";
+  }
+  return {};
+}
+
 std::string_view args_help(Verb verb) {
   switch (verb) {
     case Verb::kTree: return "Optional max_depth and max_nodes limit traversal.";
@@ -90,8 +110,18 @@ constexpr auto batch_help = "gda --batch reads one JSON argv array per line. Put
                             "Confirm each step separately. Bind a result with --as NAME, then use --memory NAME "
                             "for an object or {\"$ref\":\"NAME\"} in --value or --args.";
 
+constexpr std::pair<std::string_view, std::string_view> management[] = {
+    {"task get", "ID [--wait SECONDS]  Fetch a submitted program without running it again."},
+    {"driver list", "List available backends."},
+    {"driver describe", "[BACKEND]  Show valid verb and locator combinations."},
+    {"driver status", "Show the default backend."},
+    {"driver use", "BACKEND  Set the default backend."},
+    {"commands", "Print the complete machine-readable grammar."},
+};
+
 JsonValue command_names() {
-  auto commands = strings(composition::Names{"help", "commands", "task get", "driver list", "driver describe", "driver status", "driver use"});
+  auto commands = JsonValue::array();
+  for (const auto& entry : management) commands.push(text(entry.first));
   for (const auto& rule : composition::rules) commands.push(text(rule.name));
   return commands;
 }
@@ -101,86 +131,166 @@ JsonValue command_names() {
 bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::string& error) {
   error.clear();
   out = JsonValue::object();
-  if (args.size() >= 2) {
-    const bool shorthand = args.front() != "help" && args.front() != "--help" && args.back() == "--help";
-    const auto& topic = args[shorthand ? 0 : 1];
-    if (topic == "task" || topic == "driver" || topic == "commands" || topic == "help") {
-      const std::string sub = args.size() == 3 ? args[shorthand ? 1 : 2] : "";
-      auto usage = JsonValue::array();
-      for (const auto& entry : std::initializer_list<std::pair<std::string, std::string>>{
-          {"task get", "ID [--wait SECONDS]  Fetch a submitted program without running it again."},
-          {"driver list", "List available backends."},
-          {"driver describe", "[BACKEND]  Show valid verb and locator combinations."},
-          {"driver status", "Show the default backend."},
-          {"driver use", "BACKEND  Set the default backend."},
-          {"commands", "Print the complete machine-readable grammar."},
-          {"help", "[VERB] [--FLAG]  Discover commands and options."}}) {
-        if (entry.first == topic + " " + sub || (sub.empty() && entry.first.substr(0, entry.first.find(' ')) == topic))
-          usage.push(text("gda " + entry.first + " " + entry.second));
-      }
-      if (args.size() > 3 || !usage.size()) { error = "unknown help topic"; return false; }
-      out.set("usage", std::move(usage));
-      return true;
-    }
-  }
   const Rule* rule = nullptr;
-  std::string flag;
+  const spec::ComposedFlag* focus = nullptr;
+  const spec::GlobalFlag* global = nullptr;
+  std::vector<const spec::ComposedFlag*> selected;
+  std::vector<std::string> words;
+  std::string_view ref;
+  std::string_view member;
+  bool batch = false;
+  bool confirmed = false;
+  auto missing = JsonValue::array();
+  bool backend_seen = false;
+  auto fail = [&](std::string message) { error = std::move(message); return false; };
   for (std::size_t i = 0; i < args.size(); ++i) {
     const auto& token = args[i];
-    if ((i == 0 && (token == "help" || token == "--help")) ||
-        (i == 1 && token == "--help" && rule)) continue;
-    if (token == "--pretty" && i + 1 == args.size() && (i > 1 || !flag.empty())) continue;
-    if (!flag.empty()) { error = "unexpected argument: " + token; return false; }
-    if (token.rfind("--", 0) == 0) { flag = token; continue; }
-    if (rule) { error = "unexpected argument: " + token; return false; }
-    rule = composition::find_rule(token);
-    if (!rule) { error = "unknown verb: " + token; return false; }
+    if (token == "--help") continue;
+    if (token.rfind("--", 0) != 0) {
+      words.push_back(token);
+      global = nullptr;
+      if (focus && focus->role == spec::FlagRole::Backend) focus = nullptr;
+      continue;
+    }
+    const auto eq = token.find('=');
+    const auto key = token.substr(0, eq);
+    if (key == "--batch") { batch = true; global = nullptr; continue; }
+    const spec::ComposedFlag* option = nullptr;
+    for (const auto& candidate : spec::composed_flags) {
+      if (candidate.name == key.substr(2)) option = &candidate;
+    }
+    const spec::GlobalFlag* common = nullptr;
+    for (const auto& candidate : spec::global_flags) if (candidate.name == key) common = &candidate;
+    if (!option && !common) return fail("unknown option: " + key);
+    const bool boolean = common ? common->type == spec::FlagType::kBoolean : option->role == spec::FlagRole::Confirm;
+    const bool needs_value = !boolean && eq == std::string::npos;
+    const bool absent = needs_value && (i + 1 == args.size() || args[i + 1].rfind("--", 0) == 0);
+    if (needs_value && !absent) ++i;
+    if (absent || (eq != std::string::npos && eq + 1 == token.size() && !boolean)) missing.push(text(key + " <value>"));
+    if (common || option->role == spec::FlagRole::Backend) {
+      if (common && (key != "--pretty" || args.size() == 2)) global = common;
+      if (!common) { backend_seen = true; focus = option; global = nullptr; }
+      continue;
+    }
+    global = nullptr;
+    focus = option;
+
+    for (const auto* used : selected) {
+      if (used->role == option->role) return fail("conflicting options: --" + std::string(used->name) + " and " + key);
+    }
+    selected.push_back(option);
+    if (option->role == spec::FlagRole::Ref) ref = option->name;
+    if (option->role == spec::FlagRole::Member) member = option->name;
+    if (option->role == spec::FlagRole::Confirm) {
+      confirmed = eq == std::string::npos;
+      if (!confirmed) spec::read_confirm(token.substr(eq + 1), confirmed);
+    }
   }
-  if (flag.empty()) {
-    if (rule) {
-      out = describe(*rule);
-      out.set("usage", text("Choose one locator and at most one member. Run gda help " + std::string(rule->name) + " --flag for details."));
+  if (batch) {
+    if (!words.empty() || !selected.empty()) return fail("batch steps belong on stdin");
+    out.set("flag", text("--batch"));
+    out.set("description", text(batch_help));
+    out.set("example", text(R"(["get","--scene",".","--property","name"])"));
+    return true;
+  }
+  if (!words.empty()) {
+    const auto& topic = words.front();
+    if (topic == "task" || topic == "driver" || topic == "commands") {
+      if (!selected.empty()) return fail("unexpected option for " + topic);
+      const std::string sub = words.size() > 1 ? words[1] : "";
+      auto usage = JsonValue::array();
+      for (const auto& entry : management) {
+        const auto path = entry.first;
+        if (path == topic + " " + sub || (sub.empty() && path.substr(0, path.find(' ')) == topic))
+          usage.push(text("gda " + std::string(path) + " " + std::string(entry.second)));
+      }
+      if (words.size() > 3 || !usage.size()) return fail("unknown help topic");
+      out.set("usage", std::move(usage));
+      if (!global) return true;
     } else {
+      rule = composition::find_rule(topic);
+      if (!rule) return fail("unknown verb: " + topic);
+      if (words.size() != 1) return fail("unexpected argument: " + words[1]);
+    }
+  }
+  if (rule) {
+    using Role = spec::FlagRole;
+    auto available = [&](const spec::ComposedFlag& flag) {
+      return flag.accepts(*rule) && !(flag.role == Role::Member && ref == "runtime");
+    };
+    for (const auto* flag : selected) {
+      if (!available(*flag)) return fail("unsupported option for " + std::string(rule->name) + ": --" + std::string(flag->name));
+    }
+    if (!focus && !global) out = describe(*rule);
+    out.set("verb", text(rule->name));
+    out.set("operation", text(operation_help(rule->verb)));
+    auto next = JsonValue::array();
+    auto required = std::move(missing);
+    auto seen = [&](Role role) {
+      for (auto* flag : selected) if (flag->role == role) return true;
+      return false;
+    };
+    if (ref.empty()) required.push(text("<locator>"));
+    else {
+      out.set("locator", text(ref));
+      auto info = locator_details(*rule, ref);
+      for (const auto& item : info.members()) out.set(item.first, item.second);
+    }
+    if (!member.empty()) out.set("member", text(member));
+    if (member.empty() && !rule->valid_member(ref, {}, {}) && rule->members.size())
+      required.push(text("--" + std::string(*rule->members.begin())));
+    if (rule->value_required && !seen(Role::Value)) required.push(text("--value"));
+    if (rule->args_required && !seen(Role::Args)) required.push(text("--args"));
+    const bool confirm = rule->requires_confirmation(ref);
+    if (confirm && !confirmed) required.push(text("--confirm"));
+    for (const auto& flag : spec::composed_flags) {
+      if (flag.role == Role::Backend && backend_seen) continue;
+      if (!available(flag) || seen(flag.role) || (flag.role == Role::Confirm && !confirm && !ref.empty())) continue;
+      next.push(text("--" + std::string(flag.name)));
+    }
+    out.set("remaining_required", std::move(required));
+    out.set("next_flags", std::move(next));
+    std::string usage = "gda " + std::string(rule->name) + " --" + (ref.empty() ? "<locator>" : std::string(ref)) + " TARGET";
+    if (!member.empty()) usage += " --" + std::string(member) + " NAME";
+    else if (!rule->valid_member(ref, {}, {}) && rule->members.size()) usage += " --" + std::string(*rule->members.begin()) + " NAME";
+    if (rule->value_required) usage += " --value JSON";
+    if (rule->args_required) usage += " --args JSON";
+    if (confirm) usage += " --confirm";
+    if (!out.find("usage")) out.set("usage", text(usage + " [options]"));
+  }
+  if (global) {
+    out.set("flag", text(global->name));
+    out.set("description", text(global->description));
+    out.set("type", text(global->type == spec::FlagType::kBoolean ? "boolean" : "string"));
+    return true;
+  }
+  if (!focus) {
+    if (!rule) {
       out.set("usage", text("gda <verb> --<locator> TARGET [options]"));
       out.set("commands", command_names());
-      out.set("help", text("gda help <verb> | gda help --flag | gda help <verb> --flag | gda commands"));
+      out.set("help", text("Append --help at any point: gda get --help | gda get --scene . --help | gda get --scene . --property --help"));
       out.set("--batch", text(batch_help));
     }
     return true;
   }
+  const auto flag = "--" + std::string(focus->name);
   out.set("flag", text(flag));
-  if (rule) out.set("verb", text(rule->name));
-  if (flag == "--batch" && !rule) { out.set("description", text(batch_help)); return true; }
-  for (const auto& global : spec::global_flags) {
-    if (flag != global.name) continue;
-    out.set("description", text(global.description));
-    out.set("type", text(global.type == spec::FlagType::kBoolean ? "boolean" : "string"));
-    return true;
+  const auto& option = *focus;
+  out.set("description", text(option.description));
+  if (flag == "--type-hint") out.set("choices", strings(backends::kVariantTypeNames));
+  if (flag == "--what") out.set("choices", strings(ref == "managed" ? composition::managed_kinds : composition::list_kinds));
+  if (!rule) {
+    auto verbs = JsonValue::array();
+    for (const auto& candidate : composition::rules) if (option.accepts(candidate)) verbs.push(text(candidate.name));
+    out.set("verbs", std::move(verbs));
+  } else if (option.role == spec::FlagRole::Args) {
+    out.set("args", text(rule->args == composition::Args::Array ? "array" : "object"));
+    out.set("required", JsonValue::boolean(rule->args_required));
+    out.set("args_help", text(args_help(rule->verb)));
+  } else if (option.role == spec::FlagRole::Confirm) {
+    out.set("confirm_refs", *describe(*rule).find("confirm_refs"));
   }
-  for (const auto& option : spec::composed_flags) {
-    if (flag.substr(2) != option.name) continue;
-    if (rule && !option.accepts(*rule)) { error = "unsupported option for " + std::string(rule->name) + ": " + flag; return false; }
-    out.set("description", text(option.description));
-    if (flag == "--type-hint") out.set("choices", strings(backends::kVariantTypeNames));
-    if (flag == "--what") out.set("choices", strings(composition::list_kinds));
-    if (!rule) {
-      auto verbs = JsonValue::array();
-      for (const auto& candidate : composition::rules) if (option.accepts(candidate)) verbs.push(text(candidate.name));
-      out.set("verbs", std::move(verbs));
-    } else if (option.role == spec::FlagRole::Args) {
-      out.set("args", text(rule->args == composition::Args::Array ? "array" : "object"));
-      out.set("required", JsonValue::boolean(rule->args_required));
-      out.set("args_help", text(args_help(rule->verb)));
-    } else if (option.role == spec::FlagRole::Ref) {
-      auto details = locator_details(*rule, option.name);
-      for (const auto& item : details.members()) out.set(item.first, item.second);
-    } else if (option.role == spec::FlagRole::Confirm) {
-      out.set("confirm_refs", *describe(*rule).find("confirm_refs"));
-    }
-    return true;
-  }
-  error = "unknown option: " + flag;
-  return false;
+  return true;
 }
 
 JsonValue composed_manifest() {

@@ -19,14 +19,14 @@ bool result_reference(const model::JsonValue& value) {
   return name && value.size() == 1 && name->is_string() && composition::valid_alias(name->as_string());
 }
 
+}
+
 bool read_confirm(std::string text, bool& confirm) {
   for (char& ch : text) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch + ('a' - 'A'));
   if (composition::contains({"yes", "true", "1", "on"}, text)) confirm = true;
   else if (composition::contains({"no", "false", "0", "off"}, text)) confirm = false;
   else return false;
   return true;
-}
-
 }
 
 bool ComposedFlag::accepts(const composition::Rule& rule) const {
@@ -49,7 +49,7 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
   std::vector<std::string> globals;
   bool has_value = false;
   auto fail = [&](std::string error) {
-    return ComposedParseResult{false, std::move(error), rule ? "run gda help " + std::string(rule->name) : "run gda help", {}};
+    return ComposedParseResult{false, std::move(error), rule ? "run gda " + std::string(rule->name) + " --help" : "run gda --help", {}};
   };
   for (std::size_t i = 0; i < argv.size(); ++i) {
     const auto& token = argv[i];

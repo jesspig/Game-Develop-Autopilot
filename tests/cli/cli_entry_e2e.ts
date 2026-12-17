@@ -237,8 +237,26 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
   ],
   [
     "progressive flag help",
-    ["help", "call", "--args"],
+    ["call", "--args", "--help"],
     (r) => r.code === 0 && JSON.parse(r.out).data.args === "array",
+    {},
+  ],
+  [
+    "help after a partial write names the remaining parameters",
+    ["set", "--scene", "Player", "--property=visible", "--help"],
+    (r) => r.code === 0 && JSON.stringify(JSON.parse(r.out).data.remaining_required) === '["--value","--confirm"]',
+    {},
+  ],
+  [
+    "help never loads args files or dispatches confirmed writes",
+    ["--project", "missing", "exec", "--scene", ".", "--args-file", "not-present.json", "--confirm", "--help"],
+    (r) => r.code === 0 && JSON.parse(r.out).data.remaining_required.length === 0,
+    { GDA_BACKEND: "invalid" },
+  ],
+  [
+    "runtime locator narrows member options",
+    ["get", "--runtime", "12", "--help"],
+    (r) => r.code === 0 && !JSON.parse(r.out).data.next_flags.includes("--property"),
     {},
   ],
   [
@@ -257,6 +275,10 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
 
 let failed = 0;
 try {
+  const preview = await run(["driver", "use", "godot", "--help"]);
+  if (preview.code !== 0 || JSON.parse(preview.out).command !== "help" || existsSync(join(root, "cli-home", "config.json"))) {
+    throw new Error("driver help must not write configuration");
+  }
   writeFileSync(join(root, "args.json"), JSON.stringify(["hello world", 1]));
   writeFileSync(join(root, "options.json"), JSON.stringify({ max_depth: 2 }));
   writeFileSync(join(root, "invalid.json"), "{");

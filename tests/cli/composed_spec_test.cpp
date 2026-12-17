@@ -23,7 +23,7 @@ TEST(ComposedSpec, ManifestHelpAndGrammarAgree) {
     ASSERT_NE(locals->find(name), nullptr);
     model::JsonValue help;
     std::string error;
-    ASSERT_TRUE(app::composed_help({"help", name}, help, error)) << error;
+    ASSERT_TRUE(app::composed_help({name, "--help"}, help, error)) << error;
     ASSERT_NE(help.find("flags"), nullptr);
     EXPECT_EQ(help.find("flags")->dump_compact(), locals->find(name)->dump_compact());
     EXPECT_EQ(info->find("ref_dimensions")->dump_compact(), help.find("ref_dimensions")->dump_compact());
@@ -31,7 +31,7 @@ TEST(ComposedSpec, ManifestHelpAndGrammarAgree) {
     for (const auto& flag : locals->find(name)->items()) {
       const auto& key = flag.as_string();
       EXPECT_TRUE(spec::is_composed_option(key.substr(2)));
-      ASSERT_TRUE(app::composed_help({"help", name, key}, help, error)) << error;
+      ASSERT_TRUE(app::composed_help({name, key, "--help"}, help, error)) << error;
       ASSERT_NE(help.find("description"), nullptr);
       EXPECT_FALSE(help.find("description")->as_string().empty());
     }
@@ -41,23 +41,23 @@ TEST(ComposedSpec, ManifestHelpAndGrammarAgree) {
 TEST(ComposedSpec, DescribesBridgeLocators) {
   model::JsonValue help;
   std::string error;
-  ASSERT_TRUE(app::composed_help({"help", "get", "--managed"}, help, error));
+  ASSERT_TRUE(app::composed_help({"get", "--managed", "--help"}, help, error));
   EXPECT_TRUE(help.find("confirm")->as_boolean());
   EXPECT_TRUE(help.find("member_required")->as_boolean());
-  ASSERT_TRUE(app::composed_help({"help", "list", "--managed"}, help, error));
+  ASSERT_TRUE(app::composed_help({"list", "--managed", "--help"}, help, error));
   EXPECT_EQ(help.find("what")->dump_compact(), R"(["properties","methods","signals"])");
-  EXPECT_FALSE(app::composed_help({"help", "signal", "--managed"}, help, error));
-  ASSERT_TRUE(app::composed_help({"help", "exec", "--runtime"}, help, error));
+  EXPECT_FALSE(app::composed_help({"signal", "--managed", "--help"}, help, error));
+  ASSERT_TRUE(app::composed_help({"exec", "--runtime", "--help"}, help, error));
   EXPECT_EQ(help.find("target")->as_string(), "session_id");
   EXPECT_TRUE(help.find("confirm")->as_boolean());
   ASSERT_NE(help.find("result"), nullptr);
   for (auto op : {"session", "log", "breakpoints", "request_id"}) {
     EXPECT_NE(help.find("result")->as_string().find(op), std::string::npos);
   }
-  ASSERT_TRUE(app::composed_help({"help", "get", "--runtime"}, help, error));
+  ASSERT_TRUE(app::composed_help({"get", "--runtime", "--help"}, help, error));
   EXPECT_EQ(help.find("target")->as_string(), "request_id");
   EXPECT_FALSE(help.find("confirm")->as_boolean());
-  EXPECT_FALSE(app::composed_help({"help", "list", "--runtime"}, help, error));
+  EXPECT_FALSE(app::composed_help({"list", "--runtime", "--help"}, help, error));
 }
 
 TEST(ComposedSpec, NarrowsHelpByFlagAndVerb) {
@@ -66,21 +66,21 @@ TEST(ComposedSpec, NarrowsHelpByFlagAndVerb) {
   ASSERT_TRUE(app::composed_help({}, help, error));
   EXPECT_NE(help.find("commands"), nullptr);
   EXPECT_EQ(help.find("capabilities"), nullptr);
-  ASSERT_TRUE(app::composed_help({"help", "--class"}, help, error));
+  ASSERT_TRUE(app::composed_help({"--class", "--help"}, help, error));
   ASSERT_NE(help.find("verbs"), nullptr);
   EXPECT_EQ(help.find("verbs")->dump_compact(), R"(["list","create"])");
-  ASSERT_TRUE(app::composed_help({"help", "get", "--resource"}, help, error));
+  ASSERT_TRUE(app::composed_help({"get", "--resource", "--help"}, help, error));
   ASSERT_NE(help.find("confirm"), nullptr);
   EXPECT_TRUE(help.find("confirm")->as_boolean());
-  ASSERT_TRUE(app::composed_help({"help", "create", "--args", "--pretty"}, help, error));
+  ASSERT_TRUE(app::composed_help({"create", "--pretty", "--args", "--help"}, help, error));
   EXPECT_EQ(help.find("args")->as_string(), "object");
   EXPECT_NE(help.find("args_help")->as_string().find("parent"), std::string::npos);
   ASSERT_TRUE(app::composed_help({"call", "--help"}, help, error));
   EXPECT_EQ(help.find("args")->as_string(), "array");
-  EXPECT_FALSE(app::composed_help({"help", "get", "--method"}, help, error));
-  EXPECT_FALSE(app::composed_help({"help", "--unknown"}, help, error));
-  EXPECT_FALSE(app::composed_help({"help", "unknown"}, help, error));
-  EXPECT_FALSE(app::composed_help({"help", "get", "--scene", "--group"}, help, error));
+  EXPECT_FALSE(app::composed_help({"get", "--method", "--help"}, help, error));
+  EXPECT_FALSE(app::composed_help({"--unknown", "--help"}, help, error));
+  EXPECT_FALSE(app::composed_help({"unknown", "--help"}, help, error));
+  EXPECT_FALSE(app::composed_help({"get", "--scene", "--group", "--help"}, help, error));
 }
 
 }

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -104,7 +105,7 @@ using namespace gda::cli;
 int append_step(const app::CommandContext& context, app::Program& program,
                 std::vector<std::string> args, const std::string& backend) {
   const bool batch = program.command == "batch";
-  const auto fail = [&](const std::string& message, const std::string& suggestion = "run gda help") {
+  const auto fail = [&](const std::string& message, const std::string& suggestion = "run gda --help") {
     const auto prefix = batch ? "step " + std::to_string(program.count + 1) + ": " : "";
     return app::report_failure(context, program.command, prefix + message, suggestion, 3, false, true);
   };
@@ -163,25 +164,24 @@ int run_batch(const app::CommandContext& context, const std::string& backend) {
   return app::execute_composed(context, std::move(program));
 }
 
+int show_help(const std::vector<std::string>& args) {
+  model::JsonValue help;
+  std::string error;
+  if (!app::composed_help(args, help, error)) return usage_error(error, "run gda --help");
+  app::CommandContext context;
+  context.pretty = std::find(args.begin(), args.end(), "--pretty") != args.end();
+  app::write_payload(context, std::move(help), "help", true);
+  return 0;
+}
+
 int run_composed_command(const std::vector<std::string>& args) {
-  if (args.empty() || args.front() == "help" || args.front() == "--help" ||
-      (args.size() > 1 && args[1] == "--help") ||
-      (args.size() == 3 && (args[0] == "task" || args[0] == "driver") && args.back() == "--help")) {
-    model::JsonValue help;
-    std::string error;
-    if (!app::composed_help(args, help, error)) return usage_error(error, "run gda help");
-    app::CommandContext context;
-    context.pretty = args.size() > 2 && args.back() == "--pretty";
-    app::write_payload(context, std::move(help), "help", true);
-    return 0;
-  }
   std::vector<std::string> globals;
   std::vector<std::string> step;
   bool batch = false;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const auto& arg = args[i];
     if (arg == "--batch") {
-      if (batch) return usage_error("duplicate --batch", "run gda help");
+      if (batch) return usage_error("duplicate --batch", "run gda --help");
       batch = true;
       continue;
     }
@@ -190,7 +190,7 @@ int run_composed_command(const std::vector<std::string>& args) {
     if (spec::global_flag_type(arg.substr(0, eq), type)) {
       globals.push_back(arg);
       if (type != spec::FlagType::kBoolean && eq == std::string::npos) {
-        if (i + 1 >= args.size() || args[i + 1].rfind("-", 0) == 0) return usage_error("missing value for " + arg, "run gda help");
+        if (i + 1 >= args.size() || args[i + 1].rfind("-", 0) == 0) return usage_error("missing value for " + arg, "run gda --help");
         globals.push_back(args[++i]);
       }
     } else {
@@ -211,7 +211,7 @@ int run_composed_command(const std::vector<std::string>& args) {
     }
   }
   if (options.has("--help") || (batch && (!step.empty() || options.has("--version")))) {
-    return usage_error("unexpected command or option", "run gda help");
+    return usage_error("unexpected command or option", "run gda --help");
   }
   if (options.boolean("--version")) {
     return platform::write_stdout(model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
@@ -225,7 +225,7 @@ int run_composed_command(const std::vector<std::string>& args) {
   }
   if (!batch && !step.empty() && step[0] == "task") {
     if (step.size() != 3 || step[1] != "get" || step[2].empty() || step[2].rfind("--", 0) == 0) {
-      return usage_error("expected task get ID", "run gda help task");
+      return usage_error("expected task get ID", "run gda task --help");
     }
     return app::query_task(context, step[2]);
   }
@@ -254,6 +254,8 @@ int main(int argc, char** argv) {
   gda::cli::platform::install_interrupt_handler();
   std::vector<std::string> args = gda::cli::platform::command_line_arguments(argc, argv);
   if (!args.empty()) args.erase(args.begin());
+
+  if (args.empty() || std::find(args.begin(), args.end(), "--help") != args.end()) return show_help(args);
 
   if (!args.empty() && args[0] == "--apply-update") {
     gda::cli::services::update::ApplyFlags flags;
