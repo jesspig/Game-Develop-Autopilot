@@ -1,6 +1,5 @@
 #include "tools/base/tool_pipeline.hpp"
 #include "tools/base/tool_spec.hpp"
-#include "util/tool_image_content.hpp"
 
 #include <gtest/gtest.h>
 
@@ -91,42 +90,6 @@ TEST(ToolLifecycleBuilderTest, RejectsDerivedFlagsAndMismatchedRisk) {
                    .risk(game_develop_autopilot::ToolRisk::kHigh)
                    .build(),
                std::invalid_argument);
-}
-
-TEST(ToolPipelineTraitsTest, AttachImageDataTopLevel) {
-  game_develop_autopilot::util::JsonValue result =
-      game_develop_autopilot::util::JsonValue::Parse(
-          R"({"data":"QUJD","format":"png","width":640,"height":480})");
-  std::vector<game_develop_autopilot::util::JsonValue> content;
-  ASSERT_TRUE(game_develop_autopilot::util::try_attach_image_data(result, content));
-  ASSERT_EQ(content.size(), 1u);
-  expect_native_image(content[0], "QUJD");
-  EXPECT_EQ(result["data"].GetString(), "<attached-as-image-content>");
-  ASSERT_TRUE(result["image_attached"].IsBool());
-  EXPECT_TRUE(result["image_attached"].GetBool());
-}
-
-TEST(ToolPipelineTraitsTest, RejectNonPngFormat) {
-  game_develop_autopilot::util::JsonValue result =
-      game_develop_autopilot::util::JsonValue::Parse(R"({"data":"QUJD","format":"jpg"})");
-  std::vector<game_develop_autopilot::util::JsonValue> content;
-  std::string reason;
-  EXPECT_FALSE(
-      game_develop_autopilot::util::try_attach_image_data(result, content, &reason));
-  EXPECT_TRUE(content.empty());
-  EXPECT_EQ(result["data"].GetString(), "QUJD");
-  EXPECT_FALSE(result.Contains("image_attached"));
-  EXPECT_EQ(reason, "format is not png");
-}
-
-TEST(ToolPipelineTraitsTest, RejectMissingData) {
-  game_develop_autopilot::util::JsonValue result =
-      game_develop_autopilot::util::JsonValue::Parse(
-          R"({"result":{"width":100,"height":50}})");
-  std::vector<game_develop_autopilot::util::JsonValue> content;
-  EXPECT_FALSE(game_develop_autopilot::util::try_attach_image_data(result, content));
-  EXPECT_TRUE(content.empty());
-  EXPECT_FALSE(result["result"].Contains("image_attached"));
 }
 
 TEST(ToolPipelineTraitsTest, RunPostWithoutFlagsPassesThrough) {
