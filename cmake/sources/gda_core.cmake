@@ -9,6 +9,9 @@
 # api_transport / api_cli），避免归并冲突。
 # ====================================================================
 set(GDA_CORE_SOURCES
+    src/composition/managed.cpp
+    src/composition/lifecycle.cpp
+    src/composition/reflection.cpp
     src/composition/program.cpp
     src/main.cpp
     src/core/mode_detector.cpp

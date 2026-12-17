@@ -85,6 +85,13 @@ add_library(game-develop-autopilot SHARED
     src/tools/domains/image/image_ops.cpp
     src/tools/domains/mesh/mesh_ops.cpp)
 
+set_source_files_properties(
+    src/composition/program.cpp
+    src/composition/managed.cpp
+    src/composition/reflection.cpp
+    src/composition/lifecycle.cpp
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
 add_dependencies(game-develop-autopilot gda_skill_embed_header)
 
 set_target_properties(game-develop-autopilot PROPERTIES
