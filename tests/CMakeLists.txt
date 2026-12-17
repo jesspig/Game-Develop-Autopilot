@@ -27,13 +27,11 @@ file(GLOB GDA_TOOL_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/tools/doma
 add_custom_command(
     OUTPUT
         "${CMAKE_SOURCE_DIR}/tests/data/tool_catalog_baseline.json"
-        "${CMAKE_SOURCE_DIR}/tests/data/tool_surface_target.json"
         "${CMAKE_SOURCE_DIR}/docs/wiki/modules/tools_ops_a.md"
         "${CMAKE_SOURCE_DIR}/docs/wiki/modules/tools_ops_b.md"
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/devtools/render-tools-pages.ts"
     DEPENDS ${GDA_TOOL_HEADERS}
         "${CMAKE_SOURCE_DIR}/src/tools/base/register_all.cpp"
-        "${CMAKE_SOURCE_DIR}/tests/data/capability_matrix.json"
         "${CMAKE_SOURCE_DIR}/devtools/commands/tool-audit.ts"
         "${CMAKE_SOURCE_DIR}/devtools/render-tools-pages.ts"
         "${CMAKE_SOURCE_DIR}/tests/guard/tool_pages_render.ts"

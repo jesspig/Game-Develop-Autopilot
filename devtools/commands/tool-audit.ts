@@ -6,7 +6,6 @@ import { PROJECT_ROOT } from "../lib/config";
 export type ToolAuditOptions = {
   json: boolean;
   baseline: boolean;
-  target: boolean;
   report: boolean;
   out: string | null;
 };
@@ -23,27 +22,10 @@ type ToolRecord = {
   line: number;
 };
 
-type PruneRow = {
-  old_tool: string;
-  new_tool: string;
-  action: string;
-  arg_adapt: string;
-  result_projection: string;
-};
-
-type DomainTarget = {
-  target: number;
-  plan_target: number;
-  merge_groups: string[];
-  note?: string;
-};
-
 const DOMAINS_DIR = path.join(PROJECT_ROOT, "src", "tools", "domains");
 const REGISTER_ALL = path.join(PROJECT_ROOT, "src", "tools", "base", "register_all.cpp");
 const DATA_DIR = path.join(PROJECT_ROOT, "tests", "data");
 const BASELINE_PATH = path.join(DATA_DIR, "tool_catalog_baseline.json");
-const TARGET_PATH = path.join(DATA_DIR, "tool_surface_target.json");
-const MATRIX_PATH = path.join(DATA_DIR, "capability_matrix.json");
 
 const DOMAIN_LABELS: Record<string, string> = {
   analyze: "Analysis",
@@ -85,461 +67,11 @@ const DOMAIN_LABELS: Record<string, string> = {
   tween: "Tween",
 };
 
-const DOMAIN_TARGETS: Record<string, DomainTarget> = {
-  Analysis: { target: 1, plan_target: 1, merge_groups: ["analyze_project"] },
-  Api: { target: 2, plan_target: 2, merge_groups: ["api_call", "api_list"] },
-  Animation: {
-    target: 6,
-    plan_target: 6,
-    merge_groups: ["animation_clip", "animation_track", "animation_player", "animation_tree"],
-  },
-  Audio: {
-    target: 13,
-    plan_target: 13,
-    merge_groups: ["audio_bus", "audio_player", "audio_device", "audio_capture", "audio_wav"],
-  },
-  Capture: { target: 2, plan_target: 2, merge_groups: ["capture_editor_viewport", "review_scene_visually"] },
-  "C#": { target: 3, plan_target: 3, merge_groups: ["csharp_member", "csharp_event", "dotnet"] },
-  Config: { target: 11, plan_target: 11, merge_groups: ["config_read", "config_write", "autoload"] },
-  Image: {
-    target: 4,
-    plan_target: 4,
-    merge_groups: ["image_edit", "image_pixel", "image_save", "texture_gen"],
-  },
-  Mesh: {
-    target: 4,
-    plan_target: 4,
-    merge_groups: ["mesh_surface", "mesh_inspect", "multimesh", "multimesh_instance"],
-  },
-  Debug: {
-    target: 9,
-    plan_target: 10,
-    merge_groups: [
-      "debug_info",
-      "debug_stack",
-      "debug_log",
-      "debug_visual",
-      "debug_physics_fps",
-      "debug_monitors",
-    ],
-  },
-  Debugger: {
-    target: 4,
-    plan_target: 4,
-    merge_groups: ["debugger_stream", "debugger_plugin_log", "debugger_game_log", "debugger_session"],
-  },
-  Display: {
-    target: 14,
-    plan_target: 14,
-    merge_groups: [
-      "display_info",
-      "display_clipboard",
-      "display_dialog",
-      "display_mouse",
-      "display_tts",
-      "display_window",
-      "display_screen",
-    ],
-  },
-  Docs: { target: 1, plan_target: 1, merge_groups: ["get_docs_class"] },
-  Editor: {
-    target: 24,
-    plan_target: 24,
-    merge_groups: [
-      "editor_state",
-      "editor_ui",
-      "editor_files",
-      "editor_scene_control",
-      "editor_save",
-      "editor_selection",
-      "editor_undo",
-      "editor_ui_action",
-      "editor_config",
-      "editor_inspect",
-      "editor_csharp",
-      "editor_script",
-      "editor_breakpoints",
-      "editor_session",
-      "editor_info",
-    ],
-  },
-  Game: {
-    target: 13,
-    plan_target: 13,
-    merge_groups: [
-      "game_state",
-      "game_job",
-      "game_ui",
-      "game_evidence",
-      "game_script",
-      "game_input",
-      "game_tween",
-      "game_localization",
-    ],
-  },
-  GridMap: {
-    target: 4,
-    plan_target: 4,
-    merge_groups: ["create_gridmap", "gridmap_item", "set_gridmap_cells", "get_gridmap_used_cells"],
-  },
-  Group: { target: 1, plan_target: 1, merge_groups: ["node_group"] },
-  Input: {
-    target: 7,
-    plan_target: 7,
-    merge_groups: ["input_state", "input_action", "input_key", "input_mouse", "input_text", "input_gamepad"],
-  },
-  InputMap: {
-    target: 5,
-    plan_target: 5,
-    merge_groups: ["get_input_map_actions", "set_input_map_action_bundle", "erase_input_map", "save_input_map"],
-  },
-  Log: { target: 1, plan_target: 1, merge_groups: ["get_game_log_entries"] },
-  Monitor: { target: 1, plan_target: 1, merge_groups: ["game_monitor"] },
-  Nav: { target: 6, plan_target: 6, merge_groups: ["create_navigation", "nav_query", "nav_control"] },
-  OS: {
-    target: 11,
-    plan_target: 11,
-    merge_groups: [
-      "process",
-      "env",
-      "time",
-      "system",
-      "file",
-      "file_manager",
-      "alert",
-      "path",
-    ],
-  },
-  Physics: {
-    target: 32,
-    plan_target: 32,
-    merge_groups: [
-      "body",
-      "area",
-      "space",
-      "joint",
-      "shape",
-      "query",
-      "soft_body",
-      "debug",
-      "bundle",
-    ],
-  },
-  Properties: {
-    target: 6,
-    plan_target: 6,
-    merge_groups: ["property_get", "property_set", "set_node_transform", "property_get_list", "signal"],
-  },
-  Render: {
-    target: 30,
-    plan_target: 30,
-    merge_groups: [
-      "environment",
-      "instance",
-      "viewport",
-      "camera",
-      "canvas",
-      "light",
-      "particles",
-      "resource",
-      "inspect",
-      "free",
-    ],
-  },
-  Resources: {
-    target: 20,
-    plan_target: 20,
-    merge_groups: [
-      "load",
-      "query",
-      "create",
-      "property",
-      "file",
-      "save",
-      "uid",
-      "import",
-      "curve",
-      "mesh",
-    ],
-  },
-  Scene: {
-    target: 9,
-    plan_target: 9,
-    merge_groups: [
-      "get_scene_tree",
-      "create_scene_node",
-      "edit_scene_node",
-      "delete_scene_node",
-      "camera",
-      "instantiate",
-    ],
-  },
-  SceneTree: { target: 1, plan_target: 1, merge_groups: ["game_scene_tree"] },
-  Scripts: {
-    target: 6,
-    plan_target: 6,
-    merge_groups: ["query", "file", "attach", "execute", "call"],
-  },
-  SpriteFrames: { target: 2, plan_target: 2, merge_groups: ["update", "get"] },
-  Testing: { target: 1, plan_target: 1, merge_groups: ["run_tests"] },
-  Text: { target: 4, plan_target: 4, merge_groups: ["font", "shaped", "query"] },
-  Theme: { target: 4, plan_target: 4, merge_groups: ["info", "update_theme", "update_layout"] },
-  TileMap: { target: 3, plan_target: 3, merge_groups: ["create", "set_cells", "tileset"] },
-  Tileset: { target: 1, plan_target: 1, merge_groups: ["update_tileset"] },
-  Tween: { target: 2, plan_target: 2, merge_groups: ["game_tween", "editor_preview"] },
-};
-
-const NEW_TOOLS = [
-  { name: "pack_scene", domain: "Scene", purpose: "PackedScene::pack 磁盘打包与 SceneState 读取" },
-  { name: "animation_runtime", domain: "Animation", purpose: "AnimationPlayer 播放/seek/速度与轨道读取" },
-  { name: "bake_navigation_mesh", domain: "Nav", purpose: "NavigationMeshGenerator 烘焙" },
-  { name: "astar_path", domain: "Nav", purpose: "AStarGrid2D/AStar2D/AStar3D 路径查询" },
-  { name: "image_ops", domain: "Image", purpose: "Image/Noise/Gradient 生成与保存" },
-  { name: "mesh_ops", domain: "Mesh", purpose: "SurfaceTool/Mesh/MultiMesh 生成与碰撞" },
-];
-
-const HOT_NAMES = [
-  "property_get",
-  "property_set",
-  "create_scene_node",
-  "get_scene_tree",
-  "capture_editor_viewport",
-];
-
 const META_TOOLS_WITH_PARAMS = new Set([
   "search_tools",
   "get_tool_detail",
   "code_execute",
 ]);
-
-const PREVIOUS_META_TOOLS = new Set(["ping", "list_categories"]);
-
-const PRUNE_ROWS: PruneRow[] = [
-  {
-    old_tool: "get_audio_device_inputs",
-    new_tool: "get_audio_input_devices",
-    action: "",
-    arg_adapt: "无",
-    result_projection: "旧 result 取 devices",
-  },
-  {
-    old_tool: "get_audio_bus_count",
-    new_tool: "get_audio_bus_layout",
-    action: "count",
-    arg_adapt: "无",
-    result_projection: "buses.size()",
-  },
-  {
-    old_tool: "get_audio_bus_name",
-    new_tool: "get_audio_bus_layout",
-    action: "name",
-    arg_adapt: "bus_index",
-    result_projection: "buses[bus_index].name",
-  },
-  {
-    old_tool: "get_debug_monitor",
-    new_tool: "get_debug_monitors",
-    action: "values",
-    arg_adapt: "monitor -> ids=[monitor]",
-    result_projection: "取首个 value",
-  },
-  {
-    old_tool: "get_debug_monitor_catalog",
-    new_tool: "get_debug_monitors",
-    action: "catalog",
-    arg_adapt: "catalog=true",
-    result_projection: "取 catalog 数组",
-  },
-  {
-    old_tool: "get_debug_object_count",
-    new_tool: "get_debug_monitors",
-    action: "values",
-    arg_adapt: "ids=[OBJECT_COUNT]",
-    result_projection: "取 OBJECT_COUNT 值",
-  },
-  {
-    old_tool: "get_debug_memory_usage",
-    new_tool: "get_debug_monitors",
-    action: "values",
-    arg_adapt: "ids=[MEMORY_STATIC]",
-    result_projection: "取 MEMORY_STATIC 值",
-  },
-  {
-    old_tool: "get_debug_node_count",
-    new_tool: "get_debug_monitors",
-    action: "values",
-    arg_adapt: "ids=[OBJECT_NODE_COUNT]",
-    result_projection: "取 OBJECT_NODE_COUNT 值",
-  },
-  {
-    old_tool: "get_debug_custom_monitor_names",
-    new_tool: "get_debug_monitors",
-    action: "custom",
-    arg_adapt: "include_custom=true",
-    result_projection: "取 custom_names 数组",
-  },
-  {
-    old_tool: "get_docs_method",
-    new_tool: "get_docs_class",
-    action: "member",
-    arg_adapt: "section=methods, member=method, exact=true",
-    result_projection: "取单条 method 字典",
-  },
-  {
-    old_tool: "get_docs_property",
-    new_tool: "get_docs_class",
-    action: "member",
-    arg_adapt: "section=properties, member=property, exact=true",
-    result_projection: "取单条 property 字典",
-  },
-  {
-    old_tool: "set_theme_color",
-    new_tool: "set_theme_item_bundle",
-    action: "set",
-    arg_adapt: "{theme_type:{varname:color}} -> colors",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_theme_constant",
-    new_tool: "set_theme_item_bundle",
-    action: "set",
-    arg_adapt: "{theme_type:{varname:constant}} -> constants",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_theme_font_size",
-    new_tool: "set_theme_item_bundle",
-    action: "set",
-    arg_adapt: "{theme_type:{varname:size}} -> font_sizes",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_theme_stylebox_flat",
-    new_tool: "set_theme_item_bundle",
-    action: "set",
-    arg_adapt: "{theme_type:{varname:stylebox}} -> styleboxes",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_control_anchor_preset",
-    new_tool: "set_control_layout",
-    action: "anchor",
-    arg_adapt: "control_path -> path; preset/keep_offsets 透传",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_tilemap_cell",
-    new_tool: "set_tilemap_cells",
-    action: "set",
-    arg_adapt: "单格包装为 cells:[{...}]",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_gridmap_cell",
-    new_tool: "fill_gridmap_box",
-    action: "fill",
-    arg_adapt: "position -> from=to=position",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "add_input_map_action",
-    new_tool: "set_input_map_action_bundle",
-    action: "set",
-    arg_adapt: "action/deadzone",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "add_input_map_action_event",
-    new_tool: "set_input_map_action_bundle",
-    action: "set",
-    arg_adapt: "events:[event]",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "set_input_map_action_deadzone",
-    new_tool: "set_input_map_action_bundle",
-    action: "set",
-    arg_adapt: "deadzone",
-    result_projection: "旧 {result:\"ok\"}",
-  },
-  {
-    old_tool: "has_input_map_action",
-    new_tool: "get_input_map_actions",
-    action: "has",
-    arg_adapt: "action",
-    result_projection: "旧布尔",
-  },
-  {
-    old_tool: "has_resource_dependency",
-    new_tool: "get_resource_dependencies",
-    action: "has",
-    arg_adapt: "dependency",
-    result_projection: "旧布尔",
-  },
-  {
-    old_tool: "move_resource_file",
-    new_tool: "rename_resource_file",
-    action: "move",
-    arg_adapt: "path + new_directory",
-    result_projection: "旧 move 返回",
-  },
-  {
-    old_tool: "load_script",
-    new_tool: "load_resource",
-    action: "load",
-    arg_adapt: "type_hint=Script; fresh -> cache_mode",
-    result_projection: "旧 script 引用",
-  },
-  {
-    old_tool: "set_properties_batch",
-    new_tool: "property_set",
-    action: "batch",
-    arg_adapt: "properties + atomic",
-    result_projection: "旧 batch 返回",
-  },
-  {
-    old_tool: "get_scene_snapshot",
-    new_tool: "get_scene_tree",
-    action: "snapshot",
-    arg_adapt: "verify/paths/observe",
-    result_projection: "旧 snapshot 信封",
-  },
-  {
-    old_tool: "get_scene_node_screen_rect",
-    new_tool: "get_scene_tree",
-    action: "screen_rect",
-    arg_adapt: "paths",
-    result_projection: "旧 nodes 段",
-  },
-  {
-    old_tool: "verify_scene_saved",
-    new_tool: "get_scene_tree",
-    action: "verify",
-    arg_adapt: "verify=true",
-    result_projection: "旧 verify 对象",
-  },
-  {
-    old_tool: "capture_game_viewport",
-    new_tool: "capture_editor_viewport",
-    action: "game",
-    arg_adapt: "target=\"game\"",
-    result_projection: "旧截图信封",
-  },
-  {
-    old_tool: "ping",
-    new_tool: "system_status",
-    action: "",
-    arg_adapt: "无",
-    result_projection: "{result:\"pong\"}",
-  },
-  {
-    old_tool: "list_categories",
-    new_tool: "search_tools",
-    action: "categories",
-    arg_adapt: "categories=true, limit=0",
-    result_projection: "旧 categories 数组",
-  },
-];
 
 const MUTATION_PREFIXES = [
   "remove_",
@@ -1089,22 +621,6 @@ function parseSystemSpecs(text: string): { meta: ToolRecord[]; system: ToolRecor
   return { meta, system };
 }
 
-function loadPreviousMatrixTools(): Set<string> {
-  if (!fs.existsSync(MATRIX_PATH)) {
-    return new Set();
-  }
-  const previous = JSON.parse(fs.readFileSync(MATRIX_PATH, "utf8")) as {
-    rows?: Array<{ old_tool?: string }>;
-  };
-  const names = new Set<string>();
-  for (const row of previous.rows ?? []) {
-    if (typeof row.old_tool === "string" && row.old_tool.length > 0) {
-      names.add(row.old_tool);
-    }
-  }
-  return names;
-}
-
 function countValues<T extends string>(values: T[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
@@ -1173,18 +689,6 @@ function buildAudit() {
     throw new Error(`duplicate aliases: ${[...new Set(duplicateAliases)].join(", ")}`);
   }
 
-  const known = new Set(names);
-  const previousMatrixTools = loadPreviousMatrixTools();
-  const missingPrune = PRUNE_ROWS.filter(
-    (row) =>
-      !known.has(row.old_tool) &&
-      !previousMatrixTools.has(row.old_tool) &&
-      !PREVIOUS_META_TOOLS.has(row.old_tool),
-  );
-  if (missingPrune.length > 0) {
-    throw new Error(`prune rows reference unknown tools: ${missingPrune.map((row) => row.old_tool).join(", ")}`);
-  }
-
   const sideEffectReview = domainTools.filter(
     (tool) =>
       tool.side_effect === "None" &&
@@ -1211,7 +715,6 @@ function buildAudit() {
     domain_by_category: countValues(domainTools.map((tool) => tool.category)),
     by_side_effect: countValues(allTools.map((tool) => tool.side_effect)),
     domain_by_side_effect: countValues(domainTools.map((tool) => tool.side_effect)),
-    strict_redundant_count: PRUNE_ROWS.length,
     alias_count: aliasNames.length,
     alias_names: [...aliasNames].sort(),
     alias_mappings: [...uniqueAliasMappings].sort((a, b) =>
@@ -1237,173 +740,7 @@ export function getCanonicalCatalog(): string[] {
   return [...buildAudit().tool_names];
 }
 
-function buildTarget(audit: ReturnType<typeof buildAudit>) {
-  const domains = Object.keys(audit.by_domain).map((name) => {
-    const definition = DOMAIN_TARGETS[name];
-    if (!definition) throw new Error(`missing target definition for domain ${name}`);
-    return {
-      name,
-      current: audit.by_domain[name],
-      target: definition.target,
-      plan_target: definition.plan_target,
-      merge_groups: definition.merge_groups,
-      ...(definition.note ? { note: definition.note } : {}),
-    };
-  });
-  const effectiveTotal = domains.reduce((sum, entry) => sum + entry.target, 0);
-  const planTotal = domains.reduce((sum, entry) => sum + entry.plan_target, 0);
-  const metaTarget = 5;
-  const systemTarget = 1;
-  const debugCurrent = audit.by_domain["Debug"] ?? 0;
-  const debugDefinition = DOMAIN_TARGETS["Debug"];
-  const debugPruned = PRUNE_ROWS.filter(
-    (row) => row.new_tool === "get_debug_monitors",
-  ).length;
-  const catalogExpected = effectiveTotal + NEW_TOOLS.length + systemTarget + metaTarget;
-  const catalogRangeLow = Math.floor(catalogExpected * 0.9);
-  const catalogRangeHigh = Math.ceil(catalogExpected * 1.1);
-  const target = {
-    schema: 1,
-    source: "src/tools/domains/*/*_tools.hpp",
-    catalog_current: audit.catalog_total,
-    catalog_target: catalogExpected,
-    catalog_expected: catalogExpected,
-    catalog_target_range: [catalogRangeLow, catalogRangeHigh],
-    domain_current_total: audit.domain_total,
-    domain_target_total: effectiveTotal,
-    planned_domain_target_total: planTotal,
-    net_new_total: NEW_TOOLS.length,
-    strict_prune_count: PRUNE_ROWS.length,
-    meta_current: audit.meta_total,
-    meta_target: metaTarget,
-    system_current: audit.system_total,
-    system_target: systemTarget,
-    hot_names: HOT_NAMES,
-    domains,
-    new_tools: NEW_TOOLS,
-    alias_placeholders: PRUNE_ROWS.map((row) => ({
-      old_tool: row.old_tool,
-      canonical: row.new_tool,
-      action: row.action,
-      arg_adapt: row.arg_adapt,
-      result_projection: row.result_projection,
-      status: "planned",
-    })),
-    notes: [
-      `Debug 源码实测 ${debugCurrent}；裁剪 ${debugPruned} 项后有效目标 ${debugDefinition.target}（计划目标 ${debugDefinition.plan_target}）。`,
-      `域目标合计 ${effectiveTotal} 加净新增 ${NEW_TOOLS.length}、system ${systemTarget}、meta ${metaTarget} 推导 catalog_expected=${catalogExpected}。`,
-      `catalog_target 与 catalog_expected 均由计算值生成，当前为 ${catalogExpected}；执行期允许 ${catalogRangeLow}–${catalogRangeHigh}。`,
-    ],
-  };
-  if (target.catalog_target !== target.catalog_expected) {
-    throw new Error("catalog_target and catalog_expected must agree");
-  }
-  return target;
-}
-
-type MatrixRow = {
-  old_tool: string;
-  domain: string;
-  category: string;
-  side_effect: string;
-  new_tool: string;
-  action: string;
-  alias: boolean;
-  status: string;
-  arg_adapt: string;
-  result_projection: string;
-};
-
-function buildCapabilityMatrix(audit: ReturnType<typeof buildAudit>) {
-  const pruneByTool = new Map(PRUNE_ROWS.map((row) => [row.old_tool, row]));
-  const aliasByTool = new Map(
-    audit.alias_mappings.map((mapping) => [mapping.name, mapping]),
-  );
-  const toRow = (tool: ToolRecord): MatrixRow => {
-    const prune = pruneByTool.get(tool.name);
-    return {
-      old_tool: tool.name,
-      domain: tool.domain,
-      category: tool.category,
-      side_effect: tool.side_effect,
-      new_tool: prune ? prune.new_tool : tool.name,
-      action: prune ? prune.action : "",
-      alias: prune !== undefined,
-      status: prune ? "mapped" : "kept",
-      arg_adapt: prune ? prune.arg_adapt : "",
-      result_projection: prune ? prune.result_projection : "",
-    };
-  };
-  let previousRows: MatrixRow[] = [];
-  if (fs.existsSync(MATRIX_PATH)) {
-    const previous = JSON.parse(fs.readFileSync(MATRIX_PATH, "utf8")) as {
-      rows?: MatrixRow[];
-    };
-    if (Array.isArray(previous.rows)) {
-      previousRows = previous.rows;
-    }
-  }
-  const currentByName = new Map(audit.tools.map((tool) => [tool.name, tool]));
-  const rows = previousRows.length > 0
-    ? previousRows.map((previousRow) => {
-        const current = currentByName.get(previousRow.old_tool);
-        if (current) {
-          return toRow(current);
-        }
-        const prune = pruneByTool.get(previousRow.old_tool);
-        const alias = aliasByTool.get(previousRow.old_tool);
-        return {
-          old_tool: previousRow.old_tool,
-          domain: previousRow.domain,
-          category: previousRow.category,
-          side_effect: previousRow.side_effect,
-          new_tool: prune?.new_tool ?? alias?.canonical ?? previousRow.new_tool,
-          action: prune?.action ?? alias?.action ?? previousRow.action,
-          alias: prune !== undefined || alias !== undefined || previousRow.alias,
-          status: prune || alias
-            ? "mapped"
-            : previousRow.status === "mapped"
-              ? "mapped"
-              : "missing",
-          arg_adapt: prune?.arg_adapt ?? (alias ? "alias" : previousRow.arg_adapt),
-          result_projection:
-            prune?.result_projection ??
-            (alias ? "alias" : previousRow.result_projection),
-        };
-      })
-    : audit.tools.map(toRow);
-  const knownRows = new Set(rows.map((row) => row.old_tool));
-  for (const tool of audit.tools) {
-    if (!knownRows.has(tool.name)) {
-      rows.push(toRow(tool));
-    }
-  }
-  const metaRows = [...audit.system_tools, ...audit.meta_tools].map(toRow);
-  const allRows = [...rows, ...metaRows];
-  return {
-    schema: 1,
-    source: "src/tools/domains/*/*_tools.hpp",
-    row_count: rows.length,
-    unique_tool_count: new Set(rows.map((row) => row.old_tool)).size,
-    catalog_row_count: allRows.length,
-    catalog_unique_tool_count: new Set(allRows.map((row) => row.old_tool)).size,
-    strict_prune_count: PRUNE_ROWS.length,
-    domain_mapped_count: rows.filter((row) => row.status === "mapped").length,
-    domain_kept_count: rows.filter((row) => row.status === "kept").length,
-    domain_missing_count: rows.filter((row) => row.status === "missing").length,
-    meta_mapped_count: metaRows.filter((row) => row.status === "mapped").length,
-    meta_kept_count: metaRows.filter((row) => row.status === "kept").length,
-    mapped_count: allRows.filter((row) => row.status === "mapped").length,
-    kept_count: allRows.filter((row) => row.status === "kept").length,
-    rows,
-    meta_rows: metaRows,
-  };
-}
-
-function buildReport(
-  audit: ReturnType<typeof buildAudit>,
-  matrix: ReturnType<typeof buildCapabilityMatrix>,
-) {
+function buildReport(audit: ReturnType<typeof buildAudit>) {
   return {
     schema: 1,
     source: audit.source,
@@ -1418,14 +755,6 @@ function buildReport(
     parameter_schema: {
       non_empty: audit.schema_non_empty,
       empty: audit.schema_empty,
-    },
-    capability_matrix: {
-      row_count: matrix.row_count,
-      catalog_row_count: matrix.catalog_row_count,
-      mapped_count: matrix.mapped_count,
-      kept_count: matrix.kept_count,
-      missing_count: matrix.catalog_row_count - matrix.mapped_count - matrix.kept_count,
-      meta_row_count: matrix.meta_rows.length,
     },
     by_domain: audit.by_domain,
     by_side_effect: audit.by_side_effect,
@@ -1454,7 +783,7 @@ function countTable(
 }
 
 function renderReportText(report: ReturnType<typeof buildReport>): string {
-  const { catalog, parameter_schema: schema, capability_matrix: matrix } = report;
+  const { catalog, parameter_schema: schema } = report;
   const lines = [
     "# GDA tool surface audit report",
     "",
@@ -1470,14 +799,6 @@ function renderReportText(report: ReturnType<typeof buildReport>): string {
       ["alias_count", report.alias_count],
       ["schema_non_empty", schema.non_empty],
       ["schema_empty", schema.empty],
-    ]),
-    ...countTable("Capability matrix", [
-      ["row_count", matrix.row_count],
-      ["catalog_row_count", matrix.catalog_row_count],
-      ["mapped_count", matrix.mapped_count],
-      ["kept_count", matrix.kept_count],
-      ["missing_count", matrix.missing_count],
-      ["meta_row_count", matrix.meta_row_count],
     ]),
     ...countTable("Side effects (catalog)", sortedCounts(report.by_side_effect)),
     ...countTable(
@@ -1504,30 +825,26 @@ function writeText(target: string, text: string): void {
   fs.writeFileSync(target, text, "utf8");
 }
 
-function printSummary(audit: ReturnType<typeof buildAudit>, matrixRows: number): void {
+function printSummary(audit: ReturnType<typeof buildAudit>): void {
   console.log(
     `[AUDIT] catalog=${audit.catalog_total} domain=${audit.domain_total} meta=${audit.meta_total} system=${audit.system_total}`,
   );
   console.log(
-    `[AUDIT] domains=${audit.domain_count} aliases=${audit.alias_count} schema_non_empty=${audit.schema_non_empty} schema_empty=${audit.schema_empty} strict_redundant=${audit.strict_redundant_count} matrix_rows=${matrixRows}`,
+    `[AUDIT] domains=${audit.domain_count} aliases=${audit.alias_count} schema_non_empty=${audit.schema_non_empty} schema_empty=${audit.schema_empty}`,
   );
   console.log(`[AUDIT] baseline=${relativeToRoot(BASELINE_PATH)}`);
-  console.log(`[AUDIT] target=${relativeToRoot(TARGET_PATH)}`);
-  console.log(`[AUDIT] matrix=${relativeToRoot(MATRIX_PATH)}`);
 }
 
 export function writeToolData() {
   const audit = buildAudit();
   writeJson(BASELINE_PATH, audit);
-  writeJson(TARGET_PATH, buildTarget(audit));
   return audit;
 }
 
 export function runToolAudit(options: ToolAuditOptions): number {
   const audit = buildAudit();
-  const matrix = buildCapabilityMatrix(audit);
   if (options.report) {
-    const report = buildReport(audit, matrix);
+    const report = buildReport(audit);
     const payload = options.json
       ? `${JSON.stringify(report, null, 2)}\n`
       : renderReportText(report);
@@ -1545,15 +862,7 @@ export function runToolAudit(options: ToolAuditOptions): number {
   }
   if (options.baseline) {
     writeJson(BASELINE_PATH, audit);
-    printSummary(audit, matrix.row_count);
-    return 0;
   }
-  if (options.target) {
-    writeJson(TARGET_PATH, buildTarget(audit));
-    writeJson(MATRIX_PATH, matrix);
-    printSummary(audit, matrix.row_count);
-    return 0;
-  }
-  printSummary(audit, matrix.row_count);
+  printSummary(audit);
   return 0;
 }

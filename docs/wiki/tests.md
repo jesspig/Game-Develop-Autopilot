@@ -38,7 +38,6 @@ ctest --preset debug -N -L '^(unit|boundary)$'
 | 条目 | 当前数值 |
 | --- | --- |
 | 生产别名 | 317 |
-| 能力矩阵 | 568 catalog 行，564 域行 |
 
 ## 测试库存守卫
 

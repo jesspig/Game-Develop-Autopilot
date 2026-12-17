@@ -23,9 +23,6 @@ type Baseline = {
   aliasCount: number;
   catalogTotal: number;
   metaTotal: number;
-  catalogRowCount: number;
-  matrixRowCount: number;
-  rowsLength: number;
 };
 
 type ScanResult = {
@@ -44,17 +41,11 @@ const PATH_ROOTS = [
 
 const EXPECTED = {
   aliasCount: 317,
-  catalogRowCount: 568,
-  matrixRowCount: 564,
   catalogTotal: 253,
   metaTotal: 3,
   domainTotal: 249,
   systemTotal: 1,
   domainCount: 37,
-  catalogTarget: 280,
-  targetRangeMin: 252,
-  targetRangeMax: 308,
-  strictRedundant: 32,
   schemaNonEmpty: 236,
   schemaEmpty: 17,
 } as const;
@@ -134,17 +125,11 @@ function numberField(record: Record<string, unknown>, key: string, file: string)
 
 function collectBaseline(root: string): Baseline {
   const catalogFile = path.join(root, "tests", "data", "tool_catalog_baseline.json");
-  const matrixFile = path.join(root, "tests", "data", "capability_matrix.json");
   const catalog = readJson(catalogFile);
-  const matrix = readJson(matrixFile);
-  const rows = matrix.rows;
   return {
     aliasCount: numberField(catalog, "alias_count", catalogFile),
     catalogTotal: numberField(catalog, "catalog_total", catalogFile),
     metaTotal: numberField(catalog, "meta_total", catalogFile),
-    catalogRowCount: numberField(matrix, "catalog_row_count", matrixFile),
-    matrixRowCount: numberField(matrix, "row_count", matrixFile),
-    rowsLength: Array.isArray(rows) ? rows.length : -1,
   };
 }
 function candidatePaths(content: string): Array<{ token: string; line: number }> {
@@ -317,8 +302,7 @@ function toolPageBodyLines(text: string): { lines: string[]; startLine: number }
 
 function checkToolPages(root: string, violations: Violation[]): void {
   const baselineFile = path.join(root, "tests", "data", "tool_catalog_baseline.json");
-  const matrixFile = path.join(root, "tests", "data", "capability_matrix.json");
-  if (!fs.existsSync(baselineFile) || !fs.existsSync(matrixFile)) return;
+  if (!fs.existsSync(baselineFile)) return;
   const baseline = readJson(baselineFile);
   const toolList = baseline.tools;
   const rawByDomain = baseline.by_domain;
@@ -443,36 +427,6 @@ function checkToolSurfaceNumbers(root: string, violations: Violation[]): void {
   const domCount = numberField(catalog, "domain_count", catalogFile);
   const schemaNonEmpty = numberField(catalog, "schema_non_empty", catalogFile);
   const schemaEmpty = numberField(catalog, "schema_empty", catalogFile);
-  const strictRedundant = numberField(catalog, "strict_redundant_count", catalogFile);
-  const targetFile = path.join(root, "tests", "data", "tool_surface_target.json");
-  const target = fs.existsSync(targetFile) ? readJson(targetFile) : null;
-  let targetCurrent = -1;
-  let targetValue = -1;
-  let targetExpected = -1;
-  let targetStrict = -1;
-  let targetRangeMin = -1;
-  let targetRangeMax = -1;
-  if (target !== null) {
-    targetCurrent = numberField(target, "catalog_current", targetFile);
-    targetValue = numberField(target, "catalog_target", targetFile);
-    targetExpected = numberField(target, "catalog_expected", targetFile);
-    targetStrict = numberField(target, "strict_prune_count", targetFile);
-    const range = target.catalog_target_range;
-    if (Array.isArray(range) && range.length === 2 && range.every((value) => typeof value === "number")) {
-      targetRangeMin = range[0] as number;
-      targetRangeMax = range[1] as number;
-    } else {
-      violations.push({ file: "tests/data/tool_surface_target.json", line: 1, rule: "numeric-drift", message: "catalog_target_range 不是二元数值数组" });
-    }
-  }
-  const matrixFile = path.join(root, "tests", "data", "capability_matrix.json");
-  let matrixRows = -1;
-  let matrixCatalogRows = -1;
-  if (fs.existsSync(matrixFile)) {
-    const matrix = readJson(matrixFile);
-    matrixRows = numberField(matrix, "row_count", matrixFile);
-    matrixCatalogRows = numberField(matrix, "catalog_row_count", matrixFile);
-  }
   if (hasSurfaceDoc) {
     const pins: Array<[string, number, number]> = [
       ["catalog_total", catTotal, EXPECTED.catalogTotal],
@@ -482,16 +436,9 @@ function checkToolSurfaceNumbers(root: string, violations: Violation[]): void {
       ["domain_count", domCount, EXPECTED.domainCount],
       ["schema_non_empty", schemaNonEmpty, EXPECTED.schemaNonEmpty],
       ["schema_empty", schemaEmpty, EXPECTED.schemaEmpty],
-      ["strict_redundant_count", strictRedundant, EXPECTED.strictRedundant],
     ];
     for (const [key, actual, expected] of pins) {
       if (actual !== expected) violations.push({ file: catalogRel, line: 1, rule: "numeric-drift", message: "基线字段 " + key + "=" + actual + "，期望=" + expected });
-    }
-    if (target !== null && (targetCurrent !== EXPECTED.catalogTotal || targetValue !== EXPECTED.catalogTarget || targetExpected !== EXPECTED.catalogTarget || targetRangeMin !== EXPECTED.targetRangeMin || targetRangeMax !== EXPECTED.targetRangeMax || targetStrict !== EXPECTED.strictRedundant)) {
-      violations.push({ file: "tests/data/tool_surface_target.json", line: 1, rule: "numeric-drift", message: "目标面数值漂移：current=" + targetCurrent + ", target=" + targetValue + ", expected=" + targetExpected + ", range=" + targetRangeMin + "-" + targetRangeMax + ", strict=" + targetStrict });
-    }
-    if (matrixRows >= 0 && (matrixRows !== EXPECTED.matrixRowCount || matrixCatalogRows !== EXPECTED.catalogRowCount)) {
-      violations.push({ file: "tests/data/capability_matrix.json", line: 1, rule: "numeric-drift", message: "矩阵行数漂移：row_count=" + matrixRows + ", catalog_row_count=" + matrixCatalogRows });
     }
   }
   if (hasOverview) {
@@ -518,13 +465,6 @@ function checkToolSurfaceNumbers(root: string, violations: Violation[]): void {
     }
     checkDocNumber(content, /(\d+)\s*个域的工具数之和等于\s*(\d+)/, 1, "域数", [EXPECTED.domainCount, domCount], file, violations);
     checkDocNumber(content, /(\d+)\s*个域的工具数之和等于\s*(\d+)/, 2, "域工具合计", [EXPECTED.domainTotal, domTotal], file, violations);
-    checkDocNumber(content, /`catalog_current`\s*为\s*(\d+)/, 1, "catalog_current", [EXPECTED.catalogTotal, catTotal, ...(target !== null ? [targetCurrent] : [])], file, violations);
-    checkDocNumber(content, /均为\s*(\d+)/, 1, "catalog_target", [EXPECTED.catalogTarget, ...(target !== null ? [targetValue, targetExpected] : [])], file, violations);
-    checkDocNumber(content, /目标区间为\s*(\d+)\s*(?:到|–|—|-)\s*(\d+)/, 1, "目标区间下限", [EXPECTED.targetRangeMin, ...(targetRangeMin >= 0 ? [targetRangeMin] : [])], file, violations);
-    checkDocNumber(content, /目标区间为\s*(\d+)\s*(?:到|–|—|-)\s*(\d+)/, 2, "目标区间上限", [EXPECTED.targetRangeMax, ...(targetRangeMax >= 0 ? [targetRangeMax] : [])], file, violations);
-    checkDocNumber(content, /行数\s*(\d+)/, 1, "矩阵行数", [EXPECTED.matrixRowCount, ...(matrixRows >= 0 ? [matrixRows] : [])], file, violations);
-    checkDocNumber(content, /目录行\s*(\d+)/, 1, "目录行", [EXPECTED.catalogRowCount, ...(matrixCatalogRows >= 0 ? [matrixCatalogRows] : [])], file, violations);
-    checkDocNumber(content, /严格冗余\s*(\d+)/, 1, "严格冗余", [EXPECTED.strictRedundant, strictRedundant, ...(target !== null ? [targetStrict] : [])], file, violations);
   }
   if (hasConventions) {
     const content = readUtf8(conventionsFile);
@@ -723,19 +663,13 @@ function checkNumbers(root: string, violations: Violation[]): { baseline: Baseli
   const rows = tableRows(content);
   const wikiFile = relOf(wiki);
   const alias = rows.find((row) => row.label.includes("生产别名"));
-  const matrix = rows.find((row) => row.label.includes("能力矩阵"));
-  if (alias === undefined || matrix === undefined) {
-    violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "数值核算总表缺少生产别名或能力矩阵" });
+  if (alias === undefined) {
+    violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "数值核算总表缺少生产别名" });
     return { baseline, srcCppCount };
   }
   expectNumber(alias.value, /^(\d+)/, "生产别名", EXPECTED.aliasCount, baseline.aliasCount, wikiFile, alias.line, violations);
-  expectNumber(matrix.value, /(\d+)\s*catalog\s*行/, "能力矩阵 catalog 行", EXPECTED.catalogRowCount, baseline.catalogRowCount, wikiFile, matrix.line, violations);
-  expectNumber(matrix.value, /(\d+)\s*域行/, "能力矩阵域行", EXPECTED.matrixRowCount, baseline.matrixRowCount, wikiFile, matrix.line, violations);
-  if (baseline.rowsLength !== baseline.matrixRowCount) {
-    violations.push({ file: "tests/data/capability_matrix.json", line: 1, rule: "numeric-drift", message: `rows 长度 ${baseline.rowsLength} 与 row_count ${baseline.matrixRowCount} 不一致` });
-  }
-  if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogRowCount !== EXPECTED.catalogRowCount || baseline.catalogTotal !== EXPECTED.catalogTotal || baseline.metaTotal !== EXPECTED.metaTotal) {
-    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_row_count=${baseline.catalogRowCount}, catalog_total=${baseline.catalogTotal}, meta_total=${baseline.metaTotal}` });
+  if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogTotal !== EXPECTED.catalogTotal || baseline.metaTotal !== EXPECTED.metaTotal) {
+    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_total=${baseline.catalogTotal}, meta_total=${baseline.metaTotal}` });
   }
   return { baseline, srcCppCount };
 }
@@ -761,7 +695,7 @@ function report(result: ScanResult): number {
     process.stderr.write(`wiki-guard FAILED with ${result.violations.length} violation(s)\n`);
     return 1;
   }
-  process.stdout.write(`wiki-guard OK (${result.references} path references, ${result.releaseLinks} release-note links, alias=${result.baseline.aliasCount}, catalog=${result.baseline.catalogTotal}, catalog_rows=${result.baseline.catalogRowCount}, src_cpp=${result.srcCppCount})\n`);
+  process.stdout.write(`wiki-guard OK (${result.references} path references, ${result.releaseLinks} release-note links, alias=${result.baseline.aliasCount}, catalog=${result.baseline.catalogTotal}, src_cpp=${result.srcCppCount})\n`);
   return 0;
 }
 type Fixture = {
@@ -774,12 +708,8 @@ type Fixture = {
   metaTotal?: number;
   aliasCount?: number;
   wikiAliasCount?: number;
-  catalogRowCount?: number;
-  wikiCatalogRowCount?: number;
-  matrixRowCount?: number;
   rootFiles?: Record<string, string>;
   version?: string;
-  surfaceTarget?: Record<string, unknown>;
   omitWiki?: boolean;
 };
 
@@ -790,18 +720,13 @@ function writeFixture(root: string, fixture: Fixture): void {
     fs.writeFileSync(target, content, "utf8");
   };
   const aliasValue = fixture.aliasCount ?? EXPECTED.aliasCount;
-  const catalogValue = fixture.catalogRowCount ?? EXPECTED.catalogRowCount;
-  const matrixValue = fixture.matrixRowCount ?? EXPECTED.matrixRowCount;
   const wikiAliasValue = fixture.wikiAliasCount ?? aliasValue;
-  const wikiCatalogValue = fixture.wikiCatalogRowCount ?? catalogValue;
-  const tick = String.fromCharCode(96);
   const table = [
     "## 数值核算总表",
     "",
     "| 条目 | 当前数值 | 复算命令 | 结论 |",
     "| --- | --- | --- | --- |",
     `| 生产别名 | ${wikiAliasValue}（说明） | 命令 | 一致 |`,
-    `| 能力矩阵 | ${matrixValue} 域行 / ${wikiCatalogValue} catalog 行；mapped 315 / kept 251 / missing 0 | 命令 | 一致 |`,
   ].join("\n");
   if (!fixture.omitWiki) write("docs/wiki/tests.md", table);
   for (const [relative, content] of Object.entries(fixture.wikiPages ?? {})) write(`docs/wiki/${relative}`, content);
@@ -817,15 +742,11 @@ function writeFixture(root: string, fixture: Fixture): void {
     domain_count: EXPECTED.domainCount,
     schema_non_empty: EXPECTED.schemaNonEmpty,
     schema_empty: EXPECTED.schemaEmpty,
-    strict_redundant_count: EXPECTED.strictRedundant,
     by_side_effect: { None: 147, WritesScene: 29, Destructive: 7, ModifiesWindow: 20, WritesFile: 21, WritesConfig: 8, CodeExecute: 5, ShowsAlert: 4, Process: 5, GameRuntime: 7 },
     domain_by_side_effect: { None: 144, WritesScene: 29, Destructive: 7, ModifiesWindow: 20, WritesFile: 21, WritesConfig: 8, CodeExecute: 4, ShowsAlert: 4, Process: 5, GameRuntime: 7 },
   };
   write("tests/data/tool_catalog_baseline.json", JSON.stringify(fixture.toolBaseline === undefined ? defaultBaseline : { ...defaultBaseline, ...fixture.toolBaseline }));
-  write("tests/data/capability_matrix.json", JSON.stringify({ row_count: matrixValue, catalog_row_count: catalogValue, rows: new Array(matrixValue).fill({}) }));
   write("devtools/render-tools-pages.ts", "// fixture placeholder\n");
-  const defaultTarget = { catalog_current: EXPECTED.catalogTotal, catalog_target: EXPECTED.catalogTarget, catalog_expected: EXPECTED.catalogTarget, catalog_target_range: [EXPECTED.targetRangeMin, EXPECTED.targetRangeMax], domain_current_total: EXPECTED.domainTotal, strict_prune_count: EXPECTED.strictRedundant };
-  write("tests/data/tool_surface_target.json", JSON.stringify({ ...defaultTarget, ...(fixture.surfaceTarget ?? {}) }));
   write("VERSION", (fixture.version ?? "0.4.1-dev") + "\n");
   for (const [relative, content] of Object.entries(fixture.rootFiles ?? {})) write(relative, content);
   write("src/probe.cpp", "");
@@ -886,8 +807,6 @@ function selfTest(): number {
     },
     { name: "document alias drift", fixture: { wikiAliasCount: EXPECTED.aliasCount - 1 }, expected: ["numeric-drift"] },
     { name: "baseline alias drift", fixture: { aliasCount: EXPECTED.aliasCount + 1 }, expected: ["numeric-drift"] },
-    { name: "document catalog drift", fixture: { wikiCatalogRowCount: EXPECTED.catalogRowCount - 1 }, expected: ["numeric-drift"] },
-    { name: "baseline catalog drift", fixture: { catalogRowCount: EXPECTED.catalogRowCount + 1 }, expected: ["numeric-drift"] },
     {
       name: "historical whitelist",
       fixture: { wikiPages: { "history.md": `旧路径 ${String.fromCharCode(96)}tests/probe/mcp_transport_probe.cpp${String.fromCharCode(96)}` } },
@@ -993,11 +912,6 @@ function selfTest(): number {
       expected: ["numeric-drift"],
     },
     {
-      name: "tool surface range drift",
-      fixture: { wikiPages: { "tool_surface_baseline.md": "# 基线\n\n目标区间为 252 到 309。\n" } },
-      expected: ["numeric-drift"],
-    },
-    {
       name: "side effect table drift",
       fixture: { wikiPages: { "tool_surface_conventions.md": "# 约定\n\n| side_effect | 计数 |\n| --- | --- |\n| " + tick + "None" + tick + " | 146 |\n" } },
       expected: ["numeric-drift"],
@@ -1012,7 +926,7 @@ function selfTest(): number {
       fixture: {
         wikiPages: {
           "overview.md": "# 项目定位\n\n当轮目录总数为 253，其中域工具 249、元工具 3、系统工具 1；域数为 37。\n",
-          "tool_surface_baseline.md": "# 工具面基线数据\n\n目录总数 253 等于域工具 249 加元工具 3 加系统工具 1；37 个域的工具数之和等于 249。\n\n当前值 " + tick + "catalog_current" + tick + " 为 253，目标值 " + tick + "catalog_target" + tick + " 与期望值 " + tick + "catalog_expected" + tick + " 均为 280，目标区间为 252 到 308。\n\n能力矩阵：行数 564，唯一工具 564，另有目录行 568 与严格冗余 32。\n",
+          "tool_surface_baseline.md": "目录总数 253 等于域工具 249 加元工具 3 加系统工具 1；37 个域的工具数之和等于 249。",
           "tool_surface_conventions.md": "# 约定\n\n目录口径下副作用分布共 10 类，合计 253：\n\n| side_effect | 计数 |\n| --- | --- |\n| " + tick + "None" + tick + " | 147 |\n| " + tick + "WritesScene" + tick + " | 29 |\n| " + tick + "Destructive" + tick + " | 7 |\n| " + tick + "ModifiesWindow" + tick + " | 20 |\n| " + tick + "WritesFile" + tick + " | 21 |\n| " + tick + "WritesConfig" + tick + " | 8 |\n| " + tick + "CodeExecute" + tick + " | 5 |\n| " + tick + "ShowsAlert" + tick + " | 4 |\n| " + tick + "Process" + tick + " | 5 |\n| " + tick + "GameRuntime" + tick + " | 7 |\n\n仅域工具口径下，" + tick + "None" + tick + " 为 144 且 " + tick + "CodeExecute" + tick + " 为 4，其余以基线为准。\n",
           "tool_base_design.md": "# 设计\n\n统计基于基线数据：本轮基线有模式 236 个、无模式 17 个。\n",
         },
