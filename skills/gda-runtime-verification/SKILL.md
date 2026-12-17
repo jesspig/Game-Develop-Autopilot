@@ -10,7 +10,7 @@ description: "用 GDA 运行并验证已构建工程的运行、调试、输入�
 ## 验证循环
 
 1. 校验身份：`gda --version`、`gda commands --format json`；`gda driver status`，必要时 `gda driver use godot`。
-2. 用 `gda help list` 和 `gda list --class Node --what signals` 核对可观察成员。
+2. 用 `gda list --help` 和 `gda list --class Node --what signals` 核对可观察成员。
 3. 区分编辑中的场景和实际游戏实例。运行前核实项目提供的启动与观测方式，缺少运行证据就标未测。
 4. 审阅后用 `gda watch --scene . --confirm` 获取编辑器节点快照。另查游戏日志和产物，确需视觉证据时才截图。
 5. 读回：停止、输入释放、状态切换后都要再读一次，确认没有残留瞬时态。

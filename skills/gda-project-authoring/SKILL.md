@@ -11,7 +11,7 @@ description: "用 GDA 搭建或改写 Godot 场景、节点、资源、脚本与
 
 1. 确认目标工程与后端：`gda driver status`；必要时 `gda driver use godot` 固定后端；目标工程不在当前目录或存在多个存活实例时，用 `--id` 或 `--project` 显式指定。
 2. 用 `gda tree --scene .` 和 `gda get --scene . --property name` 记录基线。
-3. 用 `gda help create --args` 查创建参数，用 `gda list --class Node --what methods` 反射成员。
+3. 用 `gda create --args --help` 查创建参数，用 `gda list --class Node --what methods` 反射成员。
 4. 按契约选择 `create`、`set` 或 `delete`。多步操作用 `gda --batch`，逐步确认，失败后先查已生效的改动。
 5. 保存：写资源或场景后确认保存入口与路径，再用只读入口读回。
 6. 报告：写明目标、改动、read-back 结果与未决风险。

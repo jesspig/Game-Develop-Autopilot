@@ -9,7 +9,7 @@ description: "GDA 组合式命令构造与失败信封判读；仅当问题在�
 
 ## 按需发现
 
-1. `gda help` 查入口，`gda help list` 查定位维度和成员，`gda help --what` 查选项，`gda help list --what` 核对组合。
+1. `gda --help` 查入口，`gda list --help` 查定位维度和成员，`gda --what --help` 查选项，`gda list --what --help` 核对组合。
 2. 用 `gda list --class Node --what methods` 发现方法，按需用 `gda list --scene . --method get_child_count` 查实例签名。
 3. 对照 `data.capabilities` 选一个定位维度和至多一个成员。复杂参数用 `--args-file`。
 4. `get`、`list`、`tree` 可先读基线，涉及 `--resource` 或 `--managed` 时仍须确认。其余动词审阅影响后逐步加 `--confirm`。

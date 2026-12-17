@@ -17,7 +17,7 @@ resource: docs/wiki/tool_surface_baseline.md
 
 | 检查 | 方法 | 预期 |
 | --- | --- | --- |
-| 发现 | 依次运行 `gda help`、`gda help get`、`gda help get --scene` | 从命令入口缩小到场景定位选项 |
+| 发现 | 依次运行 `gda --help`、`gda get --help`、`gda get --scene --help` | 从命令入口缩小到场景定位选项 |
 | 反射 | `gda list --class Node2D --what methods` | 返回可检查的方法信息 |
 | 确认 | 在隔离工程中尝试未确认的 `set` | 退出码为 4，回读原值不变 |
 | 批量 | 按[命令行示例](modules/cli.md)提交写入和回读 | 逐步结果与场景实际值一致 |

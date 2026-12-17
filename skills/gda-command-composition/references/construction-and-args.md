@@ -2,7 +2,7 @@
 
 ## 参数形状
 
-用 `gda help call --args` 查方法参数，用 `gda help tree --args` 查树遍历选项。`--args` 与 `--args-file` 二选一，文件只放本步的 JSON 值。方法和信号用位置参数数组，树遍历用对象。`set` 的 `--value` 直接接 JSON 值，字符串需保留 JSON 引号。
+用 `gda call --args --help` 查方法参数，用 `gda tree --args --help` 查树遍历选项。`--args` 与 `--args-file` 二选一，文件只放本步的 JSON 值。方法和信号用位置参数数组，树遍历用对象。`set` 的 `--value` 直接接 JSON 值，字符串需保留 JSON 引号。
 
 先检查参数文件的来源、权限与内容。不要写入密钥或个人信息。临时文件放在工作区允许的目录，用完清理。
 

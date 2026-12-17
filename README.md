@@ -47,9 +47,9 @@ Requires **Godot 4.7+** and a graphical editor session.
 3. **Open a scene** and run the following commands. The first three explain how to select a target. The last one reads its name from Godot.
 
    ```sh
-   gda help
-   gda help get
-   gda help get --scene
+   gda --help
+   gda get --help
+   gda get --scene --help
    gda get --scene . --property name
    ```
 

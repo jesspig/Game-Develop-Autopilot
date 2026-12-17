@@ -130,7 +130,7 @@ const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "mcp", pattern: /--input\b/g, message: "--input is a retired MCP-era flag; use --confirm" },
   { rule: "mcp", pattern: /--async\b/g, message: "--async is a retired MCP-era flag; use gda commands" },
   { rule: "drift-count", pattern: /(?:\b\d+\s+(?:tools|aliases)\b|\d+\s*个?\s*(?:工具|别名))/gi, message: "discover capabilities instead of pinning counts" },
-  { rule: "retired-option", pattern: /--(?:process|docs|logs|monitor|debugger|call-wait)\b/g, message: "discover supported options with gda help" },
+  { rule: "retired-option", pattern: /--(?:process|docs|logs|monitor|debugger|call-wait)\b/g, message: "discover supported options with gda --help" },
   { rule: "drift-version", pattern: /\b0\.[46]\.(?:x|0)\b/gi, message: "version windows are drift-prone; describe current behaviour instead of version history" },
 ];
 
@@ -225,7 +225,7 @@ function checkDriftTables(file: string, content: string, violations: Violation[]
       file,
       line: i + 1,
       rule: "drift-alias-table",
-      message: "alias and canonical migration tables are drift-prone; use gda help and gda commands",
+      message: "alias and canonical migration tables are drift-prone; use gda --help and gda commands",
     });
   }
 }
@@ -262,15 +262,15 @@ function checkInvocation(file: string, line: number, tokens: string[], contract:
     if (!["--pretty", "--json"].includes(flag) && !flag.includes("=")) at++;
   }
   const outer = !batch && standalone.includes(tokens[at - 1]);
-  const help = !batch && tokens[at] === "help";
-  const topic = help && tokens[at + 1] && !tokens[at + 1].startsWith("--") ? tokens[at + 1] : undefined;
+  const help = !batch && tokens.at(-1) === "--help";
+  const topic = help && tokens[at] && !tokens[at].startsWith("--") ? tokens[at] : undefined;
   const resolved = resolveCommand(tokens.slice(at), contract);
   const verb = topic ?? resolved?.path;
   const capability = verb ? contract.capabilities.get(verb) : undefined;
-  if (!outer && (!resolved || ((batch || topic) && !capability))) {
+  if (!outer && !(help && !topic) && (!resolved || (batch && !capability))) {
     reject("unknown-command", `unknown command or help topic: ${tokens.join(" ")}`);
   }
-  const local = topic ? contract.localFlags.get(topic) : resolved?.localFlags;
+  const local = resolved?.localFlags;
   const flags = tokens.filter((token) => token.startsWith("--")).map((token) => token.split("=")[0]);
   for (const flag of flags) {
     if (contract.globalFlags.has(flag)) {
@@ -398,8 +398,8 @@ function checkEntryCard(file: string, content: string, violations: Violation[]):
     { pattern: /--confirm\b/, message: "entry card must show the --confirm gate" },
     { pattern: /CONFIRMATION_REQUIRED\b/, message: "entry card must describe the CONFIRMATION_REQUIRED response" },
     { pattern: /request_sent\s*=\s*false/, message: "entry card must describe request_sent=false" },
-    { pattern: /gda\s+help\s+get\s+--scene\b/, message: "show verb-specific option help" },
-    { pattern: /gda\s+help\s+--scene\b/, message: "show standalone option help" },
+    { pattern: /gda\s+get\s+--scene\s+--help\b/, message: "show verb-specific option help" },
+    { pattern: /gda\s+--scene\s+--help\b/, message: "show standalone option help" },
     { pattern: /gda\s+--batch\b/, message: "show batch mode" },
     { pattern: /gda\s+watch\b/, message: "entry card must show the watch snapshot verb" },
     { pattern: /headless-first/i, message: "entry card must state the headless-first default" },
@@ -640,11 +640,11 @@ function runSelfTest(contract: Contract): void {
   const valid: Violation[] = [];
   for (const example of ["get --scene . --property name", "--backend godot get --scene .", "--backend=godot get --scene .",
     "get --runtime 1", "get --managed . --property Score --confirm",
-    "driver describe godot", "help get --scene", "help --scene", "--batch --wait 5"]) {
+    "driver describe godot", "get --scene --help", "--scene --help", "--batch --wait 5"]) {
     checkCommands("example", `gda ${example}`, contract, valid);
   }
   if (valid.length) failures.push(`valid examples rejected: ${JSON.stringify(valid)}`);
-  for (const example of ["--backend godot get --method nope", "help get --method", "driver unknown",
+  for (const example of ["--backend godot get --method nope", "get --method --help", "driver unknown",
     "get --managed . --confirm", "list --managed . --what enums --confirm", "get --runtime 1 --property name",
     "get --scene . --scene Child", "tree --scene . --args {} --args-file tree.json"]) {
     const invalid: Violation[] = [];

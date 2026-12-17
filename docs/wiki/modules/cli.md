@@ -11,7 +11,7 @@ resource: docs/wiki/modules/cli.md
 
 ## 从帮助定位到操作
 
-先运行 `gda help` 查看入口，再用 `gda help get` 选择读取方式，用 `gda help get --scene` 查看场景目标的用法。已知选项名时可以直接查询 `gda help --scene`。
+先运行 `gda --help` 查看入口，再用 `gda get --help` 选择读取方式，用 `gda get --scene --help` 查看场景目标的用法。继续输入 `gda get --scene . --property --help` 可查看属性参数。`remaining_required` 列出仍需填写的内容，`next_flags` 给出可继续添加的选项。帮助在本地生成，不会连接编辑器或执行操作。已知选项名时可以直接查询 `gda --scene --help`。
 
 动词决定操作，目标选项定位对象，成员选项指定属性、方法或信号。例如 `gda get --scene . --property name` 读取当前场景根节点的名称。连接指定实例时使用 `--project`、`--id` 或 `--socket`。
 

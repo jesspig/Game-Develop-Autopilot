@@ -10,12 +10,12 @@
 
 ## 资源
 
-- 先查 `gda help resource --resource`，确认加载风险后用 `gda resource --resource res://Theme.tres --confirm` 查看资源。
+- 先查 `gda resource --resource --help`，确认加载风险后用 `gda resource --resource res://Theme.tres --confirm` 查看资源。
 - 路径必须留在工程内。核对引用方，分清内存状态和磁盘内容。
 
 ## 脚本
 
-- 用 `gda help file --args` 查看文本读写格式。写入文件的参数用 `--args-file` 传递包含 `action` 与 `content` 的对象。
+- 用 `gda file --args --help` 查看文本读写格式。写入文件的参数用 `--args-file` 传递包含 `action` 与 `content` 的对象。
 - 读写均需审阅后确认。写后用 `gda file --resource res://Player.gd --confirm` 读回，另查类名、挂载对象和引用路径。
 
 ## 几何做法选型

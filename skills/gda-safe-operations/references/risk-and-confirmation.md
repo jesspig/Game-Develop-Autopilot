@@ -8,7 +8,7 @@
 
 ## 确认门流程
 
-1. 查 `gda help --confirm`，逐步核对 `confirm` 和 `confirm_refs`。不要把缺少确认视作通用预览模式。
+1. 查 `gda --confirm --help`，逐步核对 `confirm` 和 `confirm_refs`。不要把缺少确认视作通用预览模式。
 2. 核对 `error.code`、目标、参数、影响面。
 3. 审阅后补 `--confirm`；非交互、目标不清或参数不完整时停止。
 

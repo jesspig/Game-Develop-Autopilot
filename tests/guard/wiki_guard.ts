@@ -203,9 +203,9 @@ function checkComposition(root: string, violations: Violation[]): void {
   const content = readUtf8(file);
   const examples = content.split(/[\n`]/).map((part) => part.trim().replace(/\s+/g, " "));
   const requirements: Array<[string, RegExp]> = [
-    ["根帮助", /^gda (?:help|--help)$/],
-    ["动词帮助", /^gda help [a-z][a-z-]*$/],
-    ["动词下的选项帮助", /^gda help [a-z][a-z-]* --[a-z][a-z-]*$/],
+    ["根帮助", /^gda --help$/],
+    ["动词帮助", /^gda [a-z][a-z-]* --help$/],
+    ["动词下的选项帮助", /^gda [a-z][a-z-]* --[a-z][a-z-]* --help$/],
     ["属性读取", /^gda get (?=.*--property (?!-)[^ ]+)(?=.*--(?:scene|memory|object-id|singleton|resource) (?!-)[^ ]+)/],
     ["显式确认写入", /^gda set (?=.*--(?:scene|memory|object-id|singleton|resource) (?!-)[^ ]+)(?=.*--property (?!-)[^ ]+)(?=.*--value (?!-)[^ ]+).*--confirm(?: |$)/],
     ["批量执行", /^gda --batch(?: |$)/],
@@ -364,9 +364,9 @@ type Case = {
 function selfTest(): number {
   const tick = String.fromCharCode(96);
   const examples = [
-    "gda help",
-    "gda help get",
-    "gda help get --scene",
+    "gda --help",
+    "gda get --help",
+    "gda get --scene --help",
     "gda set --scene . --property visible --value true --confirm",
     "gda get --scene . --property visible",
     "gda --batch",

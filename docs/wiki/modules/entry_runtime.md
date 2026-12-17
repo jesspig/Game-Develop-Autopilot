@@ -42,7 +42,7 @@ resource: docs/wiki/modules/entry_runtime.md
 
 ## 能力发现
 
-`gda help` 在本地解释操作语法。要确认实例可达并检查当前场景，打开场景后运行 `gda get --scene . --property name`。
+`gda --help` 在本地解释操作语法。要确认实例可达并检查当前场景，打开场景后运行 `gda get --scene . --property name`。
 
 ## 守护进程形态排除
 

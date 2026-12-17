@@ -11,7 +11,7 @@ description: "GDA 高风险写与不可逆操作门禁；删除、覆盖、重�
 
 1. 识别风险类别：覆盖、重命名、移动、删除、进程控制、代码执行、运行期高影响信号、取消任务、导出期。
 2. 记录三要素：目标、参数、预期影响面；缺一项就停下补充。
-3. 用 `gda tree --scene .` 复核基线，查 `gda help --confirm` 与各动词帮助。
+3. 用 `gda tree --scene .` 复核基线，查 `gda --confirm --help` 与各动词帮助。
 4. 除 `get`、`list`、`tree` 外都需确认，所有 `--resource` 和 `--managed` 访问也需确认。若返回 `CONFIRMATION_REQUIRED` 且 `request_sent=false`，请求尚未发送。
 5. 审阅并获准后才加 `--confirm`。非交互或目标不清时不补确认。
 6. 执行后 read-back：内容、路径、状态、关联引用都核对。

@@ -17,4 +17,4 @@ resource: docs/wiki/modules/tools_registry.md
 
 `src/core/control/gcp_dispatcher.cpp` 接收请求。`src/composition/program.cpp` 在执行前检查整份计划，随后按顺序解析目标、代入引用并调用执行器。`src/composition/engine.cpp` 先按目标维度将 `managed` 交给托管桥、将 `runtime` 交给游戏桥。其他目标按动词分派，将属性和方法访问交给反射层，将场景增删与保存交给生命周期管理层，将文件、脚本及快照交给脚本层。访问场景、资源和编辑器对象的操作在 Godot 主线程执行。
 
-CLI 的 `gda help` 和 `gda commands --format json` 说明语法。要确认目标实际有哪些属性、方法和信号，请连接编辑器并使用 `list`。示例见[组合操作](../tool_surface_conventions.md)。
+CLI 的 `gda --help` 和 `gda commands --format json` 说明语法。要确认目标实际有哪些属性、方法和信号，请连接编辑器并使用 `list`。示例见[组合操作](../tool_surface_conventions.md)。

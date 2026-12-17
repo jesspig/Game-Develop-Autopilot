@@ -361,7 +361,7 @@ TEST(SkillGenTest, EntryCardCliOnlyContract) {
       "gda --version", "gda commands --format json", "surface=composed",
       "aliases=[]", "gda driver list", "gda driver describe", "gda driver status",
       "--backend", "--args-file", "--confirm", "CONFIRMATION_REQUIRED",
-      "request_sent=false", "gda help get --scene", "gda --batch", "gda watch", "headless-first"};
+      "request_sent=false", "gda get --scene --help", "gda --batch", "gda watch", "headless-first"};
   const std::vector<SkillSpec> all = all_skills();
   const SkillSpec *entry = nullptr;
   for (const SkillSpec &spec : all) {

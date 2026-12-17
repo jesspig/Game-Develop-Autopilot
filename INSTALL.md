@@ -21,7 +21,7 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 - 项目级技能目录：`<project>/.agents/skills`。
 - Agent 在安装前必须问你：技能书装全局、装项目内，还是跳过。
 - 一键脚本未识别到 Godot 工程时只安装 CLI，不安装插件；此时传入 `--project <工程目录>`。
-- 在图形编辑器中打开场景。用 `gda help get --scene` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
+- 在图形编辑器中打开场景。用 `gda get --scene --help` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
 - 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 `gda --help`。
 - 技能书为 25 个 Markdown 文件（7 册技能书的 SKILL.md + 18 篇 references/assets 下的 .md 文件），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
@@ -391,9 +391,9 @@ A source build contains only the host platform library. Use the release pipeline
 2. Explore the CLI locally.
 
    ```bash
-   gda help
-   gda help get
-   gda help get --scene
+   gda --help
+   gda get --help
+   gda get --scene --help
    gda commands --format json
    gda driver status
    ```

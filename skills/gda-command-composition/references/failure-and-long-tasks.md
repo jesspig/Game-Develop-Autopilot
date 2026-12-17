@@ -8,7 +8,7 @@
 
 ## 大输出
 
-优先查单个属性或方法。按 `gda help tree --args` 设置 `max_depth`、`max_nodes`，只保留所需节点和判定字段。
+优先查单个属性或方法。按 `gda tree --args --help` 设置 `max_depth`、`max_nodes`，只保留所需节点和判定字段。
 
 ## 长任务与快照
 
