@@ -17,7 +17,7 @@
 #include <tools/base/tool_catalog.hpp>
 #include <tools/base/tool_spec.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 inline ToolInfo make_tool_info(const ToolBase& t) {
   const ToolMeta& m = t.meta();
@@ -237,6 +237,6 @@ private:
   mutable std::atomic<size_t> meta_size_{0};
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

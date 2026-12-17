@@ -55,9 +55,9 @@ TEST(ControlServiceTest, ProductionDepsWireExportProbe) {
   sink.result.status = gcp::Status::ok;
   sink.result.payload = "done";
   service.invocation().set_sink(&sink);
-  godot_autopilot::ExportState export_state;
+  game_develop_autopilot::ExportState export_state;
   {
-    godot_autopilot::ExportState::Scope scope(export_state);
+    game_develop_autopilot::ExportState::Scope scope(export_state);
     const InvocationResult blocked =
         service.invocation().invoke(fixture::make_request("r2", "scene.inspect"));
     EXPECT_EQ(blocked.status, gcp::Status::error);
@@ -100,9 +100,9 @@ TEST(ControlServiceTest, ExportBlocksHighRiskToolBeforeDispatch) {
   service.invocation().set_sink(&sink);
   InvocationRequest request = fixture::make_request("r1", "project.open");
   request.params.push_back(gcp::Param{"confirm", "true"});
-  godot_autopilot::ExportState export_state;
+  game_develop_autopilot::ExportState export_state;
   {
-    godot_autopilot::ExportState::Scope scope(export_state);
+    game_develop_autopilot::ExportState::Scope scope(export_state);
     const InvocationResult blocked = service.invocation().invoke(request);
     EXPECT_EQ(blocked.status, gcp::Status::error);
     EXPECT_EQ(blocked.error, gcp::ErrorCode::export_in_progress);

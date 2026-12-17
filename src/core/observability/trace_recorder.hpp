@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class TraceKind {
   ToolCall,
@@ -133,6 +133,6 @@ private:
   uint64_t next_seq_ = 1;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

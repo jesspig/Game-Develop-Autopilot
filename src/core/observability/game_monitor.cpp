@@ -28,7 +28,7 @@
 #include "util/error_util.hpp"
 #include "util/string_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace game_monitor {
 
 namespace {
@@ -526,4 +526,4 @@ std::string sessions_dir() {
 }
 
 } // namespace game_monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

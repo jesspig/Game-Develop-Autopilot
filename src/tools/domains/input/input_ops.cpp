@@ -10,7 +10,7 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace input_ops {
 
 namespace {
@@ -36,7 +36,7 @@ godot::MouseButton parse_mouse_button(const std::string &button_str) {
   return godot::MOUSE_BUTTON_NONE;
 }
 
-bool extract_vec2(const godot_autopilot::util::JsonValue &obj, double &x, double &y) {
+bool extract_vec2(const game_develop_autopilot::util::JsonValue &obj, double &x, double &y) {
   auto *xp = obj.Find("x");
   auto *yp = obj.Find("y");
   if (!xp || !xp->IsNumber())
@@ -50,14 +50,14 @@ bool extract_vec2(const godot_autopilot::util::JsonValue &obj, double &x, double
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_action_press(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_action_press(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "press_input_action called");
 
   auto *action_p = args.Find("action");
   if (!action_p || !action_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: action");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: action");
     return e;
   }
 
@@ -71,86 +71,86 @@ godot_autopilot::util::JsonValue handle_action_press(const godot_autopilot::util
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
   std::string action_str = action_p->GetString();
   input->action_press(godot::StringName(action_str.c_str()), strength);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_action_release(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_action_release(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "release_input_action called");
 
   auto *action_p = args.Find("action");
   if (!action_p || !action_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: action");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: action");
     return e;
   }
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
   std::string action_str = action_p->GetString();
   input->action_release(godot::StringName(action_str.c_str()));
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_is_action_pressed(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_is_action_pressed(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "is_input_action_pressed called");
 
   auto *action_p = args.Find("action");
   if (!action_p || !action_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: action");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: action");
     return e;
   }
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
   std::string action_str = action_p->GetString();
   bool result = input->is_action_pressed(godot::StringName(action_str.c_str()));
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue(result);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue(result);
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_is_action_just_pressed(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_is_action_just_pressed(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "is_input_action_just_pressed called");
 
   auto *action_p = args.Find("action");
   if (!action_p || !action_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: action");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: action");
     return e;
   }
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -158,34 +158,34 @@ godot_autopilot::util::JsonValue handle_is_action_just_pressed(const godot_autop
   bool result =
       input->is_action_just_pressed(godot::StringName(action_str.c_str()));
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue(result);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue(result);
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_key_press(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_key_press(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "press_input_key called");
 
   auto *key_p = args.Find("key");
   if (!key_p || !key_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: key");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: key");
     return e;
   }
 
   std::string key_str = key_p->GetString();
   godot::Key k = parse_key(key_str);
   if (k == godot::KEY_NONE) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("invalid key: " + key_str);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("invalid key: " + key_str);
     return e;
   }
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -196,34 +196,34 @@ godot_autopilot::util::JsonValue handle_key_press(const godot_autopilot::util::J
 
   input->parse_input_event(ev);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_key_release(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_key_release(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "release_input_key called");
 
   auto *key_p = args.Find("key");
   if (!key_p || !key_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: key");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: key");
     return e;
   }
 
   std::string key_str = key_p->GetString();
   godot::Key k = parse_key(key_str);
   if (k == godot::KEY_NONE) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("invalid key: " + key_str);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("invalid key: " + key_str);
     return e;
   }
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -234,26 +234,26 @@ godot_autopilot::util::JsonValue handle_key_release(const godot_autopilot::util:
 
   input->parse_input_event(ev);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_mouse_move(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_mouse_move(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "move_input_mouse called");
 
   auto *pos_p = args.Find("position");
   if (!pos_p || !pos_p->IsObject()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: position");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: position");
     return e;
   }
 
   double px = 0.0, py = 0.0;
   if (!extract_vec2(*pos_p, px, py)) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("position must have numeric x and y fields");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("position must have numeric x and y fields");
     return e;
   }
 
@@ -265,8 +265,8 @@ godot_autopilot::util::JsonValue handle_mouse_move(const godot_autopilot::util::
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -278,27 +278,27 @@ godot_autopilot::util::JsonValue handle_mouse_move(const godot_autopilot::util::
 
   input->parse_input_event(ev);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_mouse_button_press(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_mouse_button_press(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "press_input_mouse_button called");
 
   auto *button_p = args.Find("button");
   if (!button_p || !button_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: button");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: button");
     return e;
   }
 
   std::string button_str = button_p->GetString();
   godot::MouseButton mb = parse_mouse_button(button_str);
   if (mb == godot::MOUSE_BUTTON_NONE) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("invalid mouse button: " + button_str);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("invalid mouse button: " + button_str);
     return e;
   }
 
@@ -310,8 +310,8 @@ godot_autopilot::util::JsonValue handle_mouse_button_press(const godot_autopilot
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -324,27 +324,27 @@ godot_autopilot::util::JsonValue handle_mouse_button_press(const godot_autopilot
 
   input->parse_input_event(ev);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_mouse_button_release(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_mouse_button_release(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "release_input_mouse_button called");
 
   auto *button_p = args.Find("button");
   if (!button_p || !button_p->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: button");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: button");
     return e;
   }
 
   std::string button_str = button_p->GetString();
   godot::MouseButton mb = parse_mouse_button(button_str);
   if (mb == godot::MOUSE_BUTTON_NONE) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("invalid mouse button: " + button_str);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("invalid mouse button: " + button_str);
     return e;
   }
 
@@ -356,8 +356,8 @@ godot_autopilot::util::JsonValue handle_mouse_button_release(const godot_autopil
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -370,19 +370,19 @@ godot_autopilot::util::JsonValue handle_mouse_button_release(const godot_autopil
 
   input->parse_input_event(ev);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_gamepad_vibration_start(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_gamepad_vibration_start(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "start_input_gamepad_vibration called");
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -414,19 +414,19 @@ godot_autopilot::util::JsonValue handle_gamepad_vibration_start(const godot_auto
 
   input->start_joy_vibration(device, weak, strong, duration);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_gamepad_vibration_stop(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_gamepad_vibration_stop(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "stop_input_gamepad_vibration called");
 
   auto *input = godot::Input::get_singleton();
   if (!input) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("Input singleton not available");
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("Input singleton not available");
     return e;
   }
 
@@ -437,22 +437,22 @@ godot_autopilot::util::JsonValue handle_gamepad_vibration_stop(const godot_autop
 
   input->stop_joy_vibration(device);
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   return r;
 }
 
 namespace {
 
-godot_autopilot::util::JsonValue input_action_error(const std::string &message) {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue(message);
+game_develop_autopilot::util::JsonValue input_action_error(const std::string &message) {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+  error["error"] = game_develop_autopilot::util::JsonValue(message);
   return error;
 }
 
-bool read_input_action(const godot_autopilot::util::JsonValue &args, std::string &out,
-                       godot_autopilot::util::JsonValue &error) {
-  const godot_autopilot::util::JsonValue *action = args.Find("action");
+bool read_input_action(const game_develop_autopilot::util::JsonValue &args, std::string &out,
+                       game_develop_autopilot::util::JsonValue &error) {
+  const game_develop_autopilot::util::JsonValue *action = args.Find("action");
   if (action == nullptr) {
     error = input_action_error("missing required parameter: action");
     return false;
@@ -465,35 +465,35 @@ bool read_input_action(const godot_autopilot::util::JsonValue &args, std::string
   return true;
 }
 
-godot_autopilot::util::JsonValue legacy_input_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+game_develop_autopilot::util::JsonValue legacy_input_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   out.GetObject().erase("action");
-  const godot_autopilot::util::JsonValue *name = args.Find("name");
+  const game_develop_autopilot::util::JsonValue *name = args.Find("name");
   if (name != nullptr) {
     out["action"] = *name;
   }
   return out;
 }
 
-godot_autopilot::util::JsonValue strip_input_action(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+game_develop_autopilot::util::JsonValue strip_input_action(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   out.GetObject().erase("action");
   return out;
 }
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_get_input_state(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_input_state(const game_develop_autopilot::util::JsonValue &args) {
   std::string action;
-  godot_autopilot::util::JsonValue error;
+  game_develop_autopilot::util::JsonValue error;
   if (!read_input_action(args, action, error)) {
     return error;
   }
-  const godot_autopilot::util::JsonValue legacy = legacy_input_args(args);
+  const game_develop_autopilot::util::JsonValue legacy = legacy_input_args(args);
   if (action == "action_pressed") {
     return handle_is_action_pressed(legacy);
   }
@@ -505,13 +505,13 @@ godot_autopilot::util::JsonValue handle_get_input_state(const godot_autopilot::u
       "' for get_input_state (expected action_pressed, action_just_pressed)");
 }
 
-godot_autopilot::util::JsonValue handle_input_action(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_input_action(const game_develop_autopilot::util::JsonValue &args) {
   std::string action;
-  godot_autopilot::util::JsonValue error;
+  game_develop_autopilot::util::JsonValue error;
   if (!read_input_action(args, action, error)) {
     return error;
   }
-  const godot_autopilot::util::JsonValue legacy = legacy_input_args(args);
+  const game_develop_autopilot::util::JsonValue legacy = legacy_input_args(args);
   if (action == "press") {
     return handle_action_press(legacy);
   }
@@ -523,13 +523,13 @@ godot_autopilot::util::JsonValue handle_input_action(const godot_autopilot::util
       "' for input_action (expected press, release)");
 }
 
-godot_autopilot::util::JsonValue handle_input_key(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_input_key(const game_develop_autopilot::util::JsonValue &args) {
   std::string action;
-  godot_autopilot::util::JsonValue error;
+  game_develop_autopilot::util::JsonValue error;
   if (!read_input_action(args, action, error)) {
     return error;
   }
-  const godot_autopilot::util::JsonValue legacy = strip_input_action(args);
+  const game_develop_autopilot::util::JsonValue legacy = strip_input_action(args);
   if (action == "press") {
     return handle_key_press(legacy);
   }
@@ -541,13 +541,13 @@ godot_autopilot::util::JsonValue handle_input_key(const godot_autopilot::util::J
       "' for input_key (expected press, release)");
 }
 
-godot_autopilot::util::JsonValue handle_input_gamepad(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_input_gamepad(const game_develop_autopilot::util::JsonValue &args) {
   std::string action;
-  godot_autopilot::util::JsonValue error;
+  game_develop_autopilot::util::JsonValue error;
   if (!read_input_action(args, action, error)) {
     return error;
   }
-  const godot_autopilot::util::JsonValue legacy = strip_input_action(args);
+  const game_develop_autopilot::util::JsonValue legacy = strip_input_action(args);
   if (action == "start_vibration") {
     return handle_gamepad_vibration_start(legacy);
   }
@@ -560,4 +560,4 @@ godot_autopilot::util::JsonValue handle_input_gamepad(const godot_autopilot::uti
 }
 
 } // namespace input_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

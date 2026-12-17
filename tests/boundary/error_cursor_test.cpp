@@ -7,8 +7,8 @@
 
 namespace {
 
-using godot_autopilot::runtime::error_cursor::error_seq_after;
-using godot_autopilot::runtime::error_cursor::next_error_seq;
+using game_develop_autopilot::runtime::error_cursor::error_seq_after;
+using game_develop_autopilot::runtime::error_cursor::next_error_seq;
 
 } // namespace
 

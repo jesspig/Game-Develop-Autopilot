@@ -10,7 +10,7 @@
 
 #include <tools/base/tool_spec.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace dynamic_specs {
 
 inline std::vector<ToolSpec> &store() {
@@ -75,6 +75,6 @@ private:
 };
 
 } // namespace dynamic_specs
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -13,7 +13,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_tools {
 
 namespace {
@@ -168,7 +168,7 @@ const std::vector<std::string> kEditorConfigActions = {"main_scene",
 
 const std::vector<ParamSpec> kEditorConfigParams = {
     {"path", "string", "main_scene: path of the scene to launch when the project runs, e.g. 'res://game.tscn'; persisted to project.godot", false},
-    {"plugin", "string", "plugin_enable: name of the editor plugin to enable or disable, e.g. 'godot_autopilot'", false},
+    {"plugin", "string", "plugin_enable: name of the editor plugin to enable or disable, e.g. 'game-develop-autopilot'", false},
     {"enabled", "boolean", "plugin_enable: true activates the plugin, false deactivates it", false},
 };
 
@@ -180,26 +180,26 @@ const std::vector<ParamSpec> kBuildCsharpAssemblyParams = {
 
 const std::vector<ParamSpec> kDotnetEnvironmentParams = {};
 
-inline godot_autopilot::util::JsonValue editor_alias_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue editor_alias_action(const game_develop_autopilot::util::JsonValue &args,
                                           const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue editor_optional_action_schema(
+inline game_develop_autopilot::util::JsonValue editor_optional_action_schema(
     const std::vector<std::string> &actions,
     const std::vector<ParamSpec> &params, const std::string &description) {
-  godot_autopilot::util::JsonValue schema_value =
+  game_develop_autopilot::util::JsonValue schema_value =
       schema::build_action_schema(actions, params, description);
-  godot_autopilot::util::JsonValue *required = schema_value.Find("required");
+  game_develop_autopilot::util::JsonValue *required = schema_value.Find("required");
   if (required != nullptr && required->IsArray()) {
     auto &items = required->GetArray();
     items.erase(std::remove_if(items.begin(), items.end(),
-                               [](const godot_autopilot::util::JsonValue &value) {
+                               [](const game_develop_autopilot::util::JsonValue &value) {
                                  return value.IsString() &&
                                         value.GetString() == "action";
                                }),
@@ -210,8 +210,8 @@ inline godot_autopilot::util::JsonValue editor_optional_action_schema(
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(16);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_editor_state")
@@ -226,12 +226,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "State to read: selection|root|open|unsaved|playing|info"))
       .aliases({
           ToolAlias{"get_editor_selection", "get_editor_state",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "selection");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"get_editor_edited_scene_root", "get_editor_state",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "root");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -251,22 +251,22 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "UI data to read: elements|hit|geometry|scene_tree_items"))
       .aliases({
           ToolAlias{"get_editor_ui_elements", "get_editor_ui",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "elements");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"hit_test_editor_point", "get_editor_ui",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "hit");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"get_editor_viewport_geometry", "get_editor_ui",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "geometry");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"scene_tree_items", "get_editor_ui",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "scene_tree_items");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -287,17 +287,17 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "File-system action: tree|status|scan"))
       .aliases({
           ToolAlias{"get_editor_file_system_tree", "get_editor_files",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "tree");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"get_editor_file_system_status", "get_editor_files",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "status");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"scan_editor_file_system", "get_editor_files",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "scan");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -319,32 +319,32 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "Scene lifecycle action: create|open|close|reload|play|stop"))
       .aliases({
           ToolAlias{"create_editor_scene", "editor_scene_control",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "create");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"open_editor_scene", "editor_scene_control",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "open");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"close_editor_scene", "editor_scene_control",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "close");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"reload_editor_scene", "editor_scene_control",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "reload");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"play_editor_current_scene", "editor_scene_control",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "play");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"stop_editor_playing", "editor_scene_control",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "stop");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -366,12 +366,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                     "Save action: save (default when omitted)|save_as|save_all"))
       .aliases({
           ToolAlias{"save_editor_scene_as", "save_editor_scene",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "save_as");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"save_editor_scenes", "save_editor_scene",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "save_all");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -393,12 +393,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "Selection action: set|select_tree"))
       .aliases({
           ToolAlias{"set_editor_selection", "editor_selection_set",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "set");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"select_scene_tree_node", "editor_selection_set",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "select_tree");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -419,22 +419,22 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "Undo history action: create|add_do|add_undo|commit|undo|redo|history|clear"))
       .aliases({
           ToolAlias{"create_editor_undo_redo_action", "editor_undo",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "create");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"add_editor_undo_redo_do", "editor_undo",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "add_do");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"add_editor_undo_redo_undo", "editor_undo",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "add_undo");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"commit_editor_undo_redo", "editor_undo",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "commit");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -486,14 +486,14 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "Inspector action: inspect_object|edit_resource|edit_node|selected_path|expand_all|collapse_all"))
       .aliases({
           ToolAlias{"inspect_editor_resource", "editor_inspect",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "edit_resource");
                     },
-                    [](const godot_autopilot::util::JsonValue &result) -> godot_autopilot::util::JsonValue {
+                    [](const game_develop_autopilot::util::JsonValue &result) -> game_develop_autopilot::util::JsonValue {
                       if (result.Find("error") != nullptr)
                         return result;
-                      godot_autopilot::util::JsonValue legacy(godot_autopilot::util::JsonValue::object_tag);
-                      legacy["result"] = godot_autopilot::util::JsonValue("ok");
+                      game_develop_autopilot::util::JsonValue legacy(game_develop_autopilot::util::JsonValue::object_tag);
+                      legacy["result"] = game_develop_autopilot::util::JsonValue("ok");
                       return legacy;
                     },
                     tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -546,17 +546,17 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "UI action to run: click|type|shortcut"))
       .aliases({
           ToolAlias{"click_editor_element", "editor_ui_action",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "click");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"type_editor_element_text", "editor_ui_action",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "type");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"run_editor_shortcut", "editor_ui_action",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "shortcut");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -577,18 +577,18 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "Configuration action: main_scene|plugin_enable"))
       .aliases({
           ToolAlias{"set_editor_main_scene", "editor_config",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "main_scene");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"set_editor_plugin_enabled", "editor_config",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return editor_alias_action(args, "plugin_enable");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
       })
       .examples({"{\"action\":\"main_scene\",\"path\":\"res://game.tscn\"}",
-       "{\"action\":\"plugin_enable\",\"plugin\":\"godot_autopilot\",\"enabled\":true}"})
+       "{\"action\":\"plugin_enable\",\"plugin\":\"game-develop-autopilot\",\"enabled\":true}"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("build_csharp_assembly")
@@ -614,6 +614,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace editor_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

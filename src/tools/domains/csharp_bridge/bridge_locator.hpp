@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace csharp_bridge_detail {
 
 inline std::string bridge_ready_expression(const std::string &holder_var) {
@@ -13,6 +13,6 @@ inline std::string bridge_ready_expression(const std::string &holder_var) {
 }
 
 } // namespace csharp_bridge_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -7,21 +7,21 @@
 
 namespace {
 
-using godot_autopilot::gdscript_wrap::WrapResult;
-using godot_autopilot::gdscript_wrap::WRAP_MODE_BARE;
-using godot_autopilot::gdscript_wrap::WRAP_MODE_EXPRESSION;
-using godot_autopilot::gdscript_wrap::WRAP_MODE_WHOLE_SCRIPT;
-using godot_autopilot::gdscript_wrap::defines_function_named;
-using godot_autopilot::gdscript_wrap::has_unsafe_close_scene_call;
-using godot_autopilot::gdscript_wrap::inject_deadline_checks;
-using godot_autopilot::gdscript_wrap::deadline_check_line;
-using godot_autopilot::gdscript_wrap::has_func_definition_statement;
-using godot_autopilot::gdscript_wrap::has_top_level_func_def;
-using godot_autopilot::gdscript_wrap::is_single_expression;
-using godot_autopilot::gdscript_wrap::map_error_line_numbers;
-using godot_autopilot::gdscript_wrap::strip_extends_lines;
-using godot_autopilot::gdscript_wrap::wrap_bare_body;
-using godot_autopilot::gdscript_wrap::wrap_whole_script;
+using game_develop_autopilot::gdscript_wrap::WrapResult;
+using game_develop_autopilot::gdscript_wrap::WRAP_MODE_BARE;
+using game_develop_autopilot::gdscript_wrap::WRAP_MODE_EXPRESSION;
+using game_develop_autopilot::gdscript_wrap::WRAP_MODE_WHOLE_SCRIPT;
+using game_develop_autopilot::gdscript_wrap::defines_function_named;
+using game_develop_autopilot::gdscript_wrap::has_unsafe_close_scene_call;
+using game_develop_autopilot::gdscript_wrap::inject_deadline_checks;
+using game_develop_autopilot::gdscript_wrap::deadline_check_line;
+using game_develop_autopilot::gdscript_wrap::has_func_definition_statement;
+using game_develop_autopilot::gdscript_wrap::has_top_level_func_def;
+using game_develop_autopilot::gdscript_wrap::is_single_expression;
+using game_develop_autopilot::gdscript_wrap::map_error_line_numbers;
+using game_develop_autopilot::gdscript_wrap::strip_extends_lines;
+using game_develop_autopilot::gdscript_wrap::wrap_bare_body;
+using game_develop_autopilot::gdscript_wrap::wrap_whole_script;
 
 constexpr const char *kInject =
     "var SceneRoot := EditorInterface.get_edited_scene_root()";

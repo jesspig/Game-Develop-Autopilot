@@ -12,7 +12,7 @@
 #include "core/control/job_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 class ExportGuard;
 }
 

@@ -7,12 +7,12 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tools {
 
 constexpr int kMaxInvokeDepth = 8;
 
-godot_autopilot::util::JsonValue invoke_tool(const std::string &name, const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue invoke_tool(const std::string &name, const game_develop_autopilot::util::JsonValue &args);
 
 int invoke_depth();
 
@@ -63,6 +63,6 @@ private:
 };
 
 } // namespace tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -10,7 +10,7 @@
 #include <vector>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace test_tools {
 
 namespace {
@@ -22,17 +22,17 @@ const std::vector<ParamSpec> kRunGdscriptTestsParams = {
     {"timeout_ms", "integer", "Timeout budget for the whole run in milliseconds (integer, default: 10000, max: 30000); once exhausted remaining cases are skipped and the running case is flagged running_over_budget", false},
 };
 
-inline godot_autopilot::util::JsonValue test_files_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *directory = args.Find("directory");
+inline game_develop_autopilot::util::JsonValue test_files_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *directory = args.Find("directory");
   out["directory"] = directory != nullptr && directory->IsString()
                          ? *directory
-                         : godot_autopilot::util::JsonValue("res://tests");
-  const godot_autopilot::util::JsonValue *pattern = args.Find("pattern");
+                         : game_develop_autopilot::util::JsonValue("res://tests");
+  const game_develop_autopilot::util::JsonValue *pattern = args.Find("pattern");
   out["pattern"] = pattern != nullptr && pattern->IsString()
                        ? *pattern
-                       : godot_autopilot::util::JsonValue("*.gda_test.gd");
-  const godot_autopilot::util::JsonValue *timeout = args.Find("timeout_ms");
+                       : game_develop_autopilot::util::JsonValue("*.gda_test.gd");
+  const game_develop_autopilot::util::JsonValue *timeout = args.Find("timeout_ms");
   if (timeout != nullptr) {
     out["timeout_ms"] = *timeout;
   }
@@ -41,8 +41,8 @@ inline godot_autopilot::util::JsonValue test_files_args(const godot_autopilot::u
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("run_gdscript_tests")
@@ -52,7 +52,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .side_effect(SideEffect::CodeExecute)
       .flags(tool_flags::kNone)
       .params(kRunGdscriptTestsParams)
-      .handler(::godot_autopilot::test_ops::handle_run_gdscript_tests)
+      .handler(::game_develop_autopilot::test_ops::handle_run_gdscript_tests)
       .raw_schema({})
       .aliases({})
       .examples({"{\"tests\": [{\"name\": \"math\", \"source\": \"check_equal(1 + 1, 2)\"}]}",
@@ -67,5 +67,5 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace test_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 #endif

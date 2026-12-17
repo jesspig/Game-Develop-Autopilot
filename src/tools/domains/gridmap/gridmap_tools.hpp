@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace gridmap_tools {
 
 namespace {
@@ -42,65 +42,65 @@ const std::vector<ParamSpec> kGetGridmapUsedCellsParams = {
     {"by_item", "integer", "Only return cells holding this MeshLibrary item id (default: return every used cell)", false},
 };
 
-inline godot_autopilot::util::JsonValue gridmap_cell_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *path = args.Find("node_path");
+inline game_develop_autopilot::util::JsonValue gridmap_cell_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
   if (path == nullptr) {
     path = args.Find("path");
   }
   if (path != nullptr) {
     out["node_path"] = *path;
   }
-  const godot_autopilot::util::JsonValue *position = args.Find("position");
+  const game_develop_autopilot::util::JsonValue *position = args.Find("position");
   if (position != nullptr) {
     out["from"] = *position;
     out["to"] = *position;
   }
-  const godot_autopilot::util::JsonValue *item = args.Find("item");
+  const game_develop_autopilot::util::JsonValue *item = args.Find("item");
   if (item != nullptr && item->IsInt() && item->GetInt() == -1) {
-    out["erase"] = godot_autopilot::util::JsonValue(true);
+    out["erase"] = game_develop_autopilot::util::JsonValue(true);
   } else if (item != nullptr) {
     out["item"] = *item;
   }
-  const godot_autopilot::util::JsonValue *orientation = args.Find("orientation");
+  const game_develop_autopilot::util::JsonValue *orientation = args.Find("orientation");
   if (orientation != nullptr) {
     out["orientation"] = *orientation;
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_gridmap_cell_args(
-    const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *path = args.Find("node_path");
+inline game_develop_autopilot::util::JsonValue validate_gridmap_cell_args(
+    const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
   if (path == nullptr) {
     path = args.Find("path");
   }
-  const godot_autopilot::util::JsonValue *position = args.Find("position");
-  const godot_autopilot::util::JsonValue *item = args.Find("item");
+  const game_develop_autopilot::util::JsonValue *position = args.Find("position");
+  const game_develop_autopilot::util::JsonValue *item = args.Find("item");
   if (path == nullptr || !path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: node_path");
     return error;
   }
   if (position == nullptr || !position->IsObject()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: position");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: position");
     return error;
   }
   if (item == nullptr || !item->IsInt()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: item");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: item");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_gridmap_cell_result(
-    const godot_autopilot::util::JsonValue &result) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue("ok");
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *undo =
+inline game_develop_autopilot::util::JsonValue project_gridmap_cell_result(
+    const game_develop_autopilot::util::JsonValue &result) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue("ok");
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *undo =
       inner != nullptr && inner->IsObject() ? inner->Find("undo") : nullptr;
   if (undo != nullptr) {
     out["undo"] = *undo;
@@ -110,8 +110,8 @@ inline godot_autopilot::util::JsonValue project_gridmap_cell_result(
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_gridmap")
@@ -155,29 +155,29 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
           ToolAlias{
               "fill_gridmap_box", "set_gridmap_cells",
               {}, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *path = args.Find("node_path");
-                const godot_autopilot::util::JsonValue *from = args.Find("from");
-                const godot_autopilot::util::JsonValue *to = args.Find("to");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
+                const game_develop_autopilot::util::JsonValue *from = args.Find("from");
+                const game_develop_autopilot::util::JsonValue *to = args.Find("to");
                 if (path == nullptr || !path->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-                  error["error"] = godot_autopilot::util::JsonValue(
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+                  error["error"] = game_develop_autopilot::util::JsonValue(
                       "missing required parameter: node_path");
                   return error;
                 }
                 if (from == nullptr || !from->IsObject()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: from");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: from");
                   return error;
                 }
                 if (to == nullptr || !to->IsObject()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: to");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: to");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
       })));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -194,6 +194,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace gridmap_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

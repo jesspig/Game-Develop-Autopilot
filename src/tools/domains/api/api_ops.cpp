@@ -16,7 +16,7 @@
 #include "util/variant_json.hpp"
 #include "tools/domains/debugger/debugger_ops.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace api_ops {
 namespace {
 
@@ -270,4 +270,4 @@ util::JsonValue handle_list(const util::JsonValue &args) {
 }
 
 } // namespace api_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

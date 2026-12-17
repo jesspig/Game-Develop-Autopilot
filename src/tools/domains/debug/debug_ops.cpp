@@ -11,7 +11,7 @@
 #include <godot_cpp/variant/typed_array.hpp>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace debug_ops {
 
 namespace {
@@ -89,7 +89,7 @@ static const MonitorInfo s_monitors[] = {
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_print(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_print(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "print_debug_log called");
   auto *mp = args.Find("message");
@@ -98,14 +98,14 @@ godot_autopilot::util::JsonValue handle_print(const godot_autopilot::util::JsonV
   }
   std::string msg = mp->GetString();
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools, msg);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "print_debug_log completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_print_stack(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_print_stack(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debug_stack called");
   auto *ivp = args.Find("include_variables");
@@ -115,55 +115,55 @@ godot_autopilot::util::JsonValue handle_print_stack(const godot_autopilot::util:
     return util::error_json("Engine not available");
   }
   auto traces = engine->capture_script_backtraces(include_vars);
-  godot_autopilot::util::JsonValue result_arr(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue result_arr(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < traces.size(); i++) {
     auto *bt = godot::Object::cast_to<godot::ScriptBacktrace>(traces[i]);
     if (!bt)
       continue;
-    godot_autopilot::util::JsonValue entry(godot_autopilot::util::JsonValue::object_tag);
-    entry["language"] = godot_autopilot::util::JsonValue(util::to_std(bt->get_language_name()));
+    game_develop_autopilot::util::JsonValue entry(game_develop_autopilot::util::JsonValue::object_tag);
+    entry["language"] = game_develop_autopilot::util::JsonValue(util::to_std(bt->get_language_name()));
     int frame_count = bt->get_frame_count();
-    entry["frame_count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(frame_count));
-    godot_autopilot::util::JsonValue frames(godot_autopilot::util::JsonValue::array_tag);
+    entry["frame_count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(frame_count));
+    game_develop_autopilot::util::JsonValue frames(game_develop_autopilot::util::JsonValue::array_tag);
     for (int f = 0; f < frame_count; f++) {
-      godot_autopilot::util::JsonValue frame(godot_autopilot::util::JsonValue::object_tag);
-      frame["function"] = godot_autopilot::util::JsonValue(util::to_std(bt->get_frame_function(f)));
-      frame["file"] = godot_autopilot::util::JsonValue(util::to_std(bt->get_frame_file(f)));
+      game_develop_autopilot::util::JsonValue frame(game_develop_autopilot::util::JsonValue::object_tag);
+      frame["function"] = game_develop_autopilot::util::JsonValue(util::to_std(bt->get_frame_function(f)));
+      frame["file"] = game_develop_autopilot::util::JsonValue(util::to_std(bt->get_frame_file(f)));
       frame["line"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(bt->get_frame_line(f)));
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(bt->get_frame_line(f)));
       frames.PushBack(std::move(frame));
     }
     entry["frames"] = std::move(frames);
     if (include_vars) {
       int gvc = bt->get_global_variable_count();
-      godot_autopilot::util::JsonValue globals(godot_autopilot::util::JsonValue::array_tag);
+      game_develop_autopilot::util::JsonValue globals(game_develop_autopilot::util::JsonValue::array_tag);
       for (int g = 0; g < gvc; g++) {
-        godot_autopilot::util::JsonValue gv(godot_autopilot::util::JsonValue::object_tag);
-        gv["name"] = godot_autopilot::util::JsonValue(util::to_std(bt->get_global_variable_name(g)));
+        game_develop_autopilot::util::JsonValue gv(game_develop_autopilot::util::JsonValue::object_tag);
+        gv["name"] = game_develop_autopilot::util::JsonValue(util::to_std(bt->get_global_variable_name(g)));
         globals.PushBack(std::move(gv));
       }
       entry["global_variables"] = std::move(globals);
-      godot_autopilot::util::JsonValue locals_arr(godot_autopilot::util::JsonValue::array_tag);
+      game_develop_autopilot::util::JsonValue locals_arr(game_develop_autopilot::util::JsonValue::array_tag);
       for (int f = 0; f < frame_count; f++) {
         int lvc = bt->get_local_variable_count(f);
-        godot_autopilot::util::JsonValue frame_locals(godot_autopilot::util::JsonValue::array_tag);
+        game_develop_autopilot::util::JsonValue frame_locals(game_develop_autopilot::util::JsonValue::array_tag);
         for (int l = 0; l < lvc; l++) {
-          godot_autopilot::util::JsonValue lv(godot_autopilot::util::JsonValue::object_tag);
+          game_develop_autopilot::util::JsonValue lv(game_develop_autopilot::util::JsonValue::object_tag);
           lv["name"] =
-              godot_autopilot::util::JsonValue(util::to_std(bt->get_local_variable_name(f, l)));
+              game_develop_autopilot::util::JsonValue(util::to_std(bt->get_local_variable_name(f, l)));
           frame_locals.PushBack(std::move(lv));
         }
         locals_arr.PushBack(std::move(frame_locals));
       }
       entry["local_variables"] = std::move(locals_arr);
-      godot_autopilot::util::JsonValue members_arr(godot_autopilot::util::JsonValue::array_tag);
+      game_develop_autopilot::util::JsonValue members_arr(game_develop_autopilot::util::JsonValue::array_tag);
       for (int f = 0; f < frame_count; f++) {
         int mvc = bt->get_member_variable_count(f);
-        godot_autopilot::util::JsonValue frame_members(godot_autopilot::util::JsonValue::array_tag);
+        game_develop_autopilot::util::JsonValue frame_members(game_develop_autopilot::util::JsonValue::array_tag);
         for (int m = 0; m < mvc; m++) {
-          godot_autopilot::util::JsonValue mv(godot_autopilot::util::JsonValue::object_tag);
+          game_develop_autopilot::util::JsonValue mv(game_develop_autopilot::util::JsonValue::object_tag);
           mv["name"] =
-              godot_autopilot::util::JsonValue(util::to_std(bt->get_member_variable_name(f, m)));
+              game_develop_autopilot::util::JsonValue(util::to_std(bt->get_member_variable_name(f, m)));
           frame_members.PushBack(std::move(mv));
         }
         members_arr.PushBack(std::move(frame_members));
@@ -172,14 +172,14 @@ godot_autopilot::util::JsonValue handle_print_stack(const godot_autopilot::util:
     }
     result_arr.PushBack(std::move(entry));
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result_arr);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debug_stack completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_set_physics_fps(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_physics_fps(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_physics_fps called");
   auto *fp = args.Find("fps");
@@ -189,8 +189,8 @@ godot_autopilot::util::JsonValue handle_set_physics_fps(const godot_autopilot::u
   int64_t fps =
       fp->IsDouble() ? static_cast<int64_t>(fp->GetDouble()) : fp->GetInt();
   if (!util::physics_fps_is_valid(fps)) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("invalid parameter: fps must be between " +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("invalid parameter: fps must be between " +
                                 std::to_string(util::kMinPhysicsFps) + " and " +
                                 std::to_string(util::kMaxPhysicsFps));
     return e;
@@ -200,14 +200,14 @@ godot_autopilot::util::JsonValue handle_set_physics_fps(const godot_autopilot::u
     return util::error_json("Engine not available");
   }
   engine->set_physics_ticks_per_second(static_cast<int32_t>(fps));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_physics_fps completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_collision_debug(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_collision_debug(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_collision_visual called");
   auto *ep = args.Find("enabled");
@@ -225,14 +225,14 @@ godot_autopilot::util::JsonValue handle_collision_debug(const godot_autopilot::u
   }
   es->set_project_metadata("debug_options", "run_debug_collisions",
                            godot::Variant(enabled));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_collision_visual completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_navigation_debug(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_navigation_debug(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_navigation_visual called");
   auto *ep = args.Find("enabled");
@@ -250,14 +250,14 @@ godot_autopilot::util::JsonValue handle_navigation_debug(const godot_autopilot::
   }
   es->set_project_metadata("debug_options", "run_debug_navigation",
                            godot::Variant(enabled));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_navigation_visual completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_performance_debug(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_performance_debug(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_performance_visual called");
   auto *ep = args.Find("enabled");
@@ -275,14 +275,14 @@ godot_autopilot::util::JsonValue handle_performance_debug(const godot_autopilot:
   }
   es->set_project_metadata("debug_options", "run_debug_performance",
                            godot::Variant(enabled));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_performance_visual completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_all_monitors(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debug_monitors called");
   auto *perf = godot::Performance::get_singleton();
@@ -291,31 +291,31 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
   }
   const int count =
       static_cast<int>(sizeof(s_monitors) / sizeof(s_monitors[0]));
-  const godot_autopilot::util::JsonValue *catalog_p = args.Find("catalog");
+  const game_develop_autopilot::util::JsonValue *catalog_p = args.Find("catalog");
   if (catalog_p != nullptr && !catalog_p->IsBool()) {
     return util::error_json("invalid parameter: catalog must be a boolean");
   }
   if (catalog_p != nullptr && catalog_p->GetBool()) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < count; i++) {
-      godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-      item["id"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(i));
-      item["name"] = godot_autopilot::util::JsonValue(s_monitors[i].name);
-      item["type"] = godot_autopilot::util::JsonValue(s_monitors[i].type);
+      game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+      item["id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(i));
+      item["name"] = game_develop_autopilot::util::JsonValue(s_monitors[i].name);
+      item["type"] = game_develop_autopilot::util::JsonValue(s_monitors[i].type);
       arr.PushBack(std::move(item));
     }
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = std::move(arr);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "get_debug_monitors completed");
     return r;
   }
-  const godot_autopilot::util::JsonValue *ids_p = args.Find("ids");
+  const game_develop_autopilot::util::JsonValue *ids_p = args.Find("ids");
   if (ids_p != nullptr) {
     if (!ids_p->IsArray()) {
       return util::error_json("invalid parameter: ids must be an array of integers");
     }
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (const auto &value : ids_p->GetArray()) {
       int64_t monitor_id = 0;
       if (value.IsInt()) {
@@ -326,49 +326,49 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
         return util::error_json("invalid parameter: ids entries must be integers");
       }
       if (monitor_id < 0 || monitor_id >= count) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue("monitor id out of range: " +
+        game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+        e["error"] = game_develop_autopilot::util::JsonValue("monitor id out of range: " +
                                     std::to_string(monitor_id));
         return e;
       }
-      godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-      item["id"] = godot_autopilot::util::JsonValue(monitor_id);
-      item["name"] = godot_autopilot::util::JsonValue(s_monitors[monitor_id].name);
-      item["type"] = godot_autopilot::util::JsonValue(s_monitors[monitor_id].type);
-      item["value"] = godot_autopilot::util::JsonValue(perf->get_monitor(
+      game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+      item["id"] = game_develop_autopilot::util::JsonValue(monitor_id);
+      item["name"] = game_develop_autopilot::util::JsonValue(s_monitors[monitor_id].name);
+      item["type"] = game_develop_autopilot::util::JsonValue(s_monitors[monitor_id].type);
+      item["value"] = game_develop_autopilot::util::JsonValue(perf->get_monitor(
           static_cast<godot::Performance::Monitor>(monitor_id)));
       arr.PushBack(std::move(item));
     }
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = std::move(arr);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "get_debug_monitors completed");
     return r;
   }
   bool include_custom = false;
-  if (const godot_autopilot::util::JsonValue *custom_p = args.Find("include_custom")) {
+  if (const game_develop_autopilot::util::JsonValue *custom_p = args.Find("include_custom")) {
     if (!custom_p->IsBool()) {
       return util::error_json("invalid parameter: include_custom must be a boolean");
     }
     include_custom = custom_p->GetBool();
   }
-  godot_autopilot::util::JsonValue monitors(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue monitors(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < count; i++) {
-    godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-    item["name"] = godot_autopilot::util::JsonValue(s_monitors[i].name);
-    item["type"] = godot_autopilot::util::JsonValue(s_monitors[i].type);
-    item["value"] = godot_autopilot::util::JsonValue(perf->get_monitor(
+    game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+    item["name"] = game_develop_autopilot::util::JsonValue(s_monitors[i].name);
+    item["type"] = game_develop_autopilot::util::JsonValue(s_monitors[i].type);
+    item["value"] = game_develop_autopilot::util::JsonValue(perf->get_monitor(
         static_cast<godot::Performance::Monitor>(i)));
     monitors.PushBack(std::move(item));
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   if (include_custom) {
-    godot_autopilot::util::JsonValue names(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue names(game_develop_autopilot::util::JsonValue::array_tag);
     auto custom_names = perf->get_custom_monitor_names();
     for (int i = 0; i < custom_names.size(); i++) {
-      names.PushBack(godot_autopilot::util::JsonValue(util::to_std(custom_names[i])));
+      names.PushBack(game_develop_autopilot::util::JsonValue(util::to_std(custom_names[i])));
     }
-    godot_autopilot::util::JsonValue result_obj(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result_obj(game_develop_autopilot::util::JsonValue::object_tag);
     result_obj["monitors"] = std::move(monitors);
     result_obj["custom_names"] = std::move(names);
     r["result"] = std::move(result_obj);
@@ -380,7 +380,7 @@ godot_autopilot::util::JsonValue handle_get_all_monitors(const godot_autopilot::
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_remove_custom_monitor(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_remove_custom_monitor(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "remove_debug_custom_monitor called");
   auto *id_p = args.Find("id");
@@ -392,14 +392,14 @@ godot_autopilot::util::JsonValue handle_remove_custom_monitor(const godot_autopi
     return util::error_json("Performance singleton not available");
   }
   perf->remove_custom_monitor(godot::StringName(id_p->GetString().c_str()));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "remove_debug_custom_monitor completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_custom_monitor(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_custom_monitor(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debug_custom_monitor called");
   auto *id_p = args.Find("id");
@@ -412,14 +412,14 @@ godot_autopilot::util::JsonValue handle_get_custom_monitor(const godot_autopilot
   }
   auto val =
       perf->get_custom_monitor(godot::StringName(id_p->GetString().c_str()));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = VariantJson::serialize(val);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debug_custom_monitor completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_info(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_info(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debug_info called");
   auto *ap = args.Find("action");
@@ -431,17 +431,17 @@ godot_autopilot::util::JsonValue handle_get_info(const godot_autopilot::util::Js
     return handle_get_all_monitors(args);
   }
   if (action == "catalog") {
-    godot_autopilot::util::JsonValue call_args(godot_autopilot::util::JsonValue::object_tag);
-    call_args["catalog"] = godot_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue call_args(game_develop_autopilot::util::JsonValue::object_tag);
+    call_args["catalog"] = game_develop_autopilot::util::JsonValue(true);
     return handle_get_all_monitors(call_args);
   }
   if (action == "custom") {
-    const godot_autopilot::util::JsonValue *id = args.Find("id");
+    const game_develop_autopilot::util::JsonValue *id = args.Find("id");
     if (id != nullptr && id->IsString()) {
       return handle_get_custom_monitor(args);
     }
-    godot_autopilot::util::JsonValue call_args(godot_autopilot::util::JsonValue::object_tag);
-    call_args["include_custom"] = godot_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue call_args(game_develop_autopilot::util::JsonValue::object_tag);
+    call_args["include_custom"] = game_develop_autopilot::util::JsonValue(true);
     return handle_get_all_monitors(call_args);
   }
   int64_t monitor_id = -1;
@@ -452,22 +452,22 @@ godot_autopilot::util::JsonValue handle_get_info(const godot_autopilot::util::Js
   } else if (action == "memory") {
     monitor_id = kMonitorMemoryStatic;
   } else {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "unknown action '" + action +
         "': expected monitors, catalog, custom, object, node or memory");
     return e;
   }
-  godot_autopilot::util::JsonValue call_args(godot_autopilot::util::JsonValue::object_tag);
-  godot_autopilot::util::JsonValue ids(godot_autopilot::util::JsonValue::array_tag);
-  ids.PushBack(godot_autopilot::util::JsonValue(monitor_id));
+  game_develop_autopilot::util::JsonValue call_args(game_develop_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue ids(game_develop_autopilot::util::JsonValue::array_tag);
+  ids.PushBack(game_develop_autopilot::util::JsonValue(monitor_id));
   call_args["ids"] = std::move(ids);
-  godot_autopilot::util::JsonValue monitors = handle_get_all_monitors(call_args);
-  const godot_autopilot::util::JsonValue *arr = monitors.Find("result");
+  game_develop_autopilot::util::JsonValue monitors = handle_get_all_monitors(call_args);
+  const game_develop_autopilot::util::JsonValue *arr = monitors.Find("result");
   if (arr != nullptr && arr->IsArray() && arr->Size() > 0) {
-    const godot_autopilot::util::JsonValue *value = (*arr)[0].Find("value");
+    const game_develop_autopilot::util::JsonValue *value = (*arr)[0].Find("value");
     if (value != nullptr) {
-      godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
       r["result"] = *value;
       return r;
     }
@@ -475,7 +475,7 @@ godot_autopilot::util::JsonValue handle_get_info(const godot_autopilot::util::Js
   return monitors;
 }
 
-godot_autopilot::util::JsonValue handle_set_visuals(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_visuals(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_debug_visuals called");
   auto *ap = args.Find("action");
@@ -492,12 +492,12 @@ godot_autopilot::util::JsonValue handle_set_visuals(const godot_autopilot::util:
   if (action == "performance") {
     return handle_performance_debug(args);
   }
-  godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-  e["error"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+  e["error"] = game_develop_autopilot::util::JsonValue(
       "unknown action '" + action +
       "': expected collision, navigation or performance");
   return e;
 }
 
 } // namespace debug_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

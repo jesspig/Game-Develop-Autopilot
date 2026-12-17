@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::meta_detail::call_depth_exceeds;
+using game_develop_autopilot::meta_detail::call_depth_exceeds;
 
 TEST(CallDepthGuardTest, DepthBelowMaxAllowed) {
   EXPECT_FALSE(call_depth_exceeds(0, 8));

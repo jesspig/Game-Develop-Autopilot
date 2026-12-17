@@ -17,27 +17,27 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace doc_ops {
 
 namespace {
 
-godot_autopilot::util::JsonValue variant_to_json(const godot::Variant &v) {
+game_develop_autopilot::util::JsonValue variant_to_json(const godot::Variant &v) {
   switch (v.get_type()) {
   case godot::Variant::NIL:
-    return godot_autopilot::util::JsonValue(nullptr);
+    return game_develop_autopilot::util::JsonValue(nullptr);
   case godot::Variant::BOOL:
-    return godot_autopilot::util::JsonValue(static_cast<bool>(v));
+    return game_develop_autopilot::util::JsonValue(static_cast<bool>(v));
   case godot::Variant::INT:
-    return godot_autopilot::util::JsonValue(static_cast<int64_t>(v));
+    return game_develop_autopilot::util::JsonValue(static_cast<int64_t>(v));
   case godot::Variant::FLOAT:
-    return godot_autopilot::util::JsonValue(static_cast<double>(v));
+    return game_develop_autopilot::util::JsonValue(static_cast<double>(v));
   case godot::Variant::STRING: {
     godot::String s = static_cast<godot::String>(v);
-    return godot_autopilot::util::JsonValue(util::to_std(s));
+    return game_develop_autopilot::util::JsonValue(util::to_std(s));
   }
   case godot::Variant::DICTIONARY: {
-    godot_autopilot::util::JsonValue obj(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue obj(game_develop_autopilot::util::JsonValue::object_tag);
     godot::Dictionary d = static_cast<godot::Dictionary>(v);
     godot::Array keys = d.keys();
     for (int i = 0; i < keys.size(); i++) {
@@ -52,7 +52,7 @@ godot_autopilot::util::JsonValue variant_to_json(const godot::Variant &v) {
   case godot::Variant::PACKED_FLOAT32_ARRAY:
   case godot::Variant::PACKED_INT64_ARRAY:
   case godot::Variant::PACKED_FLOAT64_ARRAY: {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     godot::Array a = static_cast<godot::Array>(v);
     for (int i = 0; i < a.size(); i++) {
       arr.PushBack(variant_to_json(a[i]));
@@ -60,7 +60,7 @@ godot_autopilot::util::JsonValue variant_to_json(const godot::Variant &v) {
     return arr;
   }
   default:
-    return godot_autopilot::util::JsonValue(util::to_std(v.stringify()));
+    return game_develop_autopilot::util::JsonValue(util::to_std(v.stringify()));
   }
 }
 
@@ -414,17 +414,17 @@ const VariantBuiltin *find_variant_builtin(const std::string &name) {
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_class(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_docs_class called");
-  if (const godot_autopilot::util::JsonValue *query = args.Find("query")) {
+  if (const game_develop_autopilot::util::JsonValue *query = args.Find("query")) {
     if (!query->IsString()) {
       return util::error_json("invalid parameter: query must be a string");
     }
-    if (const godot_autopilot::util::JsonValue *conflict = args.Find("class")) {
+    if (const game_develop_autopilot::util::JsonValue *conflict = args.Find("class")) {
       if (conflict != nullptr && conflict->IsString()) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+        e["error"] = game_develop_autopilot::util::JsonValue(
             "class and query are mutually exclusive: pass class to read one "
             "class or query to search class names");
         return e;
@@ -440,8 +440,8 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
   std::string section_param;
   if (auto *sp = args.Find("section")) {
     if (!sp->IsString()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+      e["error"] = game_develop_autopilot::util::JsonValue(
           "invalid parameter: section must be a comma-separated string of "
           "methods, properties, signals, enums, constants");
       return e;
@@ -489,8 +489,8 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
       } else if (token == "constants") {
         want_constants = true;
       } else if (!token.empty()) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-        e["error"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+        e["error"] = game_develop_autopilot::util::JsonValue(
             "unknown section '" + token +
             "' for get_docs_class (expected methods, properties, signals, "
             "enums, constants)");
@@ -523,8 +523,8 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
                !want_enums && !want_constants) {
       kind = "property";
     }
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(kind + " not found: " + member_param +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(kind + " not found: " + member_param +
                                 " in class " + class_name);
     return e;
   };
@@ -535,64 +535,64 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
   godot::StringName sn(class_name.c_str());
   if (!cd->class_exists(sn)) {
     if (const VariantBuiltin *builtin = find_variant_builtin(class_name)) {
-      godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-      result["name"] = godot_autopilot::util::JsonValue(builtin->canonical);
-      result["value_kind"] = godot_autopilot::util::JsonValue("builtin");
+      game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+      result["name"] = game_develop_autopilot::util::JsonValue(builtin->canonical);
+      result["value_kind"] = game_develop_autopilot::util::JsonValue("builtin");
       result["variant_type"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(builtin->type));
-      result["json_shape"] = godot_autopilot::util::JsonValue(builtin->json_shape);
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(builtin->type));
+      result["json_shape"] = game_develop_autopilot::util::JsonValue(builtin->json_shape);
       if (want_methods) {
-        godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+        game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
         for (const auto &m : builtin->methods) {
           if (!member_ok(m)) {
             continue;
           }
-          godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-          item["name"] = godot_autopilot::util::JsonValue(m);
+          game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+          item["name"] = game_develop_autopilot::util::JsonValue(m);
           arr.PushBack(std::move(item));
           any_match = true;
         }
         result["methods"] = std::move(arr);
       }
       if (want_constants) {
-        godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+        game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
         for (const auto &c : builtin->constants) {
           if (!member_ok(c.first)) {
             continue;
           }
-          godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-          item["name"] = godot_autopilot::util::JsonValue(c.first);
-          item["value"] = godot_autopilot::util::JsonValue(c.second);
+          game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+          item["name"] = game_develop_autopilot::util::JsonValue(c.first);
+          item["value"] = game_develop_autopilot::util::JsonValue(c.second);
           arr.PushBack(std::move(item));
           any_match = true;
         }
         result["constants"] = std::move(arr);
       }
-      result["note"] = godot_autopilot::util::JsonValue(
+      result["note"] = game_develop_autopilot::util::JsonValue(
           "builtin Variant value type (no ClassDB entry); methods and "
           "constants are a curated subset");
       if (exact && !member_param.empty() && !any_match) {
         return exact_missing_error();
       }
-      godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
       r["result"] = std::move(result);
       LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                                 "get_docs_class completed");
       return r;
     }
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("class not found: " + class_name);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("class not found: " + class_name);
     return e;
   }
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["name"] = godot_autopilot::util::JsonValue(class_name);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["name"] = game_develop_autopilot::util::JsonValue(class_name);
   result["parent_class"] =
-      godot_autopilot::util::JsonValue(util::to_std(godot::String(cd->get_parent_class(sn))));
+      game_develop_autopilot::util::JsonValue(util::to_std(godot::String(cd->get_parent_class(sn))));
   result["api_type"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(cd->class_get_api_type(sn)));
-  result["can_instantiate"] = godot_autopilot::util::JsonValue(cd->can_instantiate(sn));
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(cd->class_get_api_type(sn)));
+  result["can_instantiate"] = game_develop_autopilot::util::JsonValue(cd->can_instantiate(sn));
   if (want_methods) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     godot::TypedArray<godot::Dictionary> methods =
         cd->class_get_method_list(sn, false);
     for (int i = 0; i < methods.size(); i++) {
@@ -611,7 +611,7 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
     result["methods"] = std::move(arr);
   }
   if (want_properties) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     godot::TypedArray<godot::Dictionary> props =
         cd->class_get_property_list(sn, false);
     for (int i = 0; i < props.size(); i++) {
@@ -630,7 +630,7 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
     result["properties"] = std::move(arr);
   }
   if (want_signals) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     godot::TypedArray<godot::Dictionary> signals =
         cd->class_get_signal_list(sn, false);
     for (int i = 0; i < signals.size(); i++) {
@@ -649,25 +649,25 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
     result["signals"] = std::move(arr);
   }
   if (want_enums) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     godot::PackedStringArray enum_names = cd->class_get_enum_list(sn, false);
     for (int i = 0; i < enum_names.size(); i++) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
       std::string ename = util::to_std(enum_names[i]);
-      e["name"] = godot_autopilot::util::JsonValue(ename);
-      godot_autopilot::util::JsonValue ec(godot_autopilot::util::JsonValue::array_tag);
+      e["name"] = game_develop_autopilot::util::JsonValue(ename);
+      game_develop_autopilot::util::JsonValue ec(game_develop_autopilot::util::JsonValue::array_tag);
       int kept = 0;
       godot::PackedStringArray enum_consts =
           cd->class_get_enum_constants(sn, godot::StringName(ename.c_str()));
       for (int j = 0; j < enum_consts.size(); j++) {
-        godot_autopilot::util::JsonValue cv(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue cv(game_develop_autopilot::util::JsonValue::object_tag);
         std::string cname = util::to_std(enum_consts[j]);
         if (!member_ok(cname)) {
           continue;
         }
-        cv["name"] = godot_autopilot::util::JsonValue(cname);
+        cv["name"] = game_develop_autopilot::util::JsonValue(cname);
         cv["value"] =
-            godot_autopilot::util::JsonValue(static_cast<int64_t>(cd->class_get_integer_constant(
+            game_develop_autopilot::util::JsonValue(static_cast<int64_t>(cd->class_get_integer_constant(
                 sn, godot::StringName(cname.c_str()))));
         ec.PushBack(std::move(cv));
         kept++;
@@ -685,18 +685,18 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
     result["enums"] = std::move(arr);
   }
   if (want_constants) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     godot::PackedStringArray const_names =
         cd->class_get_integer_constant_list(sn, false);
     for (int i = 0; i < const_names.size(); i++) {
-      godot_autopilot::util::JsonValue cv(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue cv(game_develop_autopilot::util::JsonValue::object_tag);
       std::string cname = util::to_std(const_names[i]);
       if (!member_ok(cname)) {
         continue;
       }
-      cv["name"] = godot_autopilot::util::JsonValue(cname);
+      cv["name"] = game_develop_autopilot::util::JsonValue(cname);
       cv["value"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(cd->class_get_integer_constant(
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(cd->class_get_integer_constant(
               sn, godot::StringName(cname.c_str()))));
       arr.PushBack(std::move(cv));
       any_match = true;
@@ -706,15 +706,15 @@ godot_autopilot::util::JsonValue handle_get_class(const godot_autopilot::util::J
   if (exact && !member_param.empty() && !any_match) {
     return exact_missing_error();
   }
-  result["note"] = godot_autopilot::util::JsonValue("class reference without docstrings");
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  result["note"] = game_develop_autopilot::util::JsonValue("class reference without docstrings");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_docs_class completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_search(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_search(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_docs_class query called");
   auto *qp = args.Find("query");
@@ -728,23 +728,23 @@ godot_autopilot::util::JsonValue handle_search(const godot_autopilot::util::Json
   }
   const std::string query_lower = util::ascii_lowercase(query);
   godot::PackedStringArray all_classes = cd->get_class_list();
-  godot_autopilot::util::JsonValue results_arr(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue results_arr(game_develop_autopilot::util::JsonValue::array_tag);
   int count = 0;
   for (int i = 0; i < all_classes.size() && count < 50; i++) {
     std::string name = util::to_std(all_classes[i]);
     const std::string name_lower = util::ascii_lowercase(name);
     if (name_lower.find(query_lower) != std::string::npos) {
-      godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-      item["name"] = godot_autopilot::util::JsonValue(name);
-      item["parent"] = godot_autopilot::util::JsonValue(util::to_std(godot::String(
+      game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+      item["name"] = game_develop_autopilot::util::JsonValue(name);
+      item["parent"] = game_develop_autopilot::util::JsonValue(util::to_std(godot::String(
           cd->get_parent_class(godot::StringName(name.c_str())))));
-      item["api_type"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(
+      item["api_type"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(
           cd->class_get_api_type(godot::StringName(name.c_str()))));
       results_arr.PushBack(std::move(item));
       count++;
     }
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(results_arr);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_docs_class query completed");
@@ -752,4 +752,4 @@ godot_autopilot::util::JsonValue handle_search(const godot_autopilot::util::Json
 }
 
 } // namespace doc_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

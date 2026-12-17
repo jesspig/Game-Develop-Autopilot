@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct Bm25Result {
   std::string name;
@@ -89,6 +89,6 @@ private:
   static constexpr double B = 0.75;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

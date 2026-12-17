@@ -10,7 +10,7 @@
 #include <thread>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -482,4 +482,4 @@ std::string TraceRecorder::to_json_line(const TraceEvent &event) {
   return out;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

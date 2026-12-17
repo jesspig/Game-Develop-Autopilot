@@ -1,7 +1,7 @@
 #ifndef GDA_PERSISTENCE_INTEGRITY_HPP
 #define GDA_PERSISTENCE_INTEGRITY_HPP
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace persistence {
 
 enum class PersistenceState { kNotApplied, kMemoryOnly, kPersisted };
@@ -19,6 +19,6 @@ inline bool is_false_confirmation(PersistenceState state) {
 }
 
 } // namespace persistence
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

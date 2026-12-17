@@ -13,7 +13,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_tools {
 
 namespace {
@@ -132,75 +132,75 @@ const std::vector<std::string> kResourceUidSetActions = {"set_uid"};
 const std::vector<std::string> kResourceImportActions = {"reimport", "import_status",
                                                          "import_options"};
 
-inline godot_autopilot::util::JsonValue load_script_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
+inline game_develop_autopilot::util::JsonValue load_script_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
   if (path != nullptr) out["path"] = *path;
-  out["type_hint"] = godot_autopilot::util::JsonValue("Script");
+  out["type_hint"] = game_develop_autopilot::util::JsonValue("Script");
   bool fresh = false;
-  const godot_autopilot::util::JsonValue *fresh_p = args.Find("fresh");
+  const game_develop_autopilot::util::JsonValue *fresh_p = args.Find("fresh");
   if (fresh_p != nullptr && fresh_p->IsBool()) {
     fresh = fresh_p->GetBool();
   }
-  out["cache_mode"] = godot_autopilot::util::JsonValue(fresh ? "ignore" : "reuse");
+  out["cache_mode"] = game_develop_autopilot::util::JsonValue(fresh ? "ignore" : "reuse");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_load_script(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *fresh = args.Find("fresh");
+inline game_develop_autopilot::util::JsonValue validate_load_script(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *fresh = args.Find("fresh");
   if (path == nullptr || !path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
     return error;
   }
   if (fresh != nullptr && !fresh->IsBool()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
     error["error"] =
-        godot_autopilot::util::JsonValue("invalid parameter: fresh must be a boolean");
+        game_develop_autopilot::util::JsonValue("invalid parameter: fresh must be a boolean");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue load_script_action_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out = load_script_args(args);
-  out["action"] = godot_autopilot::util::JsonValue("load");
+inline game_develop_autopilot::util::JsonValue load_script_action_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out = load_script_args(args);
+  out["action"] = game_develop_autopilot::util::JsonValue("load");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue dependency_query_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *dependency = args.Find("dependency");
+inline game_develop_autopilot::util::JsonValue dependency_query_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *dependency = args.Find("dependency");
   if (path != nullptr) out["path"] = *path;
   if (dependency != nullptr) out["dependency"] = *dependency;
-  out["action"] = godot_autopilot::util::JsonValue("deps");
+  out["action"] = game_develop_autopilot::util::JsonValue("deps");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_dependency_check(
-    const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *dependency = args.Find("dependency");
+inline game_develop_autopilot::util::JsonValue validate_dependency_check(
+    const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *dependency = args.Find("dependency");
   if (path == nullptr || !path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
     return error;
   }
   if (dependency == nullptr || !dependency->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: dependency");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: dependency");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_dependency_has(
-    const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *dependency = args.Find("dependency");
+inline game_develop_autopilot::util::JsonValue project_dependency_has(
+    const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *dependency = args.Find("dependency");
   bool found = false;
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
   if (dependency != nullptr && inner != nullptr && inner->IsArray()) {
     for (const auto &item : inner->GetArray()) {
       if (item.IsString() && item.GetString() == dependency->GetString()) {
@@ -209,36 +209,36 @@ inline godot_autopilot::util::JsonValue project_dependency_has(
       }
     }
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue(found);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue(found);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue resource_args_with_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue resource_args_with_action(const game_develop_autopilot::util::JsonValue &args,
                                                 const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)>
+inline std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)>
 resource_required_validator(std::initializer_list<const char *> required) {
   std::vector<std::string> names;
   names.reserve(required.size());
   for (const char *name : required) {
     names.emplace_back(name);
   }
-  return [names](const godot_autopilot::util::JsonValue &args) {
+  return [names](const game_develop_autopilot::util::JsonValue &args) {
     for (const std::string &name : names) {
       if (args.Find(name.c_str()) == nullptr) {
-        godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-        error["error"] = godot_autopilot::util::JsonValue("missing required parameter: " + name);
+        game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+        error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: " + name);
         return error;
       }
     }
-    return godot_autopilot::util::JsonValue();
+    return game_develop_autopilot::util::JsonValue();
   };
 }
 
@@ -247,7 +247,7 @@ inline ToolAlias resource_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return resource_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -265,10 +265,10 @@ inline ToolAlias resource_alias(const char *name, const char *canonical,
 
 inline ToolAlias resource_alias(
     const char *name, const char *canonical, const char *action,
-    std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> adapt_args,
-    std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> validate_args,
-    std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> project_result = {},
-    std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &, const godot_autopilot::util::JsonValue &)>
+    std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> adapt_args,
+    std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> validate_args,
+    std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> project_result = {},
+    std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &, const game_develop_autopilot::util::JsonValue &)>
         project_result_with_args = {}) {
   ToolAlias alias;
   alias.name = name;
@@ -284,8 +284,8 @@ inline ToolAlias resource_alias(
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(10);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("resource_load")
@@ -524,6 +524,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace resource_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

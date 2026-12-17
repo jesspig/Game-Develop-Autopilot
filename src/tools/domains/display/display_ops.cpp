@@ -17,12 +17,12 @@
 #include <godot_cpp/variant/vector2i.hpp>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace display_ops {
 
 namespace {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 JV capture_limit_error(const std::string &code, const std::string &message) {
   JV error = util::error_json(message);
@@ -602,4 +602,4 @@ JV handle_tts_control(const JV &args) {
 }
 
 } // namespace display_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

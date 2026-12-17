@@ -8,10 +8,10 @@
 
 namespace {
 
-using godot_autopilot::resource_registry::is_object_id_key;
-using godot_autopilot::resource_registry::oid_key;
-using godot_autopilot::util::parse_decimal_int64;
-using godot_autopilot::util::parse_signed_decimal_int64;
+using game_develop_autopilot::resource_registry::is_object_id_key;
+using game_develop_autopilot::resource_registry::oid_key;
+using game_develop_autopilot::util::parse_decimal_int64;
+using game_develop_autopilot::util::parse_signed_decimal_int64;
 
 constexpr int64_t kFailedObjectId = -9223370482294645949LL;
 

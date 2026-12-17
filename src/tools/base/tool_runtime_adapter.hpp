@@ -11,7 +11,7 @@
 
 #include <mutex>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class RegisteredToolRuntime final : public gda::control::ToolRuntime {
 public:
@@ -93,11 +93,11 @@ public:
     return entries;
   }
 
-  godot_autopilot::util::JsonValue invoke(
+  game_develop_autopilot::util::JsonValue invoke(
       const std::string &name,
-      const godot_autopilot::util::JsonValue &args,
+      const game_develop_autopilot::util::JsonValue &args,
       CommandQueue::Execution *execution = nullptr) override {
-    godot_autopilot::util::JsonValue result =
+    game_develop_autopilot::util::JsonValue result =
         dispatch::call_handler(name, args, dispatch::capture_depth_context(), execution);
     if (dispatch::has_deferred_marker(result)) {
       result = dispatch::resolve_deferred_wait(name, std::move(result));
@@ -125,6 +125,6 @@ public:
   mutable std::vector<gda::control::ToolDescription> cached_descriptions_;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace csharp_bridge_tools {
 
 namespace {
@@ -56,10 +56,10 @@ const std::vector<std::string> kCSharpMemberActions = {"get", "set", "call",
 const std::vector<std::string> kCSharpEventActions = {"subscribe",
                                                       "unsubscribe"};
 
-inline godot_autopilot::util::JsonValue csharp_action_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue csharp_action_args(const game_develop_autopilot::util::JsonValue &args,
                                          const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   if (!args.IsObject()) {
     return out;
   }
@@ -73,8 +73,8 @@ inline godot_autopilot::util::JsonValue csharp_action_args(const godot_autopilot
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(2);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("csharp_member")
@@ -95,25 +95,25 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "csharp_get_property", "csharp_member",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return csharp_action_args(args, "get");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "csharp_set_property", "csharp_member",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return csharp_action_args(args, "set");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "csharp_call_method", "csharp_member",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return csharp_action_args(args, "call");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "csharp_list_members", "csharp_member",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return csharp_action_args(args, "list");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -137,13 +137,13 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "csharp_subscribe_event", "csharp_event",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return csharp_action_args(args, "subscribe");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "csharp_unsubscribe_event", "csharp_event",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return csharp_action_args(args, "unsubscribe");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -152,6 +152,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace csharp_bridge_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

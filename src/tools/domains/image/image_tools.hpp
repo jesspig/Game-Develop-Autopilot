@@ -9,7 +9,7 @@
 #include "tools/domains/image/image_ops.hpp"
 #include <tools/base/tool_spec.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace image_tools {
 
 namespace {
@@ -89,8 +89,8 @@ const std::vector<std::string> kTextureGenActions = {
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("image_edit")
@@ -162,6 +162,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace image_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

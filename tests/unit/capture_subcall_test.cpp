@@ -9,9 +9,9 @@
 
 namespace {
 
-using godot_autopilot::capture_ops::is_pending_subcall_response;
-using godot_autopilot::capture_ops::unwrap_subcall_section;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::capture_ops::is_pending_subcall_response;
+using game_develop_autopilot::capture_ops::unwrap_subcall_section;
+using game_develop_autopilot::util::JsonValue;
 
 JsonValue parse(const std::string &text) {
   return JsonValue::Parse(text);

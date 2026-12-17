@@ -7,9 +7,9 @@
 
 namespace {
 
-using godot_autopilot::text_ops::CSharpClassInfo;
-using godot_autopilot::text_ops::parse_csharp_classes;
-using godot_autopilot::text_ops::script_load_diagnostics;
+using game_develop_autopilot::text_ops::CSharpClassInfo;
+using game_develop_autopilot::text_ops::parse_csharp_classes;
+using game_develop_autopilot::text_ops::script_load_diagnostics;
 
 CSharpClassInfo single_class(const std::string &source) {
   const std::vector<CSharpClassInfo> classes = parse_csharp_classes(source);
@@ -93,32 +93,32 @@ TEST(TextOpsCSharpParsing, PartialDetectionNeedsModifierBeforeClass) {
 }
 
 TEST(TextOpsCSharpDiagnostics, LoadedButNotInstantiableKeepsOkTrue) {
-  const godot_autopilot::util::JsonValue diag = script_load_diagnostics(true, false);
-  const godot_autopilot::util::JsonValue *ok = diag.Find("ok");
+  const game_develop_autopilot::util::JsonValue diag = script_load_diagnostics(true, false);
+  const game_develop_autopilot::util::JsonValue *ok = diag.Find("ok");
   ASSERT_NE(ok, nullptr);
   ASSERT_TRUE(ok->IsBool());
   EXPECT_TRUE(ok->GetBool());
-  const godot_autopilot::util::JsonValue *instantiable = diag.Find("instantiable");
+  const game_develop_autopilot::util::JsonValue *instantiable = diag.Find("instantiable");
   ASSERT_NE(instantiable, nullptr);
   ASSERT_TRUE(instantiable->IsBool());
   EXPECT_FALSE(instantiable->GetBool());
 }
 
 TEST(TextOpsCSharpDiagnostics, LoadedAndInstantiableReportsBothTrue) {
-  const godot_autopilot::util::JsonValue diag = script_load_diagnostics(true, true);
-  const godot_autopilot::util::JsonValue *ok = diag.Find("ok");
+  const game_develop_autopilot::util::JsonValue diag = script_load_diagnostics(true, true);
+  const game_develop_autopilot::util::JsonValue *ok = diag.Find("ok");
   ASSERT_NE(ok, nullptr);
   ASSERT_TRUE(ok->IsBool());
   EXPECT_TRUE(ok->GetBool());
-  const godot_autopilot::util::JsonValue *instantiable = diag.Find("instantiable");
+  const game_develop_autopilot::util::JsonValue *instantiable = diag.Find("instantiable");
   ASSERT_NE(instantiable, nullptr);
   ASSERT_TRUE(instantiable->IsBool());
   EXPECT_TRUE(instantiable->GetBool());
 }
 
 TEST(TextOpsCSharpDiagnostics, LoadFailureOmitsInstantiable) {
-  const godot_autopilot::util::JsonValue diag = script_load_diagnostics(false, false);
-  const godot_autopilot::util::JsonValue *ok = diag.Find("ok");
+  const game_develop_autopilot::util::JsonValue diag = script_load_diagnostics(false, false);
+  const game_develop_autopilot::util::JsonValue *ok = diag.Find("ok");
   ASSERT_NE(ok, nullptr);
   ASSERT_TRUE(ok->IsBool());
   EXPECT_FALSE(ok->GetBool());

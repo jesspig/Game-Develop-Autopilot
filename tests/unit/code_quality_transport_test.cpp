@@ -9,10 +9,10 @@
 
 namespace {
 
-using godot_autopilot::TraceRecorder;
+using game_develop_autopilot::TraceRecorder;
 
-godot_autopilot::util::JsonValue parse(const std::string &text) {
-  return godot_autopilot::util::JsonValue::Parse(text);
+game_develop_autopilot::util::JsonValue parse(const std::string &text) {
+  return game_develop_autopilot::util::JsonValue::Parse(text);
 }
 
 } // namespace

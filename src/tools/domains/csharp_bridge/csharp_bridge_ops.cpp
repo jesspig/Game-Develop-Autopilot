@@ -28,12 +28,12 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace csharp_bridge_ops {
 
 namespace {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -44,7 +44,7 @@ JV missing_bridge_error(const std::string &message) {
                                ? "csharp_script_not_compiled"
                                : "missing_csharp_runtime";
   err["code"] = JV(code);
-  err["structured_error"] = JV(godot_autopilot::util::JsonValue::object_tag);
+  err["structured_error"] = JV(game_develop_autopilot::util::JsonValue::object_tag);
   (*err.Find("structured_error"))["code"] = JV(code);
   (*err.Find("structured_error"))["reason"] = JV(probe.reason);
   err["next_action"] = JV(
@@ -766,7 +766,7 @@ std::string emit_list_filter_source(const std::string &kind,
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_csharp_get(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_get(const game_develop_autopilot::util::JsonValue &args) {
   const std::string tool = "csharp_get_property";
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "csharp_get_property called");
@@ -836,7 +836,7 @@ godot_autopilot::util::JsonValue handle_csharp_get(const godot_autopilot::util::
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_csharp_set(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_set(const game_develop_autopilot::util::JsonValue &args) {
   const std::string tool = "csharp_set_property";
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "csharp_set_property called");
@@ -913,7 +913,7 @@ godot_autopilot::util::JsonValue handle_csharp_set(const godot_autopilot::util::
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_csharp_call(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_call(const game_develop_autopilot::util::JsonValue &args) {
   const std::string tool = "csharp_call_method";
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "csharp_call_method called");
@@ -988,7 +988,7 @@ godot_autopilot::util::JsonValue handle_csharp_call(const godot_autopilot::util:
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_csharp_subscribe(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_subscribe(const game_develop_autopilot::util::JsonValue &args) {
   const std::string tool = "csharp_subscribe_event";
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "csharp_subscribe_event called");
@@ -1086,7 +1086,7 @@ godot_autopilot::util::JsonValue handle_csharp_subscribe(const godot_autopilot::
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_csharp_unsubscribe(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_unsubscribe(const game_develop_autopilot::util::JsonValue &args) {
   const std::string tool = "csharp_unsubscribe_event";
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "csharp_unsubscribe_event called");
@@ -1144,7 +1144,7 @@ godot_autopilot::util::JsonValue handle_csharp_unsubscribe(const godot_autopilot
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_csharp_list(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_list(const game_develop_autopilot::util::JsonValue &args) {
   const std::string tool = "csharp_list_members";
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "csharp_list_members called");
@@ -1225,7 +1225,7 @@ godot_autopilot::util::JsonValue handle_csharp_list(const godot_autopilot::util:
   return lr;
 }
 
-godot_autopilot::util::JsonValue handle_csharp_member(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_member(const game_develop_autopilot::util::JsonValue &args) {
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
     return util::error_json("missing required parameter: action");
@@ -1248,7 +1248,7 @@ godot_autopilot::util::JsonValue handle_csharp_member(const godot_autopilot::uti
                           "': expected get, set, call or list");
 }
 
-godot_autopilot::util::JsonValue handle_csharp_event(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_csharp_event(const game_develop_autopilot::util::JsonValue &args) {
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
     return util::error_json("missing required parameter: action");
@@ -1266,4 +1266,4 @@ godot_autopilot::util::JsonValue handle_csharp_event(const godot_autopilot::util
 }
 
 } // namespace csharp_bridge_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

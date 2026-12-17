@@ -18,7 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace debugger_ops {
 
 class OutputCaptureLogger : public godot::Logger {
@@ -142,17 +142,17 @@ std::string capture_new_output_text(size_t since_count);
 ::godot::Ref<OutputCaptureLogger> create_output_logger();
 ::godot::Ref<DebugCapturePlugin> create_debug_plugin();
 
-godot_autopilot::util::JsonValue handle_output_get_log(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_plugin_log_get(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_debugger_get_errors(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_debugger_get_output(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_debugger_get_scene_tree(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_debugger_get_session_info(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_debugger_stream(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_debugger_breakpoints(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_debugger_get_output(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_debugger_get_scene_tree(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_debugger_get_session_info(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_debugger_stream(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_debugger_breakpoints(const game_develop_autopilot::util::JsonValue &args);
 
 void register_classes();
 
 } // namespace debugger_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 #endif

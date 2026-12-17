@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace property_tools {
 
 namespace {
@@ -58,47 +58,47 @@ const std::vector<ParamSpec> kSignalDisconnectParams = {
     {"method", "string", "Method name of the connected callable (string, e.g. 'set_health')", true},
 };
 
-inline godot_autopilot::util::JsonValue set_properties_batch_args(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *properties = args.Find("properties");
+inline game_develop_autopilot::util::JsonValue set_properties_batch_args(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *properties = args.Find("properties");
   if (path != nullptr) out["path"] = *path;
   if (properties != nullptr) out["properties"] = *properties;
-  const godot_autopilot::util::JsonValue *atomic = args.Find("atomic");
-  out["atomic"] = atomic != nullptr ? *atomic : godot_autopilot::util::JsonValue(true);
+  const game_develop_autopilot::util::JsonValue *atomic = args.Find("atomic");
+  out["atomic"] = atomic != nullptr ? *atomic : game_develop_autopilot::util::JsonValue(true);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_set_properties_batch(
-    const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *properties = args.Find("properties");
-  const godot_autopilot::util::JsonValue *atomic = args.Find("atomic");
+inline game_develop_autopilot::util::JsonValue validate_set_properties_batch(
+    const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *properties = args.Find("properties");
+  const game_develop_autopilot::util::JsonValue *atomic = args.Find("atomic");
   if (path == nullptr || !path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
     return error;
   }
   if (properties == nullptr || !properties->IsObject()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: properties");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: properties");
     return error;
   }
   if (atomic != nullptr && !atomic->IsBool()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("invalid parameter: atomic must be a boolean");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("invalid parameter: atomic must be a boolean");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
 } // namespace
 
 inline ToolSpec make_set_node_transform_spec();
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(6);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("property_get")
@@ -174,6 +174,6 @@ inline ToolSpec make_set_node_transform_spec() {
 }
 
 } // namespace property_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

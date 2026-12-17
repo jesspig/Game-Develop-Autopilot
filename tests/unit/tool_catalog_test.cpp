@@ -11,8 +11,8 @@
 #include <thread>
 #include <vector>
 
-using godot_autopilot::ToolCatalog;
-using godot_autopilot::ToolInfo;
+using game_develop_autopilot::ToolCatalog;
+using game_develop_autopilot::ToolInfo;
 
 namespace {
 
@@ -22,8 +22,8 @@ ToolInfo make_tool(const std::string &name, const std::string &category) {
   info.description = "desc of " + name;
   info.category = category;
   info.tags = {"tag_a", "tag_b"};
-  info.input_schema = std::make_shared<const godot_autopilot::util::JsonValue>(
-      godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag));
+  info.input_schema = std::make_shared<const game_develop_autopilot::util::JsonValue>(
+      game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag));
   return info;
 }
 
@@ -111,45 +111,45 @@ TEST(ToolCatalogTest, ConcurrentAddIsSafe) {
   EXPECT_TRUE(catalog.get_tool("ct_7_24").has_value());
 }
 
-TEST(ToolCatalogTest, SurfaceEntryMatchesCatalogFixtureProjection) {
-  godot_autopilot::CommandQueue queue;
-  godot_autopilot::install_tool_handlers(queue, 9599);
-  const auto surface = godot_autopilot::acquire_tool_surface();
-  ASSERT_NE(surface, nullptr);
-  const auto info = surface->catalog->get_tool("search_tools");
-  ASSERT_TRUE(info.has_value());
-  const auto gcp = std::find_if(
-      surface->gcp_catalog->begin(), surface->gcp_catalog->end(),
-      [](const gda::control::CatalogEntry &entry) {
-        return entry.name == "search_tools";
-      });
-  ASSERT_NE(gcp, surface->gcp_catalog->end());
-  EXPECT_EQ(gcp->name, info->name);
-  EXPECT_EQ(gcp->description, info->description);
-  EXPECT_EQ(gcp->category, info->category);
-  EXPECT_EQ(gcp->tags, info->tags);
-  godot_autopilot::util::JsonValue serialized(
-      godot_autopilot::util::JsonValue::object_tag);
-  serialized["name"] = godot_autopilot::util::JsonValue(gcp->name);
-  serialized["description"] =
-      godot_autopilot::util::JsonValue(gcp->description);
-  serialized["category"] = godot_autopilot::util::JsonValue(gcp->category);
-  godot_autopilot::util::JsonValue tags(godot_autopilot::util::JsonValue::array_tag);
-  for (const auto &tag : gcp->tags) {
-    tags.PushBack(godot_autopilot::util::JsonValue(tag));
-  }
-  serialized["tags"] = std::move(tags);
-  godot_autopilot::util::JsonValue aliases(
-      godot_autopilot::util::JsonValue::array_tag);
-  for (const auto &alias : gcp->aliases) {
-    aliases.PushBack(godot_autopilot::util::JsonValue(alias));
-  }
-  serialized["aliases"] = std::move(aliases);
-  serialized["mutating"] =
-      godot_autopilot::util::JsonValue(gcp->mutating);
-  serialized["high_risk"] =
-      godot_autopilot::util::JsonValue(gcp->high_risk);
-  EXPECT_EQ(serialized.GetObject().size(), 7u);
-  godot_autopilot::dispatch::clear_handlers();
-  godot_autopilot::clear_active_registry();
+TEST(ToolCatalogTest, SurfaceEntryMatchesCatalogFixtureProjection) {
+  game_develop_autopilot::CommandQueue queue;
+  game_develop_autopilot::install_tool_handlers(queue, 9599);
+  const auto surface = game_develop_autopilot::acquire_tool_surface();
+  ASSERT_NE(surface, nullptr);
+  const auto info = surface->catalog->get_tool("search_tools");
+  ASSERT_TRUE(info.has_value());
+  const auto gcp = std::find_if(
+      surface->gcp_catalog->begin(), surface->gcp_catalog->end(),
+      [](const gda::control::CatalogEntry &entry) {
+        return entry.name == "search_tools";
+      });
+  ASSERT_NE(gcp, surface->gcp_catalog->end());
+  EXPECT_EQ(gcp->name, info->name);
+  EXPECT_EQ(gcp->description, info->description);
+  EXPECT_EQ(gcp->category, info->category);
+  EXPECT_EQ(gcp->tags, info->tags);
+  game_develop_autopilot::util::JsonValue serialized(
+      game_develop_autopilot::util::JsonValue::object_tag);
+  serialized["name"] = game_develop_autopilot::util::JsonValue(gcp->name);
+  serialized["description"] =
+      game_develop_autopilot::util::JsonValue(gcp->description);
+  serialized["category"] = game_develop_autopilot::util::JsonValue(gcp->category);
+  game_develop_autopilot::util::JsonValue tags(game_develop_autopilot::util::JsonValue::array_tag);
+  for (const auto &tag : gcp->tags) {
+    tags.PushBack(game_develop_autopilot::util::JsonValue(tag));
+  }
+  serialized["tags"] = std::move(tags);
+  game_develop_autopilot::util::JsonValue aliases(
+      game_develop_autopilot::util::JsonValue::array_tag);
+  for (const auto &alias : gcp->aliases) {
+    aliases.PushBack(game_develop_autopilot::util::JsonValue(alias));
+  }
+  serialized["aliases"] = std::move(aliases);
+  serialized["mutating"] =
+      game_develop_autopilot::util::JsonValue(gcp->mutating);
+  serialized["high_risk"] =
+      game_develop_autopilot::util::JsonValue(gcp->high_risk);
+  EXPECT_EQ(serialized.GetObject().size(), 7u);
+  game_develop_autopilot::dispatch::clear_handlers();
+  game_develop_autopilot::clear_active_registry();
 }

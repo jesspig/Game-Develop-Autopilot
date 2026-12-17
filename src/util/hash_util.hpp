@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 inline constexpr uint64_t kFnvOffsetBasis = 14695981039346656037ULL;
@@ -45,6 +45,6 @@ inline std::string fnv1a64_hex(const std::string &bytes) {
 
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

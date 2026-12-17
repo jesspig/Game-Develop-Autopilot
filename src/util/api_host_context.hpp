@@ -8,7 +8,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 inline bool godot_api_available() {
@@ -52,6 +52,6 @@ inline bool api_host_process_alive(int pid) {
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

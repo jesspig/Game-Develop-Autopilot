@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 namespace {
@@ -941,4 +941,4 @@ JsonValue::Object::iterator JsonValue::begin() { return GetObject().begin(); }
 JsonValue::Object::iterator JsonValue::end() { return GetObject().end(); }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

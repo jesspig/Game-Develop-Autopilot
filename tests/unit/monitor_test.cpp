@@ -5,15 +5,15 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::LogEntry;
-using godot_autopilot::LogLevel;
-using godot_autopilot::LogSystem;
-using godot_autopilot::TraceEvent;
-using godot_autopilot::TraceKind;
-using godot_autopilot::TraceRecorder;
+using game_develop_autopilot::LogEntry;
+using game_develop_autopilot::LogLevel;
+using game_develop_autopilot::LogSystem;
+using game_develop_autopilot::TraceEvent;
+using game_develop_autopilot::TraceKind;
+using game_develop_autopilot::TraceRecorder;
 
 TEST(MonitorTest, TraceKindNameCoversAllKinds) {
-    using godot_autopilot::trace_kind_name;
+    using game_develop_autopilot::trace_kind_name;
     EXPECT_STREQ(trace_kind_name(TraceKind::ToolCall), "tool_call");
     EXPECT_STREQ(trace_kind_name(TraceKind::ProtocolRequest), "protocol_request");
     EXPECT_STREQ(trace_kind_name(TraceKind::ProtocolResponse), "protocol_response");
@@ -33,8 +33,8 @@ TEST(MonitorTest, TraceKindNameCoversAllKinds) {
 }
 
 TEST(MonitorTest, RequestRegistryPutGetTakeAndClear) {
-    using godot_autopilot::monitor::registry;
-    using godot_autopilot::monitor::RequestRecord;
+    using game_develop_autopilot::monitor::registry;
+    using game_develop_autopilot::monitor::RequestRecord;
     registry().clear();
     EXPECT_EQ(registry().size(), 0u);
 
@@ -64,9 +64,9 @@ TEST(MonitorTest, RequestRegistryPutGetTakeAndClear) {
 }
 
 TEST(MonitorTest, SameClientIdOnDistinctInternalKeysStayIndependent) {
-    using godot_autopilot::monitor::begin_request;
-    using godot_autopilot::monitor::registry;
-    using godot_autopilot::monitor::RequestRecord;
+    using game_develop_autopilot::monitor::begin_request;
+    using game_develop_autopilot::monitor::registry;
+    using game_develop_autopilot::monitor::RequestRecord;
     registry().clear();
 
     const RequestRecord first = begin_request("i:1", "tools/call", "", "", "7");
@@ -85,8 +85,8 @@ TEST(MonitorTest, SameClientIdOnDistinctInternalKeysStayIndependent) {
 }
 
 TEST(MonitorTest, RequestRegistryExpireBoundaries) {
-    using godot_autopilot::monitor::registry;
-    using godot_autopilot::monitor::RequestRecord;
+    using game_develop_autopilot::monitor::registry;
+    using game_develop_autopilot::monitor::RequestRecord;
     registry().clear();
 
     RequestRecord record;
@@ -114,7 +114,7 @@ TEST(MonitorTest, RequestRegistryExpireBoundaries) {
 }
 
 TEST(MonitorTest, EmitAssignsStrictlyIncreasingSeqAndIsQueryable) {
-    using godot_autopilot::monitor::emit;
+    using game_develop_autopilot::monitor::emit;
     TraceRecorder::instance().clear_for_test();
 
     const uint64_t first = emit(TraceEvent{});
@@ -135,7 +135,7 @@ TEST(MonitorTest, EmitAssignsStrictlyIncreasingSeqAndIsQueryable) {
 }
 
 TEST(MonitorTest, ToolCallRecordsFailedStateAndWritesTraceableLog) {
-    using godot_autopilot::monitor::tool_call;
+    using game_develop_autopilot::monitor::tool_call;
     TraceRecorder::instance().clear_for_test();
 
     const std::string trace_marker = "MONITOR_TOOLCALL_TRACE_93f1";
@@ -168,10 +168,10 @@ TEST(MonitorTest, ToolCallRecordsFailedStateAndWritesTraceableLog) {
 }
 
 TEST(MonitorTest, BeginEndRequestLinksProtocolEventsByTraceparent) {
-    using godot_autopilot::monitor::begin_request;
-    using godot_autopilot::monitor::end_request;
-    using godot_autopilot::monitor::registry;
-    using godot_autopilot::monitor::RequestRecord;
+    using game_develop_autopilot::monitor::begin_request;
+    using game_develop_autopilot::monitor::end_request;
+    using game_develop_autopilot::monitor::registry;
+    using game_develop_autopilot::monitor::RequestRecord;
     TraceRecorder::instance().clear_for_test();
     registry().clear();
 
@@ -214,10 +214,10 @@ TEST(MonitorTest, BeginEndRequestLinksProtocolEventsByTraceparent) {
 }
 
 TEST(MonitorTest, RequestStackAndScopeRestore) {
-    using godot_autopilot::monitor::current_request_id;
-    using godot_autopilot::monitor::pop_request;
-    using godot_autopilot::monitor::push_request;
-    using godot_autopilot::monitor::RequestScope;
+    using game_develop_autopilot::monitor::current_request_id;
+    using game_develop_autopilot::monitor::pop_request;
+    using game_develop_autopilot::monitor::push_request;
+    using game_develop_autopilot::monitor::RequestScope;
 
     while (!current_request_id().empty()) {
         pop_request();
@@ -252,7 +252,7 @@ TEST(MonitorTest, RequestStackAndScopeRestore) {
 }
 
 TEST(MonitorTest, BuildAttrsAndJsonEscapeHandleQuotes) {
-    using godot_autopilot::monitor::build_attrs;
+    using game_develop_autopilot::monitor::build_attrs;
 
     const std::string attrs = build_attrs({{"a", "b\"c"}});
     EXPECT_NE(attrs.find("\"a\""), std::string::npos);
@@ -262,7 +262,7 @@ TEST(MonitorTest, BuildAttrsAndJsonEscapeHandleQuotes) {
 }
 
 TEST(MonitorTest, SanitizeFieldTruncatesAndStripsTokens) {
-    using godot_autopilot::monitor::sanitize_field;
+    using game_develop_autopilot::monitor::sanitize_field;
 
     const std::string long_text(5000, 'x');
     const std::string truncated = sanitize_field(long_text);

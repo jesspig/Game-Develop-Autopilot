@@ -3,7 +3,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_registry {
 
 namespace {
@@ -99,4 +99,4 @@ void erase_oid(int64_t object_id) {
 }
 
 } // namespace resource_registry
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

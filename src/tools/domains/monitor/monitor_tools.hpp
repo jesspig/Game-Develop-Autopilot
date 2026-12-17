@@ -9,7 +9,7 @@
 
 #include "tools/domains/monitor/monitor_ops.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor_tools {
 
 namespace {
@@ -26,8 +26,8 @@ const std::vector<ParamSpec> kGameMonitorParams = {
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("game_monitor")
@@ -51,6 +51,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace monitor_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

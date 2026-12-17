@@ -6,7 +6,7 @@
 #include <optional>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class ReadyDecision {
   SendNow,
@@ -77,6 +77,6 @@ inline SessionSelectionResult select_game_session(
   return {SessionSelection::NoneReady, -1};
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

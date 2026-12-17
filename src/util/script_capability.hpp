@@ -18,7 +18,7 @@
 
 #include "util/error_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace script_capability {
 
 enum class Code {
@@ -168,19 +168,19 @@ inline Result inspect(const std::string &res_path, bool fresh_load) {
   return inspect_loaded(res);
 }
 
-inline godot_autopilot::util::JsonValue detail_json(const Result &result,
+inline game_develop_autopilot::util::JsonValue detail_json(const Result &result,
                                   const std::string &path) {
-  godot_autopilot::util::JsonValue detail(godot_autopilot::util::JsonValue::object_tag);
-  detail["code"] = godot_autopilot::util::JsonValue(code_name(result.code));
-  detail["path"] = godot_autopilot::util::JsonValue(path);
-  detail["resource_class"] = godot_autopilot::util::JsonValue(result.resource_class);
-  detail["base_class"] = godot_autopilot::util::JsonValue(result.base_class);
-  detail["runtime_mountable"] = godot_autopilot::util::JsonValue(result.runtime_mountable);
-  detail["editor_runnable"] = godot_autopilot::util::JsonValue(result.editor_runnable);
+  game_develop_autopilot::util::JsonValue detail(game_develop_autopilot::util::JsonValue::object_tag);
+  detail["code"] = game_develop_autopilot::util::JsonValue(code_name(result.code));
+  detail["path"] = game_develop_autopilot::util::JsonValue(path);
+  detail["resource_class"] = game_develop_autopilot::util::JsonValue(result.resource_class);
+  detail["base_class"] = game_develop_autopilot::util::JsonValue(result.base_class);
+  detail["runtime_mountable"] = game_develop_autopilot::util::JsonValue(result.runtime_mountable);
+  detail["editor_runnable"] = game_develop_autopilot::util::JsonValue(result.editor_runnable);
   return detail;
 }
 
 } // namespace script_capability
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

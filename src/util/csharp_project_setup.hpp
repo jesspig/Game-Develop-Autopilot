@@ -11,7 +11,7 @@
 
 #include "util/error_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace csharp_setup {
 
 inline std::string engine_version_short() {
@@ -88,40 +88,40 @@ inline std::string project_template(const std::string &target_framework_value) {
   return out;
 }
 
-inline godot_autopilot::util::JsonValue missing_project_error(const std::string &dotnet_version) {
+inline game_develop_autopilot::util::JsonValue missing_project_error(const std::string &dotnet_version) {
   const std::string assembly = assembly_name();
   const std::string tfm = target_framework(dotnet_version);
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
   const std::string project_file = "res://" + project_file_name();
-  error["error"] = godot_autopilot::util::JsonValue(
+  error["error"] = game_develop_autopilot::util::JsonValue(
       "the current project is not a C# project; no res:// root .csproj/.sln was found");
-  error["hint"] = godot_autopilot::util::JsonValue(
+  error["hint"] = game_develop_autopilot::util::JsonValue(
       "use write_file to create " + project_file +
       ", and set [dotnet] project/assembly_name in project.godot to \"" +
       assembly + "\"; then retry dotnet_environment and run create_csharp_script"
       " and build_csharp_assembly.");
-  godot_autopilot::util::JsonValue template_info(godot_autopilot::util::JsonValue::object_tag);
-  template_info["path"] = godot_autopilot::util::JsonValue(project_file);
+  game_develop_autopilot::util::JsonValue template_info(game_develop_autopilot::util::JsonValue::object_tag);
+  template_info["path"] = game_develop_autopilot::util::JsonValue(project_file);
   template_info["content"] =
-      godot_autopilot::util::JsonValue(project_template(tfm.empty() ? "net8.0" : tfm));
+      game_develop_autopilot::util::JsonValue(project_template(tfm.empty() ? "net8.0" : tfm));
   template_info["target_framework"] =
-      godot_autopilot::util::JsonValue(tfm.empty() ? "net8.0" : tfm);
-  template_info["assembly_name"] = godot_autopilot::util::JsonValue(assembly);
+      game_develop_autopilot::util::JsonValue(tfm.empty() ? "net8.0" : tfm);
+  template_info["assembly_name"] = game_develop_autopilot::util::JsonValue(assembly);
   error["template"] = std::move(template_info);
   return error;
 }
 
-inline godot_autopilot::util::JsonValue missing_project_short_error() {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue(
+inline game_develop_autopilot::util::JsonValue missing_project_short_error() {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+  error["error"] = game_develop_autopilot::util::JsonValue(
       "the current project is not a C# project; no res:// root .csproj/.sln was found");
-  error["hint"] = godot_autopilot::util::JsonValue(
+  error["hint"] = game_develop_autopilot::util::JsonValue(
       "run dotnet_environment first: it returns a csproj template ready to write based on the installed .NET SDK "
       "(path/content/target_framework/assembly_name).");
   return error;
 }
 
 } // namespace csharp_setup
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

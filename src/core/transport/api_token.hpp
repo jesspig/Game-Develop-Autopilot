@@ -6,7 +6,7 @@
 #include <functional>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace api_token {
 
 constexpr size_t kTokenBytes = 32;
@@ -22,6 +22,6 @@ bool constant_time_equals(const std::string &expected,
                           const std::string &provided);
 
 } // namespace api_token
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

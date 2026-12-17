@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace meta_detail {
 
 inline bool call_depth_exceeds(int64_t current_depth, int64_t max_depth) {
@@ -11,6 +11,6 @@ inline bool call_depth_exceeds(int64_t current_depth, int64_t max_depth) {
 }
 
 } // namespace meta_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

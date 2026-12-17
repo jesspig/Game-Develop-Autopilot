@@ -3,19 +3,19 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace csharp_bridge_ops {
 
-godot_autopilot::util::JsonValue handle_csharp_get(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_set(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_call(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_subscribe(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_unsubscribe(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_list(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_member(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_csharp_event(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_get(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_set(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_call(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_subscribe(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_unsubscribe(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_list(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_member(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_csharp_event(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace csharp_bridge_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

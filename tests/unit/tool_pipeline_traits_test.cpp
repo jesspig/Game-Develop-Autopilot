@@ -11,20 +11,20 @@
 
 namespace {
 
-godot_autopilot::ToolSpec make_plain_spec() {
-  godot_autopilot::ToolSpec spec;
+game_develop_autopilot::ToolSpec make_plain_spec() {
+  game_develop_autopilot::ToolSpec spec;
   spec.name = "dummy_no_flags";
   spec.description = "passthrough probe";
   spec.category = "Test";
-  spec.side_effect = godot_autopilot::SideEffect::None;
-  spec.flags = godot_autopilot::tool_flags::kNone;
-  spec.handler = [](const godot_autopilot::util::JsonValue &) {
-    return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  spec.side_effect = game_develop_autopilot::SideEffect::None;
+  spec.flags = game_develop_autopilot::tool_flags::kNone;
+  spec.handler = [](const game_develop_autopilot::util::JsonValue &) {
+    return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   };
   return spec;
 }
 
-void expect_native_image(const godot_autopilot::util::JsonValue &image,
+void expect_native_image(const game_develop_autopilot::util::JsonValue &image,
                          const std::string &data) {
   ASSERT_TRUE(image.IsObject());
   ASSERT_NE(image.Find("type"), nullptr);
@@ -38,73 +38,73 @@ void expect_native_image(const godot_autopilot::util::JsonValue &image,
 } // namespace
 
 TEST(ToolLifecycleBuilderTest, DerivesFlagsAndRiskFromSideEffect) {
-  const auto read = godot_autopilot::ToolSpec::builder()
+  const auto read = game_develop_autopilot::ToolSpec::builder()
                         .name("read_probe")
                         .desc("read only")
                         .category("Test")
-                        .side_effect(godot_autopilot::SideEffect::None)
-                        .flags(godot_autopilot::tool_flags::kMeta)
+                        .side_effect(game_develop_autopilot::SideEffect::None)
+                        .flags(game_develop_autopilot::tool_flags::kMeta)
                         .build();
-  EXPECT_EQ(read.flags, godot_autopilot::tool_flags::kMeta);
-  EXPECT_EQ(read.risk, godot_autopilot::ToolRisk::kNone);
+  EXPECT_EQ(read.flags, game_develop_autopilot::tool_flags::kMeta);
+  EXPECT_EQ(read.risk, game_develop_autopilot::ToolRisk::kNone);
 
-  const auto write = godot_autopilot::ToolSpec::builder()
+  const auto write = game_develop_autopilot::ToolSpec::builder()
                          .name("write_probe")
                          .desc("scene write")
                          .category("Test")
-                         .side_effect(godot_autopilot::SideEffect::WritesScene)
-                         .flags(godot_autopilot::tool_flags::kSceneTarget)
+                         .side_effect(game_develop_autopilot::SideEffect::WritesScene)
+                         .flags(game_develop_autopilot::tool_flags::kSceneTarget)
                          .build();
-  EXPECT_NE(write.flags & godot_autopilot::tool_flags::kMutating, 0u);
-  EXPECT_NE(write.flags & godot_autopilot::tool_flags::kUndoable, 0u);
-  EXPECT_NE(write.flags & godot_autopilot::tool_flags::kSceneTarget, 0u);
-  EXPECT_EQ(write.risk, godot_autopilot::ToolRisk::kLow);
+  EXPECT_NE(write.flags & game_develop_autopilot::tool_flags::kMutating, 0u);
+  EXPECT_NE(write.flags & game_develop_autopilot::tool_flags::kUndoable, 0u);
+  EXPECT_NE(write.flags & game_develop_autopilot::tool_flags::kSceneTarget, 0u);
+  EXPECT_EQ(write.risk, game_develop_autopilot::ToolRisk::kLow);
 
-  const auto danger = godot_autopilot::ToolSpec::builder()
+  const auto danger = game_develop_autopilot::ToolSpec::builder()
                           .name("danger_probe")
                           .desc("code execution")
                           .category("Test")
-                          .side_effect(godot_autopilot::SideEffect::CodeExecute)
-                          .flags(godot_autopilot::tool_flags::kMeta |
-                                 godot_autopilot::tool_flags::kLongBlocking)
-                          .risk(godot_autopilot::ToolRisk::kHigh)
+                          .side_effect(game_develop_autopilot::SideEffect::CodeExecute)
+                          .flags(game_develop_autopilot::tool_flags::kMeta |
+                                 game_develop_autopilot::tool_flags::kLongBlocking)
+                          .risk(game_develop_autopilot::ToolRisk::kHigh)
                           .build();
-  EXPECT_NE(danger.flags & godot_autopilot::tool_flags::kMutating, 0u);
-  EXPECT_NE(danger.flags & godot_autopilot::tool_flags::kMeta, 0u);
-  EXPECT_NE(danger.flags & godot_autopilot::tool_flags::kLongBlocking, 0u);
-  EXPECT_EQ(danger.risk, godot_autopilot::ToolRisk::kHigh);
+  EXPECT_NE(danger.flags & game_develop_autopilot::tool_flags::kMutating, 0u);
+  EXPECT_NE(danger.flags & game_develop_autopilot::tool_flags::kMeta, 0u);
+  EXPECT_NE(danger.flags & game_develop_autopilot::tool_flags::kLongBlocking, 0u);
+  EXPECT_EQ(danger.risk, game_develop_autopilot::ToolRisk::kHigh);
 }
 
 TEST(ToolLifecycleBuilderTest, RejectsDerivedFlagsAndMismatchedRisk) {
-  EXPECT_THROW(godot_autopilot::ToolSpec::builder()
+  EXPECT_THROW(game_develop_autopilot::ToolSpec::builder()
                    .name("bad")
                    .desc("bad")
                    .category("Test")
-                   .side_effect(godot_autopilot::SideEffect::None)
-                   .flags(godot_autopilot::tool_flags::kMutating)
+                   .side_effect(game_develop_autopilot::SideEffect::None)
+                   .flags(game_develop_autopilot::tool_flags::kMutating)
                    .build(),
                std::invalid_argument);
-  EXPECT_THROW(godot_autopilot::ToolSpec::builder()
+  EXPECT_THROW(game_develop_autopilot::ToolSpec::builder()
                    .name("bad_risk")
                    .desc("bad")
                    .category("Test")
-                   .side_effect(godot_autopilot::SideEffect::None)
-                   .risk(godot_autopilot::ToolRisk::kHigh)
+                   .side_effect(game_develop_autopilot::SideEffect::None)
+                   .risk(game_develop_autopilot::ToolRisk::kHigh)
                    .build(),
                std::invalid_argument);
 }
 
 TEST(ToolLifecycleVersionTest, ConstantsAreCentralized) {
-  EXPECT_STREQ(godot_autopilot::tool_lifecycle::kDeprecatedSince, "");
-  EXPECT_STREQ(godot_autopilot::tool_lifecycle::kRemovalVersion, "");
+  EXPECT_STREQ(game_develop_autopilot::tool_lifecycle::kDeprecatedSince, "");
+  EXPECT_STREQ(game_develop_autopilot::tool_lifecycle::kRemovalVersion, "");
 }
 
 TEST(ToolPipelineTraitsTest, AttachImageDataTopLevel) {
-  godot_autopilot::util::JsonValue result =
-      godot_autopilot::util::JsonValue::Parse(
+  game_develop_autopilot::util::JsonValue result =
+      game_develop_autopilot::util::JsonValue::Parse(
           R"({"data":"QUJD","format":"png","width":640,"height":480})");
-  std::vector<godot_autopilot::util::JsonValue> content;
-  ASSERT_TRUE(godot_autopilot::util::try_attach_image_data(result, content));
+  std::vector<game_develop_autopilot::util::JsonValue> content;
+  ASSERT_TRUE(game_develop_autopilot::util::try_attach_image_data(result, content));
   ASSERT_EQ(content.size(), 1u);
   expect_native_image(content[0], "QUJD");
   EXPECT_EQ(result["data"].GetString(), "<attached-as-image-content>");
@@ -113,12 +113,12 @@ TEST(ToolPipelineTraitsTest, AttachImageDataTopLevel) {
 }
 
 TEST(ToolPipelineTraitsTest, RejectNonPngFormat) {
-  godot_autopilot::util::JsonValue result =
-      godot_autopilot::util::JsonValue::Parse(R"({"data":"QUJD","format":"jpg"})");
-  std::vector<godot_autopilot::util::JsonValue> content;
+  game_develop_autopilot::util::JsonValue result =
+      game_develop_autopilot::util::JsonValue::Parse(R"({"data":"QUJD","format":"jpg"})");
+  std::vector<game_develop_autopilot::util::JsonValue> content;
   std::string reason;
   EXPECT_FALSE(
-      godot_autopilot::util::try_attach_image_data(result, content, &reason));
+      game_develop_autopilot::util::try_attach_image_data(result, content, &reason));
   EXPECT_TRUE(content.empty());
   EXPECT_EQ(result["data"].GetString(), "QUJD");
   EXPECT_FALSE(result.Contains("image_attached"));
@@ -126,25 +126,25 @@ TEST(ToolPipelineTraitsTest, RejectNonPngFormat) {
 }
 
 TEST(ToolPipelineTraitsTest, RejectMissingData) {
-  godot_autopilot::util::JsonValue result =
-      godot_autopilot::util::JsonValue::Parse(
+  game_develop_autopilot::util::JsonValue result =
+      game_develop_autopilot::util::JsonValue::Parse(
           R"({"result":{"width":100,"height":50}})");
-  std::vector<godot_autopilot::util::JsonValue> content;
-  EXPECT_FALSE(godot_autopilot::util::try_attach_image_data(result, content));
+  std::vector<game_develop_autopilot::util::JsonValue> content;
+  EXPECT_FALSE(game_develop_autopilot::util::try_attach_image_data(result, content));
   EXPECT_TRUE(content.empty());
   EXPECT_FALSE(result["result"].Contains("image_attached"));
 }
 
 TEST(ToolPipelineTraitsTest, RunPostWithoutFlagsPassesThrough) {
-  godot_autopilot::ToolSpec spec = make_plain_spec();
-  godot_autopilot::util::JsonValue args =
-      godot_autopilot::util::JsonValue::Parse(R"({"observe":true})");
-  godot_autopilot::util::JsonValue result =
-      godot_autopilot::util::JsonValue::Parse(
+  game_develop_autopilot::ToolSpec spec = make_plain_spec();
+  game_develop_autopilot::util::JsonValue args =
+      game_develop_autopilot::util::JsonValue::Parse(R"({"observe":true})");
+  game_develop_autopilot::util::JsonValue result =
+      game_develop_autopilot::util::JsonValue::Parse(
           R"({"result":{"ok":true,"width":100}})");
   const std::string before = result.Dump();
-  godot_autopilot::util::JsonValue out =
-      godot_autopilot::pipeline::run_post(spec, args, std::move(result));
+  game_develop_autopilot::util::JsonValue out =
+      game_develop_autopilot::pipeline::run_post(spec, args, std::move(result));
   EXPECT_EQ(out.Dump(), before);
   EXPECT_FALSE(out["result"].Contains("observe_error"));
   EXPECT_FALSE(out["result"].Contains("scene_path"));

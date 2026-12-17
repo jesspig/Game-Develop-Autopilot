@@ -5,13 +5,13 @@
 
 #include <string>
 
-using godot_autopilot::dispatch::exec_timeout_result;
-using godot_autopilot::gdscript_wrap::deadline_check_line;
-using godot_autopilot::gdscript_wrap::deadline_declaration;
-using godot_autopilot::gdscript_wrap::inject_deadline_checks;
-using godot_autopilot::gdscript_wrap::insert_entry_check;
-using godot_autopilot::gdscript_wrap::is_timeout_sentinel_text;
-using godot_autopilot::gdscript_wrap::timeout_sentinel_declaration;
+using game_develop_autopilot::dispatch::exec_timeout_result;
+using game_develop_autopilot::gdscript_wrap::deadline_check_line;
+using game_develop_autopilot::gdscript_wrap::deadline_declaration;
+using game_develop_autopilot::gdscript_wrap::inject_deadline_checks;
+using game_develop_autopilot::gdscript_wrap::insert_entry_check;
+using game_develop_autopilot::gdscript_wrap::is_timeout_sentinel_text;
+using game_develop_autopilot::gdscript_wrap::timeout_sentinel_declaration;
 
 namespace {
 
@@ -28,7 +28,7 @@ TEST(ExecBudgetTest, TimeoutSentinelTextMatchesDeclaredConstant) {
 }
 
 TEST(ExecBudgetTest, ExecTimeoutResultCarriesStructuredContract) {
-  const godot_autopilot::util::JsonValue result = exec_timeout_result(300, 351);
+  const game_develop_autopilot::util::JsonValue result = exec_timeout_result(300, 351);
   ASSERT_TRUE(result.Find("error") != nullptr);
   EXPECT_EQ(result["error"].GetString(),
             "execution timed out after 300 ms");
@@ -53,7 +53,7 @@ TEST(ExecBudgetTest, DeadlineDeclarationUsesScriptConstant) {
 }
 
 TEST(ExecBudgetTest, SingleLineWhileLoopGetsDeadlineCondition) {
-  const godot_autopilot::gdscript_wrap::DeadlineTransform transform =
+  const game_develop_autopilot::gdscript_wrap::DeadlineTransform transform =
       inject_deadline_checks("while true: pass");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source, "while (true) and "));
@@ -62,7 +62,7 @@ TEST(ExecBudgetTest, SingleLineWhileLoopGetsDeadlineCondition) {
 }
 
 TEST(ExecBudgetTest, BlockWhileLoopGetsDeadlineCheckpoint) {
-  const godot_autopilot::gdscript_wrap::DeadlineTransform transform =
+  const game_develop_autopilot::gdscript_wrap::DeadlineTransform transform =
       inject_deadline_checks("while true:\n\tpass\n");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source, "if Time.get_ticks_msec() > __gda_deadline_ms: return __GDA_TIMEOUT__"));
@@ -70,7 +70,7 @@ TEST(ExecBudgetTest, BlockWhileLoopGetsDeadlineCheckpoint) {
 }
 
 TEST(ExecBudgetTest, ForLoopBodyGetsDeadlineCheckpoint) {
-  const godot_autopilot::gdscript_wrap::DeadlineTransform transform =
+  const game_develop_autopilot::gdscript_wrap::DeadlineTransform transform =
       inject_deadline_checks("for i in range(3):\n\tprint(i)\n");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source, "if Time.get_ticks_msec() > __gda_deadline_ms: return __GDA_TIMEOUT__"));
@@ -78,7 +78,7 @@ TEST(ExecBudgetTest, ForLoopBodyGetsDeadlineCheckpoint) {
 }
 
 TEST(ExecBudgetTest, SingleLineForLoopGetsDeadlineCheckpoint) {
-  const godot_autopilot::gdscript_wrap::DeadlineTransform transform =
+  const game_develop_autopilot::gdscript_wrap::DeadlineTransform transform =
       inject_deadline_checks("for i in range(100000000): pass");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source, "for i in range(100000000):\n"));
@@ -87,7 +87,7 @@ TEST(ExecBudgetTest, SingleLineForLoopGetsDeadlineCheckpoint) {
 }
 
 TEST(ExecBudgetTest, SingleLineForLoopInTypedFunctionUsesBreak) {
-  const godot_autopilot::gdscript_wrap::DeadlineTransform transform =
+  const game_develop_autopilot::gdscript_wrap::DeadlineTransform transform =
       inject_deadline_checks("func _run() -> void:\n\tfor i in range(100000000): pass\n");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source, "\tfor i in range(100000000):\n"));
@@ -113,7 +113,7 @@ TEST(ExecBudgetTest, EntryCheckIsSkippedWhenEntryFunctionAbsent) {
 }
 
 TEST(ExecBudgetTest, TypedFunctionUsesBreakCheckpointInsteadOfReturn) {
-  const godot_autopilot::gdscript_wrap::DeadlineTransform transform =
+  const game_develop_autopilot::gdscript_wrap::DeadlineTransform transform =
       inject_deadline_checks("func _run() -> void:\n\twhile true:\n\t\tpass\n");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source,

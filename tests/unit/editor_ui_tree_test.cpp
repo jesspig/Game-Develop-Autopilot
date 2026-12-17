@@ -6,10 +6,10 @@
 
 namespace {
 
-using godot_autopilot::editor_ui_ops::clamp_scene_tree_max_items;
-using godot_autopilot::editor_ui_ops::lower_ascii;
-using godot_autopilot::editor_ui_ops::scene_tree_relative_path;
-using godot_autopilot::editor_ui_ops::scene_tree_row_matches;
+using game_develop_autopilot::editor_ui_ops::clamp_scene_tree_max_items;
+using game_develop_autopilot::editor_ui_ops::lower_ascii;
+using game_develop_autopilot::editor_ui_ops::scene_tree_relative_path;
+using game_develop_autopilot::editor_ui_ops::scene_tree_row_matches;
 
 } // namespace
 

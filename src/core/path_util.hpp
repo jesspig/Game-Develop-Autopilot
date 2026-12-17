@@ -16,7 +16,7 @@
 #include <string>
 #include <system_error>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 inline std::filesystem::path to_fs_path(const std::string &value) {
   return std::filesystem::u8path(value);
@@ -173,6 +173,6 @@ inline bool write_file_atomically(const std::string &path,
   std::filesystem::remove(fs_temp, cleanup_ec);
   return false;
 }
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

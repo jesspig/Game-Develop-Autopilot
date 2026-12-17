@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct IpcEndpointEntry {
   std::string kind{"unix"};
@@ -48,6 +48,6 @@ private:
   static std::string project_dir_for_path(const std::string &project_path);
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

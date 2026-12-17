@@ -26,7 +26,7 @@
 
 namespace {
 
-godot_autopilot::util::JsonValue load_json(const std::filesystem::path &path) {
+game_develop_autopilot::util::JsonValue load_json(const std::filesystem::path &path) {
   std::ifstream input(path, std::ios::binary);
   if (!input) {
     throw std::runtime_error("failed to open " + path.generic_string());
@@ -34,7 +34,7 @@ godot_autopilot::util::JsonValue load_json(const std::filesystem::path &path) {
   const std::string text((std::istreambuf_iterator<char>(input)),
                          std::istreambuf_iterator<char>());
   try {
-    return godot_autopilot::util::JsonValue::Parse(text);
+    return game_develop_autopilot::util::JsonValue::Parse(text);
   } catch (const std::exception &ex) {
     throw std::runtime_error("failed to parse " + path.generic_string() +
                              ": " + ex.what());
@@ -72,49 +72,49 @@ std::filesystem::path require_data_file(const std::string &relative) {
   return *found;
 }
 
-const godot_autopilot::util::JsonValue *require_member(const godot_autopilot::util::JsonValue &object,
+const game_develop_autopilot::util::JsonValue *require_member(const game_develop_autopilot::util::JsonValue &object,
                                      const char *key,
                                      const std::string &context) {
-  const godot_autopilot::util::JsonValue *value = object.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = object.Find(key);
   if (value == nullptr) {
     throw std::runtime_error(context + " is missing member: " + key);
   }
   return value;
 }
 
-std::string require_string(const godot_autopilot::util::JsonValue &object, const char *key,
+std::string require_string(const game_develop_autopilot::util::JsonValue &object, const char *key,
                            const std::string &context) {
-  const godot_autopilot::util::JsonValue *value = require_member(object, key, context);
+  const game_develop_autopilot::util::JsonValue *value = require_member(object, key, context);
   if (!value->IsString()) {
     throw std::runtime_error(context + " member is not a string: " + key);
   }
   return value->GetString();
 }
 
-std::optional<std::string> row_status(const godot_autopilot::util::JsonValue &row) {
-  const godot_autopilot::util::JsonValue *status = row.Find("status");
+std::optional<std::string> row_status(const game_develop_autopilot::util::JsonValue &row) {
+  const game_develop_autopilot::util::JsonValue *status = row.Find("status");
   if (status == nullptr || !status->IsString()) {
     return std::nullopt;
   }
   return status->GetString();
 }
 
-bool is_alias_row(const godot_autopilot::util::JsonValue &row) {
+bool is_alias_row(const game_develop_autopilot::util::JsonValue &row) {
   const std::optional<std::string> status = row_status(row);
   if (status.has_value() && *status == "alias") {
     return true;
   }
-  const godot_autopilot::util::JsonValue *flag = row.Find("alias");
+  const game_develop_autopilot::util::JsonValue *flag = row.Find("alias");
   return flag != nullptr && flag->IsBool() && flag->GetBool();
 }
 
 std::optional<std::string>
-resolve_declared_target(const godot_autopilot::ToolRegistry &registry,
+resolve_declared_target(const game_develop_autopilot::ToolRegistry &registry,
                         const std::string &declared) {
   if (registry.find_any(declared) != nullptr) {
     return declared;
   }
-  const std::optional<godot_autopilot::ToolAlias> alias =
+  const std::optional<game_develop_autopilot::ToolAlias> alias =
       registry.resolve_alias(declared);
   if (alias.has_value()) {
     return alias->canonical;
@@ -123,56 +123,56 @@ resolve_declared_target(const godot_autopilot::ToolRegistry &registry,
 }
 
 struct AliasCoverageTest : ::testing::Test {
-  godot_autopilot::CommandQueue queue;
-  godot_autopilot::ToolCatalog catalog;
-  godot_autopilot::Bm25Index index;
+  game_develop_autopilot::CommandQueue queue;
+  game_develop_autopilot::ToolCatalog catalog;
+  game_develop_autopilot::Bm25Index index;
 
   void SetUp() override {
-    const auto registry = godot_autopilot::install_tool_handlers(queue, 9541);
-    godot_autopilot::refresh_derived(registry, catalog, index);
+    const auto registry = game_develop_autopilot::install_tool_handlers(queue, 9541);
+    game_develop_autopilot::refresh_derived(registry, catalog, index);
     queue.drain();
   }
 
   void TearDown() override {
-    godot_autopilot::dispatch::clear_handlers();
-    godot_autopilot::clear_active_registry();
+    game_develop_autopilot::dispatch::clear_handlers();
+    game_develop_autopilot::clear_active_registry();
   }
 };
 
 TEST_F(AliasCoverageTest, CapabilityMatrixAliasRowsResolveWithoutConflicts) {
   const std::filesystem::path matrix_path =
       require_data_file("tests/data/capability_matrix.json");
-  const godot_autopilot::util::JsonValue matrix = load_json(matrix_path);
-  const godot_autopilot::util::JsonValue *rows =
+  const game_develop_autopilot::util::JsonValue matrix = load_json(matrix_path);
+  const game_develop_autopilot::util::JsonValue *rows =
       require_member(matrix, "rows", matrix_path.generic_string());
   if (!rows->IsArray()) {
     throw std::runtime_error(matrix_path.generic_string() +
                              " member is not an array: rows");
   }
 
-  std::vector<const godot_autopilot::util::JsonValue *> all_rows;
+  std::vector<const game_develop_autopilot::util::JsonValue *> all_rows;
   all_rows.reserve(rows->GetArray().size());
-  for (const godot_autopilot::util::JsonValue &row : rows->GetArray()) {
+  for (const game_develop_autopilot::util::JsonValue &row : rows->GetArray()) {
     all_rows.push_back(&row);
   }
-  if (const godot_autopilot::util::JsonValue *meta_rows = matrix.Find("meta_rows");
+  if (const game_develop_autopilot::util::JsonValue *meta_rows = matrix.Find("meta_rows");
       meta_rows != nullptr) {
     if (!meta_rows->IsArray()) {
       throw std::runtime_error(matrix_path.generic_string() +
                                " member is not an array: meta_rows");
     }
-    for (const godot_autopilot::util::JsonValue &row : meta_rows->GetArray()) {
+    for (const game_develop_autopilot::util::JsonValue &row : meta_rows->GetArray()) {
       all_rows.push_back(&row);
     }
   }
 
-  const std::shared_ptr<const godot_autopilot::ToolRegistry> registry =
-      godot_autopilot::get_active_registry();
+  const std::shared_ptr<const game_develop_autopilot::ToolRegistry> registry =
+      game_develop_autopilot::get_active_registry();
   ASSERT_NE(registry.get(), nullptr);
 
   std::size_t alias_rows = 0;
   std::unordered_set<std::string> seen_aliases;
-  for (const godot_autopilot::util::JsonValue *row : all_rows) {
+  for (const game_develop_autopilot::util::JsonValue *row : all_rows) {
     if (!row->IsObject()) {
       ADD_FAILURE() << "capability matrix row is not an object";
       continue;
@@ -193,7 +193,7 @@ TEST_F(AliasCoverageTest, CapabilityMatrixAliasRowsResolveWithoutConflicts) {
     EXPECT_EQ(registry->find_any(old_tool).get(), nullptr)
         << "alias name shadows a real tool: " << old_tool;
 
-    const std::optional<godot_autopilot::ToolAlias> alias =
+    const std::optional<game_develop_autopilot::ToolAlias> alias =
         registry->resolve_alias(old_tool);
     EXPECT_TRUE(alias.has_value())
         << "capability matrix alias is not registered: " << old_tool;
@@ -205,13 +205,13 @@ TEST_F(AliasCoverageTest, CapabilityMatrixAliasRowsResolveWithoutConflicts) {
     EXPECT_NE(alias->canonical, old_tool)
         << "registered alias resolves to its own name: " << old_tool;
 
-    const std::shared_ptr<godot_autopilot::ToolBase> canonical_tool =
+    const std::shared_ptr<game_develop_autopilot::ToolBase> canonical_tool =
         registry->find_any(alias->canonical);
     EXPECT_NE(canonical_tool.get(), nullptr)
         << "registered alias canonical tool is missing: " << old_tool
         << " -> " << alias->canonical;
 
-    const std::optional<godot_autopilot::ToolInfo> catalog_entry =
+    const std::optional<game_develop_autopilot::ToolInfo> catalog_entry =
         catalog.get_tool(old_tool);
     EXPECT_TRUE(catalog_entry.has_value())
         << "catalog does not resolve alias: " << old_tool;

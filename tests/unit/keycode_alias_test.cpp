@@ -6,15 +6,15 @@
 #include <cstdint>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace input_map_ops {
 
 int64_t resolve_key_name_code(const std::string &name);
 
 } // namespace input_map_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
-using godot_autopilot::input_map_ops::resolve_key_name_code;
+using game_develop_autopilot::input_map_ops::resolve_key_name_code;
 
 namespace {
 

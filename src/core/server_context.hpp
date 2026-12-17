@@ -22,7 +22,7 @@ class InvocationSink;
 } // namespace control
 } // namespace gda
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 
 class ServerContext {
@@ -68,6 +68,6 @@ private:
   static std::string legacy_transport_env_refusal();
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

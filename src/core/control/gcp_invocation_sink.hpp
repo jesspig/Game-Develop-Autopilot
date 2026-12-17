@@ -11,7 +11,7 @@
 #include "core/transport/ipc_transport.hpp"
 #include "core/transport/ipc_waiters.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class GcpInvocationSink final : public gda::control::InvocationSink {
 public:
@@ -38,10 +38,10 @@ public:
       return result;
     }
     std::map<std::string, std::string> declared_types =
-        godot_autopilot::control::gcp_declared_param_types(runtime_.get(),
+        game_develop_autopilot::control::gcp_declared_param_types(runtime_.get(),
                                                            request.tool);
-    const godot_autopilot::control::GcpArgumentBuildResult assembled =
-        godot_autopilot::control::build_gcp_tool_arguments(request.params,
+    const game_develop_autopilot::control::GcpArgumentBuildResult assembled =
+        game_develop_autopilot::control::build_gcp_tool_arguments(request.params,
                                                            declared_types);
     if (!assembled.ok) {
       result.status = gda::gcp::Status::error;
@@ -114,13 +114,13 @@ public:
               payload["error"] = JsonValue("unexpected C++ exception");
               payload["code"] = JsonValue("internal_error");
             }
-            const godot_autopilot::util::ToolOutcome outcome =
-                godot_autopilot::util::ToolOutcome::from_json(payload);
+            const game_develop_autopilot::util::ToolOutcome outcome =
+                game_develop_autopilot::util::ToolOutcome::from_json(payload);
             gda::control::InvocationResult final;
             if (!outcome.ok) {
               final.status = gda::gcp::Status::error;
               const gda::gcp::ErrorCode mapped = gda::gcp::error_from_numeric(
-                  godot_autopilot::util::to_gcp(outcome.code));
+                  game_develop_autopilot::util::to_gcp(outcome.code));
               final.error = mapped == gda::gcp::ErrorCode::none
                                 ? gda::gcp::ErrorCode::result_unknown
                                 : mapped;
@@ -167,4 +167,4 @@ private:
   std::string instance_id_;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

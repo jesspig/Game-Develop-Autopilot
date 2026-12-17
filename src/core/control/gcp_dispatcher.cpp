@@ -17,8 +17,8 @@ namespace gda {
 namespace control {
 namespace {
 
-using godot_autopilot::util::DuplicateKeyPolicy;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::DuplicateKeyPolicy;
+using game_develop_autopilot::util::JsonValue;
 
 const char *const kParamResult = "result";
 

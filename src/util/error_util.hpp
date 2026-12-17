@@ -7,28 +7,28 @@
 #include <string>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
-godot_autopilot::util::JsonValue error_json(const std::string &msg);
+game_develop_autopilot::util::JsonValue error_json(const std::string &msg);
 
-godot_autopilot::util::JsonValue engine_error_json(int64_t engine_error_code,
+game_develop_autopilot::util::JsonValue engine_error_json(int64_t engine_error_code,
                                                   const std::string &operation);
 
-godot_autopilot::util::JsonValue ok_result(godot_autopilot::util::JsonValue value);
+game_develop_autopilot::util::JsonValue ok_result(game_develop_autopilot::util::JsonValue value);
 
-const godot_autopilot::util::JsonValue *find_result_or_data(const godot_autopilot::util::JsonValue &body);
+const game_develop_autopilot::util::JsonValue *find_result_or_data(const game_develop_autopilot::util::JsonValue &body);
 
-godot_autopilot::util::JsonValue *find_result_or_data(godot_autopilot::util::JsonValue &body);
+game_develop_autopilot::util::JsonValue *find_result_or_data(game_develop_autopilot::util::JsonValue &body);
 
 std::string to_std(const godot::String &s);
 
-godot_autopilot::util::JsonValue error_detail(const std::string &fact,
+game_develop_autopilot::util::JsonValue error_detail(const std::string &fact,
                             const std::string &position,
                             const std::string &expected,
                             const std::string &action);
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

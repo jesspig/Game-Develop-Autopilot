@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace debug_tools {
 
 namespace {
@@ -46,64 +46,64 @@ const std::vector<std::string> kGetDebugInfoActions = {
 const std::vector<std::string> kSetDebugVisualsActions = {
     "collision", "navigation", "performance"};
 
-inline godot_autopilot::util::JsonValue debug_monitors_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *catalog = args.Find("catalog");
+inline game_develop_autopilot::util::JsonValue debug_monitors_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *catalog = args.Find("catalog");
   if (catalog != nullptr && catalog->IsBool() && catalog->GetBool()) {
-    out["action"] = godot_autopilot::util::JsonValue("catalog");
+    out["action"] = game_develop_autopilot::util::JsonValue("catalog");
     return out;
   }
-  const godot_autopilot::util::JsonValue *ids = args.Find("ids");
+  const game_develop_autopilot::util::JsonValue *ids = args.Find("ids");
   if (ids != nullptr) {
-    out["action"] = godot_autopilot::util::JsonValue("monitors");
+    out["action"] = game_develop_autopilot::util::JsonValue("monitors");
     out["ids"] = *ids;
     return out;
   }
-  const godot_autopilot::util::JsonValue *include_custom = args.Find("include_custom");
+  const game_develop_autopilot::util::JsonValue *include_custom = args.Find("include_custom");
   if (include_custom != nullptr && include_custom->IsBool() &&
       include_custom->GetBool()) {
-    out["action"] = godot_autopilot::util::JsonValue("custom");
+    out["action"] = game_develop_autopilot::util::JsonValue("custom");
     return out;
   }
-  out["action"] = godot_autopilot::util::JsonValue("monitors");
+  out["action"] = game_develop_autopilot::util::JsonValue("monitors");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue project_monitor_value(const godot_autopilot::util::JsonValue &result) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
+inline game_develop_autopilot::util::JsonValue project_monitor_value(const game_develop_autopilot::util::JsonValue &result) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
   if (inner != nullptr && inner->IsArray() && inner->Size() > 0) {
-    const godot_autopilot::util::JsonValue *value = (*inner)[0].Find("value");
+    const game_develop_autopilot::util::JsonValue *value = (*inner)[0].Find("value");
     if (value != nullptr) {
       out["result"] = *value;
     }
   }
   if (!out.Contains("result")) {
-    out["error"] = godot_autopilot::util::JsonValue("monitor value not available");
+    out["error"] = game_develop_autopilot::util::JsonValue("monitor value not available");
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue project_custom_monitor_names(
-    const godot_autopilot::util::JsonValue &result) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *names =
+inline game_develop_autopilot::util::JsonValue project_custom_monitor_names(
+    const game_develop_autopilot::util::JsonValue &result) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *names =
       inner != nullptr && inner->IsObject() ? inner->Find("custom_names")
                                             : nullptr;
   if (names != nullptr) {
     out["result"] = *names;
   } else {
-    out["error"] = godot_autopilot::util::JsonValue("custom monitor names not available");
+    out["error"] = game_develop_autopilot::util::JsonValue("custom monitor names not available");
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue visual_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue visual_args(const game_develop_autopilot::util::JsonValue &args,
                                   const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
-  const godot_autopilot::util::JsonValue *enabled = args.Find("enabled");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
+  const game_develop_autopilot::util::JsonValue *enabled = args.Find("enabled");
   if (enabled != nullptr) {
     out["enabled"] = *enabled;
   }
@@ -112,8 +112,8 @@ inline godot_autopilot::util::JsonValue visual_args(const godot_autopilot::util:
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(6);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("print_debug_log")
@@ -164,19 +164,19 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "set_debug_collision_visual", "set_debug_visuals",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return visual_args(args, "collision");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_debug_navigation_visual", "set_debug_visuals",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return visual_args(args, "navigation");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_debug_performance_visual", "set_debug_visuals",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return visual_args(args, "performance");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -204,11 +204,11 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
               debug_monitors_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debug_monitor", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &args) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("monitors");
-                godot_autopilot::util::JsonValue ids(godot_autopilot::util::JsonValue::array_tag);
-                const godot_autopilot::util::JsonValue *monitor = args.Find("monitor");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("monitors");
+                game_develop_autopilot::util::JsonValue ids(game_develop_autopilot::util::JsonValue::array_tag);
+                const game_develop_autopilot::util::JsonValue *monitor = args.Find("monitor");
                 if (monitor != nullptr) {
                   ids.PushBack(*monitor);
                 }
@@ -216,77 +216,77 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                 return out;
               },
               project_monitor_value, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *monitor = args.Find("monitor");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *monitor = args.Find("monitor");
                 if (monitor == nullptr || !monitor->IsNumber()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-                  error["error"] = godot_autopilot::util::JsonValue(
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+                  error["error"] = game_develop_autopilot::util::JsonValue(
                       "missing required parameter: monitor (integer 0-58)");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
           ToolAlias{
               "get_debug_monitor_catalog", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("catalog");
+              [](const game_develop_autopilot::util::JsonValue &) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("catalog");
                 return out;
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debug_object_count", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("object");
+              [](const game_develop_autopilot::util::JsonValue &) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("object");
                 return out;
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debug_memory_usage", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("memory");
+              [](const game_develop_autopilot::util::JsonValue &) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("memory");
                 return out;
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debug_node_count", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("node");
+              [](const game_develop_autopilot::util::JsonValue &) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("node");
                 return out;
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debug_custom_monitor_names", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("custom");
+              [](const game_develop_autopilot::util::JsonValue &) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("custom");
                 return out;
               },
               project_custom_monitor_names, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debug_custom_monitor", "get_debug_info",
-              [](const godot_autopilot::util::JsonValue &args) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                out["action"] = godot_autopilot::util::JsonValue("custom");
-                const godot_autopilot::util::JsonValue *id = args.Find("id");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                out["action"] = game_develop_autopilot::util::JsonValue("custom");
+                const game_develop_autopilot::util::JsonValue *id = args.Find("id");
                 if (id != nullptr) {
                   out["id"] = *id;
                 }
                 return out;
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *id = args.Find("id");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *id = args.Find("id");
                 if (id == nullptr || !id->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: id");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: id");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
       })));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -306,6 +306,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace debug_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -14,7 +14,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace input_tools {
 
 namespace {
@@ -90,27 +90,27 @@ inline ToolSpec input_action_spec(ToolSpec spec,
   return spec;
 }
 
-inline godot_autopilot::util::JsonValue input_args_with_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue input_args_with_action(const game_develop_autopilot::util::JsonValue &args,
                                              const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_action_target_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue input_action_target_args(const game_develop_autopilot::util::JsonValue &args,
                                                const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *target = args.Find("action");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *target = args.Find("action");
   if (target != nullptr) {
     out["name"] = *target;
   }
-  const godot_autopilot::util::JsonValue *strength = args.Find("strength");
+  const game_develop_autopilot::util::JsonValue *strength = args.Find("strength");
   if (strength != nullptr) {
     out["strength"] = *strength;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
@@ -119,7 +119,7 @@ inline ToolAlias input_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return input_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -129,8 +129,8 @@ inline ToolAlias input_alias(const char *name, const char *canonical,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(6);
   v.push_back(make_spec_tool(with_aliases(
       input_action_spec(
@@ -150,14 +150,14 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
            "{\"action\":\"action_just_pressed\",\"name\":\"ui_accept\"}"}),
       {
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return input_action_target_args(args, "action_pressed");
             };
             return alias;
           }(input_alias("is_input_action_pressed", "get_input_state",
                         "action_pressed")),
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return input_action_target_args(args, "action_just_pressed");
             };
             return alias;
@@ -182,13 +182,13 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
            "{\"action\":\"release\",\"name\":\"ui_accept\"}"}),
       {
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return input_action_target_args(args, "press");
             };
             return alias;
           }(input_alias("press_input_action", "input_action", "press")),
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return input_action_target_args(args, "release");
             };
             return alias;
@@ -290,6 +290,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace input_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

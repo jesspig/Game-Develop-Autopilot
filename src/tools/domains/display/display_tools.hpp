@@ -11,7 +11,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace display_tools {
 
 namespace {
@@ -79,15 +79,15 @@ const std::vector<std::string> kDisplayMouseActions = {"mode", "warp"};
 const std::vector<std::string> kDisplayTtsActions = {
     "speak", "stop", "pause", "resume", "is_speaking"};
 
-inline godot_autopilot::util::JsonValue action_args(const godot_autopilot::util::JsonValue &args, const char *action,
+inline game_develop_autopilot::util::JsonValue action_args(const game_develop_autopilot::util::JsonValue &args, const char *action,
                                   std::initializer_list<const char *> keys) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   if (!args.IsObject()) {
     return out;
   }
   for (const char *key : keys) {
-    const godot_autopilot::util::JsonValue *value = args.Find(key);
+    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
     if (value != nullptr) {
       out[key] = *value;
     }
@@ -95,21 +95,21 @@ inline godot_autopilot::util::JsonValue action_args(const godot_autopilot::util:
   return out;
 }
 
-inline const godot_autopilot::util::JsonValue *screen_entry(const godot_autopilot::util::JsonValue &result,
-                                          const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *screens =
+inline const game_develop_autopilot::util::JsonValue *screen_entry(const game_develop_autopilot::util::JsonValue &result,
+                                          const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *screens =
       inner != nullptr && inner->IsObject() ? inner->Find("screens") : nullptr;
   if (screens == nullptr || !screens->IsArray()) {
     return nullptr;
   }
   int64_t requested = 0;
-  const godot_autopilot::util::JsonValue *screen = args.Find("screen");
+  const game_develop_autopilot::util::JsonValue *screen = args.Find("screen");
   if (screen != nullptr && screen->IsInt()) {
     requested = screen->GetInt();
   }
   for (const auto &entry : screens->GetArray()) {
-    const godot_autopilot::util::JsonValue *index = entry.Find("index");
+    const game_develop_autopilot::util::JsonValue *index = entry.Find("index");
     if (index != nullptr && index->IsInt() && index->GetInt() == requested) {
       return &entry;
     }
@@ -117,30 +117,30 @@ inline const godot_autopilot::util::JsonValue *screen_entry(const godot_autopilo
   return nullptr;
 }
 
-inline godot_autopilot::util::JsonValue project_screen_count(const godot_autopilot::util::JsonValue &result) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *count =
+inline game_develop_autopilot::util::JsonValue project_screen_count(const game_develop_autopilot::util::JsonValue &result) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *count =
       inner != nullptr && inner->IsObject() ? inner->Find("count") : nullptr;
   if (count != nullptr) {
     out["result"] = *count;
   } else {
-    out["error"] = godot_autopilot::util::JsonValue("screen count not available");
+    out["error"] = game_develop_autopilot::util::JsonValue("screen count not available");
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue project_screen_field(const godot_autopilot::util::JsonValue &result,
-                                           const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue project_screen_field(const game_develop_autopilot::util::JsonValue &result,
+                                           const game_develop_autopilot::util::JsonValue &args,
                                            const char *field) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *entry = screen_entry(result, args);
-  const godot_autopilot::util::JsonValue *value =
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *entry = screen_entry(result, args);
+  const game_develop_autopilot::util::JsonValue *value =
       entry != nullptr ? entry->Find(field) : nullptr;
   if (value != nullptr) {
     out["result"] = *value;
   } else {
-    out["error"] = godot_autopilot::util::JsonValue(
+    out["error"] = game_develop_autopilot::util::JsonValue(
         "screen index out of range: pass 0 to count-1 as reported by "
         "get_display_info action=screens");
   }
@@ -149,8 +149,8 @@ inline godot_autopilot::util::JsonValue project_screen_field(const godot_autopil
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(8);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("get_display_info")
@@ -171,67 +171,67 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "get_display_screen_count", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "screens", {});
               },
               project_screen_count, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_display_screen_dpi", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "screens", {"screen"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion, {},
-              [](const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
                 return project_screen_field(result, args, "dpi");
               }},
           ToolAlias{
               "get_display_screen_position", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "screens", {"screen"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion, {},
-              [](const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
                 return project_screen_field(result, args, "position");
               }},
           ToolAlias{
               "get_display_screen_refresh_rate", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "screens", {"screen"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion, {},
-              [](const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
                 return project_screen_field(result, args, "refresh_rate");
               }},
           ToolAlias{
               "get_display_screen_size", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "screens", {"screen"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion, {},
-              [](const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
                 return project_screen_field(result, args, "size");
               }},
           ToolAlias{
               "get_display_clipboard", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "clipboard", {});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_display_mouse_position", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "mouse", {});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_display_tts_voices", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "voices", {});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_display_window_rect", "get_display_info",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "window", {"window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -295,51 +295,51 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "create_display_window", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "create", {"mode", "rect"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "move_display_window_to_foreground", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "foreground", {"window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "request_display_window_attention", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "attention", {"window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_display_window_flag", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "flag",
                                    {"flag", "enabled", "window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_display_window_mode", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "mode", {"mode", "window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_display_window_position", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "position", {"x", "y", "window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_display_window_size", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "size",
                                    {"width", "height", "window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_display_window_title", "display_window",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "title", {"title", "window_id"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -363,13 +363,13 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "set_display_mouse_mode", "display_mouse",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "mode", {"mode"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "warp_display_mouse", "display_mouse",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "warp", {"x", "y"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -394,14 +394,14 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "speak_display_tts", "display_tts",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "speak",
                                    {"text", "voice", "volume", "pitch", "rate"});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "stop_display_tts", "display_tts",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return action_args(args, "stop", {});
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -423,6 +423,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace display_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

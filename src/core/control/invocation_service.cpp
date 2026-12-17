@@ -43,7 +43,7 @@ std::int64_t SystemClock::now_ms() const {
 }
 
 bool ExportGuardProbe::exporting() const {
-  return godot_autopilot::ExportGuard::is_exporting();
+  return game_develop_autopilot::ExportGuard::is_exporting();
 }
 
 CatalogRiskProbe::CatalogRiskProbe(const CatalogService *catalog)

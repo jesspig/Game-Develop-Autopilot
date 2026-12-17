@@ -24,14 +24,14 @@
 #undef GetObject
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime_ops {
 
-using godot_autopilot::util::error_json;
+using game_develop_autopilot::util::error_json;
 
 namespace {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 int64_t extract_timeout(const JV &args) {
   int64_t timeout = GDA_DEFAULT_TIMEOUT_MS;
@@ -228,13 +228,13 @@ bool is_valid_game_locale(const std::string &locale) {
 
 } // namespace
 
-void append_runtime_degradation_hint(godot_autopilot::util::JsonValue &result) {
+void append_runtime_degradation_hint(game_develop_autopilot::util::JsonValue &result) {
   if (!result.IsObject() || !result.Contains("error"))
     return;
-  result["hint"] = godot_autopilot::util::JsonValue(RUNTIME_DEGRADATION_HINT);
+  result["hint"] = game_develop_autopilot::util::JsonValue(RUNTIME_DEGRADATION_HINT);
 }
 
-godot_autopilot::util::JsonValue handle_game_status(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_status(const game_develop_autopilot::util::JsonValue &args) {
   if (!args.IsObject())
     return error_json("get_game_status parameters must be an object");
   for (const auto &entry : args.GetObject()) {
@@ -257,7 +257,7 @@ godot_autopilot::util::JsonValue handle_game_status(const godot_autopilot::util:
                          wait_ready, session_id);
 }
 
-godot_autopilot::util::JsonValue handle_game_eval(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_eval(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "execute_game_script called");
   if (!args.IsObject())
@@ -337,7 +337,7 @@ godot_autopilot::util::JsonValue handle_game_eval(const godot_autopilot::util::J
                          wait_ready, session_id);
 }
 
-godot_autopilot::util::JsonValue handle_game_input(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_input(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "queue_game_input called");
   if (!args.IsObject())
@@ -416,7 +416,7 @@ godot_autopilot::util::JsonValue handle_game_input(const godot_autopilot::util::
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_input_wait(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_input_wait(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "wait_game_input called");
   static constexpr const char *allowed[] = {"action", "state", "inject",
@@ -455,7 +455,7 @@ godot_autopilot::util::JsonValue handle_game_input_wait(const godot_autopilot::u
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_input_status(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_input_status(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_input_status called");
   if (!args.IsObject())
@@ -489,7 +489,7 @@ godot_autopilot::util::JsonValue handle_game_input_status(const godot_autopilot:
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_sequence_game_inputs(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_sequence_game_inputs(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "sequence_game_inputs called");
   static constexpr const char *allowed[] = {"inputs", "timeout_ms",
@@ -570,7 +570,7 @@ godot_autopilot::util::JsonValue handle_sequence_game_inputs(const godot_autopil
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_ui_elements(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_ui_elements(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_ui_elements called");
   static constexpr const char *allowed[] = {
@@ -618,7 +618,7 @@ godot_autopilot::util::JsonValue handle_game_ui_elements(const godot_autopilot::
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_click_game_ui_element(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_click_game_ui_element(const game_develop_autopilot::util::JsonValue &args) {
   if (!args.IsObject())
     return error_json("click_game_ui_element parameters must be an object");
   static constexpr const char *allowed[] = {"path", "text", "text_index", "button_index",
@@ -717,7 +717,7 @@ godot_autopilot::util::JsonValue handle_click_game_ui_element(const godot_autopi
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_capture(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_capture(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "capture_game_viewport called");
   if (!args.IsObject())
@@ -781,7 +781,7 @@ godot_autopilot::util::JsonValue handle_game_capture(const godot_autopilot::util
       scale && (!scale->IsInt() || scale->GetInt() < 1 || scale->GetInt() > 8))
     return error_json("scale must be an integer between 1 and 8");
   capture_ops::CaptureSaveOptions save_options;
-  godot_autopilot::util::JsonValue save_error;
+  game_develop_autopilot::util::JsonValue save_error;
   if (!capture_ops::read_capture_save_options(args, &save_options,
                                               &save_error))
     return save_error;
@@ -809,7 +809,7 @@ godot_autopilot::util::JsonValue handle_game_capture(const godot_autopilot::util
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_reload_scripts(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_reload_scripts(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "reload_game_scripts called");
   static constexpr const char *allowed[] = {"paths", "session_id"};
@@ -869,7 +869,7 @@ godot_autopilot::util::JsonValue handle_game_reload_scripts(const godot_autopilo
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_job_start(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_job_start(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "start_game_job called");
   if (!args.IsObject())
@@ -978,7 +978,7 @@ godot_autopilot::util::JsonValue handle_game_job_start(const godot_autopilot::ut
   return util::ok_result(std::move(job));
 }
 
-godot_autopilot::util::JsonValue handle_game_job_get(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_job_get(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_job called");
   if (!args.IsObject())
@@ -1090,7 +1090,7 @@ godot_autopilot::util::JsonValue handle_game_job_get(const godot_autopilot::util
                         wait_ms > 0 ? wait_ms : 1);
 }
 
-godot_autopilot::util::JsonValue wait_game_job(int64_t job_id, int64_t timeout_ms) {
+game_develop_autopilot::util::JsonValue wait_game_job(int64_t job_id, int64_t timeout_ms) {
   if (on_editor_main_thread()) {
     return util::error_json(
         "get_game_job cannot wait for the game response on the editor main "
@@ -1158,7 +1158,7 @@ double sample_json_number(const JV &value) {
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_game_sample_property(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_sample_property(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "sample_game_property called");
   if (!args.IsObject())
@@ -1221,7 +1221,7 @@ godot_autopilot::util::JsonValue handle_game_sample_property(const godot_autopil
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_collect_evidence(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_collect_evidence(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "collect_game_evidence called");
   if (!args.IsObject())
@@ -1281,7 +1281,7 @@ godot_autopilot::util::JsonValue handle_game_collect_evidence(const godot_autopi
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_game_validate_ui_layout(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_validate_ui_layout(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "validate_game_ui_layout called");
   if (!args.IsObject())
@@ -1351,7 +1351,7 @@ godot_autopilot::util::JsonValue handle_game_validate_ui_layout(const godot_auto
   return result;
 }
 
-godot_autopilot::util::JsonValue handle_get_game_locale(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_game_locale(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_locale called");
   if (!args.IsObject())
@@ -1369,7 +1369,7 @@ godot_autopilot::util::JsonValue handle_get_game_locale(const godot_autopilot::u
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_set_game_locale(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_game_locale(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_game_locale called");
   if (!args.IsObject())
@@ -1399,7 +1399,7 @@ godot_autopilot::util::JsonValue handle_set_game_locale(const godot_autopilot::u
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_translation_list(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_translation_list(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_translation_list called");
   if (!args.IsObject())
@@ -1420,7 +1420,7 @@ godot_autopilot::util::JsonValue handle_get_translation_list(const godot_autopil
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_translate_text(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_translate_text(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "translate_text called");
   if (!args.IsObject())
@@ -1481,20 +1481,20 @@ void bundle_rename_action(JV &forwarded, const JV &args, const char *from,
   }
 }
 
-godot_autopilot::util::JsonValue bundle_action_missing(const std::string &choices) {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue bundle_action_missing(const std::string &choices) {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
   error["error"] =
-      godot_autopilot::util::JsonValue("missing required parameter: action (" + choices + ")");
+      game_develop_autopilot::util::JsonValue("missing required parameter: action (" + choices + ")");
   return error;
 }
 
-godot_autopilot::util::JsonValue bundle_action_invalid(const std::string &choices) {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue("invalid action: expected " + choices);
+game_develop_autopilot::util::JsonValue bundle_action_invalid(const std::string &choices) {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+  error["error"] = game_develop_autopilot::util::JsonValue("invalid action: expected " + choices);
   return error;
 }
 
-godot_autopilot::util::JsonValue game_session_result(const JV &forwarded) {
+game_develop_autopilot::util::JsonValue game_session_result(const JV &forwarded) {
   if (!forwarded.IsObject() || !forwarded.GetObject().empty()) {
     return error_json("session action accepts no parameters");
   }
@@ -1530,7 +1530,7 @@ godot_autopilot::util::JsonValue game_session_result(const JV &forwarded) {
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_game_state_bundle(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_state_bundle(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_state called");
   const std::string action = bundle_action_text(args);
@@ -1554,7 +1554,7 @@ godot_autopilot::util::JsonValue handle_game_state_bundle(const godot_autopilot:
   return bundle_action_invalid("status|session|input|job");
 }
 
-godot_autopilot::util::JsonValue handle_game_ui_bundle(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_ui_bundle(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_ui called");
   const std::string action = bundle_action_text(args);
@@ -1568,7 +1568,7 @@ godot_autopilot::util::JsonValue handle_game_ui_bundle(const godot_autopilot::ut
   return bundle_action_invalid("elements");
 }
 
-godot_autopilot::util::JsonValue handle_game_evidence_bundle(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_evidence_bundle(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_evidence called");
   const std::string action = bundle_action_text(args);
@@ -1588,7 +1588,7 @@ godot_autopilot::util::JsonValue handle_game_evidence_bundle(const godot_autopil
   return bundle_action_invalid("sample|collect|validate");
 }
 
-godot_autopilot::util::JsonValue handle_game_localization_bundle(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_localization_bundle(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_game_localization called");
   const std::string action = bundle_action_text(args);
@@ -1608,7 +1608,7 @@ godot_autopilot::util::JsonValue handle_game_localization_bundle(const godot_aut
   return bundle_action_invalid("locale|list|translate");
 }
 
-godot_autopilot::util::JsonValue handle_game_script_bundle(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_script_bundle(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "game_script called");
   const std::string action = bundle_action_text(args);
@@ -1629,7 +1629,7 @@ godot_autopilot::util::JsonValue handle_game_script_bundle(const godot_autopilot
   return bundle_action_invalid("execute|start_job");
 }
 
-godot_autopilot::util::JsonValue handle_game_input_bundle(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_game_input_bundle(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "game_input called");
   const std::string action = bundle_action_text(args);
@@ -1651,4 +1651,4 @@ godot_autopilot::util::JsonValue handle_game_input_bundle(const godot_autopilot:
 }
 
 } // namespace runtime_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

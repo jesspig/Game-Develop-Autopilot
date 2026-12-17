@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_safety {
 
 enum class PackRecoveryAction {
@@ -35,6 +35,6 @@ inline ReplaceConfirmFailure check_replace_confirm(bool confirm) {
 }
 
 } // namespace scene_safety
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

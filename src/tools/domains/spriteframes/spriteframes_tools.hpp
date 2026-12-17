@@ -10,7 +10,7 @@
 #include <vector>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace spriteframes_tools {
 
 namespace {
@@ -30,10 +30,10 @@ const std::vector<ParamSpec> kUpdateSpriteframesParams = {
 const std::vector<std::string> kUpdateSpriteframesActions = {
     "create", "add_animation", "add_frame"};
 
-inline godot_autopilot::util::JsonValue spriteframes_action_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue spriteframes_action_args(const game_develop_autopilot::util::JsonValue &args,
                                                const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   if (!args.IsObject()) {
     return out;
   }
@@ -47,8 +47,8 @@ inline godot_autopilot::util::JsonValue spriteframes_action_args(const godot_aut
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("update_spriteframes")
@@ -69,19 +69,19 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "create_spriteframes", "update_spriteframes",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return spriteframes_action_args(args, "create");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "add_spriteframes_animation", "update_spriteframes",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return spriteframes_action_args(args, "add_animation");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "add_spriteframes_frame", "update_spriteframes",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return spriteframes_action_args(args, "add_frame");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -90,6 +90,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace spriteframes_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class LegacyStore {
 public:
@@ -16,10 +16,10 @@ public:
 
   static bool select_config_value(const std::string &primary_json,
                                   const std::string &legacy_json,
-                                  const char *key, godot_autopilot::util::JsonValue &out,
+                                  const char *key, game_develop_autopilot::util::JsonValue &out,
                                   bool &from_legacy, std::string &error);
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

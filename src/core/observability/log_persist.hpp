@@ -10,7 +10,7 @@
 
 #include "core/observability/log_system.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct TraceImagePayload {
   std::string relative_path;
@@ -104,6 +104,6 @@ private:
   std::atomic<uint64_t> reported_dropped_traces_{0};
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

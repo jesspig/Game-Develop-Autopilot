@@ -3,15 +3,15 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tileset_ops {
 
-godot_autopilot::util::JsonValue handle_add_atlas_source(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_add_physics_layer(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_tile_collision(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_update_tileset(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_add_atlas_source(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_add_physics_layer(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_tile_collision(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_update_tileset(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace tileset_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -263,8 +263,8 @@ bool JobService::fail(const TaskKey &key, gcp::ErrorCode code,
 }
 
 bool JobService::bind_execution(
-    const TaskKey &key, godot_autopilot::CommandQueue &queue,
-    const std::shared_ptr<godot_autopilot::CommandQueue::Execution> &execution) {
+    const TaskKey &key, game_develop_autopilot::CommandQueue &queue,
+    const std::shared_ptr<game_develop_autopilot::CommandQueue::Execution> &execution) {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   auto *record = mutable_find(key);
   if (!record || !execution || record->state != gcp::TaskState::pending ||

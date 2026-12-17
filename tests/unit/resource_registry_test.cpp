@@ -9,10 +9,10 @@
 
 namespace {
 
-using godot_autopilot::resource_registry::is_object_id_key;
-using godot_autopilot::resource_registry::name_key_points_to;
-using godot_autopilot::resource_registry::oid_key;
-using godot_autopilot::resource_registry::stale_name_keys;
+using game_develop_autopilot::resource_registry::is_object_id_key;
+using game_develop_autopilot::resource_registry::name_key_points_to;
+using game_develop_autopilot::resource_registry::oid_key;
+using game_develop_autopilot::resource_registry::stale_name_keys;
 
 } // namespace
 

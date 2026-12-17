@@ -468,7 +468,7 @@ function renderHeader(entries: EmbeddedSkill[], delimiter: string): string {
     "#include <string>",
     "#include <vector>",
     "",
-    "namespace godot_autopilot::skill_gen::embedded {",
+    "namespace game_develop_autopilot::skill_gen::embedded {",
     "",
     "struct EmbeddedFile {",
     "  const char *path; // 相对路径：SKILL.md 或 references/、scripts/ 下的文件",
@@ -496,7 +496,7 @@ function renderHeader(entries: EmbeddedSkill[], delimiter: string): string {
     "  return skills;",
     "}",
     "",
-    "} // namespace godot_autopilot::skill_gen::embedded",
+    "} // namespace game_develop_autopilot::skill_gen::embedded",
   );
   return lines.join("\n") + "\n";
 }

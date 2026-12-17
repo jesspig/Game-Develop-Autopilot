@@ -3,13 +3,13 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace api_ops {
 
-godot_autopilot::util::JsonValue handle_call(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_list(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_call(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_list(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace api_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

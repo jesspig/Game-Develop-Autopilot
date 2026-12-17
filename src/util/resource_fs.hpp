@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_fs {
 
 enum class TextWriteMode { kWrite, kAppend };
@@ -943,7 +943,7 @@ inline uint64_t next_file_transaction_serial() {
 }
 
 inline std::string sha256_hex(std::string_view content) {
-  return godot_autopilot::util::sha256_hex(content);
+  return game_develop_autopilot::util::sha256_hex(content);
 }
 
 inline std::string file_transaction_temp_path(const std::string &destination,
@@ -1318,6 +1318,6 @@ inline FileTransactionResult commit_file_transaction(
 }
 
 } // namespace resource_fs
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

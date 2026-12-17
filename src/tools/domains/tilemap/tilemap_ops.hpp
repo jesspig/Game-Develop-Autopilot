@@ -4,7 +4,7 @@
 #include <cstdint>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tilemap_ops {
 
 struct RectRange {
@@ -31,13 +31,13 @@ inline bool rect_exceeds_cell_limit(const RectRange &range, int64_t limit) {
   return rect_cell_count_bounded(range, limit) > limit;
 }
 
-godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_cell(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_cells(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_fill_rect(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_tileset_create(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_create(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_cell(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_cells(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_fill_rect(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_tileset_create(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace tilemap_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

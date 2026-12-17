@@ -11,13 +11,13 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace domain_hooks {
 
 using DeferredWaitHook =
-    std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &,
+    std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &,
                                                    int64_t)>;
-using ObserveCaptureHook = std::function<godot_autopilot::util::JsonValue()>;
+using ObserveCaptureHook = std::function<game_develop_autopilot::util::JsonValue()>;
 using DebuggerLogCountHook = std::function<size_t()>;
 using DebuggerLogTextHook = std::function<std::string(size_t)>;
 using CaptureBase64Hook = std::function<std::string(const uint8_t *, size_t)>;
@@ -63,7 +63,7 @@ struct SessionReadinessView {
   int hello_attempts = 0;
 };
 
-using CaptureSaveHook = std::function<godot_autopilot::util::JsonValue(
+using CaptureSaveHook = std::function<game_develop_autopilot::util::JsonValue(
     const std::vector<uint8_t> &, const CaptureSaveRequest &)>;
 using SessionReadinessHook = std::function<SessionReadinessView(int32_t)>;
 
@@ -157,12 +157,12 @@ inline std::string capture_base64(const uint8_t *data, size_t len) {
   return hook ? hook(data, len) : std::string();
 }
 
-inline godot_autopilot::util::JsonValue
+inline game_develop_autopilot::util::JsonValue
 save_capture_bytes(const std::vector<uint8_t> &bytes,
                    const CaptureSaveRequest &request) {
   const CaptureSaveHook &hook = capture_save_hook();
   if (!hook) {
-    return godot_autopilot::util::JsonValue("capture save hook unavailable");
+    return game_develop_autopilot::util::JsonValue("capture save hook unavailable");
   }
   return hook(bytes, request);
 }
@@ -198,6 +198,6 @@ inline const char *ready_diagnosis(const SessionReadinessView &state) {
 }
 
 } // namespace domain_hooks
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

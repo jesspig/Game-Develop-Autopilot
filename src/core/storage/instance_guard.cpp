@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -361,4 +361,4 @@ std::string InstanceGuard::conflict_message(const InstanceConflict &conflict) {
          "instance is running)";
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

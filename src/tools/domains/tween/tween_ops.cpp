@@ -24,10 +24,10 @@
 #include <string>
 #include <unordered_map>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tween_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -695,4 +695,4 @@ JV handle_game_tween_bundle(const JV &args) {
 }
 
 } // namespace tween_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace analyze_tools {
 
 namespace {
@@ -27,13 +27,13 @@ const std::vector<ParamSpec> kAnalyzeProjectParams = {
     {"max_nodes", "integer", "validate_scene: maximum number of state nodes to return when include_state is true, >= 1 (default: 200); extra nodes set truncated true", false},
 };
 
-inline godot_autopilot::util::JsonValue analyze_alias_args_with_action(
-    const godot_autopilot::util::JsonValue &args, const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue analyze_alias_args_with_action(
+    const game_develop_autopilot::util::JsonValue &args, const char *action) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
@@ -42,7 +42,7 @@ inline ToolAlias analyze_action_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return analyze_alias_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -52,8 +52,8 @@ inline ToolAlias analyze_action_alias(const char *name, const char *canonical,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("analyze_project")
@@ -86,6 +86,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace analyze_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

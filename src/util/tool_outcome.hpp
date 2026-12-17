@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 namespace cli_exit {
@@ -221,6 +221,6 @@ struct ToolOutcome {
 };
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

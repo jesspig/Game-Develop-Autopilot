@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class CommandQueue;
 CommandQueue &get_editor_queue();
@@ -26,7 +26,7 @@ struct LateResult {
   std::string summary;
 };
 
-std::string late_result_summary(const godot_autopilot::util::JsonValue &response);
+std::string late_result_summary(const game_develop_autopilot::util::JsonValue &response);
 
 void push_late_result(std::deque<LateResult> &buffer, LateResult entry,
                        size_t cap);
@@ -42,35 +42,35 @@ struct GameTimeoutReceiptInput {
   int64_t last_channel_response_age_ms = -1;
   bool late_response_for_request = false;
   bool game_error_during_wait = false;
-  godot_autopilot::util::JsonValue late_results;
+  game_develop_autopilot::util::JsonValue late_results;
 };
 
-godot_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutReceiptInput &input);
+game_develop_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutReceiptInput &input);
 
-void set_editor_queue(godot_autopilot::CommandQueue *q);
+void set_editor_queue(game_develop_autopilot::CommandQueue *q);
 bool has_editor_queue();
 bool on_editor_main_thread();
 
-godot_autopilot::util::JsonValue handle_game_status(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_eval(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_input(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_input_wait(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_input_status(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_capture(const godot_autopilot::util::JsonValue &args);
-void append_runtime_degradation_hint(godot_autopilot::util::JsonValue &result);
-godot_autopilot::util::JsonValue handle_game_reload_scripts(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_job_start(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_job_get(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_sample_property(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_collect_evidence(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_validate_ui_layout(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_game_locale(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_game_locale(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_translation_list(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_translate_text(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_status(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_eval(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_input(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_input_wait(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_input_status(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_capture(const game_develop_autopilot::util::JsonValue &args);
+void append_runtime_degradation_hint(game_develop_autopilot::util::JsonValue &result);
+game_develop_autopilot::util::JsonValue handle_game_reload_scripts(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_job_start(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_job_get(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_sample_property(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_collect_evidence(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_validate_ui_layout(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_game_locale(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_game_locale(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_translation_list(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_translate_text(const game_develop_autopilot::util::JsonValue &args);
 
-godot_autopilot::util::JsonValue handle_gda_send(const std::string &op,
-                                const godot_autopilot::util::JsonValue &params,
+game_develop_autopilot::util::JsonValue handle_gda_send(const std::string &op,
+                                const game_develop_autopilot::util::JsonValue &params,
                                 int64_t timeout_ms,
                                 bool suppress_error_breaks = false,
                                 bool wait_ready = true,
@@ -87,28 +87,28 @@ void run_channel_self_check(int32_t session_id);
 
 void on_session_ready(int32_t session_id);
 
-godot_autopilot::util::JsonValue wait_pending_response(int64_t request_id, int64_t timeout_ms);
+game_develop_autopilot::util::JsonValue wait_pending_response(int64_t request_id, int64_t timeout_ms);
 
 bool wait_pending_completion(int64_t request_id, int64_t timeout_ms);
 
-godot_autopilot::util::JsonValue wait_game_job(int64_t job_id, int64_t timeout_ms);
+game_develop_autopilot::util::JsonValue wait_game_job(int64_t job_id, int64_t timeout_ms);
 
-godot_autopilot::util::JsonValue start_pending_op(const std::string &op,
-                                 const godot_autopilot::util::JsonValue &params,
+game_develop_autopilot::util::JsonValue start_pending_op(const std::string &op,
+                                 const game_develop_autopilot::util::JsonValue &params,
                                  bool suppress_error_breaks,
                                  int64_t *out_request_id,
                                  bool wait_ready = true,
                                  std::optional<int32_t> session_id = std::nullopt);
 
-bool try_collect_response(int64_t request_id, godot_autopilot::util::JsonValue &out_response);
+bool try_collect_response(int64_t request_id, game_develop_autopilot::util::JsonValue &out_response);
 
 void cancel_game_op_request(int64_t request_id);
 
 bool discard_pending(int64_t request_id, std::string &out_detail);
 
-godot_autopilot::util::JsonValue finalize_capture_response(
-    const godot_autopilot::util::JsonValue &pending_result,
-    const godot_autopilot::util::JsonValue &options = godot_autopilot::util::JsonValue());
+game_develop_autopilot::util::JsonValue finalize_capture_response(
+    const game_develop_autopilot::util::JsonValue &pending_result,
+    const game_develop_autopilot::util::JsonValue &options = game_develop_autopilot::util::JsonValue());
 
 void handle_game_response(const std::string &json_str, int32_t session_id);
 
@@ -124,6 +124,6 @@ int64_t request_sort_key(int64_t request_id);
 size_t late_results_count();
 
 } // namespace runtime_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

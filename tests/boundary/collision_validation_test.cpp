@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::tileset_detail::physics_layer_valid;
+using game_develop_autopilot::tileset_detail::physics_layer_valid;
 
 TEST(CollisionValidationTest, ValidLayerAccepted) {
   EXPECT_TRUE(physics_layer_valid(0, 2));

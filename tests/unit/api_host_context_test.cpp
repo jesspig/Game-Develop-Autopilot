@@ -2,12 +2,12 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::util::api_host_process_alive;
-using godot_autopilot::util::api_host_process_id;
-using godot_autopilot::util::api_host_project_root;
+using game_develop_autopilot::util::api_host_process_alive;
+using game_develop_autopilot::util::api_host_process_id;
+using game_develop_autopilot::util::api_host_project_root;
 
 TEST(ApiHostContextTest, HeadlessFallbacksWhenGodotApiIsUnavailable) {
-  if (godot_autopilot::util::godot_api_available()) {
+  if (game_develop_autopilot::util::godot_api_available()) {
     GTEST_SKIP() << "Godot API is initialized in this test process";
   }
   EXPECT_EQ(api_host_process_id(), 0);

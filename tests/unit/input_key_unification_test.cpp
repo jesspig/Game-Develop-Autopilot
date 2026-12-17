@@ -10,11 +10,11 @@
 
 namespace {
 
-using godot_autopilot::editor_ui_actions::parse_function_key;
-using godot_autopilot::input_click_ops::parse_key_name;
-using godot_autopilot::input_map_ops::resolve_function_key;
-using godot_autopilot::input_map_ops::resolve_input_key;
-using godot_autopilot::input_map_ops::resolve_key_name_code;
+using game_develop_autopilot::editor_ui_actions::parse_function_key;
+using game_develop_autopilot::input_click_ops::parse_key_name;
+using game_develop_autopilot::input_map_ops::resolve_function_key;
+using game_develop_autopilot::input_map_ops::resolve_input_key;
+using game_develop_autopilot::input_map_ops::resolve_key_name_code;
 
 struct KeyCase {
   std::string name;

@@ -33,9 +33,9 @@ std::filesystem::path find_baseline_path() {
       std::filesystem::current_path().string());
 }
 
-const godot_autopilot::util::JsonValue *require_member(
-    const godot_autopilot::util::JsonValue &value, const char *key, const char *context) {
-  const godot_autopilot::util::JsonValue *found = value.Find(key);
+const game_develop_autopilot::util::JsonValue *require_member(
+    const game_develop_autopilot::util::JsonValue &value, const char *key, const char *context) {
+  const game_develop_autopilot::util::JsonValue *found = value.Find(key);
   if (found == nullptr) {
     throw std::runtime_error(std::string("tool catalog baseline ") + context + 
                              " is missing " + key);
@@ -43,7 +43,7 @@ const godot_autopilot::util::JsonValue *require_member(
   return found;
 }
 
-gda_test::ToolCatalogRecord parse_record(const godot_autopilot::util::JsonValue &value) {
+gda_test::ToolCatalogRecord parse_record(const game_develop_autopilot::util::JsonValue &value) {
   gda_test::ToolCatalogRecord record;
   const auto *name = require_member(value, "name", "tool record");
   const auto *category = require_member(value, "category", "tool record");
@@ -69,8 +69,8 @@ gda_test::ToolCatalogRecord parse_record(const godot_autopilot::util::JsonValue 
   return record;
 }
 
-std::size_t require_int(const godot_autopilot::util::JsonValue &root, const char *key) {
-  const godot_autopilot::util::JsonValue *value = root.Find(key);
+std::size_t require_int(const game_develop_autopilot::util::JsonValue &root, const char *key) {
+  const game_develop_autopilot::util::JsonValue *value = root.Find(key);
   if (value == nullptr || !value->IsInt() || value->GetInt() < 0) {
     throw std::runtime_error(
         std::string("tool catalog baseline requires a non-negative integer: ") +
@@ -93,9 +93,9 @@ const ToolCatalogBaseline &load_tool_catalog_baseline() {
     }
     const std::string text((std::istreambuf_iterator<char>(input)),
                            std::istreambuf_iterator<char>());
-    godot_autopilot::util::JsonValue root;
+    game_develop_autopilot::util::JsonValue root;
     try {
-      root = godot_autopilot::util::JsonValue::Parse(text);
+      root = game_develop_autopilot::util::JsonValue::Parse(text);
     } catch (const std::exception &ex) {
       throw std::runtime_error("failed to parse tool catalog baseline " +
                                path.string() + ": " + ex.what());

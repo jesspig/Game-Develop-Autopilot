@@ -10,7 +10,7 @@
 #include <vector>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace capture_tools {
 
 namespace {
@@ -52,22 +52,22 @@ const std::vector<ParamSpec> kReviewSceneVisuallyParams = {
     {"node_viewport", "string", "Nodes table viewport: 'auto' (default), '2d' or '3d'", false},
 };
 
-godot_autopilot::util::JsonValue capture_game_alias_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue capture_game_alias_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["target"] = godot_autopilot::util::JsonValue("game");
+  out["target"] = game_develop_autopilot::util::JsonValue("game");
   return out;
 }
 
-godot_autopilot::util::JsonValue capture_alias_error(const std::string &message) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["error"] = godot_autopilot::util::JsonValue(message);
+game_develop_autopilot::util::JsonValue capture_alias_error(const std::string &message) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["error"] = game_develop_autopilot::util::JsonValue(message);
   return out;
 }
 
-godot_autopilot::util::JsonValue capture_game_alias_validate(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue capture_game_alias_validate(const game_develop_autopilot::util::JsonValue &args) {
   const char *allowed[] = {"timeout_ms",        "region",
                            "max_dimension",     "annotate",
                            "after_frames",      "when",
@@ -90,15 +90,15 @@ godot_autopilot::util::JsonValue capture_game_alias_validate(const godot_autopil
       }
     }
   }
-  if (const godot_autopilot::util::JsonValue *region = args.Find("region")) {
+  if (const game_develop_autopilot::util::JsonValue *region = args.Find("region")) {
     if (!region->IsObject()) {
       return capture_alias_error(
           "region must be an object with numeric x, y, width and height");
     }
-    const godot_autopilot::util::JsonValue *rx = region->Find("x");
-    const godot_autopilot::util::JsonValue *ry = region->Find("y");
-    const godot_autopilot::util::JsonValue *rw = region->Find("width");
-    const godot_autopilot::util::JsonValue *rh = region->Find("height");
+    const game_develop_autopilot::util::JsonValue *rx = region->Find("x");
+    const game_develop_autopilot::util::JsonValue *ry = region->Find("y");
+    const game_develop_autopilot::util::JsonValue *rw = region->Find("width");
+    const game_develop_autopilot::util::JsonValue *rh = region->Find("height");
     if (rx == nullptr || ry == nullptr || rw == nullptr || rh == nullptr ||
         !rx->IsNumber() || !ry->IsNumber() || !rw->IsNumber() ||
         !rh->IsNumber()) {
@@ -116,19 +116,19 @@ godot_autopilot::util::JsonValue capture_game_alias_validate(const godot_autopil
           "(width/height greater than 0)");
     }
   }
-  if (const godot_autopilot::util::JsonValue *max_dimension = args.Find("max_dimension")) {
+  if (const game_develop_autopilot::util::JsonValue *max_dimension = args.Find("max_dimension")) {
     if (!max_dimension->IsInt() || max_dimension->GetInt() < 64 ||
         max_dimension->GetInt() > 4096) {
       return capture_alias_error(
           "max_dimension must be an integer between 64 and 4096");
     }
   }
-  if (const godot_autopilot::util::JsonValue *annotate = args.Find("annotate")) {
+  if (const game_develop_autopilot::util::JsonValue *annotate = args.Find("annotate")) {
     if (!annotate->IsBool()) {
       return capture_alias_error("annotate must be a boolean");
     }
   }
-  if (const godot_autopilot::util::JsonValue *nodes = args.Find("annotate_nodes")) {
+  if (const game_develop_autopilot::util::JsonValue *nodes = args.Find("annotate_nodes")) {
     if (!nodes->IsArray() || nodes->GetArray().empty() ||
         nodes->GetArray().size() > 50) {
       return capture_alias_error(
@@ -141,52 +141,52 @@ godot_autopilot::util::JsonValue capture_game_alias_validate(const godot_autopil
       }
     }
   }
-  if (const godot_autopilot::util::JsonValue *nodes_max = args.Find("annotate_nodes_max")) {
+  if (const game_develop_autopilot::util::JsonValue *nodes_max = args.Find("annotate_nodes_max")) {
     if (!nodes_max->IsInt() || nodes_max->GetInt() < 1 ||
         nodes_max->GetInt() > 50) {
       return capture_alias_error(
           "annotate_nodes_max must be an integer between 1 and 50");
     }
   }
-  if (const godot_autopilot::util::JsonValue *after_frames = args.Find("after_frames")) {
+  if (const game_develop_autopilot::util::JsonValue *after_frames = args.Find("after_frames")) {
     if (!after_frames->IsInt() || after_frames->GetInt() < 0) {
       return capture_alias_error(
           "after_frames must be an integer greater than or equal to 0");
     }
   }
-  if (const godot_autopilot::util::JsonValue *when = args.Find("when")) {
+  if (const game_develop_autopilot::util::JsonValue *when = args.Find("when")) {
     if (!when->IsString()) {
       return capture_alias_error("when must be a string");
     }
   }
-  if (const godot_autopilot::util::JsonValue *scale = args.Find("scale")) {
+  if (const game_develop_autopilot::util::JsonValue *scale = args.Find("scale")) {
     if (!scale->IsInt() || scale->GetInt() < 1 || scale->GetInt() > 8) {
       return capture_alias_error(
           "scale must be an integer between 1 and 8");
     }
   }
-  if (const godot_autopilot::util::JsonValue *wait_ready = args.Find("wait_ready")) {
+  if (const game_develop_autopilot::util::JsonValue *wait_ready = args.Find("wait_ready")) {
     if (!wait_ready->IsBool()) {
       return capture_alias_error("wait_ready must be a boolean");
     }
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(2);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("capture_editor_viewport")
-      .desc("Capture a viewport as a PNG image and return it inline as base64 (image content). target='editor' (default) grabs the editor 2D viewport with a fallback to the 3D viewport; use it to visually verify the scene while editing, e.g. after placing nodes or changing properties. A viewport counts as usable only when its rendered image is larger than 8 px on both sides and its visible rect is non-zero: a degenerate 2D viewport triggers the 3D fallback, and when both are unusable the call fails with a structured error — code no_scene_open when no scene is open, otherwise viewport_degenerate — carrying captured_viewport and size diagnostics instead of returning a tiny placeholder image (tightened behaviour: earlier builds returned ok with a placeholder). Optional 'space' picks what the editor target captures: 'viewport' (default) keeps the 2D viewport with 3D fallback behaviour, while 'window' grabs the editor main window root viewport exactly as shown on screen - docks, toolbars and the 2D grid/selection overlays included. The optional 'region' object {x, y, width, height} crops the captured image to that rectangle (width and height must be positive; the rect is clamped to the image, an empty intersection fails with code region_out_of_bounds), and optional 'max_dimension' (64-4096) downscales the result so its longest side is at most that many pixels; it never upscales. Both parameters apply to both targets: for target='game' the crop and downscale run inside the game process. They operate on the returned output image: the result reports the clamped 'region' when one was applied, source_width/source_height whenever the output was cropped or upscaled/downscaled, and width/height (plus 'space' on the editor target) for the final image. Optional 'scale' (integer 1-8, default 1) nearest-neighbour upscales the image after the crop and before 'max_dimension', so the cap still wins when both are given and width/height report the final size. For target='game', optional 'after_frames' (integer >= 0) waits that many rendered frames and optional 'when' (a GDScript expression re-evaluated every rendered frame against the current scene) holds the capture until the expression is true - together they capture short-lived feedback such as a 2 s banner or a 0.7 s death screen without slowing the game: act first, then capture with a condition; the condition holds on the rendered frame reported as when_satisfied_frame and the image is read on the next rendered frame (captured_frame > when_satisfied_frame), so the picture shows the state after the condition became true; a malformed expression fails immediately with a structured error (code when_parse_error) carrying the Expression error text, and a condition that never becomes true ends in a structured error (code when_timeout, plus frames_waited) bounded by 'timeout_ms' instead of hanging. target='editor' rejects 'after_frames'/'when' because the editor capture runs synchronously on the main thread. Optional 'diff_against_last' (default false) adds a 'diff' object comparing the final image with the previous editor capture: comparable plus changed_ratio and, when anything changed, changed_bbox; when the two sizes differ it compares the shared top-left region instead and additionally reports size_mismatch=true and current_size {x, y} next to baseline_size; when the images cannot be compared it returns comparable=false with a reason (no_baseline, unsupported_format or baseline_too_large). Optional 'annotate' (default false) draws numbered red boxes around UI controls and adds an 'elements' array (id, path, type, text, position, size) in final-image pixels whose ids match the box numbers, plus 'elements_truncated' when the 200-element cap was hit. It applies to both targets: the editor target annotates editor UI controls (window-level controls with space='window'), while target='game' annotates Controls of the running game inside the game process and returns the same elements table. Editor captures are not written to disk by default; pass save=true to also write the PNG under user://godot_autopilot/captures/ and receive its 'path' in the result, which also deletes the older gda_capture PNGs beyond the 20 most recent. target='game' captures the running game's root window over the runtime channel and returns data, format, width and height plus the absolute path of the PNG in the OS cache directory, along with region/source_width/source_height when the game applied them; it requires a game launched from the editor (play_editor_current_scene) whose project loads the game-develop-autopilot extension. Both targets keep only the 20 most recent gda_capture PNG files. Optional 'timeout_ms' applies to target='game' only (default: 5000, max: 25000; larger values are clamped to the cap). Write-tier tool (side_effect writes_file): save=true writes and prunes files under user://, and target='game' always writes a PNG in the game process; mutating side effects require confirm=true before any capture happens. Optional save/save_dir now apply to both targets: save=true (or giving save_dir) writes a persistent gda_capture_<yyyyMMdd-HHmmss>_<seq>.png copy after the image is read and returns saved_path, so target='game' no longer silently ignores save; saving is a WritesFile tier side effect.")
+      .desc("Capture a viewport as a PNG image and return it inline as base64 (image content). target='editor' (default) grabs the editor 2D viewport with a fallback to the 3D viewport; use it to visually verify the scene while editing, e.g. after placing nodes or changing properties. A viewport counts as usable only when its rendered image is larger than 8 px on both sides and its visible rect is non-zero: a degenerate 2D viewport triggers the 3D fallback, and when both are unusable the call fails with a structured error — code no_scene_open when no scene is open, otherwise viewport_degenerate — carrying captured_viewport and size diagnostics instead of returning a tiny placeholder image (tightened behaviour: earlier builds returned ok with a placeholder). Optional 'space' picks what the editor target captures: 'viewport' (default) keeps the 2D viewport with 3D fallback behaviour, while 'window' grabs the editor main window root viewport exactly as shown on screen - docks, toolbars and the 2D grid/selection overlays included. The optional 'region' object {x, y, width, height} crops the captured image to that rectangle (width and height must be positive; the rect is clamped to the image, an empty intersection fails with code region_out_of_bounds), and optional 'max_dimension' (64-4096) downscales the result so its longest side is at most that many pixels; it never upscales. Both parameters apply to both targets: for target='game' the crop and downscale run inside the game process. They operate on the returned output image: the result reports the clamped 'region' when one was applied, source_width/source_height whenever the output was cropped or upscaled/downscaled, and width/height (plus 'space' on the editor target) for the final image. Optional 'scale' (integer 1-8, default 1) nearest-neighbour upscales the image after the crop and before 'max_dimension', so the cap still wins when both are given and width/height report the final size. For target='game', optional 'after_frames' (integer >= 0) waits that many rendered frames and optional 'when' (a GDScript expression re-evaluated every rendered frame against the current scene) holds the capture until the expression is true - together they capture short-lived feedback such as a 2 s banner or a 0.7 s death screen without slowing the game: act first, then capture with a condition; the condition holds on the rendered frame reported as when_satisfied_frame and the image is read on the next rendered frame (captured_frame > when_satisfied_frame), so the picture shows the state after the condition became true; a malformed expression fails immediately with a structured error (code when_parse_error) carrying the Expression error text, and a condition that never becomes true ends in a structured error (code when_timeout, plus frames_waited) bounded by 'timeout_ms' instead of hanging. target='editor' rejects 'after_frames'/'when' because the editor capture runs synchronously on the main thread. Optional 'diff_against_last' (default false) adds a 'diff' object comparing the final image with the previous editor capture: comparable plus changed_ratio and, when anything changed, changed_bbox; when the two sizes differ it compares the shared top-left region instead and additionally reports size_mismatch=true and current_size {x, y} next to baseline_size; when the images cannot be compared it returns comparable=false with a reason (no_baseline, unsupported_format or baseline_too_large). Optional 'annotate' (default false) draws numbered red boxes around UI controls and adds an 'elements' array (id, path, type, text, position, size) in final-image pixels whose ids match the box numbers, plus 'elements_truncated' when the 200-element cap was hit. It applies to both targets: the editor target annotates editor UI controls (window-level controls with space='window'), while target='game' annotates Controls of the running game inside the game process and returns the same elements table. Editor captures are not written to disk by default; pass save=true to also write the PNG under user://game_develop_autopilot/captures/ and receive its 'path' in the result, which also deletes the older gda_capture PNGs beyond the 20 most recent. target='game' captures the running game's root window over the runtime channel and returns data, format, width and height plus the absolute path of the PNG in the OS cache directory, along with region/source_width/source_height when the game applied them; it requires a game launched from the editor (play_editor_current_scene) whose project loads the game-develop-autopilot extension. Both targets keep only the 20 most recent gda_capture PNG files. Optional 'timeout_ms' applies to target='game' only (default: 5000, max: 25000; larger values are clamped to the cap). Write-tier tool (side_effect writes_file): save=true writes and prunes files under user://, and target='game' always writes a PNG in the game process; mutating side effects require confirm=true before any capture happens. Optional save/save_dir now apply to both targets: save=true (or giving save_dir) writes a persistent gda_capture_<yyyyMMdd-HHmmss>_<seq>.png copy after the image is read and returns saved_path, so target='game' no longer silently ignores save; saving is a WritesFile tier side effect.")
       .category("Capture")
       .tags({"capture", "screenshot", "viewport"})
       .side_effect(SideEffect::WritesFile)
       .flags(tool_flags::kCaptureImage)
       .params(kCaptureEditorViewportParams)
-      .handler(::godot_autopilot::capture_ops::handle_capture_viewport)
+      .handler(::game_develop_autopilot::capture_ops::handle_capture_viewport)
       .build(),
       {
           ToolAlias{"capture_game_viewport", "capture_editor_viewport",
@@ -201,12 +201,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .side_effect(SideEffect::WritesFile)
       .flags(tool_flags::kNone)
       .params(kReviewSceneVisuallyParams)
-      .handler(::godot_autopilot::capture_ops::handle_review_scene)
+      .handler(::game_develop_autopilot::capture_ops::handle_review_scene)
       .build()));
   return v;
 }
 
 } // namespace capture_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

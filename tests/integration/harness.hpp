@@ -19,40 +19,40 @@ namespace gda_integration {
 
 class IntegrationHarness : public ::testing::Test {
  public:
-  godot_autopilot::CommandQueue queue;
-  godot_autopilot::ToolCatalog catalog;
-  godot_autopilot::Bm25Index index;
+  game_develop_autopilot::CommandQueue queue;
+  game_develop_autopilot::ToolCatalog catalog;
+  game_develop_autopilot::Bm25Index index;
 
   void SetUp() override {
-    static godot_autopilot::SurfacePtr cached_surface;
+    static game_develop_autopilot::SurfacePtr cached_surface;
     static bool built = false;
     if (!built) {
-      const auto registry = godot_autopilot::install_tool_handlers(queue, 9527);
-      godot_autopilot::refresh_derived(registry, catalog, index);
-      cached_surface = godot_autopilot::acquire_tool_surface();
+      const auto registry = game_develop_autopilot::install_tool_handlers(queue, 9527);
+      game_develop_autopilot::refresh_derived(registry, catalog, index);
+      cached_surface = game_develop_autopilot::acquire_tool_surface();
       built = true;
     } else {
-      godot_autopilot::publish_tool_surface(cached_surface);
+      game_develop_autopilot::publish_tool_surface(cached_surface);
     }
     queue.drain();
-    godot_autopilot::runtime_ops::set_editor_queue(&queue);
+    game_develop_autopilot::runtime_ops::set_editor_queue(&queue);
   }
 
   void TearDown() override {
-    godot_autopilot::runtime_ops::set_editor_queue(nullptr);
-    godot_autopilot::dispatch::clear_handlers();
-    godot_autopilot::clear_active_registry();
+    game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
+    game_develop_autopilot::dispatch::clear_handlers();
+    game_develop_autopilot::clear_active_registry();
   }
 
-  godot_autopilot::util::JsonValue call(const std::string &name, const godot_autopilot::util::JsonValue &args) {
-    return godot_autopilot::dispatch::call_handler(name, args);
+  game_develop_autopilot::util::JsonValue call(const std::string &name, const game_develop_autopilot::util::JsonValue &args) {
+    return game_develop_autopilot::dispatch::call_handler(name, args);
   }
 
-  static godot_autopilot::util::JsonValue empty_args() {
-    return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  static game_develop_autopilot::util::JsonValue empty_args() {
+    return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   }
 
-  static void expect_error_exact(const godot_autopilot::util::JsonValue &result,
+  static void expect_error_exact(const game_develop_autopilot::util::JsonValue &result,
                                  const std::string &expected) {
     const auto *error = result.Find("error");
     ASSERT_NE(error, nullptr) << result.Dump();
@@ -60,7 +60,7 @@ class IntegrationHarness : public ::testing::Test {
     EXPECT_EQ(error->GetString(), expected);
   }
 
-  static void expect_error_code(const godot_autopilot::util::JsonValue &result,
+  static void expect_error_code(const game_develop_autopilot::util::JsonValue &result,
                                 const std::string &code) {
     const auto *actual = result.Find("code");
     ASSERT_NE(actual, nullptr) << result.Dump();
@@ -68,7 +68,7 @@ class IntegrationHarness : public ::testing::Test {
     EXPECT_EQ(actual->GetString(), code);
   }
 
-  static void expect_confirmation_required(const godot_autopilot::util::JsonValue &result,
+  static void expect_confirmation_required(const game_develop_autopilot::util::JsonValue &result,
                                            const std::string &code = "confirmation_required") {
     expect_error_code(result, code);
     const auto *error = result.Find("error");
@@ -77,8 +77,8 @@ class IntegrationHarness : public ::testing::Test {
     EXPECT_FALSE(error->GetString().empty());
   }
 
-  static godot_autopilot::util::JsonValue with_confirm(godot_autopilot::util::JsonValue args) {
-    args["confirm"] = godot_autopilot::util::JsonValue(true);
+  static game_develop_autopilot::util::JsonValue with_confirm(game_develop_autopilot::util::JsonValue args) {
+    args["confirm"] = game_develop_autopilot::util::JsonValue(true);
     return args;
   }
 };

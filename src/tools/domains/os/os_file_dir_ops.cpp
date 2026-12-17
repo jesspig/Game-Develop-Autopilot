@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace file_dir_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -368,4 +368,4 @@ JV handle_os_file_manager(const JV &args) {
 }
 
 } // namespace file_dir_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

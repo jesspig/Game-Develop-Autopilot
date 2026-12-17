@@ -1,7 +1,7 @@
 #ifndef GDA_EDITOR_SAFETY_HPP
 #define GDA_EDITOR_SAFETY_HPP
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_safety {
 
 enum class SaveAsTargetFailure {
@@ -35,6 +35,6 @@ inline ReloadDiscardFailure check_reload_discard(bool has_unsaved,
 }
 
 } // namespace editor_safety
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

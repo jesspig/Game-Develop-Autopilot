@@ -13,7 +13,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace config_tools {
 
 namespace {
@@ -87,17 +87,17 @@ inline ToolSpec config_action_spec(ToolSpec spec,
 inline ToolSpec config_optional_action_spec(
     ToolSpec spec, std::initializer_list<const char *> actions,
     std::initializer_list<const char *> examples) {
-  godot_autopilot::util::JsonValue raw = schema::build_schema(spec.params);
-  godot_autopilot::util::JsonValue action(godot_autopilot::util::JsonValue::object_tag);
-  action["type"] = godot_autopilot::util::JsonValue("string");
-  action["description"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue raw = schema::build_schema(spec.params);
+  game_develop_autopilot::util::JsonValue action(game_develop_autopilot::util::JsonValue::object_tag);
+  action["type"] = game_develop_autopilot::util::JsonValue("string");
+  action["description"] = game_develop_autopilot::util::JsonValue(
       "Action to perform; defaults to 'get' when omitted");
-  godot_autopilot::util::JsonValue values(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue values(game_develop_autopilot::util::JsonValue::array_tag);
   for (const char *value : actions) {
-    values.PushBack(godot_autopilot::util::JsonValue(value));
+    values.PushBack(game_develop_autopilot::util::JsonValue(value));
   }
   action["enum"] = std::move(values);
-  godot_autopilot::util::JsonValue *properties = raw.Find("properties");
+  game_develop_autopilot::util::JsonValue *properties = raw.Find("properties");
   if (properties != nullptr && properties->IsObject()) {
     (*properties)["action"] = std::move(action);
   }
@@ -106,17 +106,17 @@ inline ToolSpec config_optional_action_spec(
   return spec;
 }
 
-inline godot_autopilot::util::JsonValue config_args_with_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue config_args_with_action(const game_develop_autopilot::util::JsonValue &args,
                                               const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline bool config_result_has_error(const godot_autopilot::util::JsonValue &result) {
-  return godot_autopilot::util::has_error_marker(result);
+inline bool config_result_has_error(const game_develop_autopilot::util::JsonValue &result) {
+  return game_develop_autopilot::util::has_error_marker(result);
 }
 
 inline ToolAlias config_alias(const char *name, const char *canonical,
@@ -124,7 +124,7 @@ inline ToolAlias config_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return config_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -132,22 +132,22 @@ inline ToolAlias config_alias(const char *name, const char *canonical,
   return alias;
 }
 
-inline godot_autopilot::util::JsonValue project_config_found(const godot_autopilot::util::JsonValue &result) {
+inline game_develop_autopilot::util::JsonValue project_config_found(const game_develop_autopilot::util::JsonValue &result) {
   if (config_result_has_error(result)) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *found = result.Find("result");
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *found = result.Find("result");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   out["result"] = found != nullptr && found->IsBool()
                       ? *found
-                      : godot_autopilot::util::JsonValue(false);
+                      : game_develop_autopilot::util::JsonValue(false);
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(8);
   v.push_back(make_spec_tool(with_aliases(
       config_optional_action_spec(
@@ -328,6 +328,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace config_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

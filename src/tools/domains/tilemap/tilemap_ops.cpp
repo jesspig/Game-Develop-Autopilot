@@ -17,10 +17,10 @@
 #include "util/json_value.hpp"
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tilemap_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -568,4 +568,4 @@ JV handle_tileset_create(const JV &args) {
 }
 
 } // namespace tilemap_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

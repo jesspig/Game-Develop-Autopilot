@@ -6,15 +6,15 @@
 #include <thread>
 #include <vector>
 
-using godot_autopilot::dynamic_specs::NodeOwnerRegistry;
+using game_develop_autopilot::dynamic_specs::NodeOwnerRegistry;
 
 namespace {
 
 class DynamicEnabledGuard {
 public:
-  DynamicEnabledGuard() : previous_(godot_autopilot::dynamic_specs::enabled().load()) {}
+  DynamicEnabledGuard() : previous_(game_develop_autopilot::dynamic_specs::enabled().load()) {}
   ~DynamicEnabledGuard() {
-    godot_autopilot::dynamic_specs::enabled().store(previous_);
+    game_develop_autopilot::dynamic_specs::enabled().store(previous_);
   }
 
 private:
@@ -76,16 +76,16 @@ TEST(DynamicSpecStoreTest, EnabledStateIsAtomicAndRestorable) {
   for (int i = 0; i < 4; ++i) {
     threads.emplace_back([i] {
       for (int j = 0; j < 100; ++j) {
-        godot_autopilot::dynamic_specs::enabled().store((i + j) % 2 == 0);
-        (void)godot_autopilot::dynamic_specs::enabled().load();
+        game_develop_autopilot::dynamic_specs::enabled().store((i + j) % 2 == 0);
+        (void)game_develop_autopilot::dynamic_specs::enabled().load();
       }
     });
   }
   for (auto &thread : threads) {
     thread.join();
   }
-  godot_autopilot::dynamic_specs::enabled().store(false);
-  EXPECT_FALSE(godot_autopilot::dynamic_specs::enabled().load());
-  godot_autopilot::dynamic_specs::enabled().store(true);
-  EXPECT_TRUE(godot_autopilot::dynamic_specs::enabled().load());
+  game_develop_autopilot::dynamic_specs::enabled().store(false);
+  EXPECT_FALSE(game_develop_autopilot::dynamic_specs::enabled().load());
+  game_develop_autopilot::dynamic_specs::enabled().store(true);
+  EXPECT_TRUE(game_develop_autopilot::dynamic_specs::enabled().load());
 }

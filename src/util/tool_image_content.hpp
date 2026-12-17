@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
-using JsonValue = godot_autopilot::util::JsonValue;
+using JsonValue = game_develop_autopilot::util::JsonValue;
 
 inline bool is_image_capture_tool(const std::string &tool_name) {
   return tool_name == "capture_editor_viewport" ||
@@ -78,6 +78,6 @@ inline bool try_attach_image_content(const std::string &tool_name,
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

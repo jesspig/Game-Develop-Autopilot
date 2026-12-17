@@ -10,7 +10,7 @@
 
 namespace {
 
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonValue;
 
 enum class ExpectedKind { string, integer, number, boolean, object, array };
 
@@ -55,8 +55,8 @@ TEST(GcpToolArgumentsTest, RestoresSixDeclaredTypes) {
     types[item.key] = item.type;
   }
 
-  const godot_autopilot::control::GcpArgumentBuildResult built =
-      godot_autopilot::control::build_gcp_tool_arguments(params, types);
+  const game_develop_autopilot::control::GcpArgumentBuildResult built =
+      game_develop_autopilot::control::build_gcp_tool_arguments(params, types);
   ASSERT_TRUE(built.ok) << built.error;
   for (const TypeCase &item : cases) {
     const JsonValue *value = built.arguments.Find(item.key);
@@ -79,19 +79,19 @@ TEST(GcpToolArgumentsTest, RestoresSixDeclaredTypes) {
 
 class RegistryToolDirectory final : public gda::control::ToolDirectory {
 public:
-  explicit RegistryToolDirectory(const godot_autopilot::ToolRegistry &registry)
+  explicit RegistryToolDirectory(const game_develop_autopilot::ToolRegistry &registry)
       : registry_(registry) {}
 
   std::vector<gda::control::ToolDescription> descriptions() const override {
     std::vector<gda::control::ToolDescription> descriptions;
-    for (const std::shared_ptr<godot_autopilot::ToolBase> &tool :
+    for (const std::shared_ptr<game_develop_autopilot::ToolBase> &tool :
          registry_.all_any()) {
       gda::control::ToolDescription description;
       description.name = tool->meta().name;
       const auto *spec_tool =
-          dynamic_cast<const godot_autopilot::SpecTool *>(tool.get());
+          dynamic_cast<const game_develop_autopilot::SpecTool *>(tool.get());
       if (spec_tool != nullptr) {
-        for (const godot_autopilot::ParamSpec &param : spec_tool->spec().params) {
+        for (const game_develop_autopilot::ParamSpec &param : spec_tool->spec().params) {
           description.param_types[param.name] = param.type;
         }
       }
@@ -105,14 +105,14 @@ public:
   }
 
 private:
-  const godot_autopilot::ToolRegistry &registry_;
+  const game_develop_autopilot::ToolRegistry &registry_;
 };
 
 TEST(GcpToolArgumentsTest, IntegralNumberLiteralKeepsIsIntForHandlers) {
   const gda::gcp::Params params = {{"shape", "3"}};
   const std::map<std::string, std::string> types = {{"shape", "number"}};
-  const godot_autopilot::control::GcpArgumentBuildResult built =
-      godot_autopilot::control::build_gcp_tool_arguments(params, types);
+  const game_develop_autopilot::control::GcpArgumentBuildResult built =
+      game_develop_autopilot::control::build_gcp_tool_arguments(params, types);
   ASSERT_TRUE(built.ok) << built.error;
   const JsonValue *shape = built.arguments.Find("shape");
   ASSERT_NE(shape, nullptr);
@@ -122,7 +122,7 @@ TEST(GcpToolArgumentsTest, IntegralNumberLiteralKeepsIsIntForHandlers) {
 }
 
 TEST(GcpToolArgumentsTest, IntegerReachesDeclaredHandlerAsNativeInt) {
-  godot_autopilot::ToolSpec spec;
+  game_develop_autopilot::ToolSpec spec;
   spec.name = "demo_scene_tree";
   spec.params = {{"max_depth", "integer", "", false}};
   JsonValue seen(JsonValue::object_tag);
@@ -132,28 +132,28 @@ TEST(GcpToolArgumentsTest, IntegerReachesDeclaredHandlerAsNativeInt) {
     result["result"] = JsonValue("ok");
     return result;
   };
-  godot_autopilot::ToolRegistry registry;
-  registry.add(godot_autopilot::make_spec_tool(std::move(spec)));
+  game_develop_autopilot::ToolRegistry registry;
+  registry.add(game_develop_autopilot::make_spec_tool(std::move(spec)));
 
   const RegistryToolDirectory directory(registry);
   const std::map<std::string, std::string> types =
-      godot_autopilot::control::gcp_declared_param_types(
+      game_develop_autopilot::control::gcp_declared_param_types(
           &directory, "demo_scene_tree");
   ASSERT_EQ(types.size(), 1U);
   ASSERT_EQ(types.at("max_depth"), "integer");
 
   const gda::gcp::Params params = {{"tool", "demo_scene_tree"},
                                    {"max_depth", "2"}};
-  const godot_autopilot::control::GcpArgumentBuildResult built =
-      godot_autopilot::control::build_gcp_tool_arguments(params, types);
+  const game_develop_autopilot::control::GcpArgumentBuildResult built =
+      game_develop_autopilot::control::build_gcp_tool_arguments(params, types);
   ASSERT_TRUE(built.ok) << built.error;
   EXPECT_FALSE(built.arguments.Contains("tool"));
 
-  const std::shared_ptr<godot_autopilot::ToolBase> target =
+  const std::shared_ptr<game_develop_autopilot::ToolBase> target =
       registry.find_any("demo_scene_tree");
   ASSERT_NE(target, nullptr);
   const auto *spec_tool =
-      dynamic_cast<const godot_autopilot::SpecTool *>(target.get());
+      dynamic_cast<const game_develop_autopilot::SpecTool *>(target.get());
   ASSERT_NE(spec_tool, nullptr);
   spec_tool->spec().handler(built.arguments);
 
@@ -173,8 +173,8 @@ TEST(GcpToolArgumentsTest, ControlKeysFilteredAndSensitiveParamsPassedThrough) {
       {"value", R"({"x":1})"},
   };
   std::map<std::string, std::string> types;
-  const godot_autopilot::control::GcpArgumentBuildResult built =
-      godot_autopilot::control::build_gcp_tool_arguments(params, types);
+  const game_develop_autopilot::control::GcpArgumentBuildResult built =
+      game_develop_autopilot::control::build_gcp_tool_arguments(params, types);
   ASSERT_TRUE(built.ok) << built.error;
   const char *const filtered[] = {"tool",      "generation", "wait",
                                    "deferred",  "await_async", "_meta"};
@@ -213,8 +213,8 @@ TEST(GcpToolArgumentsTest, ParseFailureReturnsStructuredInvalidArgument) {
   for (const InvalidCase &item : cases) {
     const gda::gcp::Params params = {{"param_x", item.raw}};
     const std::map<std::string, std::string> types = {{"param_x", item.type}};
-    const godot_autopilot::control::GcpArgumentBuildResult built =
-        godot_autopilot::control::build_gcp_tool_arguments(params, types);
+    const game_develop_autopilot::control::GcpArgumentBuildResult built =
+        game_develop_autopilot::control::build_gcp_tool_arguments(params, types);
     ASSERT_FALSE(built.ok) << item.type << "/" << item.raw;
     EXPECT_TRUE(built.arguments.Empty());
     const JsonValue body = JsonValue::Parse(built.error);

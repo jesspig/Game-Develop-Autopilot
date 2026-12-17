@@ -2,15 +2,15 @@
 
 #include <cmath>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace {
 
 constexpr double kInt64LowerBound = -9223372036854775808.0;
 constexpr double kInt64UpperBound = 9223372036854775808.0;
 
-const godot_autopilot::util::JsonValue *find_present(const godot_autopilot::util::JsonValue &raw,
+const game_develop_autopilot::util::JsonValue *find_present(const game_develop_autopilot::util::JsonValue &raw,
                                    const std::string &name) {
-  const godot_autopilot::util::JsonValue *value = raw.Find(name);
+  const game_develop_autopilot::util::JsonValue *value = raw.Find(name);
   if (!value || value->IsNull())
     return nullptr;
   return value;
@@ -36,7 +36,7 @@ bool fits_int64_range(double value) {
 
 } // namespace
 
-Args::Args(const godot_autopilot::util::JsonValue &raw,
+Args::Args(const game_develop_autopilot::util::JsonValue &raw,
            const std::vector<schema::ParamDef> &params)
     : raw_(raw), params_(params) {}
 
@@ -45,12 +45,12 @@ bool Args::has(const std::string &name) const {
 }
 
 bool Args::is_null(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = raw_.Find(name);
+  const game_develop_autopilot::util::JsonValue *value = raw_.Find(name);
   return value != nullptr && value->IsNull();
 }
 
 std::optional<std::string> Args::opt_string(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = find_present(raw_, name);
+  const game_develop_autopilot::util::JsonValue *value = find_present(raw_, name);
   if (!value)
     return std::nullopt;
   if (!value->IsString())
@@ -59,7 +59,7 @@ std::optional<std::string> Args::opt_string(const std::string &name) const {
 }
 
 std::optional<int64_t> Args::opt_int(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = find_present(raw_, name);
+  const game_develop_autopilot::util::JsonValue *value = find_present(raw_, name);
   if (!value)
     return std::nullopt;
   if (value->IsInt())
@@ -73,7 +73,7 @@ std::optional<int64_t> Args::opt_int(const std::string &name) const {
 }
 
 std::optional<double> Args::opt_number(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = find_present(raw_, name);
+  const game_develop_autopilot::util::JsonValue *value = find_present(raw_, name);
   if (!value)
     return std::nullopt;
   if (value->IsInt())
@@ -84,7 +84,7 @@ std::optional<double> Args::opt_number(const std::string &name) const {
 }
 
 std::optional<bool> Args::opt_bool(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = find_present(raw_, name);
+  const game_develop_autopilot::util::JsonValue *value = find_present(raw_, name);
   if (!value)
     return std::nullopt;
   if (!value->IsBool())
@@ -92,8 +92,8 @@ std::optional<bool> Args::opt_bool(const std::string &name) const {
   return value->GetBool();
 }
 
-const godot_autopilot::util::JsonValue *Args::opt_object(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = find_present(raw_, name);
+const game_develop_autopilot::util::JsonValue *Args::opt_object(const std::string &name) const {
+  const game_develop_autopilot::util::JsonValue *value = find_present(raw_, name);
   if (!value)
     return nullptr;
   if (!value->IsObject())
@@ -101,8 +101,8 @@ const godot_autopilot::util::JsonValue *Args::opt_object(const std::string &name
   return value;
 }
 
-const godot_autopilot::util::JsonValue *Args::opt_array(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = find_present(raw_, name);
+const game_develop_autopilot::util::JsonValue *Args::opt_array(const std::string &name) const {
+  const game_develop_autopilot::util::JsonValue *value = find_present(raw_, name);
   if (!value)
     return nullptr;
   if (!value->IsArray())
@@ -138,15 +138,15 @@ bool Args::require_bool(const std::string &name) const {
   return *value;
 }
 
-const godot_autopilot::util::JsonValue &Args::require_object(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = opt_object(name);
+const game_develop_autopilot::util::JsonValue &Args::require_object(const std::string &name) const {
+  const game_develop_autopilot::util::JsonValue *value = opt_object(name);
   if (!value)
     throw_missing(name);
   return *value;
 }
 
-const godot_autopilot::util::JsonValue &Args::require_array(const std::string &name) const {
-  const godot_autopilot::util::JsonValue *value = opt_array(name);
+const game_develop_autopilot::util::JsonValue &Args::require_array(const std::string &name) const {
+  const game_develop_autopilot::util::JsonValue *value = opt_array(name);
   if (!value)
     throw_missing(name);
   return *value;
@@ -175,7 +175,7 @@ bool Args::get_bool(const std::string &name, bool fallback) const {
 
 void Args::validate_declared() const {
   for (const auto &param : params_) {
-    const godot_autopilot::util::JsonValue *value = find_present(raw_, param.name);
+    const game_develop_autopilot::util::JsonValue *value = find_present(raw_, param.name);
     if (!value) {
       if (param.required) {
         throw_missing(param.name);
@@ -228,4 +228,4 @@ void Args::reject_unknown() const {
   }
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

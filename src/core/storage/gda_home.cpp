@@ -9,7 +9,7 @@
 #include "core/observability/log_system.hpp"
 #include "core/path_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -174,4 +174,4 @@ std::string HomeResolver::gda_home() {
   return resolved;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

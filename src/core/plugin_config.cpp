@@ -21,7 +21,7 @@
 #include "core/observability/log_system.hpp"
 #include "util/project_path.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 constexpr const char *kPortKey = "port";
@@ -40,7 +40,7 @@ std::string project_config_file_path() {
 }
 
 ConfigReadStatus read_config_object(const std::string &path,
-                                    godot_autopilot::util::JsonValue::Object &doc,
+                                    game_develop_autopilot::util::JsonValue::Object &doc,
                                     std::string &error) {
   error.clear();
   godot::Ref<godot::FileAccess> file =
@@ -52,14 +52,14 @@ ConfigReadStatus read_config_object(const std::string &path,
   godot::String content = file->get_as_text();
   file->close();
   try {
-    godot_autopilot::util::JsonValue parsed = godot_autopilot::util::JsonValue::Parse(content.utf8().get_data());
+    game_develop_autopilot::util::JsonValue parsed = game_develop_autopilot::util::JsonValue::Parse(content.utf8().get_data());
     if (!parsed.IsObject()) {
       error = "config root is not a JSON object";
       return ConfigReadStatus::kParseFailed;
     }
     doc = std::move(parsed.GetObject());
     return ConfigReadStatus::kOk;
-  } catch (const godot_autopilot::util::JsonError &e) {
+  } catch (const game_develop_autopilot::util::JsonError &e) {
     error = std::string(e.what());
   } catch (const std::exception &e) {
     error = e.what();
@@ -100,7 +100,7 @@ void note_legacy_config_source(const char *key) {
 }
 
 bool find_config_value_with_legacy(const std::string &primary_path,
-                                   const char *key, godot_autopilot::util::JsonValue &out,
+                                   const char *key, game_develop_autopilot::util::JsonValue &out,
                                    bool &from_legacy) {
   from_legacy = false;
   const std::string legacy_path = LegacyStore::legacy_config_path();
@@ -123,7 +123,7 @@ bool find_config_value_with_legacy(const std::string &primary_path,
 }
 
 bool write_config_value(const std::string &path, const char *key,
-                        const godot_autopilot::util::JsonValue &value) {
+                        const game_develop_autopilot::util::JsonValue &value) {
   if (path.empty()) {
     LogSystem::instance().log_detailed(
         LogLevel::Error, LogCategory::System,
@@ -141,7 +141,7 @@ bool write_config_value(const std::string &path, const char *key,
         std::string("path=") + path);
     return false;
   }
-  godot_autopilot::util::JsonValue::Object doc;
+  game_develop_autopilot::util::JsonValue::Object doc;
   std::string error;
   const ConfigReadStatus status = read_config_object(path, doc, error);
   std::string content;
@@ -171,7 +171,7 @@ int PluginConfig::load_port() {
         "Plugin config path unavailable for port lookup");
     return -1;
   }
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = false;
   if (!find_config_value_with_legacy(path, kPortKey, value, from_legacy) ||
       !value.IsInt()) {
@@ -182,7 +182,7 @@ int PluginConfig::load_port() {
 
 bool PluginConfig::save_port(int port) {
   return write_config_value(project_config_file_path(), kPortKey,
-                             godot_autopilot::util::JsonValue(static_cast<int64_t>(port)));
+                             game_develop_autopilot::util::JsonValue(static_cast<int64_t>(port)));
 }
 
 bool PluginConfig::load_show_time() {
@@ -193,7 +193,7 @@ bool PluginConfig::load_show_time() {
         "Plugin config path unavailable for show_time lookup");
     return true;
   }
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = false;
   if (!find_config_value_with_legacy(path, kShowTimeKey, value, from_legacy) ||
       !value.IsBool()) {
@@ -204,7 +204,7 @@ bool PluginConfig::load_show_time() {
 
 bool PluginConfig::save_show_time(bool show) {
   return write_config_value(global_config_file_path(), kShowTimeKey,
-                             godot_autopilot::util::JsonValue(show));
+                             game_develop_autopilot::util::JsonValue(show));
 }
 
 bool PluginConfig::load_desensitize() {
@@ -215,7 +215,7 @@ bool PluginConfig::load_desensitize() {
         "Plugin config path unavailable for desensitize lookup");
     return true;
   }
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = false;
   if (!find_config_value_with_legacy(path, kDesensitizeKey, value,
                                      from_legacy) ||
@@ -227,7 +227,7 @@ bool PluginConfig::load_desensitize() {
 
 bool PluginConfig::save_desensitize(bool value) {
   return write_config_value(global_config_file_path(), kDesensitizeKey,
-                            godot_autopilot::util::JsonValue(value));
+                            game_develop_autopilot::util::JsonValue(value));
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

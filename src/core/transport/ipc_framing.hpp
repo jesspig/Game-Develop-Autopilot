@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_framing {
 
 constexpr std::size_t kMaxFrameBytes = 4 * 1024 * 1024;
@@ -40,6 +40,6 @@ bool framing_overflow_ahead(const std::string &buffer, std::size_t offset,
 std::string encode_length_prefixed(const std::string &payload);
 
 } // namespace ipc_framing
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

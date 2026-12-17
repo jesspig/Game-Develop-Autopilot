@@ -10,7 +10,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 inline std::string scene_path_hint(godot::Node *scene_root) {
@@ -96,14 +96,14 @@ inline EditedSceneInfo edited_scene_info() {
   return info;
 }
 
-inline void add_scene_info_fields(godot_autopilot::util::JsonValue &target,
+inline void add_scene_info_fields(game_develop_autopilot::util::JsonValue &target,
                                   const EditedSceneInfo &info) {
-  target["scene_path"] = godot_autopilot::util::JsonValue(info.scene_path);
-  target["scene_unsaved"] = godot_autopilot::util::JsonValue(info.unsaved);
-  target["disk_persisted"] = godot_autopilot::util::JsonValue(false);
+  target["scene_path"] = game_develop_autopilot::util::JsonValue(info.scene_path);
+  target["scene_unsaved"] = game_develop_autopilot::util::JsonValue(info.unsaved);
+  target["disk_persisted"] = game_develop_autopilot::util::JsonValue(false);
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

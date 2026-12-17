@@ -8,15 +8,15 @@
 
 namespace {
 
-using godot_autopilot::api_token::constant_time_equals;
-using godot_autopilot::api_token::generate_token;
-using godot_autopilot::api_token::kTokenBytes;
-using godot_autopilot::api_token::random_bytes_slot;
-using godot_autopilot::api_token::register_random_bytes;
-using godot_autopilot::api_token::to_hex;
+using game_develop_autopilot::api_token::constant_time_equals;
+using game_develop_autopilot::api_token::generate_token;
+using game_develop_autopilot::api_token::kTokenBytes;
+using game_develop_autopilot::api_token::random_bytes_slot;
+using game_develop_autopilot::api_token::register_random_bytes;
+using game_develop_autopilot::api_token::to_hex;
 
 struct RandomGuard {
-  godot_autopilot::api_token::RandomBytesFn previous;
+  game_develop_autopilot::api_token::RandomBytesFn previous;
   RandomGuard() { previous = random_bytes_slot(); }
   ~RandomGuard() { register_random_bytes(previous); }
 };
@@ -25,7 +25,7 @@ struct RandomGuard {
 
 TEST(ApiTokenTest, GeneratesExpectedLengthHexToken) {
   RandomGuard guard;
-  register_random_bytes(godot_autopilot::api_token::RandomBytesFn());
+  register_random_bytes(game_develop_autopilot::api_token::RandomBytesFn());
   const std::string token = generate_token();
   EXPECT_EQ(token.size(), kTokenBytes * 2);
   for (const char ch : token) {

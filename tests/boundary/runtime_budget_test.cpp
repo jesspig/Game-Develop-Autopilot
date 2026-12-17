@@ -14,29 +14,29 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::capture_retention::prune_allowed;
-using godot_autopilot::nav_budget::GridExtentFailure;
-using godot_autopilot::nav_budget::validate_grid_extent;
-using godot_autopilot::render_budget::ViewportSizeFailure;
-using godot_autopilot::render_budget::validate_viewport_size;
+using game_develop_autopilot::capture_retention::prune_allowed;
+using game_develop_autopilot::nav_budget::GridExtentFailure;
+using game_develop_autopilot::nav_budget::validate_grid_extent;
+using game_develop_autopilot::render_budget::ViewportSizeFailure;
+using game_develop_autopilot::render_budget::validate_viewport_size;
 
 namespace {
 
 struct RenderDomainTag {};
 
-godot_autopilot::util::JsonValue find_tool_schema(
-    const std::vector<std::unique_ptr<godot_autopilot::ToolBase>> &tools,
+game_develop_autopilot::util::JsonValue find_tool_schema(
+    const std::vector<std::unique_ptr<game_develop_autopilot::ToolBase>> &tools,
     const std::string &name) {
   for (const auto &tool : tools) {
     if (tool->meta().name == name) {
       return tool->input_schema();
     }
   }
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-bool schema_has_property(const godot_autopilot::util::JsonValue &schema, const std::string &name) {
-  const godot_autopilot::util::JsonValue *properties = schema.Find("properties");
+bool schema_has_property(const game_develop_autopilot::util::JsonValue &schema, const std::string &name) {
+  const game_develop_autopilot::util::JsonValue *properties = schema.Find("properties");
   return properties != nullptr && properties->IsObject() &&
          properties->Find(name) != nullptr;
 }
@@ -96,28 +96,28 @@ TEST(RuntimeBudgetTest, CapturePruneOnlyManagedDirectory) {
 }
 
 TEST(RuntimeBudgetTest, RidStoreOwnershipLookup) {
-  auto &store = godot_autopilot::util::rid_store<RenderDomainTag>();
+  auto &store = game_develop_autopilot::util::rid_store<RenderDomainTag>();
   EXPECT_FALSE(store.contains(123456789));
   EXPECT_FALSE(store.erase(123456789));
 }
 
 TEST(RuntimeBudgetTest, SchemasExposeBudgetAndOwnershipGuards) {
-  const auto render_tools = godot_autopilot::render_tools::make_tools();
-  const godot_autopilot::util::JsonValue instance =
+  const auto render_tools = game_develop_autopilot::render_tools::make_tools();
+  const game_develop_autopilot::util::JsonValue instance =
       find_tool_schema(render_tools, "render_instance");
   EXPECT_TRUE(schema_has_property(instance, "confirm"));
-  const godot_autopilot::util::JsonValue viewport =
+  const game_develop_autopilot::util::JsonValue viewport =
       find_tool_schema(render_tools, "render_viewport");
   EXPECT_TRUE(schema_has_property(viewport, "width"));
   EXPECT_TRUE(schema_has_property(viewport, "height"));
 
-  const auto nav_tools = godot_autopilot::nav_tools::make_tools();
-  const godot_autopilot::util::JsonValue astar = find_tool_schema(nav_tools, "astar_path");
+  const auto nav_tools = game_develop_autopilot::nav_tools::make_tools();
+  const game_develop_autopilot::util::JsonValue astar = find_tool_schema(nav_tools, "astar_path");
   EXPECT_TRUE(schema_has_property(astar, "region"));
   EXPECT_TRUE(schema_has_property(astar, "size"));
 
-  const auto capture_tools = godot_autopilot::capture_tools::make_tools();
-  const godot_autopilot::util::JsonValue capture =
+  const auto capture_tools = game_develop_autopilot::capture_tools::make_tools();
+  const game_develop_autopilot::util::JsonValue capture =
       find_tool_schema(capture_tools, "capture_editor_viewport");
   EXPECT_TRUE(schema_has_property(capture, "save_dir"));
 }

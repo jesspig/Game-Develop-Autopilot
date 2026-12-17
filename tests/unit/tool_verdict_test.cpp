@@ -5,14 +5,14 @@
 
 namespace {
 
-godot_autopilot::util::JsonValue parse(const char *text) {
-  godot_autopilot::util::JsonValue value = godot_autopilot::util::JsonValue::Parse(text);
+game_develop_autopilot::util::JsonValue parse(const char *text) {
+  game_develop_autopilot::util::JsonValue value = game_develop_autopilot::util::JsonValue::Parse(text);
   EXPECT_TRUE(value.IsObject()) << text;
   return value;
 }
 
-godot_autopilot::spec_detail::ToolVerdict verdict(const char *text) {
-  return godot_autopilot::spec_detail::verdict_of(parse(text));
+game_develop_autopilot::spec_detail::ToolVerdict verdict(const char *text) {
+  return game_develop_autopilot::spec_detail::verdict_of(parse(text));
 }
 
 } // namespace
@@ -89,14 +89,14 @@ TEST(ToolVerdictTest, NormalResultIsSuccess) {
 }
 
 TEST(ToolVerdictTest, NonObjectResultIsSuccess) {
-  const auto v = godot_autopilot::spec_detail::verdict_of(godot_autopilot::util::JsonValue("text"));
+  const auto v = game_develop_autopilot::spec_detail::verdict_of(game_develop_autopilot::util::JsonValue("text"));
   EXPECT_TRUE(v.ok);
   EXPECT_TRUE(v.error_code.empty());
 }
 
 TEST(ToolVerdictTest, DeferredJobTaskIsDetected) {
   std::string key;
-  const bool deferred = godot_autopilot::spec_detail::deferred_key_of(
+  const bool deferred = game_develop_autopilot::spec_detail::deferred_key_of(
       parse(R"({"__gda_job_task":"task-12","timeout_ms":5000})"), &key);
   EXPECT_TRUE(deferred);
   EXPECT_EQ(key, "job:task-12");
@@ -104,17 +104,17 @@ TEST(ToolVerdictTest, DeferredJobTaskIsDetected) {
 
 TEST(ToolVerdictTest, PlainResultHasNoDeferredKey) {
   std::string key;
-  EXPECT_FALSE(godot_autopilot::spec_detail::deferred_key_of(
+  EXPECT_FALSE(game_develop_autopilot::spec_detail::deferred_key_of(
       parse(R"({"result":{"ok":true}})"), &key));
 }
 
 TEST(ToolVerdictTest, DeferredTraceStashAndTakeRoundTrip) {
-  godot_autopilot::spec_detail::DeferredTrace record;
+  game_develop_autopilot::spec_detail::DeferredTrace record;
   record.event.tool = "execute_game_script";
   record.event.ok = true;
-  godot_autopilot::spec_detail::stash_deferred_trace("pending:99", record);
-  godot_autopilot::spec_detail::DeferredTrace taken;
-  EXPECT_TRUE(godot_autopilot::spec_detail::take_deferred_trace("pending:99", &taken));
+  game_develop_autopilot::spec_detail::stash_deferred_trace("pending:99", record);
+  game_develop_autopilot::spec_detail::DeferredTrace taken;
+  EXPECT_TRUE(game_develop_autopilot::spec_detail::take_deferred_trace("pending:99", &taken));
   EXPECT_EQ(taken.event.tool, "execute_game_script");
-  EXPECT_FALSE(godot_autopilot::spec_detail::take_deferred_trace("pending:99", &taken));
+  EXPECT_FALSE(game_develop_autopilot::spec_detail::take_deferred_trace("pending:99", &taken));
 }

@@ -8,11 +8,11 @@
 #include "tools/domains/api/api_ops.hpp"
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace api_tools {
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> result;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> result;
   const std::vector<ParamSpec> params = {
       {"locator", "string", "Object locator: scene:<path relative to the edited root, '.' for the root itself>, singleton:<name>", true},
       {"method", "string", "Method name for api_call", false},
@@ -44,6 +44,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace api_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

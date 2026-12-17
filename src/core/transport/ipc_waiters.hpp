@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class IpcWaiterSet {
 public:
@@ -202,6 +202,6 @@ inline std::size_t IpcWaiterSet::size() const {
   return active_.size();
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

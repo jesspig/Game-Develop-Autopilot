@@ -8,11 +8,11 @@
 namespace {
 
 godot::Key key_of(const std::string &name) {
-  return godot_autopilot::input_click_ops::parse_key_name(name);
+  return game_develop_autopilot::input_click_ops::parse_key_name(name);
 }
 
 godot::Key function_key_of(const std::string &name) {
-  return godot_autopilot::editor_ui_actions::parse_function_key(name);
+  return game_develop_autopilot::editor_ui_actions::parse_function_key(name);
 }
 
 } // namespace

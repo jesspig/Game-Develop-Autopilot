@@ -6,8 +6,8 @@
 #include <cstdlib>
 #include <string>
 
-using godot_autopilot::ProjectStore;
-using godot_autopilot::StoragePaths;
+using game_develop_autopilot::ProjectStore;
+using game_develop_autopilot::StoragePaths;
 
 namespace {
 

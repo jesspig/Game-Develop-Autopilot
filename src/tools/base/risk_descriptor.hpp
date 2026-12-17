@@ -7,7 +7,7 @@
 #include "tools/base/tool_base.hpp"
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace risk {
 
 struct Descriptor {
@@ -19,13 +19,13 @@ struct Descriptor {
   std::string recovery;
 };
 
-inline std::string first_arg(const godot_autopilot::util::JsonValue &args,
+inline std::string first_arg(const game_develop_autopilot::util::JsonValue &args,
                              std::initializer_list<const char *> keys) {
   if (!args.IsObject()) {
     return std::string();
   }
   for (const char *key : keys) {
-    const godot_autopilot::util::JsonValue *value = args.Find(key);
+    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
     if (value != nullptr && value->IsString() && !value->GetString().empty()) {
       return value->GetString();
     }
@@ -33,46 +33,46 @@ inline std::string first_arg(const godot_autopilot::util::JsonValue &args,
   return std::string();
 }
 
-using ScopeEvaluator = godot_autopilot::util::JsonValue (*)(
-    const godot_autopilot::util::JsonValue &args);
+using ScopeEvaluator = game_develop_autopilot::util::JsonValue (*)(
+    const game_develop_autopilot::util::JsonValue &args);
 
-inline godot_autopilot::util::JsonValue optional_text(const std::string &value) {
+inline game_develop_autopilot::util::JsonValue optional_text(const std::string &value) {
   if (value.empty()) {
-    return godot_autopilot::util::JsonValue(nullptr);
+    return game_develop_autopilot::util::JsonValue(nullptr);
   }
-  return godot_autopilot::util::JsonValue(value);
+  return game_develop_autopilot::util::JsonValue(value);
 }
 
-inline godot_autopilot::util::JsonValue os_scope(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue os_scope(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["target_param"] =
       optional_text(first_arg(args, {"path", "source", "destination", "target"}));
   result["scope_param"] = optional_text(first_arg(args, {"recursive", "scope", "action"}));
   return result;
 }
 
-inline godot_autopilot::util::JsonValue scene_scope(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue scene_scope(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["target_param"] =
       optional_text(first_arg(args, {"scene_path", "node_path", "path"}));
   result["scope_param"] = optional_text(first_arg(args, {"recursive", "mode", "target"}));
   return result;
 }
 
-inline godot_autopilot::util::JsonValue resource_scope(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue resource_scope(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["target_param"] =
       optional_text(first_arg(args, {"resource_path", "path", "uid"}));
   result["scope_param"] = optional_text(first_arg(args, {"mode", "target"}));
   return result;
 }
 
-inline godot_autopilot::util::JsonValue game_scope(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue game_scope(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["target_param"] =
       optional_text(first_arg(args, {"game_id", "instance_id", "id"}));
   result["scope_param"] = optional_text(first_arg(args, {"action", "scope"}));
@@ -185,7 +185,7 @@ inline bool fails_closed(const std::string &tool, SideEffect effect) {
 }
 
 inline Descriptor describe(const std::string &tool, SideEffect effect,
-                           const godot_autopilot::util::JsonValue &args) {
+                           const game_develop_autopilot::util::JsonValue &args) {
   Descriptor result;
   result.side_effect = effect;
   result.reversible = reversible_effect(effect) && !fails_closed(tool, effect);
@@ -201,9 +201,9 @@ inline Descriptor describe(const std::string &tool, SideEffect effect,
     result.reason = std::string(effect_reason(effect)) + "; declared from ToolSpec metadata";
     return result;
   }
-  const godot_autopilot::util::JsonValue scope = evaluator(args);
-  const godot_autopilot::util::JsonValue *target = scope.Find("target_param");
-  const godot_autopilot::util::JsonValue *breadth = scope.Find("scope_param");
+  const game_develop_autopilot::util::JsonValue scope = evaluator(args);
+  const game_develop_autopilot::util::JsonValue *target = scope.Find("target_param");
+  const game_develop_autopilot::util::JsonValue *breadth = scope.Find("scope_param");
   if (target != nullptr && target->IsString()) {
     result.target_param = target->GetString();
   }
@@ -216,34 +216,34 @@ inline Descriptor describe(const std::string &tool, SideEffect effect,
   return result;
 }
 
-inline godot_autopilot::util::JsonValue to_json(const Descriptor &descriptor) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["side_effect"] = godot_autopilot::util::JsonValue(side_effect_name(descriptor.side_effect));
-  result["reversible"] = godot_autopilot::util::JsonValue(descriptor.reversible);
+inline game_develop_autopilot::util::JsonValue to_json(const Descriptor &descriptor) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["side_effect"] = game_develop_autopilot::util::JsonValue(side_effect_name(descriptor.side_effect));
+  result["reversible"] = game_develop_autopilot::util::JsonValue(descriptor.reversible);
   result["target_param"] = optional_text(descriptor.target_param);
   result["scope_param"] = optional_text(descriptor.scope_param);
-  result["reason"] = godot_autopilot::util::JsonValue(descriptor.reason);
-  result["recovery"] = godot_autopilot::util::JsonValue(descriptor.recovery);
+  result["reason"] = game_develop_autopilot::util::JsonValue(descriptor.reason);
+  result["recovery"] = game_develop_autopilot::util::JsonValue(descriptor.recovery);
   return result;
 }
 
-inline godot_autopilot::util::JsonValue ack_required(
+inline game_develop_autopilot::util::JsonValue ack_required(
     const std::string &tool, SideEffect effect,
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["code"] = godot_autopilot::util::JsonValue("risk_ack_required");
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["code"] = game_develop_autopilot::util::JsonValue("risk_ack_required");
   result["error"] =
-      godot_autopilot::util::JsonValue("risk acknowledgement required before calling '" +
+      game_develop_autopilot::util::JsonValue("risk acknowledgement required before calling '" +
                                        tool + "'");
-  result["confirm_required"] = godot_autopilot::util::JsonValue(true);
-  result["side_effect"] = godot_autopilot::util::JsonValue(side_effect_name(effect));
+  result["confirm_required"] = game_develop_autopilot::util::JsonValue(true);
+  result["side_effect"] = game_develop_autopilot::util::JsonValue(side_effect_name(effect));
   result["risk"] = to_json(describe(tool, effect, args));
-  result["ack"] = godot_autopilot::util::JsonValue(
+  result["ack"] = game_develop_autopilot::util::JsonValue(
       "review the six risk fields, then retry with arguments.confirm=true");
   return result;
 }
 
 } // namespace risk
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

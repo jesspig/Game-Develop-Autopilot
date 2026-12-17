@@ -19,7 +19,7 @@
 #include "core/observability/trace_recorder.hpp"
 #include "util/project_path.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -635,4 +635,4 @@ std::string LogPersist::health_summary() {
        {"pruned_files", std::to_string(pruned_files())}});
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

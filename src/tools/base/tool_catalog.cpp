@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 void ToolCatalog::add_tool(const ToolInfo &info) {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -89,4 +89,4 @@ size_t ToolCatalog::size() const {
   return size_.load(std::memory_order_relaxed);
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

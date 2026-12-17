@@ -45,7 +45,7 @@
 #include "util/error_util.hpp"
 #include "util/variant_json.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -94,17 +94,17 @@ int64_t reject_registration(const std::string &message) {
   return -1;
 }
 
-godot_autopilot::util::JsonValue dynamic_error(const std::string &name, const std::string &message,
+game_develop_autopilot::util::JsonValue dynamic_error(const std::string &name, const std::string &message,
                              const std::string &code) {
-  godot_autopilot::util::JsonValue result = util::error_json(message);
-  result["code"] = godot_autopilot::util::JsonValue(code);
-  result["tool"] = godot_autopilot::util::JsonValue(name);
-  result["retryable"] = godot_autopilot::util::JsonValue(false);
+  game_develop_autopilot::util::JsonValue result = util::error_json(message);
+  result["code"] = game_develop_autopilot::util::JsonValue(code);
+  result["tool"] = game_develop_autopilot::util::JsonValue(name);
+  result["retryable"] = game_develop_autopilot::util::JsonValue(false);
   return result;
 }
 
-godot_autopilot::util::JsonValue invoke_dynamic_target(
-    const std::shared_ptr<DynamicTarget> &target, const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue invoke_dynamic_target(
+    const std::shared_ptr<DynamicTarget> &target, const game_develop_autopilot::util::JsonValue &args) {
   if (!target->active.load()) {
     return dynamic_error(target->name,
                          "user tool '" + target->name +
@@ -153,18 +153,18 @@ godot_autopilot::util::JsonValue invoke_dynamic_target(
     return util::error_json("user tool returned null");
   }
 
-  godot_autopilot::util::JsonValue serialized = VariantJson::serialize(returned);
+  game_develop_autopilot::util::JsonValue serialized = VariantJson::serialize(returned);
   if (returned.get_type() == godot::Variant::DICTIONARY && serialized.IsObject() &&
       serialized.Find("error") != nullptr) {
     return serialized;
   }
-  godot_autopilot::util::JsonValue wrapped(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue wrapped(game_develop_autopilot::util::JsonValue::object_tag);
   wrapped["result"] = std::move(serialized);
   return wrapped;
 }
 
-godot_autopilot::util::JsonValue run_dynamic_handler(
-    const std::shared_ptr<DynamicTarget> &target, const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue run_dynamic_handler(
+    const std::shared_ptr<DynamicTarget> &target, const game_develop_autopilot::util::JsonValue &args) {
   if (ExportGuard::is_exporting()) {
     return dispatch::export_blocked_json_result();
   }
@@ -176,11 +176,11 @@ godot_autopilot::util::JsonValue run_dynamic_handler(
   }
   if (!get_editor_queue().is_main_thread()) {
     const dispatch::DepthContext ctx = dispatch::capture_depth_context();
-    auto state = std::make_shared<godot_autopilot::util::JsonValue>();
+    auto state = std::make_shared<game_develop_autopilot::util::JsonValue>();
     dispatch::SubmitOutcome outcome = dispatch::submit_with_budget(
         get_editor_queue(), dispatch::make_submit_request("user tool dispatch", GDA_DISPATCH_WAIT_DEFAULT_MS),
         dispatch::bind_state_task(state,
-            [target, args, ctx](godot_autopilot::util::JsonValue &result) {
+            [target, args, ctx](game_develop_autopilot::util::JsonValue &result) {
               dispatch::ScopedDepthContext restore(ctx);
               if (ExportGuard::is_exporting()) {
                 result = dispatch::export_blocked_json_result();
@@ -485,7 +485,7 @@ int64_t AutopilotTools::register_tool(const godot::Dictionary &definition,
       node_owners_.retain(target->node_owner_id);
     }
   }
-  spec.handler = [target](const godot_autopilot::util::JsonValue &args) {
+  spec.handler = [target](const game_develop_autopilot::util::JsonValue &args) {
     return run_dynamic_handler(target, args);
   };
 
@@ -793,4 +793,4 @@ void AutopilotTools::_bind_methods() {
                               &AutopilotTools::set_enabled);
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

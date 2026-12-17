@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace debugger_tools {
 
 namespace {
@@ -47,9 +47,9 @@ const std::vector<ParamSpec> kDebuggerBreakpointsParams = {
 const std::vector<std::string> kGetDebuggerStreamActions = {
     "log", "output", "errors", "session"};
 
-inline godot_autopilot::util::JsonValue stream_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue stream_args(const game_develop_autopilot::util::JsonValue &args,
                                   const char *action, const char *source) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     for (const auto &entry : args.GetObject()) {
       if (entry.first != "action" && entry.first != "source" &&
@@ -58,15 +58,15 @@ inline godot_autopilot::util::JsonValue stream_args(const godot_autopilot::util:
       }
     }
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
-  out["source"] = godot_autopilot::util::JsonValue(source);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
+  out["source"] = game_develop_autopilot::util::JsonValue(source);
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("get_debugger_stream")
@@ -88,25 +88,25 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "get_debugger_log", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return stream_args(args, "log", "editor");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debugger_output", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return stream_args(args, "output", "game");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debugger_errors", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return stream_args(args, "errors", "game");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "get_debugger_session_info", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return stream_args(args, "session", "editor");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -154,6 +154,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace debugger_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

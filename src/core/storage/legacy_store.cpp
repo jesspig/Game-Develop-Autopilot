@@ -6,7 +6,7 @@
 
 #include "core/path_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -26,22 +26,22 @@ bool LegacyStore::should_fallback_to_legacy(bool primary_present,
 
 bool LegacyStore::select_config_value(const std::string &primary_json,
                                       const std::string &legacy_json,
-                                      const char *key, godot_autopilot::util::JsonValue &out,
+                                      const char *key, game_develop_autopilot::util::JsonValue &out,
                                       bool &from_legacy, std::string &error) {
   error.clear();
   from_legacy = false;
   if (!primary_json.empty()) {
-    godot_autopilot::util::JsonValue::Object primary_object;
+    game_develop_autopilot::util::JsonValue::Object primary_object;
     bool primary_parsed = false;
     try {
-      godot_autopilot::util::JsonValue parsed = godot_autopilot::util::JsonValue::Parse(primary_json);
+      game_develop_autopilot::util::JsonValue parsed = game_develop_autopilot::util::JsonValue::Parse(primary_json);
       if (parsed.IsObject()) {
         primary_object = std::move(parsed.GetObject());
         primary_parsed = true;
       } else {
         error = "primary config root is not a JSON object";
       }
-    } catch (const godot_autopilot::util::JsonError &e) {
+    } catch (const game_develop_autopilot::util::JsonError &e) {
       error = std::string("primary config parse failed: ") +
               std::string(e.what());
     } catch (const std::exception &e) {
@@ -50,8 +50,8 @@ bool LegacyStore::select_config_value(const std::string &primary_json,
       error = "primary config parse failed: unknown exception";
     }
     if (primary_parsed) {
-      const godot_autopilot::util::JsonValue document(std::move(primary_object));
-      const godot_autopilot::util::JsonValue *found = document.Find(key);
+      const game_develop_autopilot::util::JsonValue document(std::move(primary_object));
+      const game_develop_autopilot::util::JsonValue *found = document.Find(key);
       if (found != nullptr) {
         out = *found;
         return true;
@@ -62,7 +62,7 @@ bool LegacyStore::select_config_value(const std::string &primary_json,
     return false;
   }
   try {
-    godot_autopilot::util::JsonValue parsed = godot_autopilot::util::JsonValue::Parse(legacy_json);
+    game_develop_autopilot::util::JsonValue parsed = game_develop_autopilot::util::JsonValue::Parse(legacy_json);
     if (!parsed.IsObject()) {
       if (!error.empty()) {
         error += "; ";
@@ -70,15 +70,15 @@ bool LegacyStore::select_config_value(const std::string &primary_json,
       error += "legacy config root is not a JSON object";
       return false;
     }
-    const godot_autopilot::util::JsonValue document(std::move(parsed.GetObject()));
-    const godot_autopilot::util::JsonValue *found = document.Find(key);
+    const game_develop_autopilot::util::JsonValue document(std::move(parsed.GetObject()));
+    const game_develop_autopilot::util::JsonValue *found = document.Find(key);
     if (found == nullptr) {
       return false;
     }
     out = *found;
     from_legacy = true;
     return true;
-  } catch (const godot_autopilot::util::JsonError &e) {
+  } catch (const game_develop_autopilot::util::JsonError &e) {
     if (!error.empty()) {
       error += "; ";
     }
@@ -98,4 +98,4 @@ bool LegacyStore::select_config_value(const std::string &primary_json,
   return false;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

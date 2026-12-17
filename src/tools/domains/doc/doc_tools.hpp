@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace doc_tools {
 
 namespace {
@@ -23,9 +23,9 @@ const std::vector<ParamSpec> kGetDocsClassParams = {
     {"exact", "boolean", "When true, 'member' must match the member name exactly; when false (default) it is a case-insensitive substring filter", false},
 };
 
-inline godot_autopilot::util::JsonValue find_docs_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *query = args.Find("query");
+inline game_develop_autopilot::util::JsonValue find_docs_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *query = args.Find("query");
   if (query != nullptr) {
     out["query"] = *query;
   }
@@ -34,8 +34,8 @@ inline godot_autopilot::util::JsonValue find_docs_args(const godot_autopilot::ut
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("get_docs_class")
@@ -50,67 +50,67 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "get_docs_method", "get_docs_class",
-              [](const godot_autopilot::util::JsonValue &args) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                const godot_autopilot::util::JsonValue *class_name = args.Find("class");
-                const godot_autopilot::util::JsonValue *method = args.Find("method");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                const game_develop_autopilot::util::JsonValue *class_name = args.Find("class");
+                const game_develop_autopilot::util::JsonValue *method = args.Find("method");
                 if (class_name != nullptr) out["class"] = *class_name;
                 if (method != nullptr) out["member"] = *method;
-                out["section"] = godot_autopilot::util::JsonValue("methods");
-                out["exact"] = godot_autopilot::util::JsonValue(true);
+                out["section"] = game_develop_autopilot::util::JsonValue("methods");
+                out["exact"] = game_develop_autopilot::util::JsonValue(true);
                 return out;
               },
-              [](const godot_autopilot::util::JsonValue &result) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                const godot_autopilot::util::JsonValue *inner = result.Find("result");
-                const godot_autopilot::util::JsonValue *methods =
+              [](const game_develop_autopilot::util::JsonValue &result) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+                const game_develop_autopilot::util::JsonValue *methods =
                     inner != nullptr && inner->IsObject()
                         ? inner->Find("methods")
                         : nullptr;
                 if (methods != nullptr && methods->IsArray() &&
                     methods->Size() > 0) {
                   out["result"] = (*methods)[0];
-                  out["result"]["note"] = godot_autopilot::util::JsonValue(
+                  out["result"]["note"] = game_develop_autopilot::util::JsonValue(
                       "method signature without docstrings");
                 } else {
-                  out["error"] = godot_autopilot::util::JsonValue("method not found");
+                  out["error"] = game_develop_autopilot::util::JsonValue("method not found");
                 }
                 return out;
               },
               tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *class_name = args.Find("class");
-                const godot_autopilot::util::JsonValue *method = args.Find("method");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *class_name = args.Find("class");
+                const game_develop_autopilot::util::JsonValue *method = args.Find("method");
                 if (class_name == nullptr || !class_name->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: class");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: class");
                   return error;
                 }
                 if (method == nullptr || !method->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: method");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: method");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
           ToolAlias{
               "get_docs_property", "get_docs_class",
-              [](const godot_autopilot::util::JsonValue &args) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                const godot_autopilot::util::JsonValue *class_name = args.Find("class");
-                const godot_autopilot::util::JsonValue *property = args.Find("property");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                const game_develop_autopilot::util::JsonValue *class_name = args.Find("class");
+                const game_develop_autopilot::util::JsonValue *property = args.Find("property");
                 if (class_name != nullptr) out["class"] = *class_name;
                 if (property != nullptr) out["member"] = *property;
-                out["section"] = godot_autopilot::util::JsonValue("properties");
-                out["exact"] = godot_autopilot::util::JsonValue(true);
+                out["section"] = game_develop_autopilot::util::JsonValue("properties");
+                out["exact"] = game_develop_autopilot::util::JsonValue(true);
                 return out;
               },
-              [](const godot_autopilot::util::JsonValue &result) {
-                godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                const godot_autopilot::util::JsonValue *inner = result.Find("result");
-                const godot_autopilot::util::JsonValue *properties =
+              [](const game_develop_autopilot::util::JsonValue &result) {
+                game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+                const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+                const game_develop_autopilot::util::JsonValue *properties =
                     inner != nullptr && inner->IsObject()
                         ? inner->Find("properties")
                         : nullptr;
@@ -118,46 +118,46 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                     properties->Size() > 0) {
                   out["result"] = (*properties)[0];
                 } else {
-                  out["error"] = godot_autopilot::util::JsonValue("property not found");
+                  out["error"] = game_develop_autopilot::util::JsonValue("property not found");
                 }
                 return out;
               },
               tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *class_name = args.Find("class");
-                const godot_autopilot::util::JsonValue *property = args.Find("property");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *class_name = args.Find("class");
+                const game_develop_autopilot::util::JsonValue *property = args.Find("property");
                 if (class_name == nullptr || !class_name->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: class");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: class");
                   return error;
                 }
                 if (property == nullptr || !property->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: property");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: property");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
           ToolAlias{
               "find_docs_class", "get_docs_class",
               find_docs_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *query = args.Find("query");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *query = args.Find("query");
                 if (query == nullptr || !query->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: query");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: query");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
       })));
   return v;
 }
 
 } // namespace doc_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

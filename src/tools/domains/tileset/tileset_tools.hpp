@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tileset_tools {
 
 namespace {
@@ -33,10 +33,10 @@ const std::vector<ParamSpec> kUpdateTilesetParams = {
 const std::vector<std::string> kUpdateTilesetActions = {
     "add_atlas_source", "add_physics_layer", "set_tile_collision"};
 
-inline godot_autopilot::util::JsonValue tileset_action_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue tileset_action_args(const game_develop_autopilot::util::JsonValue &args,
                                           const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   if (!args.IsObject()) {
     return out;
   }
@@ -50,8 +50,8 @@ inline godot_autopilot::util::JsonValue tileset_action_args(const godot_autopilo
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("update_tileset")
@@ -72,19 +72,19 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           ToolAlias{
               "add_tilemap_atlas_source", "update_tileset",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return tileset_action_args(args, "add_atlas_source");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "add_tilemap_physics_layer", "update_tileset",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return tileset_action_args(args, "add_physics_layer");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_tilemap_tile_collision", "update_tileset",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return tileset_action_args(args, "set_tile_collision");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -93,6 +93,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace tileset_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

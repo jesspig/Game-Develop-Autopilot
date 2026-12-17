@@ -15,7 +15,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class CommandQueue {
  public:
@@ -339,6 +339,6 @@ class CommandQueue {
   }
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

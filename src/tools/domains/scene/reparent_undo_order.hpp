@@ -3,7 +3,7 @@
 
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_ops {
 
 enum class ReparentUndoStep {
@@ -27,6 +27,6 @@ inline std::vector<ReparentUndoStep> reparent_undo_order(bool transform_managed)
 }
 
 } // namespace scene_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

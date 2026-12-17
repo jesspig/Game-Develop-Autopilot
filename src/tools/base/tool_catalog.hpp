@@ -11,14 +11,14 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct ToolInfo {
   std::string name;
   std::string description;
   std::string category;
   std::vector<std::string> tags;
-  std::shared_ptr<const godot_autopilot::util::JsonValue> input_schema;
+  std::shared_ptr<const game_develop_autopilot::util::JsonValue> input_schema;
   bool dynamic = false;
   bool mutating = false;
   std::vector<std::string> examples;
@@ -44,6 +44,6 @@ private:
   std::unordered_map<std::string, std::string> aliases_;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

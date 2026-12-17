@@ -6,11 +6,11 @@
 #include <cstdint>
 #include <vector>
 
-using godot_autopilot::coords::DiffResult;
-using godot_autopilot::coords::ImageSize;
-using godot_autopilot::coords::diff_sample;
-using godot_autopilot::coords::fit_within;
-using godot_autopilot::coords::scale_size;
+using game_develop_autopilot::coords::DiffResult;
+using game_develop_autopilot::coords::ImageSize;
+using game_develop_autopilot::coords::diff_sample;
+using game_develop_autopilot::coords::fit_within;
+using game_develop_autopilot::coords::scale_size;
 
 
 namespace {

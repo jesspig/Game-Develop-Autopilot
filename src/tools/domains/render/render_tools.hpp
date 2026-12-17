@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace render_tools {
 
 namespace {
@@ -218,18 +218,18 @@ const std::vector<std::string> kRenderInspectActions = {
     "global_shader_parameter_get", "global_shader_parameter_list",
     "global_shader_parameter_remove"};
 
-inline godot_autopilot::util::JsonValue render_action_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue render_action_args(const game_develop_autopilot::util::JsonValue &args,
                                          const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue render_environment_group_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue render_environment_group_args(const game_develop_autopilot::util::JsonValue &args,
                                                     const char *group) {
-  godot_autopilot::util::JsonValue group_values(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue group_values(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     for (const auto &entry : args.GetObject()) {
       if (entry.first == "environment_rid" || entry.first == "action" ||
@@ -239,13 +239,13 @@ inline godot_autopilot::util::JsonValue render_environment_group_args(const godo
       group_values[entry.first] = entry.second;
     }
   }
-  godot_autopilot::util::JsonValue params(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
   params[group] = std::move(group_values);
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  if (const godot_autopilot::util::JsonValue *environment = args.Find("environment_rid")) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  if (const game_develop_autopilot::util::JsonValue *environment = args.Find("environment_rid")) {
     out["environment_rid"] = *environment;
   }
-  out["action"] = godot_autopilot::util::JsonValue("set_params");
+  out["action"] = game_develop_autopilot::util::JsonValue("set_params");
   out["params"] = std::move(params);
   return out;
 }
@@ -255,7 +255,7 @@ inline ToolAlias render_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return render_action_args(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -268,7 +268,7 @@ inline ToolAlias render_environment_alias(const char *name,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = "render_environment";
-  alias.adapt_args = [group](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [group](const game_develop_autopilot::util::JsonValue &args) {
     return render_environment_group_args(args, group);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -305,8 +305,8 @@ const std::vector<ParamSpec> kGetParticlesStateParams = {
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(29);
   v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
       .name("render_environment")
@@ -821,6 +821,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace render_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

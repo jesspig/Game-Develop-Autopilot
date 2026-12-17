@@ -26,7 +26,7 @@
 #include <string>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace dispatch {
 
 namespace {
@@ -50,16 +50,16 @@ std::string truncate_utf8_prefix(const std::string &text,
   return text.substr(0, cut);
 }
 
-std::string sanitized_args_preview(const godot_autopilot::util::JsonValue &args) {
+std::string sanitized_args_preview(const game_develop_autopilot::util::JsonValue &args) {
   const SanitizeResult sanitized =
       TraceRecorder::sanitize_args(args.Dump(), sanitize_policy::enabled());
-  return godot_autopilot::util::JsonValue::SanitizeUtf8(
+  return game_develop_autopilot::util::JsonValue::SanitizeUtf8(
       truncate_utf8_prefix(sanitized.text, kErrorArgsPreviewBytes));
 }
 
 void record_dispatch_exception(const std::string &name,
-                               const godot_autopilot::util::JsonValue &args,
-                               const godot_autopilot::util::JsonValue &result) {
+                               const game_develop_autopilot::util::JsonValue &args,
+                               const game_develop_autopilot::util::JsonValue &result) {
   std::string trace = tools::current_trace_id();
   if (trace.empty()) {
     trace = TraceRecorder::new_trace_id();
@@ -88,7 +88,7 @@ void record_dispatch_exception(const std::string &name,
   event.thread_id = TraceRecorder::current_thread_id();
   event.monotonic_ns = TraceRecorder::monotonic_now_ns();
   event.error_type = "internal";
-  const godot_autopilot::util::JsonValue *error_value = result.Find("error");
+  const game_develop_autopilot::util::JsonValue *error_value = result.Find("error");
   if (error_value != nullptr && error_value->IsString()) {
     event.stack = truncate_utf8_prefix(error_value->GetString(), 500);
   }
@@ -116,24 +116,24 @@ std::optional<ToolAlias> resolve_tool_alias(const std::string &name) {
   return surface->registry->resolve_alias(name);
 }
 
-godot_autopilot::util::JsonValue call_handler_impl(const std::string &name,
-                                 const godot_autopilot::util::JsonValue &args) {
-  if (godot_autopilot::ExportGuard::is_exporting()) {
+game_develop_autopilot::util::JsonValue call_handler_impl(const std::string &name,
+                                 const game_develop_autopilot::util::JsonValue &args) {
+  if (game_develop_autopilot::ExportGuard::is_exporting()) {
     return export_blocked_json_result();
   }
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   std::optional<ToolAlias> alias;
   const SurfacePtr surface = acquire_tool_surface();
   if (surface && surface->registry) {
     alias = surface->registry->resolve_alias(name);
   }
-  godot_autopilot::util::JsonValue alias_error;
+  game_develop_autopilot::util::JsonValue alias_error;
   if (alias && alias->validate_args) {
     alias_error = alias->validate_args(args);
   }
   const bool has_alias_error = alias && !alias_error.IsNull();
   const std::string lookup_name = alias ? alias->canonical : name;
-  const godot_autopilot::util::JsonValue call_args =
+  const game_develop_autopilot::util::JsonValue call_args =
       alias && !has_alias_error ? apply_alias_args(*alias, args) : args;
   HandlerFn handler;
   if (surface && surface->handlers && surface->meta_handlers) {
@@ -153,20 +153,20 @@ godot_autopilot::util::JsonValue call_handler_impl(const std::string &name,
     try {
       result = handler(call_args);
     } catch (const std::exception &ex) {
-      result = godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+      result = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
       result["error"] =
-          godot_autopilot::util::JsonValue(dispatch_exception_message(name, ex.what(), call_args));
+          game_develop_autopilot::util::JsonValue(dispatch_exception_message(name, ex.what(), call_args));
       record_dispatch_exception(name, call_args, result);
     } catch (...) {
-      result = godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-      result["error"] = godot_autopilot::util::JsonValue(
+      result = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+      result["error"] = game_develop_autopilot::util::JsonValue(
           dispatch_exception_message(name, "unexpected C++ exception", call_args));
       record_dispatch_exception(name, call_args, result);
     }
   } else {
-    result = godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+    result = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
     result["error"] =
-        godot_autopilot::util::JsonValue("domain tool '" + lookup_name +
+        game_develop_autopilot::util::JsonValue("domain tool '" + lookup_name +
                        "' not found" + util::received_keys_suffix(args) +
                        " — use search_tools to discover available "
                        "tools");
@@ -186,20 +186,20 @@ godot_autopilot::util::JsonValue call_handler_impl(const std::string &name,
   return result;
 }
 
-godot_autopilot::util::JsonValue depth_exceeded_result(const std::string &name) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["error"] = godot_autopilot::util::JsonValue(
+game_develop_autopilot::util::JsonValue depth_exceeded_result(const std::string &name) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["error"] = game_develop_autopilot::util::JsonValue(
       "tool invoke depth exceeded (max " +
       std::to_string(tools::kMaxInvokeDepth) + "): '" + name + "'");
-  result["code"] = godot_autopilot::util::JsonValue("depth_exceeded");
-  result["retryable"] = godot_autopilot::util::JsonValue(false);
-  result["tool"] = godot_autopilot::util::JsonValue(name);
-  result["depth"] = godot_autopilot::util::JsonValue(tools::kMaxInvokeDepth);
+  result["code"] = game_develop_autopilot::util::JsonValue("depth_exceeded");
+  result["retryable"] = game_develop_autopilot::util::JsonValue(false);
+  result["tool"] = game_develop_autopilot::util::JsonValue(name);
+  result["depth"] = game_develop_autopilot::util::JsonValue(tools::kMaxInvokeDepth);
   return result;
 }
 
-godot_autopilot::util::JsonValue call_handler_with_context(const std::string &name,
-                                         const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::JsonValue call_handler_with_context(const std::string &name,
+                                         const game_develop_autopilot::util::JsonValue &args,
                                          const DepthContext &depth_ctx) {
   ScopedDepthContext scope(depth_ctx);
   return call_handler_impl(name, args);
@@ -238,14 +238,14 @@ int64_t dispatch_wait_health_ms() {
   return value;
 }
 
-godot_autopilot::util::JsonValue internal_error_result(const std::string &name,
+game_develop_autopilot::util::JsonValue internal_error_result(const std::string &name,
                                      const std::string &reason) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["error"] =
-      godot_autopilot::util::JsonValue("tool '" + name + "' failed: " + reason);
-  result["code"] = godot_autopilot::util::JsonValue("internal_error");
-  result["retryable"] = godot_autopilot::util::JsonValue(false);
-  result["tool"] = godot_autopilot::util::JsonValue(name);
+      game_develop_autopilot::util::JsonValue("tool '" + name + "' failed: " + reason);
+  result["code"] = game_develop_autopilot::util::JsonValue("internal_error");
+  result["retryable"] = game_develop_autopilot::util::JsonValue(false);
+  result["tool"] = game_develop_autopilot::util::JsonValue(name);
   return result;
 }
 
@@ -287,14 +287,14 @@ void emit_dispatch_timeout_observation(const std::string &name,
                                        int64_t last_drain_age_ms,
                                        bool cancelled) {
   try {
-    godot_autopilot::util::JsonValue line(godot_autopilot::util::JsonValue::object_tag);
-    line["type"] = godot_autopilot::util::JsonValue("dispatch_timeout");
-    line["tool"] = godot_autopilot::util::JsonValue(name);
-    line["waited_ms"] = godot_autopilot::util::JsonValue(waited_ms);
-    line["queue_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(stats.pending));
-    line["oldest_pending_ms"] = godot_autopilot::util::JsonValue(oldest_pending_ms);
-    line["last_drain_age_ms"] = godot_autopilot::util::JsonValue(last_drain_age_ms);
-    line["cancelled"] = godot_autopilot::util::JsonValue(cancelled);
+    game_develop_autopilot::util::JsonValue line(game_develop_autopilot::util::JsonValue::object_tag);
+    line["type"] = game_develop_autopilot::util::JsonValue("dispatch_timeout");
+    line["tool"] = game_develop_autopilot::util::JsonValue(name);
+    line["waited_ms"] = game_develop_autopilot::util::JsonValue(waited_ms);
+    line["queue_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(stats.pending));
+    line["oldest_pending_ms"] = game_develop_autopilot::util::JsonValue(oldest_pending_ms);
+    line["last_drain_age_ms"] = game_develop_autopilot::util::JsonValue(last_drain_age_ms);
+    line["cancelled"] = game_develop_autopilot::util::JsonValue(cancelled);
     LogPersist::instance().write_trace_now(line.Dump());
     LogSystem::instance().log(
         LogLevel::Warning, LogCategory::Transport,
@@ -334,7 +334,7 @@ ScopedDepthContext::ScopedDepthContext(const DepthContext &ctx)
 
 ScopedDepthContext::~ScopedDepthContext() { g_depth = saved_depth_; }
 
-bool has_deferred_marker(const godot_autopilot::util::JsonValue &result) {
+bool has_deferred_marker(const game_develop_autopilot::util::JsonValue &result) {
   return job_wait::is_deferred(result);
 }
 
@@ -352,62 +352,62 @@ std::optional<std::string> resolve_alias_canonical(const std::string &name) {
 
 std::string dispatch_exception_message(const std::string &name,
                                        const std::string &reason,
-                                       const godot_autopilot::util::JsonValue &args) {
+                                       const game_develop_autopilot::util::JsonValue &args) {
   return "internal error in tool '" + name + "': " + reason + " (args: " +
          sanitized_args_preview(args) + ")";
 }
 
-godot_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
+game_develop_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
                                         const std::string &reason) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["error"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["error"] = game_develop_autopilot::util::JsonValue(
       "editor main thread queue unavailable for tool '" + name + "': " +
       reason +
       " — the editor may be shutting down or overloaded; retry after the "
       "editor is responsive");
-  result["code"] = godot_autopilot::util::JsonValue("queue_unavailable");
-  result["retryable"] = godot_autopilot::util::JsonValue(true);
+  result["code"] = game_develop_autopilot::util::JsonValue("queue_unavailable");
+  result["retryable"] = game_develop_autopilot::util::JsonValue(true);
   return result;
 }
 
-godot_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
+game_develop_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
                                         const std::string &reason,
                                         const CommandQueue::Stats &stats,
                                         int64_t oldest_pending_ms,
                                         int64_t last_drain_age_ms,
                                         int64_t waited_ms) {
-  godot_autopilot::util::JsonValue result = queue_unavailable_result(name, reason);
-  result["tool"] = godot_autopilot::util::JsonValue(name);
-  result["waited_ms"] = godot_autopilot::util::JsonValue(waited_ms);
-  result["queue_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(stats.pending));
+  game_develop_autopilot::util::JsonValue result = queue_unavailable_result(name, reason);
+  result["tool"] = game_develop_autopilot::util::JsonValue(name);
+  result["waited_ms"] = game_develop_autopilot::util::JsonValue(waited_ms);
+  result["queue_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(stats.pending));
   result["queue_capacity"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(stats.capacity));
-  result["oldest_pending_ms"] = godot_autopilot::util::JsonValue(oldest_pending_ms);
-  result["last_drain_age_ms"] = godot_autopilot::util::JsonValue(last_drain_age_ms);
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(stats.capacity));
+  result["oldest_pending_ms"] = game_develop_autopilot::util::JsonValue(oldest_pending_ms);
+  result["last_drain_age_ms"] = game_develop_autopilot::util::JsonValue(last_drain_age_ms);
   return result;
 }
 
-godot_autopilot::util::JsonValue dispatch_timeout_result(const std::string &name,
+game_develop_autopilot::util::JsonValue dispatch_timeout_result(const std::string &name,
                                        int64_t waited_ms,
                                        const CommandQueue::Stats &stats,
                                        int64_t oldest_pending_ms,
                                        int64_t last_drain_age_ms,
                                        bool cancelled_before_execution,
                                        bool health) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["error"] = godot_autopilot::util::JsonValue(dispatch_timeout_message(
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["error"] = game_develop_autopilot::util::JsonValue(dispatch_timeout_message(
       name, waited_ms, dispatch_wait_health_ms(), health,
       cancelled_before_execution));
-  result["code"] = godot_autopilot::util::JsonValue("main_thread_timeout");
-  result["retryable"] = godot_autopilot::util::JsonValue(false);
-  result["tool"] = godot_autopilot::util::JsonValue(name);
-  result["waited_ms"] = godot_autopilot::util::JsonValue(waited_ms);
-  result["queue_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(stats.pending));
-  result["oldest_pending_ms"] = godot_autopilot::util::JsonValue(oldest_pending_ms);
-  result["last_drain_age_ms"] = godot_autopilot::util::JsonValue(last_drain_age_ms);
-  result["cancelled"] = godot_autopilot::util::JsonValue(true);
+  result["code"] = game_develop_autopilot::util::JsonValue("main_thread_timeout");
+  result["retryable"] = game_develop_autopilot::util::JsonValue(false);
+  result["tool"] = game_develop_autopilot::util::JsonValue(name);
+  result["waited_ms"] = game_develop_autopilot::util::JsonValue(waited_ms);
+  result["queue_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(stats.pending));
+  result["oldest_pending_ms"] = game_develop_autopilot::util::JsonValue(oldest_pending_ms);
+  result["last_drain_age_ms"] = game_develop_autopilot::util::JsonValue(last_drain_age_ms);
+  result["cancelled"] = game_develop_autopilot::util::JsonValue(true);
   result["cancelled_before_execution"] =
-      godot_autopilot::util::JsonValue(cancelled_before_execution);
+      game_develop_autopilot::util::JsonValue(cancelled_before_execution);
   return result;
 }
 
@@ -463,36 +463,36 @@ std::string main_thread_timeout_message(const std::string &label,
   return message;
 }
 
-godot_autopilot::util::JsonValue main_thread_timeout_result(const std::string &label,
+game_develop_autopilot::util::JsonValue main_thread_timeout_result(const std::string &label,
                                           int64_t waited_ms,
                                           bool cancelled_before_execution) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["error"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["error"] = game_develop_autopilot::util::JsonValue(
       main_thread_timeout_message(label, waited_ms, cancelled_before_execution));
-  result["code"] = godot_autopilot::util::JsonValue("main_thread_timeout");
-  result["retryable"] = godot_autopilot::util::JsonValue(false);
-  result["target"] = godot_autopilot::util::JsonValue(label);
-  result["waited_ms"] = godot_autopilot::util::JsonValue(waited_ms);
-  result["cancelled"] = godot_autopilot::util::JsonValue(true);
+  result["code"] = game_develop_autopilot::util::JsonValue("main_thread_timeout");
+  result["retryable"] = game_develop_autopilot::util::JsonValue(false);
+  result["target"] = game_develop_autopilot::util::JsonValue(label);
+  result["waited_ms"] = game_develop_autopilot::util::JsonValue(waited_ms);
+  result["cancelled"] = game_develop_autopilot::util::JsonValue(true);
   result["cancelled_before_execution"] =
-      godot_autopilot::util::JsonValue(cancelled_before_execution);
+      game_develop_autopilot::util::JsonValue(cancelled_before_execution);
   return result;
 }
 
-godot_autopilot::util::JsonValue exec_timeout_result(int64_t timeout_ms,
+game_develop_autopilot::util::JsonValue exec_timeout_result(int64_t timeout_ms,
                                    int64_t execution_time_ms) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["error"] = godot_autopilot::util::JsonValue("execution timed out after " +
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["error"] = game_develop_autopilot::util::JsonValue("execution timed out after " +
                                    std::to_string(timeout_ms) + " ms");
-  result["code"] = godot_autopilot::util::JsonValue("exec_timeout");
-  result["retryable"] = godot_autopilot::util::JsonValue(false);
-  result["execution_time_ms"] = godot_autopilot::util::JsonValue(execution_time_ms);
-  result["timeout_ms"] = godot_autopilot::util::JsonValue(timeout_ms);
+  result["code"] = game_develop_autopilot::util::JsonValue("exec_timeout");
+  result["retryable"] = game_develop_autopilot::util::JsonValue(false);
+  result["execution_time_ms"] = game_develop_autopilot::util::JsonValue(execution_time_ms);
+  result["timeout_ms"] = game_develop_autopilot::util::JsonValue(timeout_ms);
   return result;
 }
 
 SubmitOutcome submit_with_budget(CommandQueue &queue, const SubmitRequest &request,
-                                 std::function<godot_autopilot::util::JsonValue()> fn) {
+                                 std::function<game_develop_autopilot::util::JsonValue()> fn) {
   SubmitOutcome out;
   const auto started = std::chrono::steady_clock::now();
   const auto elapsed_ms = [started]() {
@@ -537,7 +537,7 @@ SubmitOutcome submit_with_budget(CommandQueue &queue, const SubmitRequest &reque
     out.ok = true;
     return out;
   }
-  CommandQueue::TrackedSubmission<godot_autopilot::util::JsonValue> submission;
+  CommandQueue::TrackedSubmission<game_develop_autopilot::util::JsonValue> submission;
   try {
     const CommandQueue::Stats stats_before = queue.stats();
     if (stats_before.capacity > 0 && stats_before.pending >= stats_before.capacity) {
@@ -630,15 +630,15 @@ SubmitOutcome submit_with_budget(CommandQueue &queue, const SubmitRequest &reque
   return out;
 }
 
-godot_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
-                                      godot_autopilot::util::JsonValue result) {
+game_develop_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
+                                      game_develop_autopilot::util::JsonValue result) {
   std::string deferred_trace_key;
   const bool has_deferred_trace =
       spec_detail::deferred_key_of(result, &deferred_trace_key);
   const std::string task_id = job_wait::task_id_of(result);
   if (task_id.empty()) {
     if (!result.IsObject()) {
-      godot_autopilot::util::JsonValue wrapped(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue wrapped(game_develop_autopilot::util::JsonValue::object_tag);
       wrapped["result"] = std::move(result);
       result = std::move(wrapped);
     }
@@ -649,13 +649,13 @@ godot_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
   const std::string kind = record.has_value() ? record->kind : std::string();
   const int64_t timeout =
       job_wait::timeout_of(result, GDA_DEFAULT_TIMEOUT_MS);
-  godot_autopilot::util::JsonValue awaited(
-      godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue awaited(
+      game_develop_autopilot::util::JsonValue::object_tag);
   if (kind == "game") {
     const std::optional<int64_t> job_id = job_wait::game_id_of(task_id);
     awaited = job_id.has_value()
                   ? runtime_ops::wait_game_job(*job_id, timeout)
-                  : godot_autopilot::util::JsonValue(
+                  : game_develop_autopilot::util::JsonValue(
                         "invalid game job id");
   } else if (kind == "pending") {
     const int64_t request_id = job_wait::request_id_of(result);
@@ -666,29 +666,29 @@ godot_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
       awaited = runtime_ops::finalize_capture_response(awaited, result);
     }
   } else {
-    godot_autopilot::util::JsonValue wait_ctx =
-        record.has_value() ? godot_autopilot::util::JsonValue::Parse(record->detail)
-                           : godot_autopilot::util::JsonValue(
-                                 godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue wait_ctx =
+        record.has_value() ? game_develop_autopilot::util::JsonValue::Parse(record->detail)
+                           : game_develop_autopilot::util::JsonValue(
+                                 game_develop_autopilot::util::JsonValue::object_tag);
     if (!wait_ctx.IsObject()) {
-      wait_ctx = godot_autopilot::util::JsonValue(
-          godot_autopilot::util::JsonValue::object_tag);
+      wait_ctx = game_develop_autopilot::util::JsonValue(
+          game_develop_autopilot::util::JsonValue::object_tag);
     }
-    const godot_autopilot::util::JsonValue *id_p = wait_ctx.Find("id");
+    const game_develop_autopilot::util::JsonValue *id_p = wait_ctx.Find("id");
     const int64_t id = (id_p && id_p->IsInt()) ? id_p->GetInt() : 0;
     const domain_hooks::DeferredWaitHook *hook =
         domain_hooks::deferred_wait(kind);
     if (hook != nullptr) {
       awaited = (*hook)(wait_ctx, timeout);
     } else {
-      awaited["error"] = godot_autopilot::util::JsonValue(
+      awaited["error"] = game_develop_autopilot::util::JsonValue(
           "unknown deferred wait kind: " + kind);
-      awaited["code"] = godot_autopilot::util::JsonValue("internal_error");
-      awaited["retryable"] = godot_autopilot::util::JsonValue(false);
+      awaited["code"] = game_develop_autopilot::util::JsonValue("internal_error");
+      awaited["retryable"] = game_develop_autopilot::util::JsonValue(false);
     }
   }
   if (!awaited.IsObject()) {
-    godot_autopilot::util::JsonValue wrapped(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue wrapped(game_develop_autopilot::util::JsonValue::object_tag);
     wrapped["result"] = std::move(awaited);
     awaited = std::move(wrapped);
   }
@@ -703,17 +703,17 @@ godot_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
   return result;
 }
 
-godot_autopilot::util::JsonValue call_handler(const std::string &name,
-                            const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::JsonValue call_handler(const std::string &name,
+                            const game_develop_autopilot::util::JsonValue &args,
                             const DepthContext &depth_ctx,
                             CommandQueue::Execution *execution) {
   if (depth_ctx.depth >= tools::kMaxInvokeDepth) {
     return depth_exceeded_result(name);
   }
-  if (godot_autopilot::ExportGuard::is_exporting()) {
+  if (game_develop_autopilot::ExportGuard::is_exporting()) {
     return export_blocked_json_result();
   }
-  if (!godot_autopilot::runtime_ops::has_editor_queue()) {
+  if (!game_develop_autopilot::runtime_ops::has_editor_queue()) {
     return queue_unavailable_result(
         name, "the plugin has not attached the editor main thread queue yet "
               "(startup) or has already detached it (shutdown)");
@@ -755,18 +755,18 @@ godot_autopilot::util::JsonValue call_handler(const std::string &name,
   return std::move(outcome.result);
 }
 
-godot_autopilot::util::ToolOutcome call_handler_outcome(
-    const std::string &name, const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::ToolOutcome call_handler_outcome(
+    const std::string &name, const game_develop_autopilot::util::JsonValue &args,
     const DepthContext &depth_ctx) {
-  return godot_autopilot::util::ToolOutcome::from_json(
+  return game_develop_autopilot::util::ToolOutcome::from_json(
       call_handler(name, args, depth_ctx));
 }
 
-godot_autopilot::util::JsonValue export_blocked_json_result() {
-  godot_autopilot::util::JsonValue body(godot_autopilot::util::JsonValue::object_tag);
-  body["error"] = godot_autopilot::util::JsonValue(export_blocked_error_text());
-  body["code"] = godot_autopilot::util::JsonValue("export_in_progress");
-  body["retryable"] = godot_autopilot::util::JsonValue(true);
+game_develop_autopilot::util::JsonValue export_blocked_json_result() {
+  game_develop_autopilot::util::JsonValue body(game_develop_autopilot::util::JsonValue::object_tag);
+  body["error"] = game_develop_autopilot::util::JsonValue(export_blocked_error_text());
+  body["code"] = game_develop_autopilot::util::JsonValue("export_in_progress");
+  body["retryable"] = game_develop_autopilot::util::JsonValue(true);
   return body;
 }
 
@@ -775,4 +775,4 @@ std::string export_blocked_error_text() {
 }
 
 } // namespace dispatch
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

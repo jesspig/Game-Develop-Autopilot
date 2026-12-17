@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_ops_detail {
 
 struct ResourceScanBudget {
@@ -45,6 +45,6 @@ inline bool scan_must_abort(const ResourceScanBudget &budget,
 }
 
 } // namespace resource_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -15,11 +15,11 @@ class EditorInputSuite : public IntegrationHarnessWithAllow {
   EditorInputSuite() : IntegrationHarnessWithAllow("write") {}
 };
 
-godot_autopilot::util::JsonValue make_args() {
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue make_args() {
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-void assert_exact_error(const godot_autopilot::util::JsonValue &result,
+void assert_exact_error(const game_develop_autopilot::util::JsonValue &result,
                         const std::string &expected) {
   const auto *v = result.Find("error");
   ASSERT_NE(v, nullptr) << result.Dump();
@@ -28,45 +28,45 @@ void assert_exact_error(const godot_autopilot::util::JsonValue &result,
 }
 
 TEST_F(EditorInputSuite, ClickInputMouseMissingPosition) {
-  godot_autopilot::util::JsonValue result = call("click_input_mouse", make_args());
+  game_develop_autopilot::util::JsonValue result = call("click_input_mouse", make_args());
   assert_exact_error(result, "missing required parameter: position");
 }
 
 TEST_F(EditorInputSuite, ScrollInputMouseInvalidDirection) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["direction"] = godot_autopilot::util::JsonValue("sideways");
-  godot_autopilot::util::JsonValue position(godot_autopilot::util::JsonValue::object_tag);
-  position["x"] = godot_autopilot::util::JsonValue(1);
-  position["y"] = godot_autopilot::util::JsonValue(1);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["direction"] = game_develop_autopilot::util::JsonValue("sideways");
+  game_develop_autopilot::util::JsonValue position(game_develop_autopilot::util::JsonValue::object_tag);
+  position["x"] = game_develop_autopilot::util::JsonValue(1);
+  position["y"] = game_develop_autopilot::util::JsonValue(1);
   args["position"] = std::move(position);
-  godot_autopilot::util::JsonValue result = call("scroll_input_mouse", args);
+  game_develop_autopilot::util::JsonValue result = call("scroll_input_mouse", args);
   assert_exact_error(result, "invalid scroll direction: sideways");
 }
 
 TEST_F(EditorInputSuite, DragInputMouseMissingTo) {
-  godot_autopilot::util::JsonValue args = make_args();
-  godot_autopilot::util::JsonValue from(godot_autopilot::util::JsonValue::object_tag);
-  from["x"] = godot_autopilot::util::JsonValue(0);
-  from["y"] = godot_autopilot::util::JsonValue(0);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  game_develop_autopilot::util::JsonValue from(game_develop_autopilot::util::JsonValue::object_tag);
+  from["x"] = game_develop_autopilot::util::JsonValue(0);
+  from["y"] = game_develop_autopilot::util::JsonValue(0);
   args["from"] = std::move(from);
-  godot_autopilot::util::JsonValue result = call("drag_input_mouse", args);
+  game_develop_autopilot::util::JsonValue result = call("drag_input_mouse", args);
   assert_exact_error(result, "missing required parameter: to");
 }
 
 TEST_F(EditorInputSuite, TypeInputTextMissingText) {
-  godot_autopilot::util::JsonValue result = call("type_input_text", make_args());
+  game_develop_autopilot::util::JsonValue result = call("type_input_text", make_args());
   assert_exact_error(result, "missing required parameter: text");
 }
 
 TEST_F(EditorInputSuite, ClickEditorElementMissingPath) {
-  godot_autopilot::util::JsonValue result = call("click_editor_element", make_args());
+  game_develop_autopilot::util::JsonValue result = call("click_editor_element", make_args());
   assert_exact_error(result, "missing required parameter: path");
 }
 
 TEST_F(EditorInputSuite, RunEditorShortcutUnknownKey) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["shortcut"] = godot_autopilot::util::JsonValue("ctrl+notakey");
-  godot_autopilot::util::JsonValue result = call("run_editor_shortcut", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["shortcut"] = game_develop_autopilot::util::JsonValue("ctrl+notakey");
+  game_develop_autopilot::util::JsonValue result = call("run_editor_shortcut", args);
   assert_exact_error(result, "invalid shortcut key: notakey");
 }
 

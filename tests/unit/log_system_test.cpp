@@ -4,10 +4,10 @@
 
 #include <string>
 
-using godot_autopilot::LogCategory;
-using godot_autopilot::LogEntry;
-using godot_autopilot::LogLevel;
-using godot_autopilot::LogSystem;
+using game_develop_autopilot::LogCategory;
+using game_develop_autopilot::LogEntry;
+using game_develop_autopilot::LogLevel;
+using game_develop_autopilot::LogSystem;
 
 TEST(LogSystemTest, InstanceIsSingleton) {
     EXPECT_EQ(&LogSystem::instance(), &LogSystem::instance());

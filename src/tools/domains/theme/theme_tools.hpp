@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace theme_tools {
 
 namespace {
@@ -46,23 +46,23 @@ const std::vector<ParamSpec> kUpdateControlLayoutParams = {
 const std::vector<std::string> kUpdateThemeActions = {"create", "bundle"};
 const std::vector<std::string> kUpdateControlLayoutActions = {"apply", "layout"};
 
-inline godot_autopilot::util::JsonValue theme_item_bundle_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue theme_item_bundle_args(const game_develop_autopilot::util::JsonValue &args,
                                              const char *kind,
                                              const char *value_field) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue("bundle");
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue("bundle");
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
   if (path != nullptr) {
     out["path"] = *path;
   }
-  godot_autopilot::util::JsonValue type_map(godot_autopilot::util::JsonValue::object_tag);
-  godot_autopilot::util::JsonValue item_map(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *varname = args.Find("varname");
-  const godot_autopilot::util::JsonValue *value = args.Find(value_field);
+  game_develop_autopilot::util::JsonValue type_map(game_develop_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue item_map(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *varname = args.Find("varname");
+  const game_develop_autopilot::util::JsonValue *value = args.Find(value_field);
   if (varname != nullptr && value != nullptr) {
     item_map[varname->GetString()] = *value;
   }
-  const godot_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
+  const game_develop_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
   if (theme_type != nullptr) {
     type_map[theme_type->GetString()] = std::move(item_map);
   }
@@ -70,87 +70,87 @@ inline godot_autopilot::util::JsonValue theme_item_bundle_args(const godot_autop
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_theme_item_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue validate_theme_item_args(const game_develop_autopilot::util::JsonValue &args,
                                                const char *value_field,
                                                bool require_int,
                                                bool require_object,
                                                const char *value_error) {
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
-  const godot_autopilot::util::JsonValue *varname = args.Find("varname");
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
+  const game_develop_autopilot::util::JsonValue *varname = args.Find("varname");
   if (path == nullptr || !path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
     return error;
   }
   if (theme_type == nullptr || !theme_type->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: theme_type");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: theme_type");
     return error;
   }
   if (varname == nullptr || !varname->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: varname");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: varname");
     return error;
   }
-  const godot_autopilot::util::JsonValue *value = args.Find(value_field);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(value_field);
   if (value == nullptr || (require_int && !value->IsInt()) ||
       (require_object && !value->IsObject())) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(value_error);
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(value_error);
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_theme_item_result(
-    const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue("ok");
-  const godot_autopilot::util::JsonValue *path = result.Find("path");
+inline game_develop_autopilot::util::JsonValue project_theme_item_result(
+    const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue("ok");
+  const game_develop_autopilot::util::JsonValue *path = result.Find("path");
   if (path == nullptr) {
     path = args.Find("path");
   }
   if (path != nullptr) {
     out["path"] = *path;
   }
-  const godot_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
+  const game_develop_autopilot::util::JsonValue *theme_type = args.Find("theme_type");
   if (theme_type != nullptr) {
     out["theme_type"] = *theme_type;
   }
-  const godot_autopilot::util::JsonValue *varname = args.Find("varname");
+  const game_develop_autopilot::util::JsonValue *varname = args.Find("varname");
   if (varname != nullptr) {
     out["varname"] = *varname;
   }
-  const godot_autopilot::util::JsonValue *saved = result.Find("saved");
-  out["saved"] = saved != nullptr ? *saved : godot_autopilot::util::JsonValue(true);
-  const godot_autopilot::util::JsonValue *verified = result.Find("verified");
+  const game_develop_autopilot::util::JsonValue *saved = result.Find("saved");
+  out["saved"] = saved != nullptr ? *saved : game_develop_autopilot::util::JsonValue(true);
+  const game_develop_autopilot::util::JsonValue *verified = result.Find("verified");
   out["verified"] =
-      verified != nullptr ? *verified : godot_autopilot::util::JsonValue(false);
+      verified != nullptr ? *verified : game_develop_autopilot::util::JsonValue(false);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue create_theme_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue("create");
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
+inline game_develop_autopilot::util::JsonValue create_theme_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue("create");
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
   if (path != nullptr) {
     out["path"] = *path;
   }
-  const godot_autopilot::util::JsonValue *base_type = args.Find("base_type");
+  const game_develop_autopilot::util::JsonValue *base_type = args.Find("base_type");
   if (base_type != nullptr) {
     out["base_type"] = *base_type;
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue theme_bundle_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue("bundle");
+inline game_develop_autopilot::util::JsonValue theme_bundle_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue("bundle");
   const char *keys[] = {"path", "colors", "constants", "font_sizes",
                         "styleboxes"};
   for (const char *key : keys) {
-    const godot_autopilot::util::JsonValue *value = args.Find(key);
+    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
     if (value != nullptr) {
       out[key] = *value;
     }
@@ -158,12 +158,12 @@ inline godot_autopilot::util::JsonValue theme_bundle_args(const godot_autopilot:
   return out;
 }
 
-inline godot_autopilot::util::JsonValue apply_theme_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue("apply");
+inline game_develop_autopilot::util::JsonValue apply_theme_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue("apply");
   const char *keys[] = {"theme_path", "control_path"};
   for (const char *key : keys) {
-    const godot_autopilot::util::JsonValue *value = args.Find(key);
+    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
     if (value != nullptr) {
       out[key] = *value;
     }
@@ -171,15 +171,15 @@ inline godot_autopilot::util::JsonValue apply_theme_args(const godot_autopilot::
   return out;
 }
 
-inline godot_autopilot::util::JsonValue layout_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue("layout");
+inline game_develop_autopilot::util::JsonValue layout_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue("layout");
   const char *keys[] = {"path",     "preset",      "keep_offsets",
                         "anchors",  "offsets",     "size_flags_h",
                         "size_flags_v", "grow_h",   "grow_v",
                         "min_size"};
   for (const char *key : keys) {
-    const godot_autopilot::util::JsonValue *value = args.Find(key);
+    const game_develop_autopilot::util::JsonValue *value = args.Find(key);
     if (value != nullptr) {
       out[key] = *value;
     }
@@ -187,65 +187,65 @@ inline godot_autopilot::util::JsonValue layout_args(const godot_autopilot::util:
   return out;
 }
 
-inline godot_autopilot::util::JsonValue control_anchor_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue("layout");
-  const godot_autopilot::util::JsonValue *control_path = args.Find("control_path");
+inline game_develop_autopilot::util::JsonValue control_anchor_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue("layout");
+  const game_develop_autopilot::util::JsonValue *control_path = args.Find("control_path");
   if (control_path != nullptr) {
     out["path"] = *control_path;
   }
-  const godot_autopilot::util::JsonValue *preset = args.Find("preset");
+  const game_develop_autopilot::util::JsonValue *preset = args.Find("preset");
   if (preset != nullptr) {
     out["preset"] = *preset;
   }
-  const godot_autopilot::util::JsonValue *keep_offsets = args.Find("keep_offsets");
+  const game_develop_autopilot::util::JsonValue *keep_offsets = args.Find("keep_offsets");
   if (keep_offsets != nullptr) {
     out["keep_offsets"] = *keep_offsets;
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_control_anchor_args(
-    const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *control_path = args.Find("control_path");
-  const godot_autopilot::util::JsonValue *preset = args.Find("preset");
+inline game_develop_autopilot::util::JsonValue validate_control_anchor_args(
+    const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *control_path = args.Find("control_path");
+  const game_develop_autopilot::util::JsonValue *preset = args.Find("preset");
   if (control_path == nullptr || !control_path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: control_path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: control_path");
     return error;
   }
   if (preset == nullptr || !preset->IsInt()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(
         "missing or invalid required parameter: preset (Control LayoutPreset "
         "integer)");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_control_anchor_result(
-    const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue("ok");
-  const godot_autopilot::util::JsonValue *control_path = args.Find("control_path");
+inline game_develop_autopilot::util::JsonValue project_control_anchor_result(
+    const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue("ok");
+  const game_develop_autopilot::util::JsonValue *control_path = args.Find("control_path");
   if (control_path != nullptr) {
     out["control_path"] = *control_path;
   }
-  const godot_autopilot::util::JsonValue *preset = result.Find("preset");
+  const game_develop_autopilot::util::JsonValue *preset = result.Find("preset");
   if (preset == nullptr) {
     preset = args.Find("preset");
   }
   if (preset != nullptr) {
     out["preset"] = *preset;
   }
-  const godot_autopilot::util::JsonValue *keep_offsets = result.Find("keep_offsets");
+  const game_develop_autopilot::util::JsonValue *keep_offsets = result.Find("keep_offsets");
   if (keep_offsets == nullptr) {
     keep_offsets = args.Find("keep_offsets");
   }
   out["keep_offsets"] =
-      keep_offsets != nullptr ? *keep_offsets : godot_autopilot::util::JsonValue(false);
-  const godot_autopilot::util::JsonValue *note = result.Find("note");
+      keep_offsets != nullptr ? *keep_offsets : game_develop_autopilot::util::JsonValue(false);
+  const game_develop_autopilot::util::JsonValue *note = result.Find("note");
   if (note != nullptr) {
     out["note"] = *note;
   }
@@ -254,8 +254,8 @@ inline godot_autopilot::util::JsonValue project_control_anchor_result(
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(3);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_theme_info")
@@ -292,11 +292,11 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
               theme_bundle_args, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{
               "set_theme_color", "update_theme",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return theme_item_bundle_args(args, "colors", "color");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return validate_theme_item_args(
                     args, "color", false, false,
                     "missing required parameter: color");
@@ -304,11 +304,11 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
               project_theme_item_result},
           ToolAlias{
               "set_theme_constant", "update_theme",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return theme_item_bundle_args(args, "constants", "constant");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return validate_theme_item_args(
                     args, "constant", true, false,
                     "missing or invalid required parameter: constant (integer)");
@@ -316,11 +316,11 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
               project_theme_item_result},
           ToolAlias{
               "set_theme_font_size", "update_theme",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return theme_item_bundle_args(args, "font_sizes", "font_size");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return validate_theme_item_args(
                     args, "font_size", true, false,
                     "missing or invalid required parameter: font_size (integer)");
@@ -328,11 +328,11 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
               project_theme_item_result},
           ToolAlias{
               "set_theme_stylebox_flat", "update_theme",
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return theme_item_bundle_args(args, "styleboxes", "stylebox");
               },
               {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
+              [](const game_develop_autopilot::util::JsonValue &args) {
                 return validate_theme_item_args(
                     args, "stylebox", false, true,
                     "missing or invalid required parameter: stylebox (object "
@@ -373,6 +373,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace theme_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -20,8 +20,8 @@
 namespace {
 
 using namespace gda;
-using godot_autopilot::util::JsonValue;
-namespace ipc_transport = godot_autopilot::ipc_transport;
+using game_develop_autopilot::util::JsonValue;
+namespace ipc_transport = game_develop_autopilot::ipc_transport;
 
 JsonValue load_json(const std::filesystem::path &path) {
   std::ifstream input(path, std::ios::binary);

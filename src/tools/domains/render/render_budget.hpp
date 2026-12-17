@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace render_budget {
 
 inline constexpr int64_t kMinViewportDimension = 1;
@@ -46,6 +46,6 @@ inline ViewportSizeVerdict validate_viewport_size(int64_t width,
 }
 
 } // namespace render_budget
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

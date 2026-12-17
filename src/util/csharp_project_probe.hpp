@@ -11,7 +11,7 @@
 #include "util/dotnet_env.hpp"
 #include "util/error_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace csharp_project_probe {
 
 struct Result {
@@ -130,6 +130,6 @@ inline Result probe() {
 }
 
 } // namespace csharp_project_probe
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

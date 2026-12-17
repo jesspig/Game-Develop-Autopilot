@@ -14,10 +14,10 @@ namespace {
 const std::vector<ErrorEntry> &error_entries() {
   static const std::vector<ErrorEntry> entries = [] {
     std::vector<ErrorEntry> result;
-    for (const godot_autopilot::util::ErrorCodeEntry &entry :
-         godot_autopilot::util::kErrorCodeTable) {
-      if (entry.code == godot_autopilot::util::ErrorCode::none ||
-          entry.code == godot_autopilot::util::ErrorCode::internal_error) {
+    for (const game_develop_autopilot::util::ErrorCodeEntry &entry :
+         game_develop_autopilot::util::kErrorCodeTable) {
+      if (entry.code == game_develop_autopilot::util::ErrorCode::none ||
+          entry.code == game_develop_autopilot::util::ErrorCode::internal_error) {
         continue;
       }
       result.push_back({static_cast<gda::gcp::ErrorCode>(entry.code),
@@ -178,8 +178,8 @@ bool parse_error_symbol(const std::string &text, ErrorCode &out) {
 }
 
 int error_numeric(ErrorCode code) {
-  return godot_autopilot::util::error_code_numeric(
-      static_cast<godot_autopilot::util::ErrorCode>(code));
+  return game_develop_autopilot::util::error_code_numeric(
+      static_cast<game_develop_autopilot::util::ErrorCode>(code));
 }
 
 ErrorCode error_from_numeric(int numeric) {

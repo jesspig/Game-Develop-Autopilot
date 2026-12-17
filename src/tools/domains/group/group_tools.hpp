@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace group_tools {
 
 namespace {
@@ -22,13 +22,13 @@ const std::vector<ParamSpec> kNodeGroupParams = {
     {"group_name", "string", "Group name to add or remove (string, e.g. 'enemies')", true},
 };
 
-inline godot_autopilot::util::JsonValue node_group_alias_args_with_action(
-    const godot_autopilot::util::JsonValue &args, const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue node_group_alias_args_with_action(
+    const game_develop_autopilot::util::JsonValue &args, const char *action) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
@@ -38,7 +38,7 @@ inline ToolAlias node_group_action_alias(const char *name,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return node_group_alias_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -48,8 +48,8 @@ inline ToolAlias node_group_action_alias(const char *name,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("node_group")
@@ -75,6 +75,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace group_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

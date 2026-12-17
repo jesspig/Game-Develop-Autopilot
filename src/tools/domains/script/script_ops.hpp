@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace script_ops {
 
 uint64_t fnv1a64(const std::string &bytes);
@@ -19,18 +19,18 @@ bool try_compile_source(const std::string &source_code,
 
 bool refresh_script_cache(const std::string &path, std::string &error_out);
 
-godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_attach_to_node(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_detach_from_node(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_variable_list(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_execute_gdscript(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_load(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_create(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_attach_to_node(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_detach_from_node(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_property(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_property(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_call_function(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_reload(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_variable_list(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace script_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

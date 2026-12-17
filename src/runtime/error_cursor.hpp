@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace error_cursor {
 
@@ -17,6 +17,6 @@ inline int64_t next_error_seq(int64_t max_returned, int64_t current) {
 
 } // namespace error_cursor
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -35,12 +35,12 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime_ops {
 
-using godot_autopilot::runtime::response_envelope::carry_transport_fields;
-using godot_autopilot::util::error_json;
-using JV = godot_autopilot::util::JsonValue;
+using game_develop_autopilot::runtime::response_envelope::carry_transport_fields;
+using game_develop_autopilot::util::error_json;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -533,8 +533,8 @@ JV dispatch_game_request(int64_t request_id, const std::string &op,
   return state->result;
 }
 
-JV read_capture_file(const godot_autopilot::util::JsonValue &pending_result,
-                     const godot_autopilot::util::JsonValue &options) {
+JV read_capture_file(const game_develop_autopilot::util::JsonValue &pending_result,
+                     const game_develop_autopilot::util::JsonValue &options) {
   std::string path = pending_result["path"].GetString();
   godot::Ref<godot::FileAccess> file = godot::FileAccess::open(
       godot::String(path.c_str()), godot::FileAccess::READ);
@@ -655,8 +655,8 @@ size_t late_results_count() {
   return late_results_count_internal();
 }
 
-std::string late_result_summary(const godot_autopilot::util::JsonValue &response) {
-  const godot_autopilot::util::JsonValue *source = response.Find(GDA_FIELD_ERROR);
+std::string late_result_summary(const game_develop_autopilot::util::JsonValue &response) {
+  const game_develop_autopilot::util::JsonValue *source = response.Find(GDA_FIELD_ERROR);
   if (!source)
     source = response.Find(GDA_FIELD_RESULT);
   if (!source)
@@ -678,7 +678,7 @@ void push_late_result(std::deque<LateResult> &buffer, LateResult entry,
     buffer.pop_front();
 }
 
-godot_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutReceiptInput &input) {
+game_develop_autopilot::util::JsonValue build_game_timeout_receipt(const GameTimeoutReceiptInput &input) {
   const std::string op_name = input.op.empty() ? "?" : input.op;
   std::string response_summary;
   if (input.last_channel_response_age_ms >= 0) {
@@ -829,7 +829,7 @@ void restore_error_breaks() {
       "— error breaks may stay disabled in the game until it restarts");
 }
 
-godot_autopilot::util::JsonValue wait_pending_response(int64_t request_id, int64_t timeout_ms) {
+game_develop_autopilot::util::JsonValue wait_pending_response(int64_t request_id, int64_t timeout_ms) {
   std::shared_ptr<PendingRequest> pending;
   {
     std::lock_guard<std::mutex> lock(g_pending_mtx);
@@ -1040,8 +1040,8 @@ bool discard_pending(int64_t request_id, std::string &out_detail) {
   return true;
 }
 
-godot_autopilot::util::JsonValue start_pending_op(const std::string &op,
-                                const godot_autopilot::util::JsonValue &params,
+game_develop_autopilot::util::JsonValue start_pending_op(const std::string &op,
+                                const game_develop_autopilot::util::JsonValue &params,
                                 bool suppress_error_breaks,
                                 int64_t *out_request_id, bool wait_ready,
                                  std::optional<int32_t> session_id) {
@@ -1055,7 +1055,7 @@ godot_autopilot::util::JsonValue start_pending_op(const std::string &op,
   return result;
 }
 
-bool try_collect_response(int64_t request_id, godot_autopilot::util::JsonValue &out_response) {
+bool try_collect_response(int64_t request_id, game_develop_autopilot::util::JsonValue &out_response) {
   std::shared_ptr<PendingRequest> pending;
   {
     std::lock_guard<std::mutex> lock(g_pending_mtx);
@@ -1098,7 +1098,7 @@ void cancel_game_op_request(int64_t request_id) {
   schedule_timeout_recovery(session_id, request_id);
 }
 
-void set_editor_queue(godot_autopilot::CommandQueue *q) {
+void set_editor_queue(game_develop_autopilot::CommandQueue *q) {
   {
     std::lock_guard<std::mutex> lock(g_editor_queue_mtx);
     g_editor_queue = q;
@@ -1114,8 +1114,8 @@ bool on_editor_main_thread() {
   return queue != nullptr && queue->is_main_thread();
 }
 
-godot_autopilot::util::JsonValue handle_gda_send(const std::string &op,
-                               const godot_autopilot::util::JsonValue &params, int64_t timeout_ms,
+game_develop_autopilot::util::JsonValue handle_gda_send(const std::string &op,
+                               const game_develop_autopilot::util::JsonValue &params, int64_t timeout_ms,
                                bool suppress_error_breaks, bool wait_ready,
                                 std::optional<int32_t> session_id) {
   int64_t request_id = make_request_id();
@@ -1288,8 +1288,8 @@ void on_session_ready(int32_t session_id) {
   }
 }
 
-godot_autopilot::util::JsonValue finalize_capture_response(const godot_autopilot::util::JsonValue &pending_result,
-                                         const godot_autopilot::util::JsonValue &options) {
+game_develop_autopilot::util::JsonValue finalize_capture_response(const game_develop_autopilot::util::JsonValue &pending_result,
+                                         const game_develop_autopilot::util::JsonValue &options) {
   if (pending_result.Contains("error"))
     return pending_result;
   if (!pending_result.IsObject())
@@ -1384,4 +1384,4 @@ CommandQueue &get_editor_queue() {
   return *runtime_ops::current_editor_queue();
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

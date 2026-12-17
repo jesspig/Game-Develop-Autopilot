@@ -13,7 +13,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace audio_tools {
 
 namespace {
@@ -88,17 +88,17 @@ inline ToolSpec audio_action_spec(ToolSpec spec,
   return spec;
 }
 
-inline godot_autopilot::util::JsonValue audio_args_with_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue audio_args_with_action(const game_develop_autopilot::util::JsonValue &args,
                                              const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline bool audio_result_has_error(const godot_autopilot::util::JsonValue &result) {
-  return godot_autopilot::util::has_error_marker(result);
+inline bool audio_result_has_error(const game_develop_autopilot::util::JsonValue &result) {
+  return game_develop_autopilot::util::has_error_marker(result);
 }
 
 inline ToolAlias audio_alias(const char *name, const char *canonical,
@@ -106,7 +106,7 @@ inline ToolAlias audio_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return audio_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -114,127 +114,127 @@ inline ToolAlias audio_alias(const char *name, const char *canonical,
   return alias;
 }
 
-inline godot_autopilot::util::JsonValue validate_audio_bus_layout_alias(
-    const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *action = args.Find("action");
+inline game_develop_autopilot::util::JsonValue validate_audio_bus_layout_alias(
+    const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *action = args.Find("action");
   if (action == nullptr) {
-    return godot_autopilot::util::JsonValue();
+    return game_develop_autopilot::util::JsonValue();
   }
   if (!action->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
     error["error"] =
-        godot_autopilot::util::JsonValue("invalid parameter: action must be layout, count or name");
+        game_develop_autopilot::util::JsonValue("invalid parameter: action must be layout, count or name");
     return error;
   }
   const std::string view = action->GetString();
   if (view != "layout" && view != "count" && view != "name") {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(
         "unknown action '" + view +
         "' for get_audio_bus_layout (expected layout, count, name)");
     return error;
   }
   if (view == "name") {
-    const godot_autopilot::util::JsonValue *index = args.Find("bus_index");
+    const game_develop_autopilot::util::JsonValue *index = args.Find("bus_index");
     if (index == nullptr || !index->IsInt()) {
-      godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-      error["error"] = godot_autopilot::util::JsonValue("missing required parameter: bus_index");
+      game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+      error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: bus_index");
       return error;
     }
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_audio_bus_layout_alias(
-    const godot_autopilot::util::JsonValue &result, const godot_autopilot::util::JsonValue &args) {
+inline game_develop_autopilot::util::JsonValue project_audio_bus_layout_alias(
+    const game_develop_autopilot::util::JsonValue &result, const game_develop_autopilot::util::JsonValue &args) {
   if (audio_result_has_error(result)) {
     return result;
   }
   std::string view = "layout";
-  const godot_autopilot::util::JsonValue *action = args.Find("action");
+  const game_develop_autopilot::util::JsonValue *action = args.Find("action");
   if (action != nullptr && action->IsString()) {
     view = action->GetString();
   }
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (view == "count") {
-    const godot_autopilot::util::JsonValue *count =
+    const game_develop_autopilot::util::JsonValue *count =
         inner != nullptr && inner->IsObject() ? inner->Find("count") : nullptr;
     out["result"] =
-        count != nullptr ? *count : godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+        count != nullptr ? *count : game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
     return out;
   }
   if (view == "name") {
-    const godot_autopilot::util::JsonValue *bus =
+    const game_develop_autopilot::util::JsonValue *bus =
         inner != nullptr && inner->IsObject() ? inner->Find("bus") : nullptr;
-    const godot_autopilot::util::JsonValue *name =
+    const game_develop_autopilot::util::JsonValue *name =
         bus != nullptr && bus->IsObject() ? bus->Find("name") : nullptr;
-    out["result"] = name != nullptr ? *name : godot_autopilot::util::JsonValue(std::string());
+    out["result"] = name != nullptr ? *name : game_develop_autopilot::util::JsonValue(std::string());
     return out;
   }
-  out["result"] = inner != nullptr ? *inner : godot_autopilot::util::JsonValue();
+  out["result"] = inner != nullptr ? *inner : game_develop_autopilot::util::JsonValue();
   return out;
 }
 
-inline godot_autopilot::util::JsonValue project_audio_bus_count(const godot_autopilot::util::JsonValue &result) {
+inline game_develop_autopilot::util::JsonValue project_audio_bus_count(const game_develop_autopilot::util::JsonValue &result) {
   if (audio_result_has_error(result)) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *count =
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *count =
       inner != nullptr && inner->IsObject() ? inner->Find("count") : nullptr;
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   out["result"] =
-      count != nullptr ? *count : godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+      count != nullptr ? *count : game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
   return out;
 }
 
-inline godot_autopilot::util::JsonValue project_audio_bus_name(const godot_autopilot::util::JsonValue &result) {
+inline game_develop_autopilot::util::JsonValue project_audio_bus_name(const game_develop_autopilot::util::JsonValue &result) {
   if (audio_result_has_error(result)) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *bus =
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *bus =
       inner != nullptr && inner->IsObject() ? inner->Find("bus") : nullptr;
-  const godot_autopilot::util::JsonValue *name =
+  const game_develop_autopilot::util::JsonValue *name =
       bus != nullptr && bus->IsObject() ? bus->Find("name") : nullptr;
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = name != nullptr ? *name : godot_autopilot::util::JsonValue(std::string());
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = name != nullptr ? *name : game_develop_autopilot::util::JsonValue(std::string());
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_audio_bus_name_alias(
-    const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *index = args.Find("bus_index");
+inline game_develop_autopilot::util::JsonValue validate_audio_bus_name_alias(
+    const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *index = args.Find("bus_index");
   if (index == nullptr || !index->IsInt()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: bus_index");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: bus_index");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_audio_input_devices(
-    const godot_autopilot::util::JsonValue &result) {
+inline game_develop_autopilot::util::JsonValue project_audio_input_devices(
+    const game_develop_autopilot::util::JsonValue &result) {
   if (audio_result_has_error(result)) {
     return result;
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
-  const godot_autopilot::util::JsonValue *devices =
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
+  const game_develop_autopilot::util::JsonValue *devices =
       inner != nullptr && inner->IsObject() ? inner->Find("devices") : nullptr;
   if (devices != nullptr) {
     out["result"] = *devices;
   } else {
-    out["error"] = godot_autopilot::util::JsonValue("devices not available");
+    out["error"] = game_develop_autopilot::util::JsonValue("devices not available");
   }
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(5);
   v.push_back(make_spec_tool(with_aliases(
       audio_action_spec(
@@ -266,12 +266,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
            "{\"action\":\"add_effect\",\"bus_index\":0,\"effect_type\":\"AudioEffectReverb\",\"at_position\":-1}"}),
       {
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
-              godot_autopilot::util::JsonValue out = args.IsObject()
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
+              game_develop_autopilot::util::JsonValue out = args.IsObject()
                                        ? args
-                                       : godot_autopilot::util::JsonValue(
-                                             godot_autopilot::util::JsonValue::object_tag);
-              const godot_autopilot::util::JsonValue *legacy_action = args.Find("action");
+                                       : game_develop_autopilot::util::JsonValue(
+                                             game_develop_autopilot::util::JsonValue::object_tag);
+              const game_develop_autopilot::util::JsonValue *legacy_action = args.Find("action");
               const bool count_view =
                   legacy_action != nullptr && legacy_action->IsString() &&
                   legacy_action->GetString() == "count";
@@ -282,7 +282,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
               if (count_view) {
                 out.GetObject().erase("bus_index");
               }
-              out["action"] = godot_autopilot::util::JsonValue(
+              out["action"] = game_develop_autopilot::util::JsonValue(
                   bus_view ? "get_info" : "get_layout");
               return out;
             };
@@ -413,6 +413,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace audio_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

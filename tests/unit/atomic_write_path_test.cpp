@@ -11,8 +11,8 @@
 #include <thread>
 #include <vector>
 
-using godot_autopilot::atomic_temp_path;
-using godot_autopilot::write_file_atomically;
+using game_develop_autopilot::atomic_temp_path;
+using game_develop_autopilot::write_file_atomically;
 
 TEST(AtomicWritePathTest, TempPathIncludesSerialAndIsUnique) {
   const std::string a = atomic_temp_path("state.json", 11);

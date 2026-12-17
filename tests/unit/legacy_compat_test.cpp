@@ -7,7 +7,7 @@
 
 #include <string>
 
-using godot_autopilot::LegacyStore;
+using game_develop_autopilot::LegacyStore;
 
 namespace {
 
@@ -21,7 +21,7 @@ TEST(LegacyFallbackTest, NewPathValueSuppressesLegacyFallback) {
   EXPECT_FALSE(LegacyStore::should_fallback_to_legacy(true, true));
   EXPECT_FALSE(LegacyStore::should_fallback_to_legacy(true, false));
 
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = true;
   std::string error;
   ASSERT_TRUE(LegacyStore::select_config_value(kPrimaryJson, kLegacyJson,
@@ -37,7 +37,7 @@ TEST(LegacyFallbackTest, MissingNewPathValueFallsBackToLegacyValue) {
   EXPECT_TRUE(LegacyStore::should_fallback_to_legacy(false, true));
   EXPECT_FALSE(LegacyStore::should_fallback_to_legacy(false, false));
 
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = false;
   std::string error;
   ASSERT_TRUE(LegacyStore::select_config_value("{\"show_time\": true}",
@@ -50,7 +50,7 @@ TEST(LegacyFallbackTest, MissingNewPathValueFallsBackToLegacyValue) {
 }
 
 TEST(LegacyFallbackTest, LegacyFallbackAppliesToEveryConfigKey) {
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = false;
   std::string error;
   ASSERT_TRUE(LegacyStore::select_config_value("", kLegacyJson, "allow",
@@ -68,7 +68,7 @@ TEST(LegacyFallbackTest, LegacyFallbackAppliesToEveryConfigKey) {
 }
 
 TEST(LegacyFallbackTest, ValueMissingInBothPathsIsNotFound) {
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = true;
   std::string error;
   EXPECT_FALSE(LegacyStore::select_config_value(kPrimaryJson, kLegacyJson,
@@ -79,7 +79,7 @@ TEST(LegacyFallbackTest, ValueMissingInBothPathsIsNotFound) {
 }
 
 TEST(LegacyFallbackTest, UnparsablePrimaryFallsBackAndReportsError) {
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = false;
   std::string error;
   ASSERT_TRUE(LegacyStore::select_config_value("{not json", kLegacyJson,
@@ -92,7 +92,7 @@ TEST(LegacyFallbackTest, UnparsablePrimaryFallsBackAndReportsError) {
 }
 
 TEST(LegacyFallbackTest, UnparsableBothPathsReportErrorAndNoValue) {
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool from_legacy = true;
   std::string error;
   EXPECT_FALSE(LegacyStore::select_config_value("{not json", "[1,2]",

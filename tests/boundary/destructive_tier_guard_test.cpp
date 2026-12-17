@@ -18,28 +18,28 @@
 
 namespace {
 
-using godot_autopilot::SideEffect;
-namespace side_effect_policy = godot_autopilot::side_effect_policy;
+using game_develop_autopilot::SideEffect;
+namespace side_effect_policy = game_develop_autopilot::side_effect_policy;
 
-godot_autopilot::CommandQueue &queue_handle() {
-  static godot_autopilot::CommandQueue queue;
+game_develop_autopilot::CommandQueue &queue_handle() {
+  static game_develop_autopilot::CommandQueue queue;
   return queue;
 }
 
-godot_autopilot::ToolCatalog &catalog_handle() {
-  static godot_autopilot::ToolCatalog catalog;
+game_develop_autopilot::ToolCatalog &catalog_handle() {
+  static game_develop_autopilot::ToolCatalog catalog;
   return catalog;
 }
 
-godot_autopilot::Bm25Index &index_handle() {
-  static godot_autopilot::Bm25Index index;
+game_develop_autopilot::Bm25Index &index_handle() {
+  static game_develop_autopilot::Bm25Index index;
   return index;
 }
 
-std::shared_ptr<const godot_autopilot::ToolRegistry> ensure_registry() {
-  auto installed = godot_autopilot::install_tool_handlers(queue_handle(), 9527);
-  godot_autopilot::refresh_derived(installed, catalog_handle(), index_handle());
-  return installed != nullptr ? installed : godot_autopilot::get_active_registry();
+std::shared_ptr<const game_develop_autopilot::ToolRegistry> ensure_registry() {
+  auto installed = game_develop_autopilot::install_tool_handlers(queue_handle(), 9527);
+  game_develop_autopilot::refresh_derived(installed, catalog_handle(), index_handle());
+  return installed != nullptr ? installed : game_develop_autopilot::get_active_registry();
 }
 
 std::vector<side_effect_policy::ToolDeclaration> declarations() {
@@ -50,7 +50,7 @@ std::vector<side_effect_policy::ToolDeclaration> declarations() {
     entry.name = tool->meta().name;
     entry.description = tool->meta().description;
     entry.destructive =
-        godot_autopilot::side_effect_of(*tool) == SideEffect::Destructive;
+        game_develop_autopilot::side_effect_of(*tool) == SideEffect::Destructive;
     result.push_back(std::move(entry));
   }
   return result;
@@ -62,8 +62,8 @@ std::string side_effect_of_tool(const std::string &name) {
   if (tool == nullptr) {
     return "<missing>";
   }
-  return godot_autopilot::side_effect_name(
-      godot_autopilot::side_effect_of(*tool));
+  return game_develop_autopilot::side_effect_name(
+      game_develop_autopilot::side_effect_of(*tool));
 }
 
 } // namespace
@@ -120,7 +120,7 @@ TEST(DestructiveTierGuardTest, ExemptedToolsPassTheGuard) {
     declaration.name = tool->meta().name;
     declaration.description = tool->meta().description;
     declaration.destructive =
-        godot_autopilot::side_effect_of(*tool) == SideEffect::Destructive;
+        game_develop_autopilot::side_effect_of(*tool) == SideEffect::Destructive;
     EXPECT_TRUE(side_effect_policy::looks_destructive(declaration))
         << "exemption is stale, the tool no longer looks destructive: "
         << entry.tool;
@@ -131,7 +131,7 @@ TEST(DestructiveTierGuardTest, DestructiveToolsKeepDestructiveTier) {
   auto registry = ensure_registry();
   int destructive_count = 0;
   for (const auto &tool : registry->all_any()) {
-    if (godot_autopilot::side_effect_of(*tool) != SideEffect::Destructive) {
+    if (game_develop_autopilot::side_effect_of(*tool) != SideEffect::Destructive) {
       continue;
     }
     ++destructive_count;
@@ -145,7 +145,7 @@ TEST(DestructiveTierGuardTest, SceneWriteToolsKeepWriteTier) {
   auto registry = ensure_registry();
   int scene_write_count = 0;
   for (const auto &tool : registry->all_any()) {
-    if (godot_autopilot::side_effect_of(*tool) != SideEffect::WritesScene) {
+    if (game_develop_autopilot::side_effect_of(*tool) != SideEffect::WritesScene) {
       continue;
     }
     ++scene_write_count;
@@ -234,40 +234,40 @@ TEST(DestructiveTierGuardTest, TierCriteriaCoverEverySideEffect) {
 
 TEST(DestructiveTierGuardTest, RegistrationAuditsUndeclaredDestructiveTools) {
   ensure_registry();
-  const size_t marker = godot_autopilot::LogSystem::instance().next_index();
+  const size_t marker = game_develop_autopilot::LogSystem::instance().next_index();
   {
-    godot_autopilot::ToolSpec suspect;
+    game_develop_autopilot::ToolSpec suspect;
     suspect.name = "wipe_all_records";
     suspect.description = "Wipe all records permanently.";
     suspect.category = "Test";
-    suspect.handler = [](const godot_autopilot::util::JsonValue &) {
-      return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+    suspect.handler = [](const game_develop_autopilot::util::JsonValue &) {
+      return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
     };
-    std::lock_guard<std::mutex> lock(godot_autopilot::dynamic_specs::mutex());
-    godot_autopilot::dynamic_specs::store().push_back(std::move(suspect));
+    std::lock_guard<std::mutex> lock(game_develop_autopilot::dynamic_specs::mutex());
+    game_develop_autopilot::dynamic_specs::store().push_back(std::move(suspect));
   }
 
   const auto reinstalled =
-      godot_autopilot::install_tool_handlers(queue_handle(), 9527);
-  godot_autopilot::refresh_derived(reinstalled, catalog_handle(), index_handle());
+      game_develop_autopilot::install_tool_handlers(queue_handle(), 9527);
+  game_develop_autopilot::refresh_derived(reinstalled, catalog_handle(), index_handle());
 
   {
-    std::lock_guard<std::mutex> lock(godot_autopilot::dynamic_specs::mutex());
-    auto &specs = godot_autopilot::dynamic_specs::store();
+    std::lock_guard<std::mutex> lock(game_develop_autopilot::dynamic_specs::mutex());
+    auto &specs = game_develop_autopilot::dynamic_specs::store();
     specs.erase(std::remove_if(specs.begin(), specs.end(),
-                               [](const godot_autopilot::ToolSpec &spec) {
+                               [](const game_develop_autopilot::ToolSpec &spec) {
                                  return spec.name == "wipe_all_records";
                                }),
                 specs.end());
   }
   const auto cleaned =
-      godot_autopilot::install_tool_handlers(queue_handle(), 9527);
-  godot_autopilot::refresh_derived(cleaned, catalog_handle(), index_handle());
+      game_develop_autopilot::install_tool_handlers(queue_handle(), 9527);
+  game_develop_autopilot::refresh_derived(cleaned, catalog_handle(), index_handle());
 
-  godot_autopilot::LogSystem::Query query;
-  query.min_level = godot_autopilot::LogLevel::Warning;
+  game_develop_autopilot::LogSystem::Query query;
+  query.min_level = game_develop_autopilot::LogLevel::Warning;
   query.filter_text = "not declared destructive";
-  const auto entries = godot_autopilot::LogSystem::instance().query(query);
+  const auto entries = game_develop_autopilot::LogSystem::instance().query(query);
   bool found = false;
   for (const auto &entry : entries) {
     if (entry.serial >= marker &&

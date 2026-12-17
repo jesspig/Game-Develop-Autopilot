@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tilemap_tools {
 
 namespace {
@@ -39,71 +39,71 @@ const std::vector<ParamSpec> kCreateTilemapTilesetParams = {
     {"tile_size", "integer", "Base tile size in pixels (default: 16)", false},
 };
 
-inline godot_autopilot::util::JsonValue tilemap_cell_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
+inline game_develop_autopilot::util::JsonValue tilemap_cell_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
   if (path != nullptr) {
     out["node_path"] = *path;
   }
-  const godot_autopilot::util::JsonValue *layer = args.Find("layer");
+  const game_develop_autopilot::util::JsonValue *layer = args.Find("layer");
   if (layer != nullptr) {
     out["layer"] = *layer;
   }
-  godot_autopilot::util::JsonValue cell(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *x = args.Find("x");
-  const godot_autopilot::util::JsonValue *y = args.Find("y");
+  game_develop_autopilot::util::JsonValue cell(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *x = args.Find("x");
+  const game_develop_autopilot::util::JsonValue *y = args.Find("y");
   if (x != nullptr) cell["x"] = *x;
   if (y != nullptr) cell["y"] = *y;
-  const godot_autopilot::util::JsonValue *source_id = args.Find("source_id");
+  const game_develop_autopilot::util::JsonValue *source_id = args.Find("source_id");
   cell["source_id"] =
-      source_id != nullptr ? *source_id : godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
-  const godot_autopilot::util::JsonValue *atlas = args.Find("atlas_coords");
+      source_id != nullptr ? *source_id : game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
+  const game_develop_autopilot::util::JsonValue *atlas = args.Find("atlas_coords");
   if (atlas != nullptr) {
     cell["atlas_coords"] = *atlas;
   } else {
-    godot_autopilot::util::JsonValue default_atlas(godot_autopilot::util::JsonValue::object_tag);
-    default_atlas["x"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
-    default_atlas["y"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
+    game_develop_autopilot::util::JsonValue default_atlas(game_develop_autopilot::util::JsonValue::object_tag);
+    default_atlas["x"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
+    default_atlas["y"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
     cell["atlas_coords"] = std::move(default_atlas);
   }
-  godot_autopilot::util::JsonValue cells(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue cells(game_develop_autopilot::util::JsonValue::array_tag);
   cells.PushBack(std::move(cell));
   out["cells"] = std::move(cells);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_tilemap_cell_args(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *path = args.Find("path");
-  const godot_autopilot::util::JsonValue *x = args.Find("x");
-  const godot_autopilot::util::JsonValue *y = args.Find("y");
+inline game_develop_autopilot::util::JsonValue validate_tilemap_cell_args(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *path = args.Find("path");
+  const game_develop_autopilot::util::JsonValue *x = args.Find("x");
+  const game_develop_autopilot::util::JsonValue *y = args.Find("y");
   if (path == nullptr || !path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: path");
     return error;
   }
   if (x == nullptr || !x->IsInt()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: x");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: x");
     return error;
   }
   if (y == nullptr || !y->IsInt()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: y");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: y");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue project_tilemap_cell_result(const godot_autopilot::util::JsonValue &) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue("ok");
+inline game_develop_autopilot::util::JsonValue project_tilemap_cell_result(const game_develop_autopilot::util::JsonValue &) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue("ok");
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(5);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_tilemap")
@@ -137,29 +137,29 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
           ToolAlias{
               "fill_tilemap_rect", "set_tilemap_cells",
               {}, {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion,
-              [](const godot_autopilot::util::JsonValue &args) {
-                const godot_autopilot::util::JsonValue *path = args.Find("node_path");
-                const godot_autopilot::util::JsonValue *from = args.Find("from");
-                const godot_autopilot::util::JsonValue *to = args.Find("to");
+              [](const game_develop_autopilot::util::JsonValue &args) {
+                const game_develop_autopilot::util::JsonValue *path = args.Find("node_path");
+                const game_develop_autopilot::util::JsonValue *from = args.Find("from");
+                const game_develop_autopilot::util::JsonValue *to = args.Find("to");
                 if (path == nullptr || !path->IsString()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-                  error["error"] = godot_autopilot::util::JsonValue(
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+                  error["error"] = game_develop_autopilot::util::JsonValue(
                       "missing required parameter: node_path");
                   return error;
                 }
                 if (from == nullptr || !from->IsObject()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: from");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: from");
                   return error;
                 }
                 if (to == nullptr || !to->IsObject()) {
-                  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+                  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
                   error["error"] =
-                      godot_autopilot::util::JsonValue("missing required parameter: to");
+                      game_develop_autopilot::util::JsonValue("missing required parameter: to");
                   return error;
                 }
-                return godot_autopilot::util::JsonValue();
+                return game_develop_autopilot::util::JsonValue();
               }},
       })));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -176,6 +176,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace tilemap_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

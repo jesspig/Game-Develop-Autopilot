@@ -14,7 +14,7 @@
 #include "core/transport/ipc_framing.hpp"
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_transport {
 
 constexpr std::size_t kMaxIpcConnections = 8;
@@ -157,6 +157,6 @@ private:
 IpcTransport &ipc_transport_instance();
 
 } // namespace ipc_transport
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

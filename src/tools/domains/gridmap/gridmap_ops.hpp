@@ -4,7 +4,7 @@
 #include <cstdint>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace gridmap_ops {
 
 struct BoxRange {
@@ -37,13 +37,13 @@ inline bool box_exceeds_cell_limit(const BoxRange &range, int64_t limit) {
   return box_cell_count_bounded(range, limit) > limit;
 }
 
-godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_create_library_item(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_cell(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_fill_box(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_used_cells(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_create(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_create_library_item(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_cell(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_fill_box(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_used_cells(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace gridmap_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

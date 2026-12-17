@@ -425,7 +425,7 @@ function write(root: string, relative: string, text: string): void {
 
 function sampleRoot(dir: string): string {
   write(dir, CPP_ERROR_TABLE, [
-    "namespace godot_autopilot { namespace util {",
+    "namespace game_develop_autopilot { namespace util {",
     "namespace cli_exit { constexpr int success = 0; constexpr int tool_failure = 1; constexpr int transport = 2; }",
     "inline constexpr ErrorCodeEntry kErrorCodeTable[] = {",
     " {ErrorCode::none, 0, \"none\", cli_exit::success},",

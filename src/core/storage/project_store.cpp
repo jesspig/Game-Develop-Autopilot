@@ -11,7 +11,7 @@
 #include "core/path_util.hpp"
 #include "core/observability/trace_recorder.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -137,4 +137,4 @@ std::string ProjectStore::instance_dir(const std::string &project_path) {
   return join_path(project, kStoreInstancesDirName);
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

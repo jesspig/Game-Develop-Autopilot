@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace side_effect_policy {
 
 struct TierCriterion {
@@ -136,6 +136,6 @@ inline std::vector<std::string> destructive_suspects(
 }
 
 } // namespace side_effect_policy
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

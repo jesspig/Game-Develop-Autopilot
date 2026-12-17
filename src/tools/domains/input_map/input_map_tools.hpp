@@ -13,7 +13,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace input_map_tools {
 
 namespace {
@@ -69,168 +69,168 @@ inline ToolSpec input_map_action_spec(
   return spec;
 }
 
-inline godot_autopilot::util::JsonValue input_map_args_with_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue input_map_args_with_action(const game_develop_autopilot::util::JsonValue &args,
                                                  const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_target_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue input_map_target_args(const game_develop_autopilot::util::JsonValue &args,
                                             const char *action) {
-  godot_autopilot::util::JsonValue out = args.IsObject()
+  game_develop_autopilot::util::JsonValue out = args.IsObject()
                            ? args
-                           : godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+                           : game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   out.GetObject().erase("action");
-  const godot_autopilot::util::JsonValue *target = args.Find("action");
+  const game_develop_autopilot::util::JsonValue *target = args.Find("action");
   if (target != nullptr) {
     out["name"] = *target;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_add_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out = input_map_target_args(args, "set");
+inline game_develop_autopilot::util::JsonValue input_map_add_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out = input_map_target_args(args, "set");
   if (out.Find("deadzone") == nullptr) {
-    out["deadzone"] = godot_autopilot::util::JsonValue(0.5);
+    out["deadzone"] = game_develop_autopilot::util::JsonValue(0.5);
   }
-  out["persist"] = godot_autopilot::util::JsonValue(true);
+  out["persist"] = game_develop_autopilot::util::JsonValue(true);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_event_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out = input_map_target_args(args, "set");
-  godot_autopilot::util::JsonValue events(godot_autopilot::util::JsonValue::array_tag);
-  const godot_autopilot::util::JsonValue *event = args.Find("event");
+inline game_develop_autopilot::util::JsonValue input_map_event_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out = input_map_target_args(args, "set");
+  game_develop_autopilot::util::JsonValue events(game_develop_autopilot::util::JsonValue::array_tag);
+  const game_develop_autopilot::util::JsonValue *event = args.Find("event");
   if (event != nullptr) {
     events.PushBack(*event);
   }
   out["events"] = std::move(events);
-  out["persist"] = godot_autopilot::util::JsonValue(true);
+  out["persist"] = game_develop_autopilot::util::JsonValue(true);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_deadzone_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out = input_map_target_args(args, "set");
-  out["persist"] = godot_autopilot::util::JsonValue(true);
+inline game_develop_autopilot::util::JsonValue input_map_deadzone_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out = input_map_target_args(args, "set");
+  out["persist"] = game_develop_autopilot::util::JsonValue(true);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_has_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *target = args.Find("action");
+inline game_develop_autopilot::util::JsonValue input_map_has_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *target = args.Find("action");
   if (target != nullptr) {
     out["name"] = *target;
   }
-  out["action"] = godot_autopilot::util::JsonValue("has");
+  out["action"] = game_develop_autopilot::util::JsonValue("has");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_erase_action_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *target = args.Find("action");
+inline game_develop_autopilot::util::JsonValue input_map_erase_action_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *target = args.Find("action");
   if (target != nullptr) {
     out["name"] = *target;
   }
-  out["action"] = godot_autopilot::util::JsonValue("action");
+  out["action"] = game_develop_autopilot::util::JsonValue("action");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue input_map_erase_event_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *target = args.Find("action");
+inline game_develop_autopilot::util::JsonValue input_map_erase_event_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *target = args.Find("action");
   if (target != nullptr) {
     out["name"] = *target;
   }
-  const godot_autopilot::util::JsonValue *index = args.Find("event_index");
+  const game_develop_autopilot::util::JsonValue *index = args.Find("event_index");
   if (index != nullptr) {
     out["event_index"] = *index;
   }
-  out["action"] = godot_autopilot::util::JsonValue("event");
+  out["action"] = game_develop_autopilot::util::JsonValue("event");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue validate_input_map_action(
-    const godot_autopilot::util::JsonValue &args, const char *missing_message) {
-  const godot_autopilot::util::JsonValue *action = args.Find("action");
+inline game_develop_autopilot::util::JsonValue validate_input_map_action(
+    const game_develop_autopilot::util::JsonValue &args, const char *missing_message) {
+  const game_develop_autopilot::util::JsonValue *action = args.Find("action");
   if (action == nullptr || !action->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(missing_message);
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(missing_message);
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue validate_input_map_event(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *event = args.Find("event");
-  godot_autopilot::util::JsonValue action_error =
+inline game_develop_autopilot::util::JsonValue validate_input_map_event(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *event = args.Find("event");
+  game_develop_autopilot::util::JsonValue action_error =
       validate_input_map_action(args, "missing required parameter: action");
   if (!action_error.IsNull()) return action_error;
   if (event == nullptr || !event->IsObject()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: event");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: event");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue validate_input_map_deadzone(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue action_error =
+inline game_develop_autopilot::util::JsonValue validate_input_map_deadzone(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue action_error =
       validate_input_map_action(args, "missing required parameter: action");
   if (!action_error.IsNull()) return action_error;
-  const godot_autopilot::util::JsonValue *deadzone = args.Find("deadzone");
+  const game_develop_autopilot::util::JsonValue *deadzone = args.Find("deadzone");
   if (deadzone == nullptr || !deadzone->IsNumber()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: deadzone");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: deadzone");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline godot_autopilot::util::JsonValue validate_input_map_erase_event(
-    const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue action_error =
+inline game_develop_autopilot::util::JsonValue validate_input_map_erase_event(
+    const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue action_error =
       validate_input_map_action(args, "missing required parameter: action");
   if (!action_error.IsNull()) return action_error;
-  const godot_autopilot::util::JsonValue *index = args.Find("event_index");
+  const game_develop_autopilot::util::JsonValue *index = args.Find("event_index");
   if (index == nullptr || !index->IsInt()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: event_index");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: event_index");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-inline bool input_map_result_has_error(const godot_autopilot::util::JsonValue &result) {
-  return godot_autopilot::util::has_error_marker(result);
+inline bool input_map_result_has_error(const game_develop_autopilot::util::JsonValue &result) {
+  return game_develop_autopilot::util::has_error_marker(result);
 }
 
-inline godot_autopilot::util::JsonValue project_input_map_ok(const godot_autopilot::util::JsonValue &result) {
+inline game_develop_autopilot::util::JsonValue project_input_map_ok(const game_develop_autopilot::util::JsonValue &result) {
   if (input_map_result_has_error(result)) {
     return result;
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue("ok");
   return out;
 }
 
-inline godot_autopilot::util::JsonValue project_input_map_has(const godot_autopilot::util::JsonValue &result) {
+inline game_develop_autopilot::util::JsonValue project_input_map_has(const game_develop_autopilot::util::JsonValue &result) {
   if (input_map_result_has_error(result)) {
     return result;
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *inner = result.Find("result");
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
   bool found = false;
   if (inner != nullptr && inner->IsBool()) {
     found = inner->GetBool();
   } else if (inner != nullptr && inner->IsArray() && inner->Size() > 0) {
     found = true;
   }
-  out["result"] = godot_autopilot::util::JsonValue(found);
+  out["result"] = game_develop_autopilot::util::JsonValue(found);
   return out;
 }
 
@@ -239,7 +239,7 @@ inline ToolAlias input_map_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return input_map_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -249,8 +249,8 @@ inline ToolAlias input_map_alias(const char *name, const char *canonical,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
   v.push_back(make_spec_tool(with_aliases(
       input_map_action_spec(
@@ -271,31 +271,31 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
            "{\"action\":\"query\",\"name\":\"mario_jump\"}"}),
       {
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
-              godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-              const godot_autopilot::util::JsonValue *name = args.Find("action");
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
+              game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+              const game_develop_autopilot::util::JsonValue *name = args.Find("action");
               if (name != nullptr) {
                 out["name"] = *name;
               }
-              out["action"] = godot_autopilot::util::JsonValue("list");
+              out["action"] = game_develop_autopilot::util::JsonValue("list");
               return out;
             };
-            alias.validate_args = [](const godot_autopilot::util::JsonValue &args) {
-              const godot_autopilot::util::JsonValue *action = args.Find("action");
+            alias.validate_args = [](const game_develop_autopilot::util::JsonValue &args) {
+              const game_develop_autopilot::util::JsonValue *action = args.Find("action");
               if (action != nullptr && !action->IsString()) {
-                godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-                error["error"] = godot_autopilot::util::JsonValue(
+                game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+                error["error"] = game_develop_autopilot::util::JsonValue(
                     "invalid parameter: action must be a string");
                 return error;
               }
-              return godot_autopilot::util::JsonValue();
+              return game_develop_autopilot::util::JsonValue();
             };
             return alias;
           }(input_map_alias("get_input_map_actions", "get_input_map", "list")),
           [](ToolAlias alias) {
             alias.adapt_args = input_map_has_args;
             alias.project_result = project_input_map_has;
-            alias.validate_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.validate_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return validate_input_map_action(
                   args, "missing required parameter: action");
             };
@@ -321,10 +321,10 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
            "{\"action\":\"set\",\"name\":\"mario_jump\",\"deadzone\":0.3}"}),
       {
           [](ToolAlias alias) {
-            alias.adapt_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.adapt_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return input_map_target_args(args, "set");
             };
-            alias.validate_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.validate_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return validate_input_map_action(
                   args, "missing required parameter: action");
             };
@@ -334,7 +334,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
           [](ToolAlias alias) {
             alias.adapt_args = input_map_add_args;
             alias.project_result = project_input_map_ok;
-            alias.validate_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.validate_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return validate_input_map_action(
                   args, "missing required parameter: action");
             };
@@ -375,7 +375,7 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       {
           [](ToolAlias alias) {
             alias.adapt_args = input_map_erase_action_args;
-            alias.validate_args = [](const godot_autopilot::util::JsonValue &args) {
+            alias.validate_args = [](const game_develop_autopilot::util::JsonValue &args) {
               return validate_input_map_action(
                   args, "missing required parameter: action");
             };
@@ -403,6 +403,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace input_map_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

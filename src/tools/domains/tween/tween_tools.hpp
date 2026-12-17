@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tween_tools {
 
 namespace {
@@ -62,20 +62,20 @@ const std::vector<ParamSpec> kTweenEditorPropertyParams = {
     {"loops", "integer", "Loop count, an integer >= 0 (0 means infinite loop; default 1)", false},
 };
 
-inline godot_autopilot::util::JsonValue tween_alias_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue tween_alias_action(const game_develop_autopilot::util::JsonValue &args,
                                          const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue tween_alias_rename(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue tween_alias_rename(const game_develop_autopilot::util::JsonValue &args,
                                          const char *from, const char *to,
                                          const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
@@ -86,14 +86,14 @@ inline godot_autopilot::util::JsonValue tween_alias_rename(const godot_autopilot
   if (out.IsObject()) {
     out.GetObject().erase(from);
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(3);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("game_tween")
@@ -110,12 +110,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
                                   "Tween action: create|control|callback|method|interval"))
       .aliases({
           ToolAlias{"create_game_tween", "game_tween",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return tween_alias_action(args, "create");
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"control_game_tween", "game_tween",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return tween_alias_rename(args, "action", "tween_action",
                                                "control");
                     },
@@ -158,6 +158,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace tween_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

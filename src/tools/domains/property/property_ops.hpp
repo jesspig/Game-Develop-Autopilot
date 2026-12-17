@@ -9,14 +9,14 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace property_ops {
 
 struct InlineResourceBuild {
   bool active = false;
   bool has_error = false;
-  godot_autopilot::util::JsonValue error =
-      godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue error =
+      game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   godot::Variant value;
   std::string type;
 };
@@ -35,7 +35,7 @@ std::string property_node_not_found_message(const std::string &path_str,
 
 InlineResourceBuild
 build_inline_resource_value(const godot::Dictionary &prop_info,
-                            const godot_autopilot::util::JsonValue &raw_value,
+                            const game_develop_autopilot::util::JsonValue &raw_value,
                             const std::string &node_property,
                             const std::string &path_str, int depth);
 
@@ -43,15 +43,15 @@ std::vector<std::string> find_property_family(godot::Object *object,
                                               const std::string &prefix,
                                               size_t limit = 16);
 
-godot_autopilot::util::JsonValue handle_get(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_batch(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_transform(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_list(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_signal_connect(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_signal_disconnect(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_batch(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_transform(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_list(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_signal_connect(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_signal_disconnect(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace property_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

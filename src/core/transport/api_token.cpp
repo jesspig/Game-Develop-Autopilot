@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace api_token {
 
 namespace {
@@ -82,4 +82,4 @@ bool constant_time_equals(const std::string &expected,
 }
 
 } // namespace api_token
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

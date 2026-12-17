@@ -15,14 +15,14 @@ class ContractAssertSuite : public IntegrationHarnessWithAllow {
   ContractAssertSuite() : IntegrationHarnessWithAllow("code_execute") {}
 };
 
-godot_autopilot::util::JsonValue make_args() {
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue make_args() {
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
 TEST_F(ContractAssertSuite, DirectGetToolDetailCodeExecuteContract) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["name"] = godot_autopilot::util::JsonValue("code_execute");
-  godot_autopilot::util::JsonValue result = call("get_tool_detail", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["name"] = game_develop_autopilot::util::JsonValue("code_execute");
+  game_develop_autopilot::util::JsonValue result = call("get_tool_detail", args);
   const auto *tool = result.Find("tool");
   ASSERT_NE(tool, nullptr) << result.Dump();
   ASSERT_TRUE(tool->IsObject()) << result.Dump();

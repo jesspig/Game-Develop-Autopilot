@@ -17,46 +17,46 @@
 
 namespace {
 
-using godot_autopilot::ToolCatalog;
-using godot_autopilot::ToolSpec;
-using godot_autopilot::ToolSurfaceMode;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::ToolCatalog;
+using game_develop_autopilot::ToolSpec;
+using game_develop_autopilot::ToolSurfaceMode;
+using game_develop_autopilot::util::JsonValue;
 
 class DirectToolThreadingFixture : public ::testing::Test {
 protected:
   void SetUp() override {
     queue_.drain();
-    const auto registry = godot_autopilot::install_tool_handlers(
+    const auto registry = game_develop_autopilot::install_tool_handlers(
         queue_, 9541, ToolSurfaceMode::Meta);
-    godot_autopilot::refresh_derived(registry, catalog_, index_);
-    godot_autopilot::runtime_ops::set_editor_queue(&queue_);
-    godot_autopilot::dynamic_specs::enabled().store(true);
+    game_develop_autopilot::refresh_derived(registry, catalog_, index_);
+    game_develop_autopilot::runtime_ops::set_editor_queue(&queue_);
+    game_develop_autopilot::dynamic_specs::enabled().store(true);
   }
 
   void TearDown() override {
     {
-      std::lock_guard<std::mutex> lock(godot_autopilot::dynamic_specs::mutex());
-      godot_autopilot::dynamic_specs::store().clear();
+      std::lock_guard<std::mutex> lock(game_develop_autopilot::dynamic_specs::mutex());
+      game_develop_autopilot::dynamic_specs::store().clear();
     }
-    godot_autopilot::refresh_dynamic_tools();
-    godot_autopilot::clear_active_registry();
-    godot_autopilot::dispatch::clear_handlers();
-    godot_autopilot::runtime_ops::set_editor_queue(nullptr);
+    game_develop_autopilot::refresh_dynamic_tools();
+    game_develop_autopilot::clear_active_registry();
+    game_develop_autopilot::dispatch::clear_handlers();
+    game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
   }
 
   void add_dynamic(const std::string &name,
                    std::function<JsonValue(const JsonValue &)> handler) {
     ToolSpec spec{name, "Deferred threading test tool", "Testing", {"dynamic"}};
-    spec.side_effect = godot_autopilot::SideEffect::None;
-    spec.flags = godot_autopilot::tool_flags::kDynamic;
+    spec.side_effect = game_develop_autopilot::SideEffect::None;
+    spec.flags = game_develop_autopilot::tool_flags::kDynamic;
     spec.handler = std::move(handler);
-    std::lock_guard<std::mutex> lock(godot_autopilot::dynamic_specs::mutex());
-    godot_autopilot::dynamic_specs::store().push_back(std::move(spec));
+    std::lock_guard<std::mutex> lock(game_develop_autopilot::dynamic_specs::mutex());
+    game_develop_autopilot::dynamic_specs::store().push_back(std::move(spec));
   }
 
-  godot_autopilot::CommandQueue queue_;
+  game_develop_autopilot::CommandQueue queue_;
   ToolCatalog catalog_;
-  godot_autopilot::Bm25Index index_;
+  game_develop_autopilot::Bm25Index index_;
 };
 
 } // namespace
@@ -64,16 +64,16 @@ protected:
 TEST_F(DirectToolThreadingFixture, DirectToolKeepsDeferredMarkerForTransportThread) {
   add_dynamic("direct_threading_pending", [](const JsonValue &) {
     const std::string task_id =
-        godot_autopilot::job_wait::start("pending", 4242, 100, std::string());
-    return godot_autopilot::job_wait::mark(task_id, 4242, 100);
+        game_develop_autopilot::job_wait::start("pending", 4242, 100, std::string());
+    return game_develop_autopilot::job_wait::mark(task_id, 4242, 100);
   });
-  godot_autopilot::refresh_dynamic_tools();
-  godot_autopilot::refresh_derived(godot_autopilot::get_active_registry(), catalog_, index_);
+  game_develop_autopilot::refresh_dynamic_tools();
+  game_develop_autopilot::refresh_derived(game_develop_autopilot::get_active_registry(), catalog_, index_);
 
   const JsonValue args = JsonValue::Parse(
       R"({"name":"direct_threading_pending","arguments":{}})");
-  const JsonValue result = godot_autopilot::dispatch::call_handler(
-      "direct_threading_pending", args, godot_autopilot::dispatch::capture_depth_context());
+  const JsonValue result = game_develop_autopilot::dispatch::call_handler(
+      "direct_threading_pending", args, game_develop_autopilot::dispatch::capture_depth_context());
 
   ASSERT_TRUE(result.IsObject());
   EXPECT_NE(result.Find("__gda_job_task"), nullptr);

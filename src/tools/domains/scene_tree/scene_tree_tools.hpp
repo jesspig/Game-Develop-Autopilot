@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_tree_tools {
 
 namespace {
@@ -32,13 +32,13 @@ const std::vector<ParamSpec> kGameSceneTreeParams = {
     {"paused", "boolean", "set_pause: pause state: true pauses the scene tree, false resumes (boolean)", false},
 };
 
-inline godot_autopilot::util::JsonValue scene_tree_alias_args_with_action(
-    const godot_autopilot::util::JsonValue &args, const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue scene_tree_alias_args_with_action(
+    const game_develop_autopilot::util::JsonValue &args, const char *action) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
@@ -48,7 +48,7 @@ inline ToolAlias scene_tree_action_alias(const char *name,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return scene_tree_alias_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -58,8 +58,8 @@ inline ToolAlias scene_tree_action_alias(const char *name,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("game_scene_tree")
@@ -104,6 +104,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace scene_tree_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

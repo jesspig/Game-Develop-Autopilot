@@ -3,7 +3,7 @@
 
 #include <cstddef>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_ops_detail {
 
 struct ReimportCounts {
@@ -21,6 +21,6 @@ inline bool validate_reimport_counts(const ReimportCounts &c, std::size_t max_fi
 }
 
 } // namespace resource_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

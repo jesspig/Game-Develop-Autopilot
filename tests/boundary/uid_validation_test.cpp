@@ -6,10 +6,10 @@
 #include <memory>
 #include <string>
 
-using godot_autopilot::resource_ops_detail::check_uid_reassign;
-using godot_autopilot::resource_ops_detail::UidReassignFailure;
-using godot_autopilot::resource_ops_detail::UidVerdict;
-using godot_autopilot::resource_ops_detail::validate_uid_assignment;
+using game_develop_autopilot::resource_ops_detail::check_uid_reassign;
+using game_develop_autopilot::resource_ops_detail::UidReassignFailure;
+using game_develop_autopilot::resource_ops_detail::UidVerdict;
+using game_develop_autopilot::resource_ops_detail::validate_uid_assignment;
 
 TEST(UidValidationTest, ExplicitNonPositiveRejected) {
   EXPECT_EQ(validate_uid_assignment(true, 0, false, false), UidVerdict::kReject);
@@ -45,19 +45,19 @@ TEST(UidValidationTest, TruncatedReferenceScanAlwaysFails) {
 }
 
 TEST(UidValidationTest, SchemaExposesReassignGuards) {
-  const auto tools = godot_autopilot::resource_tools::make_tools();
+  const auto tools = game_develop_autopilot::resource_tools::make_tools();
   for (const auto &tool : tools) {
     if (tool->meta().name != "resource_uid_set") {
       continue;
     }
-    const godot_autopilot::util::JsonValue schema = tool->input_schema();
-    const godot_autopilot::util::JsonValue *properties = schema.Find("properties");
+    const game_develop_autopilot::util::JsonValue schema = tool->input_schema();
+    const game_develop_autopilot::util::JsonValue *properties = schema.Find("properties");
     EXPECT_NE(properties, nullptr);
     ASSERT_NE(properties, nullptr);
     ASSERT_TRUE(properties->IsObject());
-    const godot_autopilot::util::JsonValue *overwrite = properties->Find("overwrite");
-    const godot_autopilot::util::JsonValue *confirm = properties->Find("confirm");
-    const godot_autopilot::util::JsonValue *uid = properties->Find("uid");
+    const game_develop_autopilot::util::JsonValue *overwrite = properties->Find("overwrite");
+    const game_develop_autopilot::util::JsonValue *confirm = properties->Find("confirm");
+    const game_develop_autopilot::util::JsonValue *uid = properties->Find("uid");
     ASSERT_NE(overwrite, nullptr);
     ASSERT_NE(confirm, nullptr);
     ASSERT_NE(uid, nullptr);

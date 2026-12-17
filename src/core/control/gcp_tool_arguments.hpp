@@ -16,10 +16,10 @@
 #include "util/input_guards.hpp"
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace control {
 
-using JsonValue = godot_autopilot::util::JsonValue;
+using JsonValue = game_develop_autopilot::util::JsonValue;
 
 struct GcpArgumentBuildResult {
   JsonValue arguments{JsonValue::object_tag};
@@ -144,6 +144,6 @@ build_gcp_tool_arguments(const gda::gcp::Params &params,
 }
 
 } // namespace control
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

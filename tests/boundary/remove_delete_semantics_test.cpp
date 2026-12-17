@@ -2,12 +2,12 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::resource_ops_detail::RemoveDisposition;
-using godot_autopilot::resource_ops_detail::classify_remove_disposition;
-using godot_autopilot::resource_ops_detail::disposition_deletes;
-using godot_autopilot::resource_ops_detail::stamp_dependents;
-using godot_autopilot::resource_ops_detail::stamp_remove_result;
-using godot_autopilot::resource_ops_detail::trash_unavailable_error;
+using game_develop_autopilot::resource_ops_detail::RemoveDisposition;
+using game_develop_autopilot::resource_ops_detail::classify_remove_disposition;
+using game_develop_autopilot::resource_ops_detail::disposition_deletes;
+using game_develop_autopilot::resource_ops_detail::stamp_dependents;
+using game_develop_autopilot::resource_ops_detail::stamp_remove_result;
+using game_develop_autopilot::resource_ops_detail::trash_unavailable_error;
 
 TEST(RemoveDeleteSemanticsTest, TrashFailureIsTrashUnavailableAndSkipsDeletion) {
   const RemoveDisposition disposition =
@@ -24,35 +24,35 @@ TEST(RemoveDeleteSemanticsTest, MissingOsIsTrashUnavailable) {
 }
 
 TEST(RemoveDeleteSemanticsTest, TrashUnavailableReturnsStructuredErrorWithoutDeletion) {
-  const godot_autopilot::util::JsonValue error =
+  const game_develop_autopilot::util::JsonValue error =
       trash_unavailable_error("res://asset.tres", 3);
-  const godot_autopilot::util::JsonValue *code = error.Find("code");
+  const game_develop_autopilot::util::JsonValue *code = error.Find("code");
   ASSERT_NE(code, nullptr);
   ASSERT_TRUE(code->IsString());
   EXPECT_EQ(code->GetString(), "trash_unavailable");
 
-  const godot_autopilot::util::JsonValue *details = error.Find("structured_error");
+  const game_develop_autopilot::util::JsonValue *details = error.Find("structured_error");
   ASSERT_NE(details, nullptr);
-  const godot_autopilot::util::JsonValue *trashed = details->Find("trashed");
+  const game_develop_autopilot::util::JsonValue *trashed = details->Find("trashed");
   ASSERT_NE(trashed, nullptr);
   EXPECT_FALSE(trashed->GetBool());
-  const godot_autopilot::util::JsonValue *permanent = details->Find("permanent");
+  const game_develop_autopilot::util::JsonValue *permanent = details->Find("permanent");
   ASSERT_NE(permanent, nullptr);
   EXPECT_FALSE(permanent->GetBool());
-  const godot_autopilot::util::JsonValue *count = details->Find("dependent_count");
+  const game_develop_autopilot::util::JsonValue *count = details->Find("dependent_count");
   ASSERT_NE(count, nullptr);
   EXPECT_EQ(count->GetInt(), 3);
 }
 
 TEST(RemoveDeleteSemanticsTest, TrashFailureKeepsEngineErrorCode) {
-  const godot_autopilot::util::JsonValue error =
+  const game_develop_autopilot::util::JsonValue error =
       trash_unavailable_error("res://asset.tres", 1, 5);
-  const godot_autopilot::util::JsonValue *code = error.Find("engine_error_code");
+  const game_develop_autopilot::util::JsonValue *code = error.Find("engine_error_code");
   ASSERT_NE(code, nullptr);
   EXPECT_EQ(code->GetInt(), 5);
-  const godot_autopilot::util::JsonValue *details = error.Find("structured_error");
+  const game_develop_autopilot::util::JsonValue *details = error.Find("structured_error");
   ASSERT_NE(details, nullptr);
-  const godot_autopilot::util::JsonValue *structured_code =
+  const game_develop_autopilot::util::JsonValue *structured_code =
       details->Find("engine_error_code");
   ASSERT_NE(structured_code, nullptr);
   EXPECT_EQ(structured_code->GetInt(), 5);
@@ -60,27 +60,27 @@ TEST(RemoveDeleteSemanticsTest, TrashFailureKeepsEngineErrorCode) {
 }
 
 TEST(RemoveDeleteSemanticsTest, TrashSuccessReportsTrashedNotPermanent) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   stamp_remove_result(result, classify_remove_disposition(true, true));
-  const godot_autopilot::util::JsonValue *trashed = result.Find("trashed");
+  const game_develop_autopilot::util::JsonValue *trashed = result.Find("trashed");
   ASSERT_NE(trashed, nullptr);
   EXPECT_TRUE(trashed->GetBool());
-  const godot_autopilot::util::JsonValue *permanent = result.Find("permanent");
+  const game_develop_autopilot::util::JsonValue *permanent = result.Find("permanent");
   ASSERT_NE(permanent, nullptr);
   EXPECT_FALSE(permanent->GetBool());
 }
 
 TEST(RemoveDeleteSemanticsTest, ForceResultKeepsDependentCountAndDependents) {
-  godot_autopilot::util::JsonValue dependents(godot_autopilot::util::JsonValue::array_tag);
-  dependents.PushBack(godot_autopilot::util::JsonValue("res://a.tscn"));
-  dependents.PushBack(godot_autopilot::util::JsonValue("res://b.tres"));
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue dependents(game_develop_autopilot::util::JsonValue::array_tag);
+  dependents.PushBack(game_develop_autopilot::util::JsonValue("res://a.tscn"));
+  dependents.PushBack(game_develop_autopilot::util::JsonValue("res://b.tres"));
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   stamp_dependents(result, dependents, 2);
 
-  const godot_autopilot::util::JsonValue *count = result.Find("dependent_count");
+  const game_develop_autopilot::util::JsonValue *count = result.Find("dependent_count");
   ASSERT_NE(count, nullptr);
   EXPECT_EQ(count->GetInt(), 2);
-  const godot_autopilot::util::JsonValue *listed = result.Find("dependents");
+  const game_develop_autopilot::util::JsonValue *listed = result.Find("dependents");
   ASSERT_NE(listed, nullptr);
   ASSERT_TRUE(listed->IsArray());
   EXPECT_EQ(listed->Size(), 2u);

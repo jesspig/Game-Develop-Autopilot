@@ -54,10 +54,10 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -120,12 +120,12 @@ struct DotnetUiLanguageGuard {
 };
 
 
-godot_autopilot::util::JsonValue probe_editor_assembly(const std::string &probe_script) {
-  godot_autopilot::util::JsonValue probe(godot_autopilot::util::JsonValue::object_tag);
-  probe["path"] = godot_autopilot::util::JsonValue(probe_script);
+game_develop_autopilot::util::JsonValue probe_editor_assembly(const std::string &probe_script) {
+  game_develop_autopilot::util::JsonValue probe(game_develop_autopilot::util::JsonValue::object_tag);
+  probe["path"] = game_develop_autopilot::util::JsonValue(probe_script);
   const dotnet_env::DotnetProbe env = dotnet_env::probe_current();
   const bool is_dotnet_editor = dotnet_env::is_dotnet_environment(env);
-  probe["is_dotnet_editor"] = godot_autopilot::util::JsonValue(is_dotnet_editor);
+  probe["is_dotnet_editor"] = game_develop_autopilot::util::JsonValue(is_dotnet_editor);
   bool can_instantiate = false;
   bool runtime_mountable = false;
   std::string probe_code = script_capability::code_name(
@@ -173,16 +173,16 @@ godot_autopilot::util::JsonValue probe_editor_assembly(const std::string &probe_
       }
     }
   }
-  probe["state"] = godot_autopilot::util::JsonValue(state);
-  probe["can_instantiate"] = godot_autopilot::util::JsonValue(can_instantiate);
-  probe["editor_runnable"] = godot_autopilot::util::JsonValue(can_instantiate);
-  probe["runtime_mountable"] = godot_autopilot::util::JsonValue(runtime_mountable);
-  probe["code"] = godot_autopilot::util::JsonValue(probe_code);
-  probe["base_class"] = godot_autopilot::util::JsonValue(base_class);
+  probe["state"] = game_develop_autopilot::util::JsonValue(state);
+  probe["can_instantiate"] = game_develop_autopilot::util::JsonValue(can_instantiate);
+  probe["editor_runnable"] = game_develop_autopilot::util::JsonValue(can_instantiate);
+  probe["runtime_mountable"] = game_develop_autopilot::util::JsonValue(runtime_mountable);
+  probe["code"] = game_develop_autopilot::util::JsonValue(probe_code);
+  probe["base_class"] = game_develop_autopilot::util::JsonValue(base_class);
   if (!hint.empty())
-    probe["hint"] = godot_autopilot::util::JsonValue(hint);
+    probe["hint"] = game_develop_autopilot::util::JsonValue(hint);
   if (state == "unavailable")
-    probe["unavailable"] = godot_autopilot::util::JsonValue(true);
+    probe["unavailable"] = game_develop_autopilot::util::JsonValue(true);
   return probe;
 }
 
@@ -199,7 +199,7 @@ const char *kBuildCsharpNote =
     "to determine whether the editor has loaded an updated assembly.";
 } // namespace
 
-godot_autopilot::util::JsonValue handle_build_csharp_assembly(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_build_csharp_assembly(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "build_csharp_assembly called");
   bool wait = false;
@@ -283,34 +283,34 @@ godot_autopilot::util::JsonValue handle_build_csharp_assembly(const godot_autopi
     argv.append("--nologo");
     argv.append(godot::String(project_path.c_str()));
     int32_t pid = os->create_process("dotnet", argv);
-    godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-    inner["project_file"] = godot_autopilot::util::JsonValue(project_file);
-    inner["project_path"] = godot_autopilot::util::JsonValue(project_path);
-    inner["command"] = godot_autopilot::util::JsonValue(command);
-    inner["pid"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(pid));
-    inner["note"] = godot_autopilot::util::JsonValue(kBuildCsharpNote);
-    inner["started"] = godot_autopilot::util::JsonValue(pid > 0);
+    game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+    inner["project_file"] = game_develop_autopilot::util::JsonValue(project_file);
+    inner["project_path"] = game_develop_autopilot::util::JsonValue(project_path);
+    inner["command"] = game_develop_autopilot::util::JsonValue(command);
+    inner["pid"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(pid));
+    inner["note"] = game_develop_autopilot::util::JsonValue(kBuildCsharpNote);
+    inner["started"] = game_develop_autopilot::util::JsonValue(pid > 0);
     const auto *editor = godot::EditorInterface::get_singleton();
-    inner["game_running"] = godot_autopilot::util::JsonValue(
+    inner["game_running"] = game_develop_autopilot::util::JsonValue(
         editor != nullptr && editor->is_playing_scene());
-    godot_autopilot::util::JsonValue next_action(godot_autopilot::util::JsonValue::array_tag);
-    next_action.PushBack(godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue next_action(game_develop_autopilot::util::JsonValue::array_tag);
+    next_action.PushBack(game_develop_autopilot::util::JsonValue(
         "wait for the launch to finish, then call build_csharp_assembly again "
         "with wait=true to read exit_code, success and errors"));
     if (pid > 0) {
-      next_action.PushBack(godot_autopilot::util::JsonValue(
+      next_action.PushBack(game_develop_autopilot::util::JsonValue(
           "after the build succeeds, restart the running game process and "
           "click Build in the editor toolbar or restart the editor — the "
           "loaded assemblies are not hot-reloaded"));
     }
     inner["next_action"] = std::move(next_action);
-    inner["restart_required"] = godot_autopilot::util::JsonValue(pid > 0);
+    inner["restart_required"] = game_develop_autopilot::util::JsonValue(pid > 0);
     if (!probe_script.empty())
       inner["editor_assembly_probe"] = probe_editor_assembly(probe_script);
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = std::move(inner);
     if (pid <= 0) {
-      r["error"] = godot_autopilot::util::JsonValue(
+      r["error"] = game_develop_autopilot::util::JsonValue(
           "failed to start dotnet (SDK missing or not on PATH?); make sure the .NET SDK is installed and "
           "dotnet is available on PATH");
     }
@@ -324,7 +324,7 @@ godot_autopilot::util::JsonValue handle_build_csharp_assembly(const godot_autopi
   build_args.append(godot::String(project_path.c_str()));
   const auto *editor = godot::EditorInterface::get_singleton();
   const bool game_running = editor != nullptr && editor->is_playing_scene();
-  godot_autopilot::util::JsonValue probe;
+  game_develop_autopilot::util::JsonValue probe;
   if (!probe_script.empty())
     probe = probe_editor_assembly(probe_script);
   int64_t op_id = -1;
@@ -335,7 +335,7 @@ godot_autopilot::util::JsonValue handle_build_csharp_assembly(const godot_autopi
   if (op_id < 0) {
     return util::error_json("failed to start dotnet build process");
   }
-  godot_autopilot::util::JsonValue wait_meta(JV::object_tag);
+  game_develop_autopilot::util::JsonValue wait_meta(JV::object_tag);
   wait_meta["kind"] = JV("csharp_build");
   wait_meta["id"] = JV(op_id);
   wait_meta["timeout_ms"] = JV(timeout_ms);
@@ -347,12 +347,12 @@ godot_autopilot::util::JsonValue handle_build_csharp_assembly(const godot_autopi
   wait_meta["has_probe"] = JV(!probe_script.empty());
   const std::string task_id =
       job_wait::start("csharp_build", 0, timeout_ms, wait_meta.Dump());
-  godot_autopilot::util::JsonValue marker =
+  game_develop_autopilot::util::JsonValue marker =
       job_wait::mark(task_id, 0, timeout_ms);
   return marker;
 }
 
-godot_autopilot::util::JsonValue wait_csharp_build(const godot_autopilot::util::JsonValue &wait_ctx,
+game_develop_autopilot::util::JsonValue wait_csharp_build(const game_develop_autopilot::util::JsonValue &wait_ctx,
                                  int64_t timeout_ms) {
   const JV *id_p = wait_ctx.Find("id");
   const int64_t op_id = (id_p && id_p->IsInt()) ? id_p->GetInt() : 0;
@@ -447,7 +447,7 @@ godot_autopilot::util::JsonValue wait_csharp_build(const godot_autopilot::util::
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_dotnet_environment(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_dotnet_environment(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "dotnet_environment called");
   std::string project_file;
@@ -489,31 +489,31 @@ godot_autopilot::util::JsonValue handle_dotnet_environment(const godot_autopilot
   dotnet_env::DotnetProbe probe = dotnet_env::probe_current();
   const bool is_dotnet_editor = dotnet_env::is_dotnet_environment(probe);
   const bool assembly_loaded = probe.csharp_script_class;
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["dotnet_available"] = godot_autopilot::util::JsonValue(true);
-  inner["dotnet_version"] = godot_autopilot::util::JsonValue(dotnet_version);
-  inner["project_file"] = godot_autopilot::util::JsonValue(project_file);
-  inner["is_dotnet_editor"] = godot_autopilot::util::JsonValue(is_dotnet_editor);
-  inner["assembly_loaded"] = godot_autopilot::util::JsonValue(assembly_loaded);
-  inner["engine_version"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["dotnet_available"] = game_develop_autopilot::util::JsonValue(true);
+  inner["dotnet_version"] = game_develop_autopilot::util::JsonValue(dotnet_version);
+  inner["project_file"] = game_develop_autopilot::util::JsonValue(project_file);
+  inner["is_dotnet_editor"] = game_develop_autopilot::util::JsonValue(is_dotnet_editor);
+  inner["assembly_loaded"] = game_develop_autopilot::util::JsonValue(assembly_loaded);
+  inner["engine_version"] = game_develop_autopilot::util::JsonValue(
       std::to_string(probe.engine_major) + "." +
       std::to_string(probe.engine_minor));
-  inner["mono_feature"] = godot_autopilot::util::JsonValue(probe.mono_feature);
-  inner["dotnet_feature"] = godot_autopilot::util::JsonValue(probe.dotnet_feature);
-  inner["hint"] = godot_autopilot::util::JsonValue(
+  inner["mono_feature"] = game_develop_autopilot::util::JsonValue(probe.mono_feature);
+  inner["dotnet_feature"] = game_develop_autopilot::util::JsonValue(probe.dotnet_feature);
+  inner["hint"] = game_develop_autopilot::util::JsonValue(
       "is_dotnet_editor is determined by CSharpScript class registration (the .NET module registers the class when loaded in Godot 4.x) "
       "and falls back to OS.has_feature(dotnet) (4.4+) or OS.has_feature("
       "mono) (before 4.4) by engine version. Godot 4.x does not register mono/dotnet feature "
       "tags, so feature-name probes are false on most versions. assembly_loaded likewise derives from "
       "the presence of the CSharpScript class, indicating that the .NET module is loaded rather than the project assembly being loaded");
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(inner);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "dotnet_environment completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_verify_scene_saved(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_verify_scene_saved(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "verify_scene_saved called");
   auto *editor = godot::EditorInterface::get_singleton();
@@ -532,60 +532,60 @@ godot_autopilot::util::JsonValue handle_verify_scene_saved(const godot_autopilot
     target_path = util::to_std(root->get_scene_file_path());
   }
   if (target_path.empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "current scene has no file path — save it first (save_editor_scene), "
         "or provide scene_path");
     return e;
   }
   if (!godot::FileAccess::file_exists(godot::String(target_path.c_str()))) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
     e["error"] =
-        godot_autopilot::util::JsonValue("scene file not found on disk: " + target_path);
-    e["path"] = godot_autopilot::util::JsonValue(target_path);
+        game_develop_autopilot::util::JsonValue("scene file not found on disk: " + target_path);
+    e["path"] = game_develop_autopilot::util::JsonValue(target_path);
     return e;
   }
   bool disk_ok = false;
   const std::string text = scene_verify::read_text_file(target_path, disk_ok);
   if (!disk_ok) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
     e["error"] =
-        godot_autopilot::util::JsonValue("scene file could not be read: " + target_path);
-    e["path"] = godot_autopilot::util::JsonValue(target_path);
+        game_develop_autopilot::util::JsonValue("scene file could not be read: " + target_path);
+    e["path"] = game_develop_autopilot::util::JsonValue(target_path);
     return e;
   }
   const bool want_hash = save_receipt_flag(args, "include_hash");
   const scene_verify::VerifyResult vr =
       scene_verify::compare_tree_with_text(root, text, want_hash);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue(vr.match ? "match" : "mismatch");
-  r["match"] = godot_autopilot::util::JsonValue(vr.match);
-  r["path"] = godot_autopilot::util::JsonValue(target_path);
-  r["memory_nodes"] = godot_autopilot::util::JsonValue(vr.memory_nodes);
-  r["disk_nodes"] = godot_autopilot::util::JsonValue(vr.disk_nodes);
-  r["memory_connections"] = godot_autopilot::util::JsonValue(vr.memory_connections);
-  r["disk_connections"] = godot_autopilot::util::JsonValue(vr.disk_connections);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue(vr.match ? "match" : "mismatch");
+  r["match"] = game_develop_autopilot::util::JsonValue(vr.match);
+  r["path"] = game_develop_autopilot::util::JsonValue(target_path);
+  r["memory_nodes"] = game_develop_autopilot::util::JsonValue(vr.memory_nodes);
+  r["disk_nodes"] = game_develop_autopilot::util::JsonValue(vr.disk_nodes);
+  r["memory_connections"] = game_develop_autopilot::util::JsonValue(vr.memory_connections);
+  r["disk_connections"] = game_develop_autopilot::util::JsonValue(vr.disk_connections);
   r["connections_match"] =
-      godot_autopilot::util::JsonValue(vr.memory_connections == vr.disk_connections);
-  godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+      game_develop_autopilot::util::JsonValue(vr.memory_connections == vr.disk_connections);
+  game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
   for (const std::string &p : vr.missing_paths)
-    arr.PushBack(godot_autopilot::util::JsonValue(p));
+    arr.PushBack(game_develop_autopilot::util::JsonValue(p));
   r["missing_paths"] = std::move(arr);
   if (vr.missing_truncated)
-    r["missing_truncated"] = godot_autopilot::util::JsonValue(true);
-  r["inherited_nodes"] = godot_autopilot::util::JsonValue(vr.inherited_nodes);
-  r["inherited_connections"] = godot_autopilot::util::JsonValue(vr.inherited_connections);
+    r["missing_truncated"] = game_develop_autopilot::util::JsonValue(true);
+  r["inherited_nodes"] = game_develop_autopilot::util::JsonValue(vr.inherited_nodes);
+  r["inherited_connections"] = game_develop_autopilot::util::JsonValue(vr.inherited_connections);
   if (!vr.inherited_paths.empty()) {
-    godot_autopilot::util::JsonValue inherited_arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue inherited_arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (const std::string &p : vr.inherited_paths)
-      inherited_arr.PushBack(godot_autopilot::util::JsonValue(p));
+      inherited_arr.PushBack(game_develop_autopilot::util::JsonValue(p));
     r["inherited_paths"] = std::move(inherited_arr);
   }
   if (vr.inherited_truncated)
-    r["inherited_truncated"] = godot_autopilot::util::JsonValue(true);
+    r["inherited_truncated"] = game_develop_autopilot::util::JsonValue(true);
   if (want_hash && vr.hash_computed) {
-    r["memory_hash"] = godot_autopilot::util::JsonValue(hash_hex(vr.memory_hash));
-    r["disk_hash"] = godot_autopilot::util::JsonValue(hash_hex(vr.disk_hash));
+    r["memory_hash"] = game_develop_autopilot::util::JsonValue(hash_hex(vr.memory_hash));
+    r["disk_hash"] = game_develop_autopilot::util::JsonValue(hash_hex(vr.disk_hash));
   }
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "verify_scene_saved completed");
@@ -593,4 +593,4 @@ godot_autopilot::util::JsonValue handle_verify_scene_saved(const godot_autopilot
 }
 
 } // namespace editor_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -2,7 +2,7 @@
 
 #include <skill_content_embedded.h>
 
-namespace godot_autopilot::skill_gen {
+namespace game_develop_autopilot::skill_gen {
 
 std::vector<SkillSpec> make_embedded_skills() {
   std::vector<SkillSpec> skills;
@@ -20,4 +20,4 @@ std::vector<SkillSpec> make_embedded_skills() {
   return skills;
 }
 
-} // namespace godot_autopilot::skill_gen
+} // namespace game_develop_autopilot::skill_gen

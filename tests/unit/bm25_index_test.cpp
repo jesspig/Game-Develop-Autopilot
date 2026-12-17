@@ -4,13 +4,13 @@
 
 #include <string>
 
-using godot_autopilot::Bm25Index;
+using game_develop_autopilot::Bm25Index;
 
 namespace {
 
-godot_autopilot::Bm25Index::SearchQuery make_text_query(
+game_develop_autopilot::Bm25Index::SearchQuery make_text_query(
     const std::string &text, int max_results = 10) {
-  godot_autopilot::Bm25Index::SearchQuery q;
+  game_develop_autopilot::Bm25Index::SearchQuery q;
   q.text = text;
   q.max_results = max_results;
   return q;

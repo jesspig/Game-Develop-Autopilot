@@ -8,13 +8,13 @@
 #include "tools/domains/editor/editor_tools.hpp"
 #include "util/error_util.hpp"
 
-using godot_autopilot::SideEffect;
-using godot_autopilot::confirmation::provided;
-using godot_autopilot::confirmation::required;
-using godot_autopilot::confirmation::required_for;
-using godot_autopilot::confirmation::risk_ack;
-using godot_autopilot::risk::describe;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::SideEffect;
+using game_develop_autopilot::confirmation::provided;
+using game_develop_autopilot::confirmation::required;
+using game_develop_autopilot::confirmation::required_for;
+using game_develop_autopilot::confirmation::risk_ack;
+using game_develop_autopilot::risk::describe;
+using game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -51,7 +51,7 @@ TEST(ConfirmationTest, ProvidedReadsOnlyBooleanConfirmArgument) {
 TEST(ConfirmationTest, DescriptorDerivesSixFields) {
   JsonValue args = object();
   args["path"] = JsonValue(std::string("res://project/scene.tscn"));
-  const godot_autopilot::risk::Descriptor d =
+  const game_develop_autopilot::risk::Descriptor d =
       describe("os_file_delete", SideEffect::Destructive, args);
   EXPECT_EQ(d.side_effect, SideEffect::Destructive);
   EXPECT_FALSE(d.reversible);
@@ -59,7 +59,7 @@ TEST(ConfirmationTest, DescriptorDerivesSixFields) {
   EXPECT_FALSE(d.reason.empty());
   EXPECT_FALSE(d.recovery.empty());
 
-  const JsonValue json = godot_autopilot::risk::to_json(d);
+  const JsonValue json = game_develop_autopilot::risk::to_json(d);
   const char *keys[] = {"side_effect", "reversible", "target_param",
                         "scope_param", "reason", "recovery"};
   for (const char *key : keys) {
@@ -106,8 +106,8 @@ TEST(ConfirmationTest, AckPayloadCarriesSixFieldsAndArgumentMethod) {
 
 TEST(ConfirmationTest, InnerToolAlwaysProducesRiskReminder) {
   bool called = false;
-  godot_autopilot::ToolSpec spec =
-      godot_autopilot::ToolSpec::builder()
+  game_develop_autopilot::ToolSpec spec =
+      game_develop_autopilot::ToolSpec::builder()
           .name("os_file_delete")
           .side_effect(SideEffect::Destructive)
           .handler([&called](const JsonValue &) {
@@ -115,7 +115,7 @@ TEST(ConfirmationTest, InnerToolAlwaysProducesRiskReminder) {
             return object();
           })
           .build();
-  const auto tool = godot_autopilot::make_spec_tool(std::move(spec));
+  const auto tool = game_develop_autopilot::make_spec_tool(std::move(spec));
   JsonValue args = object();
   const JsonValue reminded = tool->execute(args);
   ASSERT_NE(reminded.Find("code"), nullptr);
@@ -129,16 +129,16 @@ TEST(ConfirmationTest, InnerToolAlwaysProducesRiskReminder) {
 
 TEST(ConfirmationTest, SpecToolPassesConfirmToEditorReloadSecondaryGate) {
   bool called = false;
-  godot_autopilot::ToolSpec spec =
-      godot_autopilot::ToolSpec::builder()
+  game_develop_autopilot::ToolSpec spec =
+      game_develop_autopilot::ToolSpec::builder()
           .name("editor_scene_control")
           .desc("Control the editor scene lifecycle")
           .category("Editor")
           .side_effect(SideEffect::ModifiesWindow)
-          .params(godot_autopilot::editor_tools::kEditorSceneControlParams)
-          .raw_schema(godot_autopilot::schema::build_action_schema(
-              godot_autopilot::editor_tools::kEditorSceneControlActions,
-              godot_autopilot::editor_tools::kEditorSceneControlParams,
+          .params(game_develop_autopilot::editor_tools::kEditorSceneControlParams)
+          .raw_schema(game_develop_autopilot::schema::build_action_schema(
+              game_develop_autopilot::editor_tools::kEditorSceneControlActions,
+              game_develop_autopilot::editor_tools::kEditorSceneControlParams,
               "Scene lifecycle action: create|open|close|reload|play|stop"))
           .handler([&called](const JsonValue &args) {
             called = true;
@@ -147,25 +147,25 @@ TEST(ConfirmationTest, SpecToolPassesConfirmToEditorReloadSecondaryGate) {
             const JsonValue *confirm = args.Find("confirm");
             if (action == nullptr || !action->IsString() ||
                 action->GetString() != "reload") {
-              return godot_autopilot::util::error_json("invalid action");
+              return game_develop_autopilot::util::error_json("invalid action");
             }
             const bool discard_bool =
                 discard != nullptr && discard->IsBool() && discard->GetBool();
             const bool confirm_bool =
                 confirm != nullptr && confirm->IsBool() && confirm->GetBool();
-            if (godot_autopilot::editor_safety::check_reload_discard(
+            if (game_develop_autopilot::editor_safety::check_reload_discard(
                     true, discard_bool, confirm_bool) !=
-                godot_autopilot::editor_safety::ReloadDiscardFailure::kNone) {
-              JsonValue error = godot_autopilot::util::error_json(
+                game_develop_autopilot::editor_safety::ReloadDiscardFailure::kNone) {
+              JsonValue error = game_develop_autopilot::util::error_json(
                   "scene has unsaved changes");
               error["code"] = JsonValue(std::string("confirmation_required"));
               error["confirm_required"] = JsonValue(true);
               return error;
             }
-            return godot_autopilot::util::ok_result(JsonValue(std::string("reloaded")));
+            return game_develop_autopilot::util::ok_result(JsonValue(std::string("reloaded")));
           })
           .build();
-  const auto tool = godot_autopilot::make_spec_tool(std::move(spec));
+  const auto tool = game_develop_autopilot::make_spec_tool(std::move(spec));
 
   JsonValue without_confirm = object();
   without_confirm["action"] = JsonValue(std::string("reload"));

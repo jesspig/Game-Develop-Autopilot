@@ -9,7 +9,7 @@
 
 #include "core/storage/project_store.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct InstanceRecord {
   std::string instance_id;
@@ -22,8 +22,8 @@ struct InstanceRecord {
   std::string version;
 };
 
-godot_autopilot::util::JsonValue record_to_json(const InstanceRecord &record);
-bool record_from_json(const godot_autopilot::util::JsonValue &doc, InstanceRecord &out);
+game_develop_autopilot::util::JsonValue record_to_json(const InstanceRecord &record);
+bool record_from_json(const game_develop_autopilot::util::JsonValue &doc, InstanceRecord &out);
 bool record_from_json_text(const std::string &json_text, InstanceRecord &out);
 
 class InstanceRegistry {
@@ -33,6 +33,6 @@ public:
   static std::vector<InstanceRecord> list_all();
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

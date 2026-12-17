@@ -14,7 +14,7 @@
 #include "core/control/job_service.hpp"
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace job_wait {
 
 constexpr const char *kDeferredKey = "__gda_job_task";
@@ -94,7 +94,7 @@ inline bool cancel(const std::string &task_id) {
 }
 
 inline bool finish(const std::string &task_id,
-                   const godot_autopilot::util::JsonValue &result) {
+                   const game_develop_autopilot::util::JsonValue &result) {
   std::lock_guard<std::mutex> lock(mutex());
   return service().set_result(gda::control::TaskKey{kOwner, 0, task_id},
                               result.Dump(), now_ms());
@@ -120,15 +120,15 @@ inline void clear() {
   }
 }
 
-inline bool is_deferred(const godot_autopilot::util::JsonValue &result) {
+inline bool is_deferred(const game_develop_autopilot::util::JsonValue &result) {
   if (!result.IsObject()) {
     return false;
   }
-  const godot_autopilot::util::JsonValue *task = result.Find(kDeferredKey);
+  const game_develop_autopilot::util::JsonValue *task = result.Find(kDeferredKey);
   return task != nullptr && task->IsString() && !task->GetString().empty();
 }
 
-inline std::string task_id_of(const godot_autopilot::util::JsonValue &result) {
+inline std::string task_id_of(const game_develop_autopilot::util::JsonValue &result) {
   if (!is_deferred(result)) {
     return std::string();
   }
@@ -136,38 +136,38 @@ inline std::string task_id_of(const godot_autopilot::util::JsonValue &result) {
 }
 
 inline std::int64_t
-request_id_of(const godot_autopilot::util::JsonValue &result) {
+request_id_of(const game_develop_autopilot::util::JsonValue &result) {
   if (!result.IsObject()) {
     return 0;
   }
-  const godot_autopilot::util::JsonValue *request_id =
+  const game_develop_autopilot::util::JsonValue *request_id =
       result.Find("request_id");
   return (request_id != nullptr && request_id->IsInt())
              ? request_id->GetInt()
              : 0;
 }
 
-inline std::int64_t timeout_of(const godot_autopilot::util::JsonValue &result,
+inline std::int64_t timeout_of(const game_develop_autopilot::util::JsonValue &result,
                                std::int64_t fallback = kDefaultTimeoutMs) {
   if (!result.IsObject()) {
     return fallback;
   }
-  const godot_autopilot::util::JsonValue *timeout = result.Find("timeout_ms");
+  const game_develop_autopilot::util::JsonValue *timeout = result.Find("timeout_ms");
   return (timeout != nullptr && timeout->IsInt() && timeout->GetInt() > 0)
              ? timeout->GetInt()
              : fallback;
 }
 
-inline godot_autopilot::util::JsonValue
+inline game_develop_autopilot::util::JsonValue
 mark(const std::string &task_id, std::int64_t request_id,
      std::int64_t timeout_ms) {
-  godot_autopilot::util::JsonValue result(
-      godot_autopilot::util::JsonValue::object_tag);
-  result[kDeferredKey] = godot_autopilot::util::JsonValue(task_id);
+  game_develop_autopilot::util::JsonValue result(
+      game_develop_autopilot::util::JsonValue::object_tag);
+  result[kDeferredKey] = game_develop_autopilot::util::JsonValue(task_id);
   if (request_id != 0) {
-    result["request_id"] = godot_autopilot::util::JsonValue(request_id);
+    result["request_id"] = game_develop_autopilot::util::JsonValue(request_id);
   }
-  result["timeout_ms"] = godot_autopilot::util::JsonValue(timeout_ms);
+  result["timeout_ms"] = game_develop_autopilot::util::JsonValue(timeout_ms);
   return result;
 }
 
@@ -224,6 +224,6 @@ inline std::optional<GameInfo> game_info(std::int64_t job_id) {
 }
 
 } // namespace job_wait
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

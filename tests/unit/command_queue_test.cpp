@@ -10,9 +10,9 @@
 #include <string>
 #include <thread>
 
-using godot_autopilot::CommandQueue;
-using godot_autopilot::dispatch::SubmitOutcome;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::CommandQueue;
+using game_develop_autopilot::dispatch::SubmitOutcome;
+using game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -244,8 +244,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitCompletesWithinBudget) {
     CommandQueue q;
     QueueDrainer drainer(q);
     std::thread::id executed_on;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_ok", kBudgetMs),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_ok", kBudgetMs),
         [&executed_on] {
           executed_on = std::this_thread::get_id();
           return value_result(42);
@@ -268,8 +268,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitRunsInlineOnOwnerThread) {
     ASSERT_TRUE(q.is_main_thread());
     bool ran = false;
     const CommandQueue::Stats before = q.stats();
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_inline", kBudgetMs),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_inline", kBudgetMs),
         [&ran] {
           ran = true;
           return value_result(7);
@@ -288,8 +288,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitChecksInlineBudgetOnOwnerThread) {
     CommandQueue q;
     q.drain();
     ASSERT_TRUE(q.is_main_thread());
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_inline_slow", 1),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_inline_slow", 1),
         [] {
           std::this_thread::sleep_for(std::chrono::milliseconds(5));
           return value_result(9);
@@ -307,8 +307,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitNonPositiveBudgetTimesOutOffThread)
     CommandQueue q;
     const uint64_t cancelled_before = q.stats().cancelled;
     bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_zero", 0),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_zero", 0),
         [&ran] {
           ran = true;
           return value_result(5);
@@ -324,8 +324,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitNonPositiveBudgetTimesOutOffThread)
 
 TEST(CommandQueueTest, ProductionBudgetSubmitNegativeBudgetTimesOutOffThread) {
     CommandQueue q;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_negative", -5),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_negative", -5),
         [] { return value_result(5); });
     EXPECT_FALSE(outcome.ok);
     EXPECT_TRUE(outcome.timed_out);
@@ -335,8 +335,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitNegativeBudgetTimesOutOffThread) {
 TEST(CommandQueueTest, ProductionBudgetSubmitTimeoutCancelsPendingTask) {
     CommandQueue q;
     bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_timeout", 50),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_timeout", 50),
         [&ran] {
           ran = true;
           return value_result(1);
@@ -352,8 +352,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitTimeoutCancelsPendingTask) {
 TEST(CommandQueueTest, ProductionBudgetSubmitTimeoutIncrementsCancelledCounter) {
     CommandQueue q;
     const uint64_t cancelled_before = q.stats().cancelled;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_cancel", 30),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_cancel", 30),
         [] { return value_result(7); });
     EXPECT_TRUE(outcome.timed_out);
     EXPECT_EQ(q.stats().cancelled, cancelled_before + 1);
@@ -386,8 +386,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitRejectsClosedQueueBeforeSubmitting)
     q.drain();
     q.close();
     bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_closed", 1000),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_closed", 1000),
         [&ran] {
           ran = true;
           return value_result(1);
@@ -407,8 +407,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitRunsInlineOnOwnerThreadWithZeroBudg
     q.drain();
     bool ran = false;
     const uint64_t cancelled_before = q.stats().cancelled;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_owner_zero", 0),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_owner_zero", 0),
         [&ran] {
           ran = true;
           return value_result(3);
@@ -424,8 +424,8 @@ TEST(CommandQueueTest, ProductionBudgetSubmitRunsInlineOnOwnerThreadWithNegative
     CommandQueue q;
     q.drain();
     bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_owner_negative", -1),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_owner_negative", -1),
         [&ran] {
           ran = true;
           return value_result(4);
@@ -442,8 +442,8 @@ TEST(CommandQueueTest, FullQueueDoesNotBlockOwnerThreadBudgetSubmit) {
     auto pending = q.submit([] { return 11; });
     bool ran = false;
     const uint64_t rejected_before = q.stats().rejected_full;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_full_owner", 1000),
+    const SubmitOutcome outcome = game_develop_autopilot::dispatch::submit_with_budget(
+        q, game_develop_autopilot::dispatch::make_submit_request("budget_full_owner", 1000),
         [&ran] {
           ran = true;
           return value_result(11);

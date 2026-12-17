@@ -291,7 +291,7 @@ TEST(GcpDispatcherTest, CancelCannotDiscardAnUninterruptibleResult) {
 }
 
 TEST(GcpDispatcherTest, ProductionRunningTaskSurvivesCancelAndWorkerShutdown) {
-  using namespace godot_autopilot;
+  using namespace game_develop_autopilot;
   CommandQueue queue;
   queue.drain();
   runtime_ops::set_editor_queue(&queue);
@@ -359,8 +359,8 @@ TEST(GcpDispatcherTest, ProductionFastCompletionKeepsObservedState) {
 }
 
 TEST(GcpDispatcherTest, ProductionCancellationBeforeSubmissionCannotRunLater) {
-  godot_autopilot::CommandQueue queue;
-  auto execution = std::make_shared<godot_autopilot::CommandQueue::Execution>();
+  game_develop_autopilot::CommandQueue queue;
+  auto execution = std::make_shared<game_develop_autopilot::CommandQueue::Execution>();
   ControlService service;
   const auto key = service.jobs().create("inst-1", 0, "ready").key;
   ASSERT_TRUE(service.jobs().bind_execution(key, queue, execution));
@@ -377,7 +377,7 @@ TEST(GcpDispatcherTest, ProductionCancellationBeforeSubmissionCannotRunLater) {
 }
 
 TEST(GcpDispatcherTest, ProductionCancelStopsQueuedWorkAndReleasesOnce) {
-  using namespace godot_autopilot;
+  using namespace game_develop_autopilot;
   CommandQueue queue;
   queue.drain();
   runtime_ops::set_editor_queue(&queue);
@@ -566,11 +566,11 @@ TEST(GcpDispatcherTest, UnsubscribeTokenReachesHandlerAsInteger) {
   EXPECT_EQ(*token, "7");
 
   const std::map<std::string, std::string> types = {{"token", "integer"}};
-  const godot_autopilot::control::GcpArgumentBuildResult built =
-      godot_autopilot::control::build_gcp_tool_arguments(
+  const game_develop_autopilot::control::GcpArgumentBuildResult built =
+      game_develop_autopilot::control::build_gcp_tool_arguments(
           sink.requests().front().params, types);
   ASSERT_TRUE(built.ok) << built.error;
-  const godot_autopilot::util::JsonValue *seen = built.arguments.Find("token");
+  const game_develop_autopilot::util::JsonValue *seen = built.arguments.Find("token");
   ASSERT_NE(seen, nullptr);
   EXPECT_TRUE(seen->IsInt());
   EXPECT_EQ(seen->GetInt(), 7);
@@ -763,9 +763,9 @@ TEST(GcpDispatcherTest, ExportBlocksCallStartAndConfirmArgumentSurvives) {
                                      {"remove"}, {"dangerous"}, false, true});
   const gcp::Params params = {{"action", "drop"}, {"confirm", "true"},
                               {"tool", "danger"}};
-  godot_autopilot::ExportState export_state;
+  game_develop_autopilot::ExportState export_state;
   {
-    godot_autopilot::ExportState::Scope scope(export_state);
+    game_develop_autopilot::ExportState::Scope scope(export_state);
     const DispatchResult blocked = dispatcher.handle_frame(
         9, fixture::make_request_json("call.start", "call-1", "inst-1", params));
     bool ok = false;
@@ -793,8 +793,8 @@ TEST(GcpDispatcherTest, ExportBlocksCallStartWithoutChallenge) {
   GcpDispatcher dispatcher(service, "inst-1", &sink);
   service.catalog().add(CatalogEntry{"danger", "Destructive tool", "scene",
                                      {"remove"}, {"dangerous"}, false, true});
-  godot_autopilot::ExportState export_state;
-  godot_autopilot::ExportState::Scope scope(export_state);
+  game_develop_autopilot::ExportState export_state;
+  game_develop_autopilot::ExportState::Scope scope(export_state);
   const DispatchResult result = dispatcher.handle_frame(
       9, fixture::make_request_json("call.start", "call-1", "inst-1",
                                     {{"tool", "danger"}}));

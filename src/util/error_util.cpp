@@ -1,17 +1,17 @@
 #include "error_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
-godot_autopilot::util::JsonValue error_json(const std::string &msg) {
-  godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-  e["error"] = godot_autopilot::util::JsonValue(msg);
+game_develop_autopilot::util::JsonValue error_json(const std::string &msg) {
+  game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+  e["error"] = game_develop_autopilot::util::JsonValue(msg);
   return e;
 }
 
-godot_autopilot::util::JsonValue engine_error_json(int64_t engine_error_code,
+game_develop_autopilot::util::JsonValue engine_error_json(int64_t engine_error_code,
                                                   const std::string &operation) {
-  using JV = godot_autopilot::util::JsonValue;
+  using JV = game_develop_autopilot::util::JsonValue;
   JV error(JV::object_tag);
   error["error"] =
       JV(operation + " failed with engine error " + std::to_string(engine_error_code));
@@ -27,21 +27,21 @@ godot_autopilot::util::JsonValue engine_error_json(int64_t engine_error_code,
   return error;
 }
 
-godot_autopilot::util::JsonValue ok_result(godot_autopilot::util::JsonValue value) {
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue ok_result(game_develop_autopilot::util::JsonValue value) {
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(value);
   return r;
 }
 
-const godot_autopilot::util::JsonValue *find_result_or_data(const godot_autopilot::util::JsonValue &body) {
-  if (const godot_autopilot::util::JsonValue *v = body.Find("result")) {
+const game_develop_autopilot::util::JsonValue *find_result_or_data(const game_develop_autopilot::util::JsonValue &body) {
+  if (const game_develop_autopilot::util::JsonValue *v = body.Find("result")) {
     return v;
   }
   return body.Find("data");
 }
 
-godot_autopilot::util::JsonValue *find_result_or_data(godot_autopilot::util::JsonValue &body) {
-  if (godot_autopilot::util::JsonValue *v = body.Find("result")) {
+game_develop_autopilot::util::JsonValue *find_result_or_data(game_develop_autopilot::util::JsonValue &body) {
+  if (game_develop_autopilot::util::JsonValue *v = body.Find("result")) {
     return v;
   }
   return body.Find("data");
@@ -52,7 +52,7 @@ std::string to_std(const godot::String &s) {
   return std::string(utf8.ptr());
 }
 
-godot_autopilot::util::JsonValue error_detail(const std::string &fact,
+game_develop_autopilot::util::JsonValue error_detail(const std::string &fact,
                             const std::string &position,
                             const std::string &expected,
                             const std::string &action) {
@@ -62,4 +62,4 @@ godot_autopilot::util::JsonValue error_detail(const std::string &fact,
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -11,7 +11,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace nav_tools {
 
 namespace {
@@ -133,69 +133,69 @@ const std::vector<std::string> kAstarPathActions = {
     "get_id_path", "get_point_path", "add_point", "connect", "disconnect",
     "get_path"};
 
-inline godot_autopilot::util::JsonValue nav_query_schema(
+inline game_develop_autopilot::util::JsonValue nav_query_schema(
     const std::vector<ParamSpec> &params,
     std::initializer_list<const char *> modes, const char *description) {
-  godot_autopilot::util::JsonValue raw = schema::build_schema(params);
-  godot_autopilot::util::JsonValue mode(godot_autopilot::util::JsonValue::object_tag);
-  mode["type"] = godot_autopilot::util::JsonValue("string");
-  mode["description"] = godot_autopilot::util::JsonValue(description);
-  godot_autopilot::util::JsonValue values(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue raw = schema::build_schema(params);
+  game_develop_autopilot::util::JsonValue mode(game_develop_autopilot::util::JsonValue::object_tag);
+  mode["type"] = game_develop_autopilot::util::JsonValue("string");
+  mode["description"] = game_develop_autopilot::util::JsonValue(description);
+  game_develop_autopilot::util::JsonValue values(game_develop_autopilot::util::JsonValue::array_tag);
   for (const char *value : modes) {
-    values.PushBack(godot_autopilot::util::JsonValue(value));
+    values.PushBack(game_develop_autopilot::util::JsonValue(value));
   }
   mode["enum"] = std::move(values);
-  godot_autopilot::util::JsonValue *properties = raw.Find("properties");
+  game_develop_autopilot::util::JsonValue *properties = raw.Find("properties");
   if (properties != nullptr && properties->IsObject()) {
     (*properties)["mode"] = std::move(mode);
   }
   return raw;
 }
 
-inline godot_autopilot::util::JsonValue nav_query_alias_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue nav_query_alias_args(const game_develop_autopilot::util::JsonValue &args,
                                            const char *mode,
                                            int64_t dimension) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["mode"] = godot_autopilot::util::JsonValue(mode);
-  out["dimension"] = godot_autopilot::util::JsonValue(dimension);
+  out["mode"] = game_develop_autopilot::util::JsonValue(mode);
+  out["dimension"] = game_develop_autopilot::util::JsonValue(dimension);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue nav_query_path_alias_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue nav_query_path_alias_args(const game_develop_autopilot::util::JsonValue &args,
                                                 int64_t dimension) {
-  godot_autopilot::util::JsonValue out = nav_query_alias_args(args, "path_query", dimension);
-  const godot_autopilot::util::JsonValue *optimize = out.Find("optimize");
+  game_develop_autopilot::util::JsonValue out = nav_query_alias_args(args, "path_query", dimension);
+  const game_develop_autopilot::util::JsonValue *optimize = out.Find("optimize");
   if (optimize != nullptr && optimize->IsBool()) {
     out["simplify"] = *optimize;
   }
   return out;
 }
 
-inline godot_autopilot::util::JsonValue nav_query_path_alias_project(
-    const godot_autopilot::util::JsonValue &canonical) {
+inline game_develop_autopilot::util::JsonValue nav_query_path_alias_project(
+    const game_develop_autopilot::util::JsonValue &canonical) {
   if (canonical.Find("error") != nullptr) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *result = canonical.Find("result");
+  const game_develop_autopilot::util::JsonValue *result = canonical.Find("result");
   if (result == nullptr || !result->IsObject()) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *path = result->Find("path");
+  const game_develop_autopilot::util::JsonValue *path = result->Find("path");
   if (path == nullptr) {
     return canonical;
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["result"] = godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::Object{{"path", *path}});
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["result"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::Object{{"path", *path}});
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(15);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_nav_2d_map")
@@ -329,23 +329,23 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
           "Query mode: path_query|closest_point|closest_point_normal|closest_point_owner|closest_point_to_segment|regions|agents|links|iteration|force_update|agent_state"))
       .aliases({
           ToolAlias{"get_nav_2d_map_path", "nav_query",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return nav_query_path_alias_args(args, 2);
                     },
                     nav_query_path_alias_project, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"get_nav_3d_map_path", "nav_query",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return nav_query_path_alias_args(args, 3);
                     },
                     nav_query_path_alias_project, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"get_nav_3d_map_closest_point_to_segment", "nav_query",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return nav_query_alias_args(
                           args, "closest_point_to_segment", 3);
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
           ToolAlias{"get_nav_3d_agent_state", "nav_query",
-                    [](const godot_autopilot::util::JsonValue &args) {
+                    [](const game_develop_autopilot::util::JsonValue &args) {
                       return nav_query_alias_args(args, "agent_state", 3);
                     },
                     {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
@@ -395,6 +395,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace nav_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

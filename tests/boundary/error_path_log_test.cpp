@@ -5,14 +5,14 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::ErrorPathEvent;
-using godot_autopilot::LogCategory;
-using godot_autopilot::LogEntry;
-using godot_autopilot::LogLevel;
-using godot_autopilot::LogSystem;
-using godot_autopilot::classify_error_path_exception;
-using godot_autopilot::format_error_path_detail;
-using godot_autopilot::log_error_path;
+using game_develop_autopilot::ErrorPathEvent;
+using game_develop_autopilot::LogCategory;
+using game_develop_autopilot::LogEntry;
+using game_develop_autopilot::LogLevel;
+using game_develop_autopilot::LogSystem;
+using game_develop_autopilot::classify_error_path_exception;
+using game_develop_autopilot::format_error_path_detail;
+using game_develop_autopilot::log_error_path;
 
 namespace {
 

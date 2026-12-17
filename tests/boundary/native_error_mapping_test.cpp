@@ -70,16 +70,16 @@ TEST(NativeErrorMappingTest, ErrorCodesKeepStableNumericAndSymbolContract) {
 
 TEST(NativeErrorMappingTest, CanonicalTableDrivesGcpWireMapping) {
   for (const gcp::ErrorEntry &entry : gcp::error_table()) {
-    const godot_autopilot::util::ErrorCode canonical =
-        godot_autopilot::util::error_code_from_string(entry.symbol);
-    EXPECT_EQ(entry.numeric, godot_autopilot::util::to_gcp(canonical));
+    const game_develop_autopilot::util::ErrorCode canonical =
+        game_develop_autopilot::util::error_code_from_string(entry.symbol);
+    EXPECT_EQ(entry.numeric, game_develop_autopilot::util::to_gcp(canonical));
     EXPECT_STREQ(gcp::to_string(entry.code),
-                 godot_autopilot::util::to_string(canonical));
+                 game_develop_autopilot::util::to_string(canonical));
   }
-  EXPECT_EQ(godot_autopilot::util::error_code_from_string("unknown_handler_code"),
-            godot_autopilot::util::ErrorCode::internal_error);
-  EXPECT_EQ(godot_autopilot::util::to_cli_exit(
-                godot_autopilot::util::ErrorCode::confirmation_required),
+  EXPECT_EQ(game_develop_autopilot::util::error_code_from_string("unknown_handler_code"),
+            game_develop_autopilot::util::ErrorCode::internal_error);
+  EXPECT_EQ(game_develop_autopilot::util::to_cli_exit(
+                game_develop_autopilot::util::ErrorCode::confirmation_required),
             4);
 }
 

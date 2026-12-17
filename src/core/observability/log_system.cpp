@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -218,4 +218,4 @@ LogSystem &LogSystem::instance() {
   return inst;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -12,7 +12,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace animation_tools {
 
 namespace {
@@ -118,29 +118,29 @@ const std::vector<std::string> kAnimationTreeActions = {
     "create", "inspect", "add_node", "remove_node", "rename_node", "connect",
     "remove_transition", "set_transition"};
 
-inline godot_autopilot::util::JsonValue animation_optional_action_schema(
+inline game_develop_autopilot::util::JsonValue animation_optional_action_schema(
     const std::vector<ParamSpec> &params,
     std::initializer_list<const char *> actions, const char *description) {
-  godot_autopilot::util::JsonValue raw = schema::build_schema(params);
-  godot_autopilot::util::JsonValue action(godot_autopilot::util::JsonValue::object_tag);
-  action["type"] = godot_autopilot::util::JsonValue("string");
-  action["description"] = godot_autopilot::util::JsonValue(description);
-  godot_autopilot::util::JsonValue values(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue raw = schema::build_schema(params);
+  game_develop_autopilot::util::JsonValue action(game_develop_autopilot::util::JsonValue::object_tag);
+  action["type"] = game_develop_autopilot::util::JsonValue("string");
+  action["description"] = game_develop_autopilot::util::JsonValue(description);
+  game_develop_autopilot::util::JsonValue values(game_develop_autopilot::util::JsonValue::array_tag);
   for (const char *value : actions)
-    values.PushBack(godot_autopilot::util::JsonValue(value));
+    values.PushBack(game_develop_autopilot::util::JsonValue(value));
   action["enum"] = std::move(values);
-  godot_autopilot::util::JsonValue *properties = raw.Find("properties");
+  game_develop_autopilot::util::JsonValue *properties = raw.Find("properties");
   if (properties != nullptr && properties->IsObject())
     (*properties)["action"] = std::move(action);
   return raw;
 }
 
-inline godot_autopilot::util::JsonValue animation_alias_args_with_action(
-    const godot_autopilot::util::JsonValue &args, const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+inline game_develop_autopilot::util::JsonValue animation_alias_args_with_action(
+    const game_develop_autopilot::util::JsonValue &args, const char *action) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject())
     out = args;
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
@@ -149,7 +149,7 @@ inline ToolAlias animation_action_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return animation_alias_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -159,8 +159,8 @@ inline ToolAlias animation_action_alias(const char *name, const char *canonical,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(10);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_scene_animation_player")
@@ -311,6 +311,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace animation_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

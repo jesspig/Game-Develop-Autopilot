@@ -6,7 +6,7 @@
 #include <godot_cpp/variant/transform2d.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace coords {
 
 godot::Vector2 viewport_point_to_window(const godot::Transform2D &screen_transform,
@@ -27,6 +27,6 @@ DiffResult diff_sample(const uint8_t *a, const uint8_t *b, int width, int height
                        int sample_step, int channel_threshold);
 
 } // namespace coords
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

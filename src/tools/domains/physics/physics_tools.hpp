@@ -10,7 +10,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace physics_tools {
 
 namespace {
@@ -282,36 +282,36 @@ const std::vector<std::string> kPhysicsQueryModes = {
     "collide_shape",   "rest_info",     "test_motion",     "contacts",
     "area_overlaps"};
 
-inline godot_autopilot::util::JsonValue physics_query_schema() {
-  godot_autopilot::util::JsonValue schema_value = schema::build_schema(kPhysicsQueryParams);
-  godot_autopilot::util::JsonValue *properties = schema_value.Find("properties");
+inline game_develop_autopilot::util::JsonValue physics_query_schema() {
+  game_develop_autopilot::util::JsonValue schema_value = schema::build_schema(kPhysicsQueryParams);
+  game_develop_autopilot::util::JsonValue *properties = schema_value.Find("properties");
   if (properties != nullptr && properties->IsObject()) {
-    godot_autopilot::util::JsonValue mode(godot_autopilot::util::JsonValue::object_tag);
-    mode["type"] = godot_autopilot::util::JsonValue("string");
-    mode["description"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue mode(game_develop_autopilot::util::JsonValue::object_tag);
+    mode["type"] = game_develop_autopilot::util::JsonValue("string");
+    mode["description"] = game_develop_autopilot::util::JsonValue(
         "Query mode: intersect_point|intersect_ray|intersect_shape|cast_motion|"
         "collide_shape|rest_info|test_motion|contacts|area_overlaps");
-    godot_autopilot::util::JsonValue values(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue values(game_develop_autopilot::util::JsonValue::array_tag);
     for (const std::string &value : kPhysicsQueryModes)
-      values.PushBack(godot_autopilot::util::JsonValue(value));
+      values.PushBack(game_develop_autopilot::util::JsonValue(value));
     mode["enum"] = std::move(values);
     (*properties)["mode"] = std::move(mode);
   }
   return schema_value;
 }
 
-inline godot_autopilot::util::JsonValue physics_query_alias_args(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue physics_query_alias_args(const game_develop_autopilot::util::JsonValue &args,
                                                int dimension,
                                                const char *mode) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject())
     out = args;
-  out["dimension"] = godot_autopilot::util::JsonValue(dimension);
-  out["mode"] = godot_autopilot::util::JsonValue(mode);
+  out["dimension"] = game_develop_autopilot::util::JsonValue(dimension);
+  out["mode"] = game_develop_autopilot::util::JsonValue(mode);
   return out;
 }
 
-inline godot_autopilot::util::JsonValue physics_query_legacy_project(godot_autopilot::util::JsonValue result) {
+inline game_develop_autopilot::util::JsonValue physics_query_legacy_project(game_develop_autopilot::util::JsonValue result) {
   if (!result.IsObject())
     return result;
   result.GetObject().erase("dimension");
@@ -324,7 +324,7 @@ inline ToolAlias physics_query_alias(const char *name, int dimension,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = "physics_query";
-  alias.adapt_args = [dimension, mode](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [dimension, mode](const game_develop_autopilot::util::JsonValue &args) {
     return physics_query_alias_args(args, dimension, mode);
   };
   alias.project_result = physics_query_legacy_project;
@@ -335,8 +335,8 @@ inline ToolAlias physics_query_alias(const char *name, int dimension,
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(46);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_physics_2d_space_direct_state")
@@ -825,6 +825,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace physics_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

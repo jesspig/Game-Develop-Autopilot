@@ -12,7 +12,7 @@
 #include <tools/base/tool_spec.hpp>
 #include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_tools {
 
 namespace {
@@ -99,17 +99,17 @@ const std::vector<std::string> kEditSceneNodeActions = {
 const std::vector<std::string> kSceneCameraActions = {
     "focus", "set_params", "project", "unproject", "project_ray", "behind"};
 
-inline godot_autopilot::util::JsonValue scene_create_schema() {
-  godot_autopilot::util::JsonValue schema_value = schema::build_schema(kCreateSceneNodeParams);
-  godot_autopilot::util::JsonValue *properties = schema_value.Find("properties");
+inline game_develop_autopilot::util::JsonValue scene_create_schema() {
+  game_develop_autopilot::util::JsonValue schema_value = schema::build_schema(kCreateSceneNodeParams);
+  game_develop_autopilot::util::JsonValue *properties = schema_value.Find("properties");
   if (properties != nullptr && properties->IsObject()) {
-    godot_autopilot::util::JsonValue mode(godot_autopilot::util::JsonValue::object_tag);
-    mode["type"] = godot_autopilot::util::JsonValue("string");
-    mode["description"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue mode(game_develop_autopilot::util::JsonValue::object_tag);
+    mode["type"] = game_develop_autopilot::util::JsonValue("string");
+    mode["description"] = game_develop_autopilot::util::JsonValue(
         "Operation to run: node (default)|scene|spec|bundle|path");
-    godot_autopilot::util::JsonValue values(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue values(game_develop_autopilot::util::JsonValue::array_tag);
     for (const char *value : {"node", "scene", "spec", "bundle", "path"}) {
-      values.PushBack(godot_autopilot::util::JsonValue(value));
+      values.PushBack(game_develop_autopilot::util::JsonValue(value));
     }
     mode["enum"] = std::move(values);
     (*properties)["mode"] = std::move(mode);
@@ -117,25 +117,25 @@ inline godot_autopilot::util::JsonValue scene_create_schema() {
   return schema_value;
 }
 
-inline std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> scene_mode_args(
+inline std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> scene_mode_args(
     const char *mode) {
-  return [mode](const godot_autopilot::util::JsonValue &args) {
-    godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  return [mode](const game_develop_autopilot::util::JsonValue &args) {
+    game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
     if (args.IsObject()) {
       out = args;
     }
-    out["mode"] = godot_autopilot::util::JsonValue(mode);
+    out["mode"] = game_develop_autopilot::util::JsonValue(mode);
     return out;
   };
 }
 
-inline godot_autopilot::util::JsonValue scene_alias_args_with_action(const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue scene_alias_args_with_action(const game_develop_autopilot::util::JsonValue &args,
                                                    const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
-  out["action"] = godot_autopilot::util::JsonValue(action);
+  out["action"] = game_develop_autopilot::util::JsonValue(action);
   return out;
 }
 
@@ -144,7 +144,7 @@ inline ToolAlias scene_action_alias(const char *name, const char *canonical,
   ToolAlias alias;
   alias.name = name;
   alias.canonical = canonical;
-  alias.adapt_args = [action](const godot_autopilot::util::JsonValue &args) {
+  alias.adapt_args = [action](const game_develop_autopilot::util::JsonValue &args) {
     return scene_alias_args_with_action(args, action);
   };
   alias.deprecated_since = tool_lifecycle::kDeprecatedSince;
@@ -152,25 +152,25 @@ inline ToolAlias scene_action_alias(const char *name, const char *canonical,
   return alias;
 }
 
-godot_autopilot::util::JsonValue scene_alias_args_with_verify(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue scene_alias_args_with_verify(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
     out = args;
   }
   if (out.Find("verify") == nullptr) {
-    out["verify"] = godot_autopilot::util::JsonValue(true);
+    out["verify"] = game_develop_autopilot::util::JsonValue(true);
   }
   return out;
 }
 
-godot_autopilot::util::JsonValue screen_rect_alias_args(const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue screen_rect_alias_args(const game_develop_autopilot::util::JsonValue &args) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (args.IsObject()) {
-    const godot_autopilot::util::JsonValue *paths = args.Find("paths");
+    const game_develop_autopilot::util::JsonValue *paths = args.Find("paths");
     if (paths != nullptr) {
       out["paths"] = *paths;
     }
-    const godot_autopilot::util::JsonValue *viewport = args.Find("viewport");
+    const game_develop_autopilot::util::JsonValue *viewport = args.Find("viewport");
     if (viewport != nullptr) {
       out["viewport"] = *viewport;
     }
@@ -178,70 +178,70 @@ godot_autopilot::util::JsonValue screen_rect_alias_args(const godot_autopilot::u
   return out;
 }
 
-godot_autopilot::util::JsonValue screen_rect_alias_validate(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *paths = args.Find("paths");
+game_develop_autopilot::util::JsonValue screen_rect_alias_validate(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *paths = args.Find("paths");
   if (paths == nullptr || !paths->IsArray()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
     error["error"] =
-        godot_autopilot::util::JsonValue("missing required parameter: paths (array)");
+        game_develop_autopilot::util::JsonValue("missing required parameter: paths (array)");
     return error;
   }
   const auto &items = paths->GetArray();
   if (items.empty() || items.size() > 50) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(
         "parameter 'paths' must contain between 1 and 50 entries");
     return error;
   }
   for (const auto &item : items) {
     if (!item.IsString()) {
-      godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
       error["error"] =
-          godot_autopilot::util::JsonValue("parameter 'paths' must be an array of strings");
+          game_develop_autopilot::util::JsonValue("parameter 'paths' must be an array of strings");
       return error;
     }
   }
-  if (const godot_autopilot::util::JsonValue *viewport = args.Find("viewport")) {
+  if (const game_develop_autopilot::util::JsonValue *viewport = args.Find("viewport")) {
     if (!viewport->IsString()) {
-      godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
       error["error"] =
-          godot_autopilot::util::JsonValue("parameter 'viewport' must be a string");
+          game_develop_autopilot::util::JsonValue("parameter 'viewport' must be a string");
       return error;
     }
     const std::string mode = viewport->GetString();
     if (mode != "auto" && mode != "2d" && mode != "3d") {
-      godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-      error["error"] = godot_autopilot::util::JsonValue(
+      game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+      error["error"] = game_develop_autopilot::util::JsonValue(
           "parameter 'viewport' must be one of: auto, 2d, 3d");
       return error;
     }
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
-void copy_field(const godot_autopilot::util::JsonValue &source, godot_autopilot::util::JsonValue &target,
+void copy_field(const game_develop_autopilot::util::JsonValue &source, game_develop_autopilot::util::JsonValue &target,
                 const char *key) {
-  if (const godot_autopilot::util::JsonValue *value = source.Find(key)) {
+  if (const game_develop_autopilot::util::JsonValue *value = source.Find(key)) {
     target[key] = *value;
   }
 }
 
-godot_autopilot::util::JsonValue screen_rect_alias_project(const godot_autopilot::util::JsonValue &canonical) {
+game_develop_autopilot::util::JsonValue screen_rect_alias_project(const game_develop_autopilot::util::JsonValue &canonical) {
   if (canonical.Find("error") != nullptr) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *inner = canonical.Find("result");
+  const game_develop_autopilot::util::JsonValue *inner = canonical.Find("result");
   if (inner == nullptr || !inner->IsObject()) {
     return canonical;
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  if (const godot_autopilot::util::JsonValue *nodes = inner->Find("nodes")) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  if (const game_develop_autopilot::util::JsonValue *nodes = inner->Find("nodes")) {
     if (nodes->IsObject()) {
       out["result"] = *nodes;
       return out;
     }
   }
-  if (const godot_autopilot::util::JsonValue *nodes_error = inner->Find("nodes_error")) {
+  if (const game_develop_autopilot::util::JsonValue *nodes_error = inner->Find("nodes_error")) {
     if (nodes_error->IsString()) {
       out["error"] = *nodes_error;
       return out;
@@ -250,33 +250,33 @@ godot_autopilot::util::JsonValue screen_rect_alias_project(const godot_autopilot
   return canonical;
 }
 
-godot_autopilot::util::JsonValue verify_alias_project(const godot_autopilot::util::JsonValue &canonical) {
+game_develop_autopilot::util::JsonValue verify_alias_project(const game_develop_autopilot::util::JsonValue &canonical) {
   if (canonical.Find("error") != nullptr) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *inner = canonical.Find("result");
+  const game_develop_autopilot::util::JsonValue *inner = canonical.Find("result");
   if (inner == nullptr || !inner->IsObject()) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *verify = inner->Find("verify");
+  const game_develop_autopilot::util::JsonValue *verify = inner->Find("verify");
   if (verify == nullptr || !verify->IsObject()) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *available = verify->Find("available");
+  const game_develop_autopilot::util::JsonValue *available = verify->Find("available");
   if (available != nullptr && available->IsBool() &&
       !available->GetBool()) {
-    godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-    if (const godot_autopilot::util::JsonValue *error = verify->Find("error")) {
+    game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+    if (const game_develop_autopilot::util::JsonValue *error = verify->Find("error")) {
       out["error"] = *error;
     } else {
-      out["error"] = godot_autopilot::util::JsonValue("scene file is unavailable");
+      out["error"] = game_develop_autopilot::util::JsonValue("scene file is unavailable");
     }
     copy_field(*verify, out, "path");
     return out;
   }
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  const godot_autopilot::util::JsonValue *match = verify->Find("match");
-  out["result"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  const game_develop_autopilot::util::JsonValue *match = verify->Find("match");
+  out["result"] = game_develop_autopilot::util::JsonValue(
       match != nullptr && match->IsBool() && match->GetBool() ? "match"
                                                              : "mismatch");
   const char *keys[] = {"match",
@@ -300,31 +300,31 @@ godot_autopilot::util::JsonValue verify_alias_project(const godot_autopilot::uti
   return out;
 }
 
-godot_autopilot::util::JsonValue has_group_node_args(const godot_autopilot::util::JsonValue &) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["include_groups"] = godot_autopilot::util::JsonValue(true);
-  out["max_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
+game_develop_autopilot::util::JsonValue has_group_node_args(const game_develop_autopilot::util::JsonValue &) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
+  out["include_groups"] = game_develop_autopilot::util::JsonValue(true);
+  out["max_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
   return out;
 }
 
-godot_autopilot::util::JsonValue has_group_node_validate(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *node_path = args.Find("node_path");
+game_develop_autopilot::util::JsonValue has_group_node_validate(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *node_path = args.Find("node_path");
   if (node_path == nullptr || !node_path->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: node_path");
     return error;
   }
-  const godot_autopilot::util::JsonValue *group_name = args.Find("group_name");
+  const game_develop_autopilot::util::JsonValue *group_name = args.Find("group_name");
   if (group_name == nullptr || !group_name->IsString()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("missing required parameter: group_name");
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: group_name");
     return error;
   }
-  return godot_autopilot::util::JsonValue();
+  return game_develop_autopilot::util::JsonValue();
 }
 
 std::string group_query_relative_path(const std::string &raw,
-                                      const godot_autopilot::util::JsonValue &tree) {
+                                      const game_develop_autopilot::util::JsonValue &tree) {
   std::string clean = raw;
   if (!clean.empty() && clean[0] == '/') {
     clean = clean.substr(1);
@@ -344,27 +344,27 @@ std::string group_query_relative_path(const std::string &raw,
     }
   };
   strip_segment("root");
-  const godot_autopilot::util::JsonValue *root_name = tree.Find("name");
+  const game_develop_autopilot::util::JsonValue *root_name = tree.Find("name");
   if (root_name != nullptr && root_name->IsString()) {
     strip_segment(root_name->GetString());
   }
   return clean;
 }
 
-const godot_autopilot::util::JsonValue *find_tree_node(const godot_autopilot::util::JsonValue &node,
+const game_develop_autopilot::util::JsonValue *find_tree_node(const game_develop_autopilot::util::JsonValue &node,
                                      const std::string &target) {
   if (!node.IsObject()) {
     return nullptr;
   }
-  const godot_autopilot::util::JsonValue *path = node.Find("path");
+  const game_develop_autopilot::util::JsonValue *path = node.Find("path");
   if (path != nullptr && path->IsString() &&
       path->GetString() == target) {
     return &node;
   }
-  const godot_autopilot::util::JsonValue *children = node.Find("children");
+  const game_develop_autopilot::util::JsonValue *children = node.Find("children");
   if (children != nullptr && children->IsArray()) {
-    for (const godot_autopilot::util::JsonValue &child : children->GetArray()) {
-      if (const godot_autopilot::util::JsonValue *hit = find_tree_node(child, target)) {
+    for (const game_develop_autopilot::util::JsonValue &child : children->GetArray()) {
+      if (const game_develop_autopilot::util::JsonValue *hit = find_tree_node(child, target)) {
         return hit;
       }
     }
@@ -372,14 +372,14 @@ const godot_autopilot::util::JsonValue *find_tree_node(const godot_autopilot::ut
   return nullptr;
 }
 
-godot_autopilot::util::JsonValue has_group_node_project(const godot_autopilot::util::JsonValue &canonical,
-                                      const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue has_group_node_project(const game_develop_autopilot::util::JsonValue &canonical,
+                                      const game_develop_autopilot::util::JsonValue &args) {
   if (canonical.Find("error") != nullptr) {
     return canonical;
   }
-  const godot_autopilot::util::JsonValue *node_path = args.Find("node_path");
-  const godot_autopilot::util::JsonValue *group_name = args.Find("group_name");
-  const godot_autopilot::util::JsonValue *tree = canonical.Find("result");
+  const game_develop_autopilot::util::JsonValue *node_path = args.Find("node_path");
+  const game_develop_autopilot::util::JsonValue *group_name = args.Find("group_name");
+  const game_develop_autopilot::util::JsonValue *tree = canonical.Find("result");
   if (node_path == nullptr || !node_path->IsString() ||
       group_name == nullptr || !group_name->IsString() || tree == nullptr ||
       !tree->IsObject()) {
@@ -387,18 +387,18 @@ godot_autopilot::util::JsonValue has_group_node_project(const godot_autopilot::u
   }
   const std::string target =
       group_query_relative_path(node_path->GetString(), *tree);
-  const godot_autopilot::util::JsonValue *found =
+  const game_develop_autopilot::util::JsonValue *found =
       target.empty() ? tree : find_tree_node(*tree, target);
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
   if (found == nullptr) {
     out["error"] =
-        godot_autopilot::util::JsonValue("node not found: " + node_path->GetString());
+        game_develop_autopilot::util::JsonValue("node not found: " + node_path->GetString());
     return out;
   }
   bool in_group = false;
-  if (const godot_autopilot::util::JsonValue *groups = found->Find("groups")) {
+  if (const game_develop_autopilot::util::JsonValue *groups = found->Find("groups")) {
     if (groups->IsArray()) {
-      for (const godot_autopilot::util::JsonValue &entry : groups->GetArray()) {
+      for (const game_develop_autopilot::util::JsonValue &entry : groups->GetArray()) {
         if (entry.IsString() && entry.GetString() == group_name->GetString()) {
           in_group = true;
           break;
@@ -406,14 +406,14 @@ godot_autopilot::util::JsonValue has_group_node_project(const godot_autopilot::u
       }
     }
   }
-  out["result"] = godot_autopilot::util::JsonValue(in_group);
+  out["result"] = game_develop_autopilot::util::JsonValue(in_group);
   return out;
 }
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(7);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("create_scene_node")
@@ -560,6 +560,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace scene_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

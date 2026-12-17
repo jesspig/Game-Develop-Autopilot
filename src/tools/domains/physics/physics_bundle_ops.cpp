@@ -49,10 +49,10 @@
 #include "util/json_value.hpp"
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace physics_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 JV handle_resolve_object(const JV &args) {
   auto *idp = args.Find("object_id");
@@ -962,4 +962,4 @@ JV handle_collision_shape_assign(const JV &args) {
 }
 
 } // namespace physics_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

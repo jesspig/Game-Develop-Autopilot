@@ -6,13 +6,13 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::game_monitor_analysis::FrameSample;
-using godot_autopilot::game_monitor_analysis::MonitorDef;
-using godot_autopilot::game_monitor_analysis::analyze;
-using godot_autopilot::game_monitor_analysis::parse_custom_change;
-using godot_autopilot::game_monitor_analysis::parse_frame;
-using godot_autopilot::game_monitor_analysis::parse_header;
-using godot_autopilot::game_monitor_analysis::report_to_json;
+using game_develop_autopilot::game_monitor_analysis::FrameSample;
+using game_develop_autopilot::game_monitor_analysis::MonitorDef;
+using game_develop_autopilot::game_monitor_analysis::analyze;
+using game_develop_autopilot::game_monitor_analysis::parse_custom_change;
+using game_develop_autopilot::game_monitor_analysis::parse_frame;
+using game_develop_autopilot::game_monitor_analysis::parse_header;
+using game_develop_autopilot::game_monitor_analysis::report_to_json;
 
 TEST(GameMonitorAnalysisTest, ParseHeaderReadsSessionAndDefinitions) {
   const std::string line =

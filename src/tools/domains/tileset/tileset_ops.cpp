@@ -21,10 +21,10 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tileset_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -375,7 +375,7 @@ JV handle_set_tile_collision(const JV &args) {
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_update_tileset(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_update_tileset(const game_develop_autopilot::util::JsonValue &args) {
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
     return util::error_json("missing required parameter: action");
@@ -396,4 +396,4 @@ godot_autopilot::util::JsonValue handle_update_tileset(const godot_autopilot::ut
 }
 
 } // namespace tileset_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
