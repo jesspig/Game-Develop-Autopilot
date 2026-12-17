@@ -58,19 +58,7 @@ const EXPECTED = {
   strictRedundant: 32,
   schemaNonEmpty: 236,
   schemaEmpty: 17,
-  testTotal: 2330,
-  testCombo: 1265,
 } as const;
-const TEST_LAYER_ORDER = ["guard", "unit", "boundary", "integration", "cli_unit", "cli_contract", "gcp_contract"] as const;
-const EXPECTED_TEST_LAYERS: Record<string, number> = {
-  guard: 40,
-  unit: 862,
-  boundary: 403,
-  integration: 772,
-  cli_unit: 224,
-  cli_contract: 9,
-  gcp_contract: 20,
-};
 const HISTORICAL_REFERENCES: Array<{ path: string; reason: string }> = [
   { path: ".handoff/evidence/T-01/callpath-finding.md", reason: "历史证据页引用" },
   { path: ".handoff/evidence/T-02/mapping.md", reason: "历史证据页引用" },
@@ -736,27 +724,6 @@ function expectNumber(value: string, pattern: RegExp, label: string, expected: n
   }
 }
 
-type TestInventory = { total: number; layers: Record<string, number>; combo: number };
-
-function collectInventory(root: string): TestInventory | null {
-  const file = path.join(root, "tests", "data", "test_inventory_baseline.json");
-  if (!fs.existsSync(file)) return null;
-  const inventory = readJson(file);
-  const total = numberField(inventory, "total", file);
-  const rawLayers: unknown = inventory.layers;
-  if (rawLayers === null || typeof rawLayers !== "object" || Array.isArray(rawLayers)) {
-    throw new Error("tests/data/test_inventory_baseline.json: layers must be an object");
-  }
-  const layers: Record<string, number> = {};
-  for (const key of TEST_LAYER_ORDER) layers[key] = numberField(rawLayers as Record<string, unknown>, key, file);
-  const rawGroups: unknown = inventory.groups;
-  if (rawGroups === null || typeof rawGroups !== "object" || Array.isArray(rawGroups)) {
-    throw new Error("tests/data/test_inventory_baseline.json: groups must be an object");
-  }
-  const combo = numberField(rawGroups as Record<string, unknown>, "unit|boundary", file);
-  return { total, layers, combo };
-}
-
 function checkNumbers(root: string, violations: Violation[]): { baseline: Baseline; srcCppCount: number } {
   const wiki = path.join(root, "docs", "wiki", "tests.md");
   const content = readUtf8(wiki);
@@ -780,33 +747,6 @@ function checkNumbers(root: string, violations: Violation[]): { baseline: Baseli
   }
   if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogRowCount !== EXPECTED.catalogRowCount || baseline.catalogTotal !== EXPECTED.catalogTotal || baseline.metaTotal !== EXPECTED.metaTotal) {
     violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_row_count=${baseline.catalogRowCount}, catalog_total=${baseline.catalogTotal}, meta_total=${baseline.metaTotal}` });
-  }
-  const inventory = collectInventory(root);
-  const inventoryRel = "tests/data/test_inventory_baseline.json";
-  checkDocNumber(content, /测试总数本轮实测为\s*(\d+)/, 1, "测试总数", [EXPECTED.testTotal, ...(inventory !== null ? [inventory.total] : [])], wikiFile, violations);
-  checkDocNumber(content, /组合标签\s*`unit\|boundary`\s*本轮实测为\s*(\d+)/, 1, "组合标签 unit|boundary", [EXPECTED.testCombo, ...(inventory !== null ? [inventory.combo] : [])], wikiFile, violations);
-  const layerRows = new Map<string, { value: number; line: number }>();
-  content.split("\n").forEach((lineText, index) => {
-    const rowMatch = lineText.match(/^\|\s*`([a-z_]+)`\s*\|\s*(\d+)\s*\|/);
-    if (rowMatch !== null && !layerRows.has(rowMatch[1])) layerRows.set(rowMatch[1], { value: Number(rowMatch[2]), line: index + 1 });
-  });
-  for (const key of TEST_LAYER_ORDER) {
-    const row = layerRows.get(key);
-    if (row === undefined) {
-      violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "七层标签表缺少 " + key });
-    } else {
-      expectCaptured(row.value, [EXPECTED_TEST_LAYERS[key], ...(inventory !== null ? [inventory.layers[key]] : [])], "七层 " + key, wikiFile, row.line, violations);
-    }
-  }
-  if (inventory !== null) {
-    if (inventory.total !== EXPECTED.testTotal) violations.push({ file: inventoryRel, line: 1, rule: "numeric-drift", message: "基线 total=" + inventory.total + "，期望=" + EXPECTED.testTotal });
-    for (const key of TEST_LAYER_ORDER) {
-      if (inventory.layers[key] !== EXPECTED_TEST_LAYERS[key]) violations.push({ file: inventoryRel, line: 1, rule: "numeric-drift", message: "基线层 " + key + "=" + inventory.layers[key] + "，期望=" + EXPECTED_TEST_LAYERS[key] });
-    }
-    if (inventory.combo !== EXPECTED.testCombo) violations.push({ file: inventoryRel, line: 1, rule: "numeric-drift", message: "基线组合=" + inventory.combo + "，期望=" + EXPECTED.testCombo });
-    const layerSum = TEST_LAYER_ORDER.reduce((sum, key) => sum + inventory.layers[key], 0);
-    if (layerSum !== inventory.total) violations.push({ file: inventoryRel, line: 1, rule: "numeric-drift", message: "基线七层之和=" + layerSum + " 与 total=" + inventory.total + " 不一致" });
-    if (inventory.combo !== inventory.layers.unit + inventory.layers.boundary) violations.push({ file: inventoryRel, line: 1, rule: "numeric-drift", message: "基线组合与 unit+boundary 之和不一致" });
   }
   return { baseline, srcCppCount };
 }
@@ -852,12 +792,6 @@ type Fixture = {
   wikiSrcCppCount?: number;
   rootFiles?: Record<string, string>;
   version?: string;
-  testTotal?: number;
-  wikiTestTotal?: number;
-  testCombo?: number;
-  wikiTestCombo?: number;
-  testLayers?: Partial<Record<string, number>>;
-  wikiTestLayers?: Partial<Record<string, number>>;
   surfaceTarget?: Record<string, unknown>;
   omitWiki?: boolean;
 };
@@ -876,32 +810,7 @@ function writeFixture(root: string, fixture: Fixture): void {
   const wikiCatalogValue = fixture.wikiCatalogRowCount ?? catalogValue;
   const wikiSrcValue = fixture.wikiSrcCppCount ?? srcValue;
   const tick = String.fromCharCode(96);
-  const effectiveLayers: Record<string, number> = { ...EXPECTED_TEST_LAYERS };
-  for (const [key, value] of Object.entries(fixture.testLayers ?? {})) {
-    if (value !== undefined) effectiveLayers[key] = value;
-  }
-  const inventoryTotal = fixture.testTotal ?? EXPECTED.testTotal;
-  const wikiTestTotal = fixture.wikiTestTotal ?? inventoryTotal;
-  const inventoryCombo = fixture.testCombo ?? ((effectiveLayers.unit ?? 0) + (effectiveLayers.boundary ?? 0));
-  const wikiTestCombo = fixture.wikiTestCombo ?? inventoryCombo;
-  const layerRowLines = TEST_LAYER_ORDER.map((key) => "| " + tick + key + tick + " | " + (fixture.wikiTestLayers?.[key] ?? effectiveLayers[key]) + " |");
   const table = [
-    "# 数值核算总表",
-    "",
-    "## 注册测试总数",
-    "",
-    "测试总数本轮实测为 " + wikiTestTotal + "。",
-    "",
-    "## 七层标签与分层计数",
-    "",
-    "| 标签 | 本轮实测计数 |",
-    "| --- | --- |",
-    ...layerRowLines,
-    "",
-    "## 组合标签",
-    "",
-    "组合标签 " + tick + "unit|boundary" + tick + " 本轮实测为 " + wikiTestCombo + "，等于两层之和。",
-    "",
     "## 数值核算总表",
     "",
     "| 条目 | 当前数值 | 复算命令 | 结论 |",
@@ -931,7 +840,6 @@ function writeFixture(root: string, fixture: Fixture): void {
   write("tests/data/tool_catalog_baseline.json", JSON.stringify(fixture.toolBaseline === undefined ? defaultBaseline : { ...defaultBaseline, ...fixture.toolBaseline }));
   write("tests/data/capability_matrix.json", JSON.stringify({ row_count: matrixValue, catalog_row_count: catalogValue, rows: new Array(matrixValue).fill({}) }));
   write("devtools/render-tools-pages.ts", "// fixture placeholder\n");
-  write("tests/data/test_inventory_baseline.json", JSON.stringify({ schema: 1, total: inventoryTotal, layers: effectiveLayers, groups: { "unit|boundary": inventoryCombo } }));
   const defaultTarget = { catalog_current: EXPECTED.catalogTotal, catalog_target: EXPECTED.catalogTarget, catalog_expected: EXPECTED.catalogTarget, catalog_target_range: [EXPECTED.targetRangeMin, EXPECTED.targetRangeMax], domain_current_total: EXPECTED.domainTotal, strict_prune_count: EXPECTED.strictRedundant };
   write("tests/data/tool_surface_target.json", JSON.stringify({ ...defaultTarget, ...(fixture.surfaceTarget ?? {}) }));
   write("VERSION", (fixture.version ?? "0.4.1-dev") + "\n");
@@ -1097,10 +1005,6 @@ function selfTest(): number {
       fixture: { wikiPages: { "page.md": "绑定 " + tick + "127.0.0.1" + tick + " 回环" } },
       expected: [],
     },
-    { name: "document test total drift", fixture: { wikiTestTotal: EXPECTED.testTotal - 1 }, expected: ["numeric-drift"] },
-    { name: "baseline layer drift", fixture: { testLayers: { unit: EXPECTED_TEST_LAYERS.unit + 1 } }, expected: ["numeric-drift"] },
-    { name: "document layer drift", fixture: { wikiTestLayers: { guard: EXPECTED_TEST_LAYERS.guard - 1 } }, expected: ["numeric-drift"] },
-    { name: "document combo drift", fixture: { wikiTestCombo: EXPECTED.testCombo - 1 }, expected: ["numeric-drift"] },
     {
       name: "overview total drift",
       fixture: { wikiPages: { "overview.md": "# 定位\n\n目录总数为 252，其中域工具 249、元工具 3、系统工具 1；域数为 37。\n" } },

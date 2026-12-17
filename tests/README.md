@@ -10,9 +10,9 @@
 - **边界层**（`gda_boundary_tests`，标签 `boundary`）：非法与极端输入下的确定性行为——参数校验、错误映射、预算与超时、门控与守卫；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。
 - **集成层**（`gda_integration_tests`，标签 `integration`）：进程内契约测试——注入 `CommandQueue`（owner 为测试线程）与处理器表，经 `dispatch::call_handler` inline 路径驱动 `call.start`→`call.get` 任务与域工具，断言错误全串与响应形状；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。夹具与覆盖清单见 [docs/wiki/tests.md](../docs/wiki/tests.md) 的「集成层」章节。
 - **回归属性**（跨载体）：各层基线断言承载——schema 基线、工具面动态枚举契约、错误全串契约、CLI wire 形状、skill 白名单；清单与更新 SOP 见 wiki「回归属性清单」小节。
-- **守卫与脚本项**（ctest 常驻，标签 `guard` / `cli`）：源码守卫与脚本项，全部零构建依赖（读源码断言）；项数与构成见 [docs/wiki/tests.md](../docs/wiki/tests.md)「守卫测试」与 `tests/data/test_inventory_baseline.json`。
+- **守卫与脚本项**：按 [测试体系](../docs/wiki/tests.md) 核对实际注册清单。
 
-真实引擎行为的端到端验证**不在仓库基建内**：由 `e2e-loop` Agent 闭环在固定沙盒或任意 Godot 工程场地自然发生（工具调用随真实开发操作驱动），串起测试—分析—授权修复；工具面口径见 [docs/wiki/tool_surface_baseline.md](../docs/wiki/tool_surface_baseline.md) 与 `tests/data/tool_catalog_baseline.json`，测试数值口径见 [docs/wiki/tests.md](../docs/wiki/tests.md) 与 `tests/data/test_inventory_baseline.json`；语义蒸馏落点见 [docs/wiki/index.md](../docs/wiki/index.md) 索引页。
+真实引擎行为的端到端验证**不在仓库基建内**：由 `e2e-loop` Agent 闭环在固定沙盒或任意 Godot 工程场地自然发生（工具调用随真实开发操作驱动），串起测试—分析—授权修复；工具面口径见 [docs/wiki/tool_surface_baseline.md](../docs/wiki/tool_surface_baseline.md) 与 `tests/data/tool_catalog_baseline.json`，测试数值口径见 [docs/wiki/tests.md](../docs/wiki/tests.md)；语义蒸馏落点见 [docs/wiki/index.md](../docs/wiki/index.md) 索引页。
 
 架构一句话：进程内 GDExtension（EditorPlugin），CLI 把组合动词解析为 `InvocationPlan`（`src/cli/spec/`），经 GCP 原生 IPC（令牌认证 + 长度前缀 JSON 帧）以 `api_call` 调用 `locator` / `method` / `args` / `confirm`，每条命令输出 JSON 信封；插件侧由 `src/tools/base/register_all.cpp` 的 registry（`build_registry`，经 `refresh_derived` 派生 dispatch 映射）分发。
 
@@ -61,7 +61,7 @@ ctest --preset debug -L "cli_unit|cli_contract"
 
 `bun run gda-dev-tools test` 等价于全量默认门，`bun run gda-dev-tools test --single <用例名>` 单跑；测试编排已收敛为无过滤 ctest（历史 `--l2`/`--all` 旗标随引擎轨删除）。
 
-守卫脚本自带说明；注册与标签见 `tests/CMakeLists.txt`，计数见 `tests/data/test_inventory_baseline.json`，全套数值口径见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」与「守卫测试」。
+守卫脚本自带说明。注册与标签见 `tests/CMakeLists.txt`，运行时分层统计及最低数量检查见 [测试体系](../docs/wiki/tests.md)。
 
 ## 5. 引擎行为验收
 

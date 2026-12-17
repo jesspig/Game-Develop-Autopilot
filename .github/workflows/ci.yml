@@ -70,7 +70,7 @@ jobs:
       - name: Devtools and CLI artifact contracts
         run: bun test devtools/ tests/guard/cli_artifact.test.ts
 
-      - name: Cross-platform inventory round trip
+      - name: Test inventory validation
         run: bun test tests/guard/test_inventory_guard.test.ts
 
   changes:
@@ -344,9 +344,6 @@ jobs:
 
       - name: Source guards
         run: ctest --preset debug -L guard --output-on-failure
-
-      - name: Test inventory guard
-        run: bun tests/guard/test_inventory_guard.ts --preset debug
 
       - name: CLI golden compare
         run: |

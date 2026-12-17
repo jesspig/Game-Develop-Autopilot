@@ -9,31 +9,11 @@ resource: docs/wiki/tests.md
 
 # 测试体系与计数基线
 
-本页是测试计数的权威数据页：下述数值均为本轮实测值，每项给出可复算的命令形态。其他页面引用本页数值，不另行复写计数结论。
-
-## 注册测试总数
-
-以 `ctest --preset debug -N` 注册计数，测试总数本轮实测为 2330。分层标签计数之和须与该总数相等。测试执行时长不在本页钉定的范围内。
+以当前构建的 CTest 注册结果为准。使用 `bun tests/guard/test_inventory_guard.ts --preset debug` 查看七层计数。
 
 ## 七层标签与分层计数
 
-七个测试层标签为 `guard`、`unit`、`boundary`、`integration`、`cli_unit`、`cli_contract`、`gcp_contract`，Windows Debug 实测依次为 40、862、403、772、224、9、20。
-
-| 标签 | 本轮实测计数 |
-| --- | --- |
-| `guard` | 40 |
-| `unit` | 862 |
-| `boundary` | 403 |
-| `integration` | 772 |
-| `cli_unit` | 224 |
-| `cli_contract` | 9 |
-| `gcp_contract` | 20 |
-
-标签匹配须锚定全名，未锚定匹配会重叠计数。各层内部用例划分不在本页钉定的范围内。
-
-## 组合标签
-
-组合标签 `unit|boundary` 本轮实测为 1265，等于 `unit` 与 `boundary` 两层计数之和。组合计数不可代替分层计数，其他组合不在本页钉定的范围内。
+每个测试只能属于 `guard`、`unit`、`boundary`、`integration`、`cli_unit`、`cli_contract`、`gcp_contract` 中的一层。使用锚定的正则查询标签，避免 `unit` 同时匹配 `cli_unit`。
 
 ## 复算命令
 
@@ -65,11 +45,11 @@ ctest --preset debug -N -L '^(unit|boundary)$'
 
 ## 测试库存守卫
 
-测试库存守卫将总数、每一层与组合组三类数值逐项与基线数据比较，任一数值不等即失败。基线自身须先满足层数值之和等于总数，方可作为比较基准。失败报告的排版不在本页钉定的范围内。
+守卫一次读取 CTest 的 JSON 清单，拒绝重复名称、缺少执行命令、层标签缺失或重叠，以及任一层低于平台下限。新增测试无需重写下限。退役测试前应核对删除的用例及保留的行为覆盖。
 
 ## 守卫测试
 
-守卫测试标签为 `guard`。源码守卫文件共 22 个 `.ts` 文件，其中含 2 个公共支撑文件；注册用例数 40 含自测用例。文件名计数包含支撑文件，而注册计数不计支撑文件，两者口径不可混用。各守卫的内部断言不在本页钉定的范围内。
+使用 `ctest --preset debug -N -L '^guard$'` 查看守卫及自测名单。
 
 ## 测试预设过滤
 

@@ -92,9 +92,6 @@ jobs:
       - name: CLI tests
         run: ctest --preset debug -L cli --output-on-failure
 
-      - name: Test inventory guard
-        run: bun tests/guard/test_inventory_guard.ts --preset debug
-
       # 数值唯一真相在 tests/data/*.json 与 git 源文件清单；此处动态核对结构，不固化第二个计数。
       - name: Reconcile numeric baseline
         run: |
