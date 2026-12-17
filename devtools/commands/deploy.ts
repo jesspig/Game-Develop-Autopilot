@@ -16,6 +16,7 @@ import {
 import { errorMessage } from "../lib/cmake";
 import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME, generateGdextension, libraries } from "../lib/gdextension";
 import {
+  lstatOrNull,
   prepareOwnedFile,
   readOwnedFilesManifest,
   removeOwnedFile,
@@ -175,22 +176,6 @@ function validateOwnedFiles(targetAddonDir: string, files: ReadonlySet<string>):
     console.log(`[ERROR] Owned addon file is missing or invalid: ${file}`);
   }
   return false;
-}
-
-function lstatOrNull(target: string): fs.Stats | null {
-  try {
-    return fs.lstatSync(target);
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: unknown }).code === "ENOENT"
-    ) {
-      return null;
-    }
-    throw error;
-  }
 }
 
 function replaceAddonDirectory(

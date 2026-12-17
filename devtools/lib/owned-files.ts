@@ -83,7 +83,7 @@ export function writeOwnedFilesManifest(
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 }
 
-function lstatOrNull(target: string): fs.Stats | null {
+export function lstatOrNull(target: string): fs.Stats | null {
   try {
     return fs.lstatSync(target);
   } catch (error) {
