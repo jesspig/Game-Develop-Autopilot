@@ -220,7 +220,7 @@ private:
 };
 
 TEST(IpcTransportTest, RejectsEmptyPath) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   EXPECT_FALSE(transport.listen("", error));
   EXPECT_FALSE(error.empty());
@@ -228,7 +228,7 @@ TEST(IpcTransportTest, RejectsEmptyPath) {
 }
 
 TEST(IpcTransportTest, RejectsOverlongPath) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   const std::string overlong = std::string(200, 'x');
   EXPECT_FALSE(transport.listen(overlong, error));
@@ -240,7 +240,7 @@ TEST(IpcTransportTest, ListenPumpStopLifecycle) {
   const fs::path path = short_socket("i1.sock");
   std::error_code ec;
   fs::remove(path, ec);
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen(path.string(), error)) << error;
   EXPECT_TRUE(transport.is_listening());
@@ -257,7 +257,7 @@ TEST(IpcTransportTest, SecondListenIsRejected) {
   const fs::path path = short_socket("i2.sock");
   std::error_code ec;
   fs::remove(path, ec);
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen(path.string(), error)) << error;
   std::string second_error;
@@ -268,7 +268,7 @@ TEST(IpcTransportTest, SecondListenIsRejected) {
 }
 
 TEST(IpcTransportTest, StopWithoutListenIsSafe) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   transport.stop();
   transport.pump();
   EXPECT_FALSE(transport.is_listening());
@@ -277,7 +277,7 @@ TEST(IpcTransportTest, StopWithoutListenIsSafe) {
 
 TEST(IpcTransportTest, StopReleasesHandlersBeforeNextListen) {
   int closed = 0;
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   for (int cycle = 0; cycle < 2; ++cycle) {
     std::string error;
     ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "test-token", error))
@@ -298,7 +298,7 @@ TEST(IpcTransportTest, StopReleasesHandlersBeforeNextListen) {
 }
 
 TEST(IpcTransportTest, TcpListenAssignsRandomPort) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "test-token", error))
       << error;
@@ -314,7 +314,7 @@ TEST(IpcTransportTest, TcpListenAssignsRandomPort) {
 }
 
 TEST(IpcTransportTest, TcpListenRejectsPortHijackWithReuse) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "test-token", error))
       << error;
@@ -323,7 +323,7 @@ TEST(IpcTransportTest, TcpListenRejectsPortHijackWithReuse) {
 }
 
 TEST(IpcTransportTest, TcpListenRejectsNonLoopbackHost) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   EXPECT_FALSE(transport.listen_tcp("0.0.0.0", 0, "test-token", error));
   EXPECT_FALSE(error.empty());
@@ -331,7 +331,7 @@ TEST(IpcTransportTest, TcpListenRejectsNonLoopbackHost) {
 }
 
 TEST(IpcTransportTest, RejectsWrongTokenAndAcceptsCorrectToken) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "secret-token", error))
       << error;
@@ -353,7 +353,7 @@ TEST(IpcTransportTest, RejectsWrongTokenAndAcceptsCorrectToken) {
   const test_socket rejected = connect_tcp(transport.port());
   ASSERT_NE(rejected, kInvalidTestSocket);
   const std::string bad_request =
-      godot_autopilot::ipc_framing::encode_length_prefixed(
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(
           "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-1\","
           "\"params\":{\"gda_token\":\"wrong\"}}");
   ASSERT_TRUE(send_all(rejected, bad_request));
@@ -364,7 +364,7 @@ TEST(IpcTransportTest, RejectsWrongTokenAndAcceptsCorrectToken) {
   const test_socket accepted = connect_tcp(transport.port());
   ASSERT_NE(accepted, kInvalidTestSocket);
   const std::string good_request =
-      godot_autopilot::ipc_framing::encode_length_prefixed(
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(
           "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-2\","
           "\"params\":{\"gda_token\":\"secret-token\"}}");
   ASSERT_TRUE(send_all(accepted, good_request));
@@ -383,7 +383,7 @@ TEST(IpcTransportTest, RejectsWrongTokenAndAcceptsCorrectToken) {
 
 
 TEST(IpcTransportTest, ToolsCallWithoutAuthIsNotDispatched) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "auth-required-token", error))
       << error;
@@ -402,7 +402,7 @@ TEST(IpcTransportTest, ToolsCallWithoutAuthIsNotDispatched) {
   const test_socket socket = connect_tcp(transport.port());
   ASSERT_NE(socket, kInvalidTestSocket);
   const std::string tools_call =
-      godot_autopilot::ipc_framing::encode_length_prefixed(
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(
           "{\"v\":1,\"kind\":\"request\",\"id\":\"tools-1\","
           "\"method\":\"call.start\",\"params\":{\"tool\":\"scene\"}}");
   ASSERT_TRUE(send_all(socket, tools_call));
@@ -420,7 +420,7 @@ TEST(IpcTransportTest, ToolsCallWithoutAuthIsNotDispatched) {
 }
 
 TEST(IpcTransportTest, RejectsEmptyTokenOnTcpListen) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   EXPECT_FALSE(transport.listen_tcp("127.0.0.1", 0, "", error));
   EXPECT_NE(error.find("token"), std::string::npos);
@@ -429,7 +429,7 @@ TEST(IpcTransportTest, RejectsEmptyTokenOnTcpListen) {
 
 TEST(IpcTransportTest, RejectsEmptyTokenOnUnixListen) {
   const fs::path path = short_socket("i-empty-token.sock");
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   EXPECT_FALSE(transport.listen_unix(path.string(), "", error));
   EXPECT_NE(error.find("token"), std::string::npos);
@@ -437,7 +437,7 @@ TEST(IpcTransportTest, RejectsEmptyTokenOnUnixListen) {
 }
 
 TEST(IpcTransportTest, RejectsMissingTokenInInitialize) {
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "real-token", error))
       << error;
@@ -459,7 +459,7 @@ TEST(IpcTransportTest, RejectsMissingTokenInInitialize) {
   const test_socket socket = connect_tcp(transport.port());
   ASSERT_NE(socket, kInvalidTestSocket);
   const std::string request =
-      godot_autopilot::ipc_framing::encode_length_prefixed(
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(
           "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-3\","
           "\"params\":{}}");
   ASSERT_TRUE(send_all(socket, request));
@@ -474,7 +474,7 @@ TEST(IpcTransportTest, RejectsMissingTokenInInitialize) {
 }
 
 TEST(IpcTransportTest, SlowReaderIsDisconnectedWithoutAffectingOtherConnections) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ipc::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "slow-token", error))
@@ -519,16 +519,16 @@ TEST(IpcTransportTest, SlowReaderIsDisconnectedWithoutAffectingOtherConnections)
   shrink_recv_buffer(slow);
   const test_socket fast = connect_tcp(transport.port());
   ASSERT_NE(fast, kInvalidTestSocket);
-  ASSERT_TRUE(send_all(slow, godot_autopilot::ipc_framing::encode_length_prefixed(init)));
+  ASSERT_TRUE(send_all(slow, game_develop_autopilot::ipc_framing::encode_length_prefixed(init)));
   const std::string fast_init =
       "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-2\","
       "\"params\":{\"gda_token\":\"slow-token\"}}";
-  ASSERT_TRUE(send_all(fast, godot_autopilot::ipc_framing::encode_length_prefixed(fast_init)));
+  ASSERT_TRUE(send_all(fast, game_develop_autopilot::ipc_framing::encode_length_prefixed(fast_init)));
   recv_frame(slow);
   recv_frame(fast);
-  ASSERT_TRUE(send_all(slow, godot_autopilot::ipc_framing::encode_length_prefixed(
+  ASSERT_TRUE(send_all(slow, game_develop_autopilot::ipc_framing::encode_length_prefixed(
                                  "{\"id\":1,\"method\":\"slow\"}")));
-  ASSERT_TRUE(send_all(fast, godot_autopilot::ipc_framing::encode_length_prefixed(
+  ASSERT_TRUE(send_all(fast, game_develop_autopilot::ipc_framing::encode_length_prefixed(
                                  "{\"id\":2,\"method\":\"fast\"}")));
   for (int attempt = 0; attempt < 200 && (slow_id.load() == 0 || fast_id.load() == 0);
        ++attempt) {
@@ -536,9 +536,9 @@ TEST(IpcTransportTest, SlowReaderIsDisconnectedWithoutAffectingOtherConnections)
   }
   ASSERT_NE(slow_id.load(), 0u);
   ASSERT_NE(fast_id.load(), 0u);
-  ASSERT_TRUE(send_all(slow, godot_autopilot::ipc_framing::encode_length_prefixed(
+  ASSERT_TRUE(send_all(slow, game_develop_autopilot::ipc_framing::encode_length_prefixed(
                                 "{\"id\":3,\"method\":\"slow\"}")));
-  ASSERT_TRUE(send_all(fast, godot_autopilot::ipc_framing::encode_length_prefixed(
+  ASSERT_TRUE(send_all(fast, game_develop_autopilot::ipc_framing::encode_length_prefixed(
                                 "{\"id\":4,\"method\":\"fast\"}")));
   for (int attempt = 0; attempt < 200 && fast_handled.load() < 2; ++attempt) {
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -573,7 +573,7 @@ TEST(IpcTransportTest, SlowReaderIsDisconnectedWithoutAffectingOtherConnections)
 }
 
 TEST(IpcTransportTest, PreAuthOversizeFrameRejectedWithoutParse) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ipc::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "quota-token", error))
@@ -598,7 +598,7 @@ TEST(IpcTransportTest, PreAuthOversizeFrameRejectedWithoutParse) {
   const std::uint64_t observed_before =
       transport.stats().unauthenticated_rejected;
   send_all(socket,
-           godot_autopilot::ipc_framing::encode_length_prefixed(frame));
+           game_develop_autopilot::ipc_framing::encode_length_prefixed(frame));
   const std::uint64_t reject_deadline = observed_before + 1;
   for (int attempt = 0;
        attempt < 400 && transport.stats().unauthenticated_rejected < reject_deadline;
@@ -616,7 +616,7 @@ TEST(IpcTransportTest, PreAuthOversizeFrameRejectedWithoutParse) {
 }
 
 TEST(IpcTransportTest, PreAuthFrameAtUnauthLimitIsAccepted) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ipc::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "edge-token", error))
@@ -642,14 +642,14 @@ TEST(IpcTransportTest, PreAuthFrameAtUnauthLimitIsAccepted) {
       "\"params\":{\"pad\":\"";
   const std::string middle = "\",\"gda_token\":\"edge-token\"}}";
   const std::size_t padding_size =
-      godot_autopilot::ipc_framing::kMaxUnauthenticatedFrameBytes -
+      game_develop_autopilot::ipc_framing::kMaxUnauthenticatedFrameBytes -
       prefix.size() - middle.size();
   const std::string frame =
       prefix + std::string(padding_size, 'a') + middle;
   ASSERT_EQ(frame.size(),
-            godot_autopilot::ipc_framing::kMaxUnauthenticatedFrameBytes);
+            game_develop_autopilot::ipc_framing::kMaxUnauthenticatedFrameBytes);
   ASSERT_TRUE(send_all(socket,
-                       godot_autopilot::ipc_framing::encode_length_prefixed(frame)));
+                       game_develop_autopilot::ipc_framing::encode_length_prefixed(frame)));
   const std::string response = recv_frame(socket);
   EXPECT_NE(response.find("\"auth_response\""), std::string::npos) << response;
   EXPECT_EQ(handled.load(), 0);
@@ -661,7 +661,7 @@ TEST(IpcTransportTest, PreAuthFrameAtUnauthLimitIsAccepted) {
 }
 
 TEST(IpcTransportTest, AuthenticatedConnectionAcceptsLargeFrame) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ipc::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "large-token", error))
@@ -690,14 +690,14 @@ TEST(IpcTransportTest, AuthenticatedConnectionAcceptsLargeFrame) {
       "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-1\","
       "\"params\":{\"gda_token\":\"large-token\"}}";
   ASSERT_TRUE(send_all(socket,
-                       godot_autopilot::ipc_framing::encode_length_prefixed(init)));
+                       game_develop_autopilot::ipc_framing::encode_length_prefixed(init)));
   EXPECT_NE(recv_frame(socket).find("\"auth_response\""), std::string::npos);
 
   const std::string large =
       "{\"v\":1,\"kind\":\"request\",\"id\":\"2\",\"method\":\"call.start\",\"params\":[{\"key\":\"data\",\"value\":\"" +
       std::string(200 * 1024, 'b') + "\"}]}";
   ASSERT_TRUE(send_all(socket,
-                       godot_autopilot::ipc_framing::encode_length_prefixed(large)));
+                       game_develop_autopilot::ipc_framing::encode_length_prefixed(large)));
   EXPECT_EQ(recv_frame(socket), "large-ok");
   EXPECT_EQ(handled.load(), 1);
   EXPECT_EQ(transport.stats().unauthenticated_rejected, 0u);
@@ -710,7 +710,7 @@ TEST(IpcTransportTest, AuthenticatedConnectionAcceptsLargeFrame) {
 
 
 TEST(IpcTransportTest, SilentConnectionsDoNotBlockValidHandshake) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ScopedAdmissionEnv handshake_env("GDA_IPC_HANDSHAKE_TIMEOUT_MS", "200");
   std::string error;
   ASSERT_TRUE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
@@ -756,9 +756,9 @@ TEST(IpcTransportTest, SilentConnectionsDoNotBlockValidHandshake) {
       "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-1\","
       "\"params\":{\"gda_token\":\"admission-token\"}}";
   ASSERT_TRUE(send_all(valid,
-                       godot_autopilot::ipc_framing::encode_length_prefixed(init)));
+                       game_develop_autopilot::ipc_framing::encode_length_prefixed(init)));
   EXPECT_NE(recv_frame(valid).find("\"auth_response\""), std::string::npos);
-  ASSERT_TRUE(send_all(valid, godot_autopilot::ipc_framing::encode_length_prefixed(
+  ASSERT_TRUE(send_all(valid, game_develop_autopilot::ipc_framing::encode_length_prefixed(
                                  "{\"id\":2,\"method\":\"ping\"}")));
   EXPECT_EQ(recv_frame(valid), "handshake-ok");
   EXPECT_EQ(handled.load(), 1);
@@ -774,7 +774,7 @@ TEST(IpcTransportTest, SilentConnectionsDoNotBlockValidHandshake) {
 }
 
 TEST(IpcTransportTest, UnauthenticatedConnectionsCloseAfterDeadline) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ScopedAdmissionEnv handshake_env("GDA_IPC_HANDSHAKE_TIMEOUT_MS", "200");
   std::string error;
   ASSERT_TRUE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
@@ -827,7 +827,7 @@ TEST(IpcTransportTest, UnauthenticatedConnectionsCloseAfterDeadline) {
 }
 
 TEST(IpcTransportTest, EmptyTokenCannotAuthenticateOrListen) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   ipc::IpcTransport transport;
   std::string error;
   EXPECT_FALSE(transport.listen_tcp("127.0.0.1", 0, "", error));
@@ -853,7 +853,7 @@ TEST(IpcTransportTest, EmptyTokenCannotAuthenticateOrListen) {
       "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-1\","
       "\"params\":{\"gda_token\":\"\"}}";
   ASSERT_TRUE(send_all(socket,
-                       godot_autopilot::ipc_framing::encode_length_prefixed(
+                       game_develop_autopilot::ipc_framing::encode_length_prefixed(
                            empty_token)));
   EXPECT_NE(recv_frame(socket).find("\"error\":7"), std::string::npos);
   EXPECT_EQ(handled.load(), 0);
@@ -865,7 +865,7 @@ TEST(IpcTransportTest, EmptyTokenCannotAuthenticateOrListen) {
 }
 
 TEST(IpcTransportTest, AdmissionLimitsRejectOutOfRangeOverrides) {
-  namespace ipc = godot_autopilot::ipc_transport;
+  namespace ipc = game_develop_autopilot::ipc_transport;
   std::string error;
   EXPECT_FALSE(ipc::load_admission_limits(0, ipc::kIpcHandshakeTimeout,
                                           ipc::kMaxAuthFailuresPerConnection,
@@ -888,7 +888,7 @@ TEST(IpcTransportTest, AdmissionLimitsRejectOutOfRangeOverrides) {
   EXPECT_EQ(ipc::auth_failure_backoff(), ipc::kAuthFailureBackoff);
 }
 TEST(IpcFramingTest, UnauthenticatedLimitHasAHandshakeCeiling) {
-  namespace ipc = godot_autopilot::ipc_framing;
+  namespace ipc = game_develop_autopilot::ipc_framing;
   std::string error;
   EXPECT_FALSE(ipc::load_frame_limits(1024 * 1024, ipc::kMaxFrameBytes, error));
   EXPECT_NE(error.find("below the authenticated frame limit"), std::string::npos);
@@ -897,7 +897,7 @@ TEST(IpcFramingTest, UnauthenticatedLimitHasAHandshakeCeiling) {
 }
 
 TEST(IpcFramingTest, EnvOverrideRejectsInvalidLimits) {
-  namespace ipc = godot_autopilot::ipc_framing;
+  namespace ipc = game_develop_autopilot::ipc_framing;
   std::string error;
   EXPECT_FALSE(ipc::load_frame_limits(0, ipc::kMaxFrameBytes, error));
   EXPECT_FALSE(error.empty());

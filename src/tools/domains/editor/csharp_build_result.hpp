@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_ops_detail {
 
 struct BuildDigest {
@@ -50,6 +50,6 @@ inline ErrorScan scan_error_lines(const std::vector<std::string> &lines,
 }
 
 } // namespace editor_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

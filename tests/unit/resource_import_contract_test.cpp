@@ -6,16 +6,16 @@
 #include <memory>
 #include <string>
 
-using godot_autopilot::SpecTool;
-using godot_autopilot::ToolBase;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::SpecTool;
+using game_develop_autopilot::ToolBase;
+using game_develop_autopilot::util::JsonValue;
 
 namespace {
 
 } // namespace
 
 TEST(ResourceImportContractTest, TerminalWaitParamsAreDeclared) {
-  const auto tools = godot_autopilot::resource_tools::make_tools();
+  const auto tools = game_develop_autopilot::resource_tools::make_tools();
   const ToolBase *tool = nullptr;
   for (const auto &candidate : tools) {
     if (candidate->meta().name == "resource_import") {

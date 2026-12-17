@@ -13,7 +13,7 @@
 
 #include "util/owned_exception.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 enum class JsonErrorCode { parse_error, deserialization_failed };
@@ -127,6 +127,6 @@ class JsonValue {
 };
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

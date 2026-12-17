@@ -22,7 +22,7 @@
 #include "core/path_util.hpp"
 #include "core/storage/project_store.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -95,13 +95,13 @@ bool write_registry_file(const std::string &path, const std::string &content) {
   return true;
 }
 
-bool read_legacy_fields(const godot_autopilot::util::JsonValue &doc,
+bool read_legacy_fields(const game_develop_autopilot::util::JsonValue &doc,
                         int &port) {
-  const godot_autopilot::util::JsonValue *legacy_port = doc.Find("port");
+  const game_develop_autopilot::util::JsonValue *legacy_port = doc.Find("port");
   if (legacy_port != nullptr && legacy_port->IsInt()) {
     port = static_cast<int>(legacy_port->GetInt());
   }
-  const godot_autopilot::util::JsonValue *legacy_source = doc.Find("port_source");
+  const game_develop_autopilot::util::JsonValue *legacy_source = doc.Find("port_source");
   if (legacy_source != nullptr && !legacy_source->IsString()) {
     return false;
   }
@@ -119,8 +119,8 @@ bool read_registry_file(const std::string &path, std::string &content) {
   return true;
 }
 
-godot_autopilot::util::JsonValue registry_ipc_endpoint_to_json(const IpcEndpointEntry &entry) {
-  godot_autopilot::util::JsonValue::Object doc;
+game_develop_autopilot::util::JsonValue registry_ipc_endpoint_to_json(const IpcEndpointEntry &entry) {
+  game_develop_autopilot::util::JsonValue::Object doc;
   doc["kind"] = entry.kind;
   if (!entry.path.empty()) {
     doc["path"] = entry.path;
@@ -151,25 +151,25 @@ godot_autopilot::util::JsonValue registry_ipc_endpoint_to_json(const IpcEndpoint
   if (entry.created_at > 0) {
     doc["created_at"] = static_cast<int64_t>(entry.created_at);
   }
-  return godot_autopilot::util::JsonValue(std::move(doc));
+  return game_develop_autopilot::util::JsonValue(std::move(doc));
 }
 
-bool read_registry_ipc_endpoint(const godot_autopilot::util::JsonValue &doc,
+bool read_registry_ipc_endpoint(const game_develop_autopilot::util::JsonValue &doc,
                                 IpcEndpointEntry &out) {
-  const godot_autopilot::util::JsonValue *kind = doc.Find("kind");
-  const godot_autopilot::util::JsonValue *path = doc.Find("path");
-  const godot_autopilot::util::JsonValue *name = doc.Find("name");
-  const godot_autopilot::util::JsonValue *host = doc.Find("host");
-  const godot_autopilot::util::JsonValue *port = doc.Find("port");
-  const godot_autopilot::util::JsonValue *token = doc.Find("token");
-  const godot_autopilot::util::JsonValue *protocol = doc.Find("protocol");
-  const godot_autopilot::util::JsonValue *framing = doc.Find("framing");
-  const godot_autopilot::util::JsonValue *auth = doc.Find("auth");
-  const godot_autopilot::util::JsonValue *version = doc.Find("version");
-  const godot_autopilot::util::JsonValue *dev = doc.Find("dev");
-  const godot_autopilot::util::JsonValue *ino = doc.Find("ino");
-  const godot_autopilot::util::JsonValue *owner_pid = doc.Find("pid");
-  const godot_autopilot::util::JsonValue *created_at = doc.Find("created_at");
+  const game_develop_autopilot::util::JsonValue *kind = doc.Find("kind");
+  const game_develop_autopilot::util::JsonValue *path = doc.Find("path");
+  const game_develop_autopilot::util::JsonValue *name = doc.Find("name");
+  const game_develop_autopilot::util::JsonValue *host = doc.Find("host");
+  const game_develop_autopilot::util::JsonValue *port = doc.Find("port");
+  const game_develop_autopilot::util::JsonValue *token = doc.Find("token");
+  const game_develop_autopilot::util::JsonValue *protocol = doc.Find("protocol");
+  const game_develop_autopilot::util::JsonValue *framing = doc.Find("framing");
+  const game_develop_autopilot::util::JsonValue *auth = doc.Find("auth");
+  const game_develop_autopilot::util::JsonValue *version = doc.Find("version");
+  const game_develop_autopilot::util::JsonValue *dev = doc.Find("dev");
+  const game_develop_autopilot::util::JsonValue *ino = doc.Find("ino");
+  const game_develop_autopilot::util::JsonValue *owner_pid = doc.Find("pid");
+  const game_develop_autopilot::util::JsonValue *created_at = doc.Find("created_at");
   const std::string kind_text =
       kind != nullptr && kind->IsString() ? kind->GetString() : "unix";
   if (kind_text == "unix") {
@@ -224,34 +224,34 @@ bool read_registry_ipc_endpoint(const godot_autopilot::util::JsonValue &doc,
 
 } // namespace
 
-godot_autopilot::util::JsonValue record_to_json(const InstanceRecord &record) {
-  godot_autopilot::util::JsonValue::Object endpoints;
+game_develop_autopilot::util::JsonValue record_to_json(const InstanceRecord &record) {
+  game_develop_autopilot::util::JsonValue::Object endpoints;
   if (record.endpoints.ipc.present) {
     endpoints["ipc"] = registry_ipc_endpoint_to_json(record.endpoints.ipc);
   }
 
-  godot_autopilot::util::JsonValue::Object doc;
+  game_develop_autopilot::util::JsonValue::Object doc;
   doc["instance_id"] = record.instance_id;
   doc["pid"] = static_cast<int64_t>(record.pid);
   doc["project_path"] = record.project_path;
-  doc["endpoints"] = godot_autopilot::util::JsonValue(std::move(endpoints));
+  doc["endpoints"] = game_develop_autopilot::util::JsonValue(std::move(endpoints));
   doc["gda_home"] = record.gda_home;
   doc["started_at"] = static_cast<int64_t>(record.started_at);
   doc["version"] = record.version;
-  return godot_autopilot::util::JsonValue(std::move(doc));
+  return game_develop_autopilot::util::JsonValue(std::move(doc));
 }
 
-bool record_from_json(const godot_autopilot::util::JsonValue &doc, InstanceRecord &out) {
+bool record_from_json(const game_develop_autopilot::util::JsonValue &doc, InstanceRecord &out) {
   if (!doc.IsObject()) {
     return false;
   }
-  const godot_autopilot::util::JsonValue *instance_id = doc.Find("instance_id");
-  const godot_autopilot::util::JsonValue *pid = doc.Find("pid");
-  const godot_autopilot::util::JsonValue *project_path = doc.Find("project_path");
-  const godot_autopilot::util::JsonValue *endpoints = doc.Find("endpoints");
-  const godot_autopilot::util::JsonValue *gda_home = doc.Find("gda_home");
-  const godot_autopilot::util::JsonValue *started_at = doc.Find("started_at");
-  const godot_autopilot::util::JsonValue *version = doc.Find("version");
+  const game_develop_autopilot::util::JsonValue *instance_id = doc.Find("instance_id");
+  const game_develop_autopilot::util::JsonValue *pid = doc.Find("pid");
+  const game_develop_autopilot::util::JsonValue *project_path = doc.Find("project_path");
+  const game_develop_autopilot::util::JsonValue *endpoints = doc.Find("endpoints");
+  const game_develop_autopilot::util::JsonValue *gda_home = doc.Find("gda_home");
+  const game_develop_autopilot::util::JsonValue *started_at = doc.Find("started_at");
+  const game_develop_autopilot::util::JsonValue *version = doc.Find("version");
   int legacy_port = 0;
   if (instance_id == nullptr || !instance_id->IsString()) {
     return false;
@@ -285,7 +285,7 @@ bool record_from_json(const godot_autopilot::util::JsonValue &doc, InstanceRecor
   parsed.gda_home = gda_home->GetString();
   parsed.started_at = started_at->GetInt();
   parsed.version = version->GetString();
-  const godot_autopilot::util::JsonValue *ipc_endpoint = endpoints->Find("ipc");
+  const game_develop_autopilot::util::JsonValue *ipc_endpoint = endpoints->Find("ipc");
   if (ipc_endpoint == nullptr || !ipc_endpoint->IsObject()) {
     return false;
   }
@@ -297,9 +297,9 @@ bool record_from_json(const godot_autopilot::util::JsonValue &doc, InstanceRecor
 }
 
 bool record_from_json_text(const std::string &json_text, InstanceRecord &out) {
-  godot_autopilot::util::JsonValue doc;
+  game_develop_autopilot::util::JsonValue doc;
   try {
-    doc = godot_autopilot::util::JsonValue::Parse(json_text);
+    doc = game_develop_autopilot::util::JsonValue::Parse(json_text);
   } catch (const std::exception &) {
     return false;
   } catch (...) {
@@ -387,4 +387,4 @@ std::vector<InstanceRecord> InstanceRegistry::list_all() {
   return records;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

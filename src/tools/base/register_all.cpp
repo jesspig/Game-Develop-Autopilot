@@ -75,21 +75,21 @@
 #endif
 
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
 class RegisteredDebuggerSessionBackend final
-    : public godot_autopilot::domain_hooks::DebuggerSessionBackend {
+    : public game_develop_autopilot::domain_hooks::DebuggerSessionBackend {
 public:
   std::vector<int32_t> session_ids() const override {
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     return plugin != nullptr ? plugin->get_session_ids() : std::vector<int32_t>();
   }
 
-  godot_autopilot::domain_hooks::DebuggerSessionHandle session(int32_t id) const override {
-    godot_autopilot::domain_hooks::DebuggerSessionHandle handle;
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+  game_develop_autopilot::domain_hooks::DebuggerSessionHandle session(int32_t id) const override {
+    game_develop_autopilot::domain_hooks::DebuggerSessionHandle handle;
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     if (plugin == nullptr) return handle;
     const auto session_ref = plugin->get_session(id);
     handle.valid = session_ref.is_valid();
@@ -100,7 +100,7 @@ public:
     handle.ready = plugin->is_session_ready(id);
     handle.scene_ready = plugin->is_session_scene_ready(id);
     handle.send = [id](const std::string &name, const std::string &payload) {
-      auto *current = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+      auto *current = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
       if (current == nullptr) return;
       godot::Array data;
       data.push_back(godot::String::utf8(payload.c_str()));
@@ -111,29 +111,29 @@ public:
   }
 
   bool session_ready(int32_t id) const override {
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     return plugin != nullptr && plugin->is_session_ready(id);
   }
 
   bool session_scene_ready(int32_t id) const override {
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     return plugin != nullptr && plugin->is_session_scene_ready(id);
   }
 
   void forget_ready_session(int32_t id) override {
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     if (plugin != nullptr) plugin->forget_ready_session(id);
   }
 
   bool broadcast(const std::string &command,
                  const std::string &payload_json) const override {
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     if (plugin == nullptr) return false;
     godot::Array data;
-    const godot_autopilot::util::JsonValue payload =
-        godot_autopilot::util::JsonValue::Parse(payload_json);
+    const game_develop_autopilot::util::JsonValue payload =
+        game_develop_autopilot::util::JsonValue::Parse(payload_json);
     if (payload.IsArray()) {
-      for (const godot_autopilot::util::JsonValue &item : payload.GetArray()) {
+      for (const game_develop_autopilot::util::JsonValue &item : payload.GetArray()) {
         data.push_back(godot::String::utf8(item.Dump().c_str()));
       }
     }
@@ -152,16 +152,16 @@ public:
   }
 
   bool reload_scripts(int32_t id, const std::string &paths_json) const override {
-    auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
+    auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance();
     if (plugin == nullptr) return false;
     const auto target = plugin->get_session(id);
     if (!target.is_valid() || !target->is_active() || !plugin->is_session_ready(id))
       return false;
-    const godot_autopilot::util::JsonValue paths =
-        godot_autopilot::util::JsonValue::Parse(paths_json);
+    const game_develop_autopilot::util::JsonValue paths =
+        game_develop_autopilot::util::JsonValue::Parse(paths_json);
     godot::Array data;
     if (paths.IsArray()) {
-      for (const godot_autopilot::util::JsonValue &item : paths.GetArray()) {
+      for (const game_develop_autopilot::util::JsonValue &item : paths.GetArray()) {
         data.push_back(godot::String::utf8(item.GetString().c_str()));
       }
     }
@@ -175,42 +175,42 @@ public:
 };
 
 static void install_domain_hooks() {
-  using godot_autopilot::domain_hooks::CaptureSaveRequest;
-  using godot_autopilot::domain_hooks::SessionReadinessView;
-  godot_autopilot::domain_hooks::register_deferred_wait(
-      "os_process", [](const godot_autopilot::util::JsonValue &ctx, int64_t timeout) {
-        const godot_autopilot::util::JsonValue *id = ctx.Find("id");
-        return godot_autopilot::os_ops::wait_os_process(
+  using game_develop_autopilot::domain_hooks::CaptureSaveRequest;
+  using game_develop_autopilot::domain_hooks::SessionReadinessView;
+  game_develop_autopilot::domain_hooks::register_deferred_wait(
+      "os_process", [](const game_develop_autopilot::util::JsonValue &ctx, int64_t timeout) {
+        const game_develop_autopilot::util::JsonValue *id = ctx.Find("id");
+        return game_develop_autopilot::os_ops::wait_os_process(
             id != nullptr && id->IsInt() ? id->GetInt() : 0, timeout);
       });
-  godot_autopilot::domain_hooks::register_deferred_wait(
+  game_develop_autopilot::domain_hooks::register_deferred_wait(
       "editor_scene_switch",
-      [](const godot_autopilot::util::JsonValue &ctx, int64_t timeout) {
-        const godot_autopilot::util::JsonValue *id = ctx.Find("id");
-        return godot_autopilot::editor_ops::wait_scene_switch(
+      [](const game_develop_autopilot::util::JsonValue &ctx, int64_t timeout) {
+        const game_develop_autopilot::util::JsonValue *id = ctx.Find("id");
+        return game_develop_autopilot::editor_ops::wait_scene_switch(
             id != nullptr && id->IsInt() ? id->GetInt() : 0, timeout);
       });
-  godot_autopilot::domain_hooks::register_deferred_wait(
-      "csharp_build", [](const godot_autopilot::util::JsonValue &ctx, int64_t timeout) {
-        return godot_autopilot::editor_ops::wait_csharp_build(ctx, timeout);
+  game_develop_autopilot::domain_hooks::register_deferred_wait(
+      "csharp_build", [](const game_develop_autopilot::util::JsonValue &ctx, int64_t timeout) {
+        return game_develop_autopilot::editor_ops::wait_csharp_build(ctx, timeout);
       });
-  godot_autopilot::domain_hooks::set_observe_capture_hook([]() {
-    return godot_autopilot::capture_ops::handle_capture_viewport(
-        godot_autopilot::util::JsonValue::Parse(R"({"target":"editor"})"));
+  game_develop_autopilot::domain_hooks::set_observe_capture_hook([]() {
+    return game_develop_autopilot::capture_ops::handle_capture_viewport(
+        game_develop_autopilot::util::JsonValue::Parse(R"({"target":"editor"})"));
   });
-  godot_autopilot::domain_hooks::set_debugger_session_backend(
+  game_develop_autopilot::domain_hooks::set_debugger_session_backend(
       std::make_shared<RegisteredDebuggerSessionBackend>());
-  godot_autopilot::domain_hooks::set_debugger_log_hooks(
-      []() { return godot_autopilot::debugger_ops::capture_log_count(); },
+  game_develop_autopilot::domain_hooks::set_debugger_log_hooks(
+      []() { return game_develop_autopilot::debugger_ops::capture_log_count(); },
       [](size_t before) {
-        return godot_autopilot::debugger_ops::capture_new_error_text(before);
+        return game_develop_autopilot::debugger_ops::capture_new_error_text(before);
       },
       [](size_t before) {
-        return godot_autopilot::debugger_ops::capture_new_output_text(before);
+        return game_develop_autopilot::debugger_ops::capture_new_output_text(before);
       });
-  godot_autopilot::domain_hooks::set_capture_hooks(
+  game_develop_autopilot::domain_hooks::set_capture_hooks(
       [](const uint8_t *data, size_t length) {
-        return godot_autopilot::capture_ops::base64_encode(data, length);
+        return game_develop_autopilot::capture_ops::base64_encode(data, length);
       },
       [](const std::vector<uint8_t> &bytes, const CaptureSaveRequest &request) {
         godot::PackedByteArray packed;
@@ -218,14 +218,14 @@ static void install_domain_hooks() {
         if (!bytes.empty()) {
           std::memcpy(packed.ptrw(), bytes.data(), bytes.size());
         }
-        godot_autopilot::capture_ops::CaptureSaveOptions options;
+        game_develop_autopilot::capture_ops::CaptureSaveOptions options;
         options.save = request.save;
         options.save_dir = request.save_dir;
-        return godot_autopilot::capture_ops::save_capture_bytes(packed, options);
+        return game_develop_autopilot::capture_ops::save_capture_bytes(packed, options);
       });
-  godot_autopilot::domain_hooks::set_session_readiness_hook([](int32_t id) {
-    const godot_autopilot::debugger_ops::SessionReadiness state =
-        godot_autopilot::debugger_ops::session_readiness(id);
+  game_develop_autopilot::domain_hooks::set_session_readiness_hook([](int32_t id) {
+    const game_develop_autopilot::debugger_ops::SessionReadiness state =
+        game_develop_autopilot::debugger_ops::session_readiness(id);
     SessionReadinessView view;
     view.extension_responded = state.extension_responded;
     view.ready = state.ready;
@@ -267,7 +267,7 @@ static void audit_destructive_declarations(const ToolRegistry &registry) {
     }
     const std::string cache_key =
         tool->meta().name + "|" +
-        std::to_string(godot_autopilot::util::fnv1a64(tool->meta().description));
+        std::to_string(game_develop_autopilot::util::fnv1a64(tool->meta().description));
     bool suspect = false;
     {
       std::lock_guard<std::mutex> lock(audit_verdict_mutex);
@@ -306,29 +306,29 @@ static void audit_destructive_declarations(const ToolRegistry &registry) {
       monitor::build_attrs({{"suspects", std::to_string(suspects.size())}}));
 }
 
-static godot_autopilot::util::JsonValue meta_categories_impl(const SurfacePtr& surface) {
+static game_develop_autopilot::util::JsonValue meta_categories_impl(const SurfacePtr& surface) {
     auto cats = surface->catalog->get_categories();
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (auto& c : cats) {
-        godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-        item["id"] = godot_autopilot::util::JsonValue(c);
-        item["name"] = godot_autopilot::util::JsonValue(c);
+        game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+        item["id"] = game_develop_autopilot::util::JsonValue(c);
+        item["name"] = game_develop_autopilot::util::JsonValue(c);
         int count = 0;
         for (const auto& t : surface->catalog->get_all_tools()) {
             if (t.category == c) {
                 ++count;
             }
         }
-        item["tool_count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(count));
+        item["tool_count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(count));
         arr.PushBack(std::move(item));
     }
     j["categories"] = std::move(arr);
     return j;
 }
 
-static godot_autopilot::util::JsonValue meta_search_tools_impl(
-    const godot_autopilot::util::JsonValue& args, const SurfacePtr& surface) {
+static game_develop_autopilot::util::JsonValue meta_search_tools_impl(
+    const game_develop_autopilot::util::JsonValue& args, const SurfacePtr& surface) {
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools, "search_tools called");
 
     std::string text;
@@ -339,8 +339,8 @@ static godot_autopilot::util::JsonValue meta_search_tools_impl(
     int64_t limit = 20;
     if (auto* limit_p = args.Find("limit"); limit_p && !limit_p->IsNull()) {
         if (!limit_p->IsInt() || limit_p->GetInt() < 0) {
-            godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-            error["error"] = godot_autopilot::util::JsonValue("invalid parameter: limit must be a non-negative integer");
+            game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+            error["error"] = game_develop_autopilot::util::JsonValue("invalid parameter: limit must be a non-negative integer");
             return error;
         }
         limit = limit_p->GetInt();
@@ -349,8 +349,8 @@ static godot_autopilot::util::JsonValue meta_search_tools_impl(
     bool categories = false;
     if (auto* categories_p = args.Find("categories"); categories_p && !categories_p->IsNull()) {
         if (!categories_p->IsBool()) {
-            godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-            error["error"] = godot_autopilot::util::JsonValue("invalid parameter: categories must be a boolean");
+            game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+            error["error"] = game_develop_autopilot::util::JsonValue("invalid parameter: categories must be a boolean");
             return error;
         }
         categories = categories_p->GetBool();
@@ -390,12 +390,12 @@ static godot_autopilot::util::JsonValue meta_search_tools_impl(
         if (limit > 0 && static_cast<int64_t>(count) > limit) {
             count = static_cast<std::size_t>(limit);
         }
-        godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-        godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+        game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
         for (std::size_t i = 0; i < count; ++i) {
-            godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-            item["name"] = godot_autopilot::util::JsonValue(all[i].name);
-            item["score"] = godot_autopilot::util::JsonValue(0.0);
+            game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+            item["name"] = game_develop_autopilot::util::JsonValue(all[i].name);
+            item["score"] = game_develop_autopilot::util::JsonValue(0.0);
             arr.PushBack(std::move(item));
         }
         j["results"] = std::move(arr);
@@ -408,12 +408,12 @@ static godot_autopilot::util::JsonValue meta_search_tools_impl(
         : static_cast<int>(std::min<int64_t>(limit, std::numeric_limits<int>::max()));
     auto results = surface->index->search(query);
 
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (auto& r : results) {
-        godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-        item["name"] = godot_autopilot::util::JsonValue(r.name);
-        item["score"] = godot_autopilot::util::JsonValue(r.score);
+        game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+        item["name"] = game_develop_autopilot::util::JsonValue(r.name);
+        item["score"] = game_develop_autopilot::util::JsonValue(r.score);
         arr.PushBack(std::move(item));
     }
     j["results"] = std::move(arr);
@@ -423,82 +423,66 @@ static godot_autopilot::util::JsonValue meta_search_tools_impl(
 
 
 
-godot_autopilot::util::JsonValue tool_detail_for(const std::string &name,
+game_develop_autopilot::util::JsonValue tool_detail_for(const std::string &name,
                                 const SurfacePtr &surface) {
-    godot_autopilot::util::JsonValue err(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue err(game_develop_autopilot::util::JsonValue::object_tag);
     if (name.empty()) {
-        err["error"] = godot_autopilot::util::JsonValue("missing required parameter: name");
+        err["error"] = game_develop_autopilot::util::JsonValue("missing required parameter: name");
         return err;
     }
     if (!surface || !surface->registry || !surface->catalog) {
-        err["error"] = godot_autopilot::util::JsonValue("tool surface unavailable");
+        err["error"] = game_develop_autopilot::util::JsonValue("tool surface unavailable");
         return err;
     }
-    const std::optional<ToolAlias> alias = surface->registry->resolve_alias(name);
-    const std::string canonical = alias ? alias->canonical : name;
-    auto info = surface->catalog->get_tool(canonical);
+    auto info = surface->catalog->get_tool(name);
     if (!info) {
-        err["error"] = godot_autopilot::util::JsonValue("tool not found: " + canonical);
+        err["error"] = game_develop_autopilot::util::JsonValue("tool not found: " + name);
         return err;
     }
 
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    godot_autopilot::util::JsonValue t(godot_autopilot::util::JsonValue::object_tag);
-    t["name"] = godot_autopilot::util::JsonValue(info->name);
-    t["description"] = godot_autopilot::util::JsonValue(info->description);
-    t["category"] = godot_autopilot::util::JsonValue(info->category);
-    godot_autopilot::util::JsonValue tags(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue t(game_develop_autopilot::util::JsonValue::object_tag);
+    t["name"] = game_develop_autopilot::util::JsonValue(info->name);
+    t["description"] = game_develop_autopilot::util::JsonValue(info->description);
+    t["category"] = game_develop_autopilot::util::JsonValue(info->category);
+    game_develop_autopilot::util::JsonValue tags(game_develop_autopilot::util::JsonValue::array_tag);
     for (auto& tg : info->tags) {
-        tags.PushBack(godot_autopilot::util::JsonValue(tg));
+        tags.PushBack(game_develop_autopilot::util::JsonValue(tg));
     }
     t["tags"] = std::move(tags);
     t["input_schema"] = *info->input_schema;
-    godot_autopilot::util::JsonValue examples(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue examples(game_develop_autopilot::util::JsonValue::array_tag);
     for (const auto &example : info->examples) {
-        examples.PushBack(godot_autopilot::util::JsonValue(example));
+        examples.PushBack(game_develop_autopilot::util::JsonValue(example));
     }
     t["examples"] = std::move(examples);
     const char* se = "none";
     uint32_t flags = 0;
-    if (auto tool = surface->registry->find_any(canonical)) {
-        se = ::godot_autopilot::side_effect_name(
-            ::godot_autopilot::side_effect_of(*tool));
+    if (auto tool = surface->registry->find_any(name)) {
+        se = ::game_develop_autopilot::side_effect_name(
+            ::game_develop_autopilot::side_effect_of(*tool));
         flags = tool->tool_flags();
     }
-    t["side_effect"] = godot_autopilot::util::JsonValue(se);
-    t["dynamic"] = godot_autopilot::util::JsonValue((flags & tool_flags::kDynamic) != 0);
-    t["mutating"] = godot_autopilot::util::JsonValue((flags & tool_flags::kMutating) != 0);
-    if (alias) {
-        j["deprecated_alias"] = godot_autopilot::util::JsonValue(name);
-        j["canonical_name"] = godot_autopilot::util::JsonValue(canonical);
-        if (!alias->removal_version.empty()) {
-            j["alias_removal_version"] = godot_autopilot::util::JsonValue(alias->removal_version);
-        }
-        if (!alias->deprecated_since.empty()) {
-            j["deprecated_since"] = godot_autopilot::util::JsonValue(alias->deprecated_since);
-        }
-        t["canonical_name"] = godot_autopilot::util::JsonValue(canonical);
-        LogSystem::instance().log(
-            LogLevel::Warning, LogCategory::Tools,
-            "tool alias '" + name + "' resolved to '" + canonical + "'");
-    }
+    t["side_effect"] = game_develop_autopilot::util::JsonValue(se);
+    t["dynamic"] = game_develop_autopilot::util::JsonValue((flags & tool_flags::kDynamic) != 0);
+    t["mutating"] = game_develop_autopilot::util::JsonValue((flags & tool_flags::kMutating) != 0);
     j["tool"] = std::move(t);
     return j;
 }
 
-godot_autopilot::util::JsonValue tool_detail_for(const std::string &name, ToolCatalog &catalog,
+game_develop_autopilot::util::JsonValue tool_detail_for(const std::string &name, ToolCatalog &catalog,
                                 const std::shared_ptr<ToolRegistry> &registry) {
     (void)catalog;
     (void)registry;
     return tool_detail_for(name, acquire_tool_surface());
 }
 
-static godot_autopilot::util::JsonValue meta_get_tool_detail_impl(
-    const godot_autopilot::util::JsonValue& args, const SurfacePtr& surface) {
+static game_develop_autopilot::util::JsonValue meta_get_tool_detail_impl(
+    const game_develop_autopilot::util::JsonValue& args, const SurfacePtr& surface) {
     const auto *name_p = args.Find("name");
     const std::string name =
         name_p != nullptr && name_p->IsString() ? name_p->GetString() : std::string();
-    godot_autopilot::util::JsonValue result = tool_detail_for(name, surface);
+    game_develop_autopilot::util::JsonValue result = tool_detail_for(name, surface);
     if (result.Find("error") == nullptr) {
         LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                                   "get_tool_detail completed");
@@ -509,7 +493,6 @@ static godot_autopilot::util::JsonValue meta_get_tool_detail_impl(
 struct DerivedSnapshot {
     std::vector<ToolInfo> catalog_tools;
     std::vector<Bm25Index::Entry> index_entries;
-    std::unordered_map<std::string, std::string> aliases;
 };
 
 static DerivedSnapshot build_derived_snapshot(
@@ -520,7 +503,6 @@ static DerivedSnapshot build_derived_snapshot(
         snapshot.index_entries.push_back({t->meta().name, t->meta().description,
                                           t->meta().category, t->meta().tags});
     }
-    snapshot.aliases = registry->alias_map();
     return snapshot;
 }
 
@@ -535,24 +517,18 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
     auto meta_handlers = std::make_shared<dispatch::HandlerMap>();
     for (const auto& t : registry->all()) {
         std::string name = t->meta().name;
-        (*handlers)[name] = [name, registry](const godot_autopilot::util::JsonValue& a) -> godot_autopilot::util::JsonValue {
+        (*handlers)[name] = [name, registry](const game_develop_autopilot::util::JsonValue& a) -> game_develop_autopilot::util::JsonValue {
             return registry->find(name)->execute(a);
         };
     }
     for (const auto& t : registry->all_meta()) {
         std::string name = t->meta().name;
-        (*meta_handlers)[name] = [name, registry](const godot_autopilot::util::JsonValue& a) -> godot_autopilot::util::JsonValue {
+        (*meta_handlers)[name] = [name, registry](const game_develop_autopilot::util::JsonValue& a) -> game_develop_autopilot::util::JsonValue {
             return registry->find_meta(name)->execute(a);
         };
     }
 
     auto gcp_catalog = std::make_shared<std::vector<gda::control::CatalogEntry>>();
-    std::unordered_map<std::string, std::vector<std::string>>
-        aliases_by_canonical;
-    aliases_by_canonical.reserve(derived.aliases.size());
-    for (const auto& alias : derived.aliases) {
-        aliases_by_canonical[alias.second].push_back(alias.first);
-    }
     for (const ToolInfo& info : derived.catalog_tools) {
         gda::control::CatalogEntry entry;
         entry.name = info.name;
@@ -565,15 +541,10 @@ static void publish_surface(const std::shared_ptr<const ToolRegistry>& registry,
             effect = side_effect_of(*tool);
         }
         entry.high_risk = confirmation::required_for(effect);
-        const auto found_aliases = aliases_by_canonical.find(info.name);
-        if (found_aliases != aliases_by_canonical.end()) {
-            entry.aliases = found_aliases->second;
-        }
         gcp_catalog->push_back(std::move(entry));
     }
 
     snapshot_catalog->replace_tools(std::move(derived.catalog_tools));
-    snapshot_catalog->replace_aliases(std::move(derived.aliases));
     auto param_types = std::make_shared<ParamTypeView>();
     for (const auto& t : registry->all_any()) {
         const auto *spec_tool = dynamic_cast<const SpecTool *>(t.get());
@@ -615,7 +586,6 @@ void refresh_derived(const std::shared_ptr<const ToolRegistry>& registry,
     const SurfacePtr current = acquire_tool_surface();
     publish_surface(registry, current != nullptr ? current->port : 0, derived);
     catalog.replace_tools(derived.catalog_tools);
-    catalog.replace_aliases(derived.aliases);
     index.replace_entries(derived.index_entries);
 }
 
@@ -656,64 +626,56 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
                             .side_effect(SideEffect::None)
                             .flags(tool_flags::kHealthProbe)
                             .build();
-        spec.handler = [port, registry, start = std::chrono::steady_clock::now()](const godot_autopilot::util::JsonValue&) -> godot_autopilot::util::JsonValue {
+        spec.handler = [port, registry, start = std::chrono::steady_clock::now()](const game_develop_autopilot::util::JsonValue&) -> game_develop_autopilot::util::JsonValue {
             auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::steady_clock::now() - start).count();
-            godot_autopilot::util::JsonValue status(godot_autopilot::util::JsonValue::object_tag);
-            status["version"] = godot_autopilot::util::JsonValue(GDA_VERSION);
-            status["port"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(port));
-            status["uptime_seconds"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(uptime));
-            status["running"] = godot_autopilot::util::JsonValue(true);
+            game_develop_autopilot::util::JsonValue status(game_develop_autopilot::util::JsonValue::object_tag);
+            status["version"] = game_develop_autopilot::util::JsonValue(GDA_VERSION);
+            status["port"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(port));
+            status["uptime_seconds"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(uptime));
+            status["running"] = game_develop_autopilot::util::JsonValue(true);
             const SurfacePtr live_surface = acquire_tool_surface();
             const std::size_t live_tool_count =
                 live_surface && live_surface->registry
                     ? live_surface->registry->any_size()
                     : registry->any_size();
             status["tool_count"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(live_tool_count));
-            godot_autopilot::util::JsonValue main_thread(godot_autopilot::util::JsonValue::object_tag);
+                game_develop_autopilot::util::JsonValue(static_cast<int64_t>(live_tool_count));
+            game_develop_autopilot::util::JsonValue main_thread(game_develop_autopilot::util::JsonValue::object_tag);
             main_thread["last_drain_age_ms"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
-            main_thread["queue_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+                game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
+            main_thread["queue_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
             main_thread["queue_cancelled"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+                game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
             main_thread["queue_rejected_full"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+                game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
             main_thread["oldest_pending_ms"] =
-                godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
+                game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
             if (runtime_ops::has_editor_queue()) {
                 CommandQueue &queue = get_editor_queue();
                 const CommandQueue::Stats queue_stats = queue.stats();
                 status["queue_depth"] =
-                    godot_autopilot::util::JsonValue(static_cast<int64_t>(queue_stats.pending));
+                    game_develop_autopilot::util::JsonValue(static_cast<int64_t>(queue_stats.pending));
                 main_thread["last_drain_age_ms"] =
-                    godot_autopilot::util::JsonValue(queue.last_drain_age_ms());
+                    game_develop_autopilot::util::JsonValue(queue.last_drain_age_ms());
                 main_thread["queue_depth"] =
-                    godot_autopilot::util::JsonValue(static_cast<int64_t>(queue_stats.pending));
+                    game_develop_autopilot::util::JsonValue(static_cast<int64_t>(queue_stats.pending));
                 main_thread["queue_cancelled"] =
-                    godot_autopilot::util::JsonValue(static_cast<int64_t>(queue_stats.cancelled));
-                main_thread["queue_rejected_full"] = godot_autopilot::util::JsonValue(
+                    game_develop_autopilot::util::JsonValue(static_cast<int64_t>(queue_stats.cancelled));
+                main_thread["queue_rejected_full"] = game_develop_autopilot::util::JsonValue(
                     static_cast<int64_t>(queue_stats.rejected_full));
                 main_thread["oldest_pending_ms"] =
-                    godot_autopilot::util::JsonValue(queue.oldest_pending_age_ms());
+                    game_develop_autopilot::util::JsonValue(queue.oldest_pending_age_ms());
             } else {
-                status["queue_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+                status["queue_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
             }
             status["main_thread"] = std::move(main_thread);
-            godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+            game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
             r["result"] = std::move(status);
             return r;
         };
         spec.raw_schema = schema::build_schema({});
-        registry->add(make_spec_tool(with_aliases(
-            std::move(spec),
-            {ToolAlias{"ping", "system_status", {},
-                       [](const godot_autopilot::util::JsonValue &) {
-                         godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                         out["result"] = godot_autopilot::util::JsonValue("pong");
-                         return out;
-                       },
-                       tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion}})));
+        registry->add(make_spec_tool(std::move(spec)));
     }
 
     auto add_domain_tools = [&registry](auto& make_fn) {
@@ -769,57 +731,48 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
                             .side_effect(SideEffect::None)
                             .flags(tool_flags::kMeta)
                             .build();
-        spec.handler = [](const godot_autopilot::util::JsonValue& args) {
+        spec.handler = [](const game_develop_autopilot::util::JsonValue& args) {
             const SurfacePtr surface = acquire_tool_surface();
             if (!surface || !surface->catalog || !surface->index) {
-                godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-                error["error"] = godot_autopilot::util::JsonValue("tool surface unavailable");
+                game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+                error["error"] = game_develop_autopilot::util::JsonValue("tool surface unavailable");
                 return error;
             }
             return meta_search_tools_impl(args, surface);
         };
-        godot_autopilot::util::JsonValue s(godot_autopilot::util::JsonValue::object_tag);
-        s["type"] = godot_autopilot::util::JsonValue("object");
-        godot_autopilot::util::JsonValue props(godot_autopilot::util::JsonValue::object_tag);
-        godot_autopilot::util::JsonValue q_prop(godot_autopilot::util::JsonValue::object_tag);
-        q_prop["type"] = godot_autopilot::util::JsonValue("string");
-        q_prop["description"] = godot_autopilot::util::JsonValue("Search query; omit or pass an empty string to enumerate all tools");
+        game_develop_autopilot::util::JsonValue s(game_develop_autopilot::util::JsonValue::object_tag);
+        s["type"] = game_develop_autopilot::util::JsonValue("object");
+        game_develop_autopilot::util::JsonValue props(game_develop_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue q_prop(game_develop_autopilot::util::JsonValue::object_tag);
+        q_prop["type"] = game_develop_autopilot::util::JsonValue("string");
+        q_prop["description"] = game_develop_autopilot::util::JsonValue("Search query; omit or pass an empty string to enumerate all tools");
         props["query"] = std::move(q_prop);
-        godot_autopilot::util::JsonValue l_prop(godot_autopilot::util::JsonValue::object_tag);
-        l_prop["type"] = godot_autopilot::util::JsonValue("integer");
-        l_prop["description"] = godot_autopilot::util::JsonValue("Maximum number of results; 0 returns all tools");
-        l_prop["default"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(20));
-        l_prop["minimum"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+        game_develop_autopilot::util::JsonValue l_prop(game_develop_autopilot::util::JsonValue::object_tag);
+        l_prop["type"] = game_develop_autopilot::util::JsonValue("integer");
+        l_prop["description"] = game_develop_autopilot::util::JsonValue("Maximum number of results; 0 returns all tools");
+        l_prop["default"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(20));
+        l_prop["minimum"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
         props["limit"] = std::move(l_prop);
-        godot_autopilot::util::JsonValue c_prop(godot_autopilot::util::JsonValue::object_tag);
-        c_prop["type"] = godot_autopilot::util::JsonValue("string");
-        c_prop["description"] = godot_autopilot::util::JsonValue("Filter by category");
+        game_develop_autopilot::util::JsonValue c_prop(game_develop_autopilot::util::JsonValue::object_tag);
+        c_prop["type"] = game_develop_autopilot::util::JsonValue("string");
+        c_prop["description"] = game_develop_autopilot::util::JsonValue("Filter by category");
         props["category"] = std::move(c_prop);
-        godot_autopilot::util::JsonValue t_prop(godot_autopilot::util::JsonValue::object_tag);
-        t_prop["type"] = godot_autopilot::util::JsonValue("array");
-        godot_autopilot::util::JsonValue ti(godot_autopilot::util::JsonValue::object_tag);
-        ti["type"] = godot_autopilot::util::JsonValue("string");
+        game_develop_autopilot::util::JsonValue t_prop(game_develop_autopilot::util::JsonValue::object_tag);
+        t_prop["type"] = game_develop_autopilot::util::JsonValue("array");
+        game_develop_autopilot::util::JsonValue ti(game_develop_autopilot::util::JsonValue::object_tag);
+        ti["type"] = game_develop_autopilot::util::JsonValue("string");
         t_prop["items"] = std::move(ti);
-        t_prop["description"] = godot_autopilot::util::JsonValue("Filter by tags");
+        t_prop["description"] = game_develop_autopilot::util::JsonValue("Filter by tags");
         props["tags"] = std::move(t_prop);
-        godot_autopilot::util::JsonValue cat_prop(godot_autopilot::util::JsonValue::object_tag);
-        cat_prop["type"] = godot_autopilot::util::JsonValue("boolean");
-        cat_prop["description"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue cat_prop(game_develop_autopilot::util::JsonValue::object_tag);
+        cat_prop["type"] = game_develop_autopilot::util::JsonValue("boolean");
+        cat_prop["description"] = game_develop_autopilot::util::JsonValue(
             "When true return the category list with per-category tool counts instead of tool results");
         props["categories"] = std::move(cat_prop);
         s["properties"] = std::move(props);
-        s["required"] = godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::array_tag);
+        s["required"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag);
         spec.raw_schema = std::move(s);
-        registry->add(make_spec_tool(with_aliases(
-            std::move(spec),
-            {ToolAlias{"list_categories", "search_tools",
-                       [](const godot_autopilot::util::JsonValue &) {
-                         godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-                         out["categories"] = godot_autopilot::util::JsonValue(true);
-                         out["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
-                         return out;
-                       },
-                       {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion}})));
+        registry->add(make_spec_tool(std::move(spec)));
     }
 
     {
@@ -831,7 +784,7 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
                             .side_effect(SideEffect::None)
                             .flags(tool_flags::kMeta)
                             .build();
-        spec.handler = [](const godot_autopilot::util::JsonValue& args) {
+        spec.handler = [](const game_develop_autopilot::util::JsonValue& args) {
             return meta_get_tool_detail_impl(args, acquire_tool_surface());
         };
         spec.raw_schema = schema::build_schema({
@@ -849,42 +802,42 @@ static std::shared_ptr<ToolRegistry> build_registry(int port) {
                             .side_effect(SideEffect::CodeExecute)
                             .flags(tool_flags::kMeta | tool_flags::kLongBlocking)
                             .build();
-        spec.handler = [](const godot_autopilot::util::JsonValue& a) { return code_exec_ops::handle_code_execute(a); };
-        godot_autopilot::util::JsonValue s(godot_autopilot::util::JsonValue::object_tag);
-        s["type"] = godot_autopilot::util::JsonValue("object");
-        godot_autopilot::util::JsonValue props(godot_autopilot::util::JsonValue::object_tag);
-        godot_autopilot::util::JsonValue sc(godot_autopilot::util::JsonValue::object_tag);
-        sc["type"] = godot_autopilot::util::JsonValue("string");
-        sc["description"] = godot_autopilot::util::JsonValue("GDScript source code");
+        spec.handler = [](const game_develop_autopilot::util::JsonValue& a) { return code_exec_ops::handle_code_execute(a); };
+        game_develop_autopilot::util::JsonValue s(game_develop_autopilot::util::JsonValue::object_tag);
+        s["type"] = game_develop_autopilot::util::JsonValue("object");
+        game_develop_autopilot::util::JsonValue props(game_develop_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue sc(game_develop_autopilot::util::JsonValue::object_tag);
+        sc["type"] = game_develop_autopilot::util::JsonValue("string");
+        sc["description"] = game_develop_autopilot::util::JsonValue("GDScript source code");
         props["source_code"] = std::move(sc);
-        godot_autopilot::util::JsonValue fn(godot_autopilot::util::JsonValue::object_tag);
-        fn["type"] = godot_autopilot::util::JsonValue("string");
-        fn["description"] = godot_autopilot::util::JsonValue("Function name to call (default: _run)");
+        game_develop_autopilot::util::JsonValue fn(game_develop_autopilot::util::JsonValue::object_tag);
+        fn["type"] = game_develop_autopilot::util::JsonValue("string");
+        fn["description"] = game_develop_autopilot::util::JsonValue("Function name to call (default: _run)");
         props["function_name"] = std::move(fn);
-        godot_autopilot::util::JsonValue tm(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue tm(game_develop_autopilot::util::JsonValue::object_tag);
         const int64_t code_exec_max_timeout_ms =
             static_cast<int64_t>(code_exec_ops::max_timeout_ms());
         const int64_t code_exec_default_timeout_ms =
             code_exec_max_timeout_ms < 5000 ? code_exec_max_timeout_ms : 5000;
-        tm["type"] = godot_autopilot::util::JsonValue("integer");
-        tm["description"] = godot_autopilot::util::JsonValue(
+        tm["type"] = game_develop_autopilot::util::JsonValue("integer");
+        tm["description"] = game_develop_autopilot::util::JsonValue(
             "Execution timeout in milliseconds (max " +
             std::to_string(code_exec_max_timeout_ms) + ")");
-        tm["default"] = godot_autopilot::util::JsonValue(code_exec_default_timeout_ms);
-        tm["maximum"] = godot_autopilot::util::JsonValue(code_exec_max_timeout_ms);
+        tm["default"] = game_develop_autopilot::util::JsonValue(code_exec_default_timeout_ms);
+        tm["maximum"] = game_develop_autopilot::util::JsonValue(code_exec_max_timeout_ms);
         props["timeout_ms"] = std::move(tm);
-        godot_autopilot::util::JsonValue ao(godot_autopilot::util::JsonValue::object_tag);
-        ao["type"] = godot_autopilot::util::JsonValue("boolean");
-        ao["description"] = godot_autopilot::util::JsonValue("Automatically set owner on nodes created during execution so they are saved with the scene (default true)");
+        game_develop_autopilot::util::JsonValue ao(game_develop_autopilot::util::JsonValue::object_tag);
+        ao["type"] = game_develop_autopilot::util::JsonValue("boolean");
+        ao["description"] = game_develop_autopilot::util::JsonValue("Automatically set owner on nodes created during execution so they are saved with the scene (default true)");
         props["auto_owner"] = std::move(ao);
-        godot_autopilot::util::JsonValue confirm_prop(godot_autopilot::util::JsonValue::object_tag);
-        confirm_prop["type"] = godot_autopilot::util::JsonValue("boolean");
-        confirm_prop["description"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue confirm_prop(game_develop_autopilot::util::JsonValue::object_tag);
+        confirm_prop["type"] = game_develop_autopilot::util::JsonValue("boolean");
+        confirm_prop["description"] = game_develop_autopilot::util::JsonValue(
             "Confirm arbitrary code execution after reviewing the source");
         props["confirm"] = std::move(confirm_prop);
         s["properties"] = std::move(props);
-        godot_autopilot::util::JsonValue req(godot_autopilot::util::JsonValue::array_tag);
-        req.PushBack(godot_autopilot::util::JsonValue("source_code"));
+        game_develop_autopilot::util::JsonValue req(game_develop_autopilot::util::JsonValue::array_tag);
+        req.PushBack(game_develop_autopilot::util::JsonValue("source_code"));
         s["required"] = std::move(req);
         spec.raw_schema = std::move(s);
         registry->add(make_spec_tool(std::move(spec)));
@@ -925,8 +878,8 @@ ToolSurfaceMode resolve_tool_surface() {
     return ToolSurfaceMode::Meta;
 }
 
-bool tool_result_is_error(const godot_autopilot::util::JsonValue &result) {
-    return godot_autopilot::util::is_error(result);
+bool tool_result_is_error(const game_develop_autopilot::util::JsonValue &result) {
+    return game_develop_autopilot::util::is_error(result);
 }
 
 void refresh_dynamic_tools() {

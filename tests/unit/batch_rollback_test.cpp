@@ -8,8 +8,8 @@
 
 namespace {
 
-using godot_autopilot::code_exec_ops::batch_resolve_history_id;
-using godot_autopilot::code_exec_ops::batch_rollback_report;
+using game_develop_autopilot::code_exec_ops::batch_resolve_history_id;
+using game_develop_autopilot::code_exec_ops::batch_rollback_report;
 
 constexpr int32_t kGlobalHistory =
     static_cast<int32_t>(godot::EditorUndoRedoManager::GLOBAL_HISTORY);

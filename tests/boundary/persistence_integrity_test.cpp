@@ -7,9 +7,9 @@
 #include <cstdlib>
 #include <filesystem>
 
-using godot_autopilot::persistence::is_false_confirmation;
-using godot_autopilot::persistence::persistence_state;
-using godot_autopilot::persistence::PersistenceState;
+using game_develop_autopilot::persistence::is_false_confirmation;
+using game_develop_autopilot::persistence::persistence_state;
+using game_develop_autopilot::persistence::PersistenceState;
 
 TEST(PersistenceIntegrityTest, MemoryOnlyIsAFalseConfirmation) {
   const auto applied = persistence_state(true, true);
@@ -37,7 +37,7 @@ TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedWithoutGlobalIndex) {
   setenv("GDA_HOME", base.u8string().c_str(), 1);
 #endif
 
-  godot_autopilot::InstanceRecord record;
+  game_develop_autopilot::InstanceRecord record;
   record.instance_id = "persisted-instance";
   record.pid = 4242;
   record.project_path = "C:/projects/Demo";
@@ -47,10 +47,10 @@ TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedWithoutGlobalIndex) {
   record.gda_home = "C:/gda/home/.game-develop-autopilot";
   record.started_at = 1700000000;
   record.version = "0.1.0";
-  ASSERT_TRUE(godot_autopilot::InstanceRegistry::write(record));
+  ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(record));
 
   const std::filesystem::path root = base / ".game-develop-autopilot";
-  const bool written = !godot_autopilot::ProjectStore::instance_file_paths().empty();
+  const bool written = !game_develop_autopilot::ProjectStore::instance_file_paths().empty();
   EXPECT_EQ(persistence_state(true, written), PersistenceState::kPersisted);
   EXPECT_FALSE(std::filesystem::exists(root / "instances.json"));
 

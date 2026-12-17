@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_ops_detail {
 
 enum class RemoveDisposition { kTrashed, kTrashUnavailable };
@@ -22,10 +22,10 @@ inline RemoveDisposition classify_remove_disposition(bool os_available, bool tra
   return RemoveDisposition::kTrashed;
 }
 
-inline godot_autopilot::util::JsonValue trash_unavailable_error(
+inline game_develop_autopilot::util::JsonValue trash_unavailable_error(
     const std::string &path, int64_t dependent_count,
     int64_t engine_error_code = -1) {
-  using JV = godot_autopilot::util::JsonValue;
+  using JV = game_develop_autopilot::util::JsonValue;
   JV error(JV::object_tag);
   error["error"] =
       JV("trash_unavailable: OS trash refused " + path + "; nothing was deleted");
@@ -43,21 +43,21 @@ inline godot_autopilot::util::JsonValue trash_unavailable_error(
   return error;
 }
 
-inline void stamp_remove_result(godot_autopilot::util::JsonValue &result,
+inline void stamp_remove_result(game_develop_autopilot::util::JsonValue &result,
                                 RemoveDisposition disposition) {
-  using JV = godot_autopilot::util::JsonValue;
+  using JV = game_develop_autopilot::util::JsonValue;
   result["trashed"] = JV(disposition == RemoveDisposition::kTrashed);
   result["permanent"] = JV(false);
 }
 
-inline void stamp_dependents(godot_autopilot::util::JsonValue &result,
-                             godot_autopilot::util::JsonValue dependents,
+inline void stamp_dependents(game_develop_autopilot::util::JsonValue &result,
+                             game_develop_autopilot::util::JsonValue dependents,
                              int64_t dependent_count) {
   result["dependents"] = std::move(dependents);
-  result["dependent_count"] = godot_autopilot::util::JsonValue(dependent_count);
+  result["dependent_count"] = game_develop_autopilot::util::JsonValue(dependent_count);
 }
 
 } // namespace resource_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

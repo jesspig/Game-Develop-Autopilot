@@ -14,7 +14,7 @@
 #include <godot_cpp/variant/variant.hpp>
 #include <unordered_set>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_verify {
 
 uint64_t hash_sorted_paths(const std::vector<std::string> &sorted_paths) {
@@ -262,4 +262,4 @@ std::string read_text_file(const std::string &res_path, bool &ok) {
 }
 
 } // namespace scene_verify
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

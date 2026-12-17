@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace os_ops_detail {
 
 inline bool trash_needs_confirm(const std::string &action, bool confirm_provided) {
@@ -11,6 +11,6 @@ inline bool trash_needs_confirm(const std::string &action, bool confirm_provided
 }
 
 } // namespace os_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

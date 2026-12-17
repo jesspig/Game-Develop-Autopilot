@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 using ParamTypeView =
     std::unordered_map<std::string, std::unordered_map<std::string, std::string>>;
@@ -35,6 +35,6 @@ SurfacePtr acquire_tool_surface();
 void publish_tool_surface(SurfacePtr surface);
 void clear_tool_surface();
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

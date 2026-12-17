@@ -354,8 +354,8 @@ if [ "$NO_PATH" -eq 0 ]; then
     *bash*) PROFILE="$HOME/.bashrc" ;;
     *) PROFILE="$HOME/.profile" ;;
   esac
-  PATH_MARKER="# >>> godot-autopilot cli >>>"
-  PATH_END_MARKER="# <<< godot-autopilot cli <<<"
+  PATH_MARKER="# >>> game-develop-autopilot cli >>>"
+  PATH_END_MARKER="# <<< game-develop-autopilot cli <<<"
   PATH_LINE="export PATH=\"$PREFIX:\$PATH\""
   if [ -f "$PROFILE" ] && grep -Fq "$PATH_MARKER" "$PROFILE" && grep -Fq "$PATH_LINE" "$PROFILE"; then
     printf 'PATH entry already present in %s\n' "$PROFILE"

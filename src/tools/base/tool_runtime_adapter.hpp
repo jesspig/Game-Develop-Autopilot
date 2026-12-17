@@ -11,7 +11,7 @@
 
 #include <mutex>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class RegisteredToolRuntime final : public gda::control::ToolRuntime {
 public:
@@ -41,9 +41,6 @@ public:
         description.risk = description.side_effect;
         for (const ParamSpec &param : spec.params) {
           description.param_types[param.name] = param.type;
-        }
-        for (const ToolAlias &alias : spec.aliases) {
-          description.aliases.push_back(alias.name);
         }
       }
       built.push_back(std::move(description));
@@ -82,7 +79,6 @@ public:
       entry.description = description.description;
       entry.category = description.category;
       entry.tags = description.tags;
-      entry.aliases = description.aliases;
       entry.mutating = (description.flags & tool_flags::kMutating) != 0;
       SideEffect effect = SideEffect::None;
       if (parse_side_effect(description.risk, effect)) {
@@ -93,11 +89,11 @@ public:
     return entries;
   }
 
-  godot_autopilot::util::JsonValue invoke(
+  game_develop_autopilot::util::JsonValue invoke(
       const std::string &name,
-      const godot_autopilot::util::JsonValue &args,
+      const game_develop_autopilot::util::JsonValue &args,
       CommandQueue::Execution *execution = nullptr) override {
-    godot_autopilot::util::JsonValue result =
+    game_develop_autopilot::util::JsonValue result =
         dispatch::call_handler(name, args, dispatch::capture_depth_context(), execution);
     if (dispatch::has_deferred_marker(result)) {
       result = dispatch::resolve_deferred_wait(name, std::move(result));
@@ -125,6 +121,6 @@ public:
   mutable std::vector<gda::control::ToolDescription> cached_descriptions_;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

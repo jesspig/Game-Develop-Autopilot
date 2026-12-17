@@ -16,7 +16,7 @@
 #include "util/error_util.hpp"
 #include "util/input_guards.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor_ops {
 
 namespace {
@@ -84,48 +84,48 @@ bool read_text(const std::string &path, std::string *out) {
   return true;
 }
 
-godot_autopilot::util::JsonValue parse_json_object(const std::string &text) {
-  godot_autopilot::util::JsonValue value;
+game_develop_autopilot::util::JsonValue parse_json_object(const std::string &text) {
+  game_develop_autopilot::util::JsonValue value;
   if (!util::try_parse_json(text, value) || !value.IsObject()) {
-    return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+    return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   }
   return value;
 }
 
-godot_autopilot::util::JsonValue error_result(const std::string &message) {
+game_develop_autopilot::util::JsonValue error_result(const std::string &message) {
   return util::error_json(message);
 }
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_game_monitor(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *action_p = args.Find("action");
+game_develop_autopilot::util::JsonValue handle_game_monitor(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *action_p = args.Find("action");
   const std::string action = action_p != nullptr && action_p->IsString()
                                  ? action_p->GetString()
                                  : std::string("status");
 
   if (action == "status") {
-    godot_autopilot::util::JsonValue value(godot_autopilot::util::JsonValue::object_tag);
-    value["supported_scope"] = godot_autopilot::util::JsonValue("editor_launched_game");
-    value["custom_discovery"] = godot_autopilot::util::JsonValue("Performance.add_custom_monitor");
-    value["sessions_dir"] = godot_autopilot::util::JsonValue(session_dir());
-    value["schema"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(1));
+    game_develop_autopilot::util::JsonValue value(game_develop_autopilot::util::JsonValue::object_tag);
+    value["supported_scope"] = game_develop_autopilot::util::JsonValue("editor_launched_game");
+    value["custom_discovery"] = game_develop_autopilot::util::JsonValue("Performance.add_custom_monitor");
+    value["sessions_dir"] = game_develop_autopilot::util::JsonValue(session_dir());
+    value["schema"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(1));
     return ok_result(std::move(value));
   }
 
   if (action == "sessions") {
-    godot_autopilot::util::JsonValue value(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue value(game_develop_autopilot::util::JsonValue::object_tag);
     const std::vector<std::string> ids = list_sessions();
-    godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
     for (const std::string &id : ids) {
-      array.PushBack(godot_autopilot::util::JsonValue(id));
+      array.PushBack(game_develop_autopilot::util::JsonValue(id));
     }
     value["sessions"] = std::move(array);
-    value["count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(ids.size()));
+    value["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(ids.size()));
     return ok_result(std::move(value));
   }
 
-  const godot_autopilot::util::JsonValue *id_p = args.Find("session");
+  const game_develop_autopilot::util::JsonValue *id_p = args.Find("session");
   if (id_p == nullptr || !id_p->IsString() ||
       !valid_session_id(id_p->GetString())) {
     return error_result("invalid parameter: session must be a recorded session id");
@@ -143,7 +143,7 @@ godot_autopilot::util::JsonValue handle_game_monitor(const godot_autopilot::util
     std::vector<game_monitor_analysis::MonitorDef> custom;
     std::vector<game_monitor_analysis::FrameSample> frames;
     double slow_ms = 33.3;
-    if (const godot_autopilot::util::JsonValue *slow = args.Find("slow_ms")) {
+    if (const game_develop_autopilot::util::JsonValue *slow = args.Find("slow_ms")) {
       if (slow->IsNumber()) {
         slow_ms = slow->IsInt() ? static_cast<double>(slow->GetInt())
                                 : slow->GetDouble();
@@ -198,9 +198,9 @@ godot_autopilot::util::JsonValue handle_game_monitor(const godot_autopilot::util
     }
     file->store_string(godot::String::utf8(text.c_str()));
     file->close();
-    godot_autopilot::util::JsonValue value(godot_autopilot::util::JsonValue::object_tag);
-    value["path"] = godot_autopilot::util::JsonValue(target);
-    value["bytes"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(text.size()));
+    game_develop_autopilot::util::JsonValue value(game_develop_autopilot::util::JsonValue::object_tag);
+    value["path"] = game_develop_autopilot::util::JsonValue(target);
+    value["bytes"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(text.size()));
     return ok_result(std::move(value));
   }
 
@@ -209,4 +209,4 @@ godot_autopilot::util::JsonValue handle_game_monitor(const godot_autopilot::util
 }
 
 } // namespace monitor_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

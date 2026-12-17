@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace property_ops_detail {
 
 struct RollbackOutcome {
@@ -27,6 +27,6 @@ inline RollbackOutcome partition_rollback(const std::vector<std::string> &names,
 }
 
 } // namespace property_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

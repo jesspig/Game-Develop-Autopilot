@@ -73,7 +73,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_ops_detail {
 
 FileStamp file_stamp(const std::string &path) {
@@ -251,14 +251,14 @@ std::string editor_error_text(const std::string &what, godot::Error err) {
 }
 
 
-void attach_save_receipt(godot_autopilot::util::JsonValue &r, const godot_autopilot::util::JsonValue &args,
+void attach_save_receipt(game_develop_autopilot::util::JsonValue &r, const game_develop_autopilot::util::JsonValue &args,
                          godot::Node *root, const std::string &res_path) {
   if (!root || res_path.empty())
     return;
   bool disk_ok = false;
   const std::string text = scene_verify::read_text_file(res_path, disk_ok);
   if (!disk_ok) {
-    r["verify_error"] = godot_autopilot::util::JsonValue(
+    r["verify_error"] = game_develop_autopilot::util::JsonValue(
         "saved, but the on-disk file could not be re-read for verification: " +
         res_path);
     return;
@@ -267,36 +267,36 @@ void attach_save_receipt(godot_autopilot::util::JsonValue &r, const godot_autopi
   const bool want_paths = save_receipt_flag(args, "include_paths");
   const scene_verify::VerifyResult vr =
       scene_verify::compare_tree_with_text(root, text, want_hash);
-  r["memory_nodes"] = godot_autopilot::util::JsonValue(vr.memory_nodes);
-  r["disk_nodes"] = godot_autopilot::util::JsonValue(vr.disk_nodes);
-  r["nodes_match"] = godot_autopilot::util::JsonValue(vr.match);
-  r["memory_connections"] = godot_autopilot::util::JsonValue(vr.memory_connections);
-  r["disk_connections"] = godot_autopilot::util::JsonValue(vr.disk_connections);
+  r["memory_nodes"] = game_develop_autopilot::util::JsonValue(vr.memory_nodes);
+  r["disk_nodes"] = game_develop_autopilot::util::JsonValue(vr.disk_nodes);
+  r["nodes_match"] = game_develop_autopilot::util::JsonValue(vr.match);
+  r["memory_connections"] = game_develop_autopilot::util::JsonValue(vr.memory_connections);
+  r["disk_connections"] = game_develop_autopilot::util::JsonValue(vr.disk_connections);
   r["connections_match"] =
-      godot_autopilot::util::JsonValue(vr.memory_connections == vr.disk_connections);
+      game_develop_autopilot::util::JsonValue(vr.memory_connections == vr.disk_connections);
   if (vr.inherited_nodes > 0)
-    r["inherited_nodes"] = godot_autopilot::util::JsonValue(vr.inherited_nodes);
+    r["inherited_nodes"] = game_develop_autopilot::util::JsonValue(vr.inherited_nodes);
   if (vr.inherited_connections > 0)
-    r["inherited_connections"] = godot_autopilot::util::JsonValue(vr.inherited_connections);
+    r["inherited_connections"] = game_develop_autopilot::util::JsonValue(vr.inherited_connections);
   if (!vr.match || want_paths) {
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (const std::string &p : vr.missing_paths)
-      arr.PushBack(godot_autopilot::util::JsonValue(p));
+      arr.PushBack(game_develop_autopilot::util::JsonValue(p));
     r["missing_paths"] = std::move(arr);
     if (vr.missing_truncated)
-      r["missing_truncated"] = godot_autopilot::util::JsonValue(true);
+      r["missing_truncated"] = game_develop_autopilot::util::JsonValue(true);
   }
   if (!vr.inherited_paths.empty() && (want_paths || !vr.match)) {
-    godot_autopilot::util::JsonValue inherited_arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue inherited_arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (const std::string &p : vr.inherited_paths)
-      inherited_arr.PushBack(godot_autopilot::util::JsonValue(p));
+      inherited_arr.PushBack(game_develop_autopilot::util::JsonValue(p));
     r["inherited_paths"] = std::move(inherited_arr);
     if (vr.inherited_truncated)
-      r["inherited_truncated"] = godot_autopilot::util::JsonValue(true);
+      r["inherited_truncated"] = game_develop_autopilot::util::JsonValue(true);
   }
   if (want_hash && vr.hash_computed) {
-    r["memory_hash"] = godot_autopilot::util::JsonValue(hash_hex(vr.memory_hash));
-    r["disk_hash"] = godot_autopilot::util::JsonValue(hash_hex(vr.disk_hash));
+    r["memory_hash"] = game_develop_autopilot::util::JsonValue(hash_hex(vr.memory_hash));
+    r["disk_hash"] = game_develop_autopilot::util::JsonValue(hash_hex(vr.disk_hash));
   }
   if (!vr.match) {
     const std::string mismatch_text =
@@ -313,9 +313,9 @@ void attach_save_receipt(godot_autopilot::util::JsonValue &r, const godot_autopi
     if (existing_warning != nullptr && existing_warning->IsString() &&
         !existing_warning->GetString().empty()) {
       r["warning"] =
-          godot_autopilot::util::JsonValue(existing_warning->GetString() + "; " + mismatch_text);
+          game_develop_autopilot::util::JsonValue(existing_warning->GetString() + "; " + mismatch_text);
     } else {
-      r["warning"] = godot_autopilot::util::JsonValue(mismatch_text);
+      r["warning"] = game_develop_autopilot::util::JsonValue(mismatch_text);
     }
   }
 }
@@ -328,22 +328,22 @@ bool tree_entry_matches(const std::string &name, const std::string &path,
          util::ascii_lowercase(path).find(filter_lower) != std::string::npos;
 }
 
-bool dir_to_json(godot::EditorFileSystemDirectory *dir, godot_autopilot::util::JsonValue &j,
+bool dir_to_json(godot::EditorFileSystemDirectory *dir, game_develop_autopilot::util::JsonValue &j,
                  int depth, int max_depth, const std::string &filter_lower,
                  bool &out_filtered) {
   if (!dir)
     return false;
-  j["name"] = godot_autopilot::util::JsonValue(util::to_std(dir->get_name()));
-  j["path"] = godot_autopilot::util::JsonValue(util::to_std(dir->get_path()));
-  j["type"] = godot_autopilot::util::JsonValue("directory");
-  godot_autopilot::util::JsonValue children_arr(godot_autopilot::util::JsonValue::array_tag);
+  j["name"] = game_develop_autopilot::util::JsonValue(util::to_std(dir->get_name()));
+  j["path"] = game_develop_autopilot::util::JsonValue(util::to_std(dir->get_path()));
+  j["type"] = game_develop_autopilot::util::JsonValue("directory");
+  game_develop_autopilot::util::JsonValue children_arr(game_develop_autopilot::util::JsonValue::array_tag);
   bool truncated = false;
   if (depth < max_depth) {
     for (int i = 0; i < dir->get_subdir_count(); i++) {
       auto *sub = dir->get_subdir(i);
       if (!sub)
         continue;
-      godot_autopilot::util::JsonValue child(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue child(game_develop_autopilot::util::JsonValue::object_tag);
       bool child_filtered = false;
       if (dir_to_json(sub, child, depth + 1, max_depth, filter_lower,
                       child_filtered))
@@ -369,12 +369,12 @@ bool dir_to_json(godot::EditorFileSystemDirectory *dir, godot_autopilot::util::J
         out_filtered = true;
         continue;
       }
-      godot_autopilot::util::JsonValue file(godot_autopilot::util::JsonValue::object_tag);
-      file["name"] = godot_autopilot::util::JsonValue(fname);
-      file["path"] = godot_autopilot::util::JsonValue(fpath);
+      game_develop_autopilot::util::JsonValue file(game_develop_autopilot::util::JsonValue::object_tag);
+      file["name"] = game_develop_autopilot::util::JsonValue(fname);
+      file["path"] = game_develop_autopilot::util::JsonValue(fpath);
       godot::StringName sn = dir->get_file_type(i);
-      file["type"] = godot_autopilot::util::JsonValue(util::to_std(godot::String(sn)));
-      file["children"] = godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::array_tag);
+      file["type"] = game_develop_autopilot::util::JsonValue(util::to_std(godot::String(sn)));
+      file["children"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag);
       children_arr.PushBack(std::move(file));
     }
   } else if (dir->get_subdir_count() > 0 || dir->get_file_count() > 0) {
@@ -418,32 +418,32 @@ bool release_unclaimed_node(godot::Node *node, godot::EditorInterface *editor) {
   return true;
 }
 
-godot_autopilot::util::JsonValue editor_scene_state_json(godot::EditorInterface *editor) {
-  godot_autopilot::util::JsonValue state(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue editor_scene_state_json(godot::EditorInterface *editor) {
+  game_develop_autopilot::util::JsonValue state(game_develop_autopilot::util::JsonValue::object_tag);
   auto *root = editor->get_edited_scene_root();
   if (root) {
-    godot_autopilot::util::JsonValue root_info(godot_autopilot::util::JsonValue::object_tag);
-    root_info["name"] = godot_autopilot::util::JsonValue(util::to_std(root->get_name()));
+    game_develop_autopilot::util::JsonValue root_info(game_develop_autopilot::util::JsonValue::object_tag);
+    root_info["name"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_name()));
     std::string root_path = util::to_std(root->get_scene_file_path());
     if (!root_path.empty())
-      root_info["scene_file_path"] = godot_autopilot::util::JsonValue(root_path);
+      root_info["scene_file_path"] = game_develop_autopilot::util::JsonValue(root_path);
     state["edited_root"] = std::move(root_info);
   } else {
-    state["edited_root"] = godot_autopilot::util::JsonValue(nullptr);
+    state["edited_root"] = game_develop_autopilot::util::JsonValue(nullptr);
   }
   godot::PackedStringArray unsaved = editor_unsaved_scenes(editor);
-  godot_autopilot::util::JsonValue unsaved_arr(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue unsaved_arr(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < unsaved.size(); i++)
-    unsaved_arr.PushBack(godot_autopilot::util::JsonValue(util::to_std(unsaved[i])));
+    unsaved_arr.PushBack(game_develop_autopilot::util::JsonValue(util::to_std(unsaved[i])));
   state["unsaved_scenes"] = std::move(unsaved_arr);
   auto *efs = editor->get_resource_filesystem();
   if (efs) {
-    godot_autopilot::util::JsonValue fs(godot_autopilot::util::JsonValue::object_tag);
-    fs["scanning"] = godot_autopilot::util::JsonValue(efs->is_scanning());
-    fs["progress"] = godot_autopilot::util::JsonValue(efs->get_scanning_progress());
+    game_develop_autopilot::util::JsonValue fs(game_develop_autopilot::util::JsonValue::object_tag);
+    fs["scanning"] = game_develop_autopilot::util::JsonValue(efs->is_scanning());
+    fs["progress"] = game_develop_autopilot::util::JsonValue(efs->get_scanning_progress());
     state["file_system"] = std::move(fs);
   } else {
-    state["file_system"] = godot_autopilot::util::JsonValue(nullptr);
+    state["file_system"] = game_develop_autopilot::util::JsonValue(nullptr);
   }
   return state;
 }
@@ -479,24 +479,24 @@ std::mutex g_scene_watch_mutex;
 std::map<int64_t, std::shared_ptr<SceneSwitchWatch>> g_scene_watches;
 std::atomic<int64_t> g_scene_watch_seq{1};
 
-godot_autopilot::util::JsonValue new_scene_success_result(godot::EditorInterface *editor,
+game_develop_autopilot::util::JsonValue new_scene_success_result(godot::EditorInterface *editor,
                                          const std::string &name,
                                          const std::string &type,
                                          bool closed_previous) {
   scene_dirty_tracker::clear_scene_modified();
   focus_main_screen_for_class(editor, godot::StringName(type.c_str()));
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["path"] = godot_autopilot::util::JsonValue(name);
-  inner["type"] = godot_autopilot::util::JsonValue(type);
-  inner["closed_previous"] = godot_autopilot::util::JsonValue(closed_previous);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["path"] = game_develop_autopilot::util::JsonValue(name);
+  inner["type"] = game_develop_autopilot::util::JsonValue(type);
+  inner["closed_previous"] = game_develop_autopilot::util::JsonValue(closed_previous);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(inner);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "create_editor_scene completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue new_scene_timeout_result(godot::EditorInterface *editor,
+game_develop_autopilot::util::JsonValue new_scene_timeout_result(godot::EditorInterface *editor,
                                          godot::Node *node, int64_t waited_ms,
                                          int64_t timeout_ms) {
   const bool released = release_unclaimed_node(node, editor);
@@ -512,11 +512,11 @@ godot_autopilot::util::JsonValue new_scene_timeout_result(godot::EditorInterface
     message +=
         "; the node is still attached to the editor and was not released";
   }
-  godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-  e["error"] = godot_autopilot::util::JsonValue(message);
-  e["waited_ms"] = godot_autopilot::util::JsonValue(waited_ms);
-  e["timeout_ms"] = godot_autopilot::util::JsonValue(timeout_ms);
-  e["node_released"] = godot_autopilot::util::JsonValue(released);
+  game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+  e["error"] = game_develop_autopilot::util::JsonValue(message);
+  e["waited_ms"] = game_develop_autopilot::util::JsonValue(waited_ms);
+  e["timeout_ms"] = game_develop_autopilot::util::JsonValue(timeout_ms);
+  e["node_released"] = game_develop_autopilot::util::JsonValue(released);
   e["editor_state"] = editor_scene_state_json(editor);
   LogSystem::instance().log(
       LogLevel::Error, LogCategory::Tools,
@@ -527,62 +527,52 @@ godot_autopilot::util::JsonValue new_scene_timeout_result(godot::EditorInterface
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_get_selection(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_get_selection(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_selection called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   auto *sel = editor->get_selection();
   if (!sel) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSelection not available");
-    return e;
+    return util::error_json("EditorSelection not available");
   }
   auto nodes = sel->get_selected_nodes();
-  godot_autopilot::util::JsonValue result_arr(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue result_arr(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < nodes.size(); i++) {
     auto *node = godot::Object::cast_to<godot::Node>(nodes[i]);
     if (!node)
       continue;
-    godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-    item["name"] = godot_autopilot::util::JsonValue(util::to_std(node->get_name()));
-    item["class"] = godot_autopilot::util::JsonValue(util::to_std(node->get_class()));
-    item["path"] = godot_autopilot::util::JsonValue(root ? relative_path(node, root)
+    game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+    item["name"] = game_develop_autopilot::util::JsonValue(util::to_std(node->get_name()));
+    item["class"] = game_develop_autopilot::util::JsonValue(util::to_std(node->get_class()));
+    item["path"] = game_develop_autopilot::util::JsonValue(root ? relative_path(node, root)
                                        : util::to_std(node->get_name()));
     result_arr.PushBack(std::move(item));
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result_arr);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_selection completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_set_selection(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_selection(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_editor_selection called");
   auto *paths_p = args.Find("paths");
   if (!paths_p || !paths_p->IsArray()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: paths (array)");
-    return e;
+    return util::error_json("missing required parameter: paths (array)");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *sel = editor->get_selection();
   if (!sel) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorSelection not available");
-    return e;
+    return util::error_json("EditorSelection not available");
   }
   sel->clear();
   auto *root = editor->get_edited_scene_root();
@@ -590,63 +580,57 @@ godot_autopilot::util::JsonValue handle_set_selection(const godot_autopilot::uti
   for (const auto &p : paths_arr) {
     if (p.IsString()) {
       std::string hint;
-      auto *node = godot_autopilot::util::resolve_scene_node(p.GetString(),
+      auto *node = game_develop_autopilot::util::resolve_scene_node(p.GetString(),
                                                                 root, &hint);
       if (node) {
         sel->add_node(node);
       }
     }
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_editor_selection completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_edited_scene_root(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_get_edited_scene_root(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_edited_scene_root called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   if (!root) {
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-    r["result"] = godot_autopilot::util::JsonValue(nullptr);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+    r["result"] = game_develop_autopilot::util::JsonValue(nullptr);
     return r;
   }
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["name"] = godot_autopilot::util::JsonValue(util::to_std(root->get_name()));
-  j["type"] = godot_autopilot::util::JsonValue(util::to_std(root->get_class()));
-  j["path"] = godot_autopilot::util::JsonValue(util::to_std(root->get_name()));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["name"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_name()));
+  j["type"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_class()));
+  j["path"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_name()));
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(j);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_edited_scene_root completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_save_scene(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "save_editor_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *root = editor->get_edited_scene_root();
   if (!root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("no scene open");
-    return e;
+    return util::error_json("no scene open");
   }
   godot::Error err = editor->save_scene();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   if (err != godot::Error::OK) {
     godot::String existing_path = root->get_scene_file_path();
     if (existing_path.is_empty()) {
@@ -658,13 +642,13 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
       const editor_ops_detail::FileStamp before =
           editor_ops_detail::file_stamp(generated_path);
       if (before.exists) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
         e["error"] =
-            godot_autopilot::util::JsonValue(
+            game_develop_autopilot::util::JsonValue(
                 "refusing to overwrite existing scene \"" + generated_path +
                 "\" - use save_editor_scene_as with an explicit path");
-        e["path"] = godot_autopilot::util::JsonValue(generated_path);
-        e["code"] = godot_autopilot::util::JsonValue("file_exists");
+        e["path"] = game_develop_autopilot::util::JsonValue(generated_path);
+        e["code"] = game_develop_autopilot::util::JsonValue("file_exists");
         LogSystem::instance().log(LogLevel::Error, LogCategory::Tools,
                                   "save_editor_scene refused to overwrite " +
                                       generated_path);
@@ -676,9 +660,9 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
           editor_ops_detail::file_stamp(generated_path);
       if (editor_ops_detail::decide_write_outcome(before, after) ==
           editor_ops_detail::WriteOutcome::kUnverifiable) {
-        godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
         e["error"] =
-            godot_autopilot::util::JsonValue("failed to save scene to \"" + generated_path +
+            game_develop_autopilot::util::JsonValue("failed to save scene to \"" + generated_path +
                            "\": the write could not be confirmed — use "
                            "save_editor_scene_as with an explicit path");
         LogSystem::instance().log(LogLevel::Error, LogCategory::Tools,
@@ -686,10 +670,10 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
                                       generated_path);
         return e;
       }
-      r["path"] = godot_autopilot::util::JsonValue(generated_path);
-      r["result"] = godot_autopilot::util::JsonValue("saved");
+      r["path"] = game_develop_autopilot::util::JsonValue(generated_path);
+      r["result"] = game_develop_autopilot::util::JsonValue("saved");
       r["note"] =
-          godot_autopilot::util::JsonValue("scene had no file path — saved to " + generated_path +
+          game_develop_autopilot::util::JsonValue("scene had no file path — saved to " + generated_path +
                          "; use save_editor_scene_as to choose a directory");
       attach_save_receipt(r, args, root, generated_path);
       scene_dirty_tracker::clear_scene_modified();
@@ -699,13 +683,13 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
       return r;
     }
     std::string failed_path = util::to_std(existing_path);
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(editor_error_text("save failed", err) + ": " +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(editor_error_text("save failed", err) + ": " +
                                 failed_path);
-    e["path"] = godot_autopilot::util::JsonValue(failed_path);
-    e["error_code"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(err));
-    e["error_name"] = godot_autopilot::util::JsonValue(editor_error_name(err));
-    e["hint"] = godot_autopilot::util::JsonValue(editor_error_hint(err));
+    e["path"] = game_develop_autopilot::util::JsonValue(failed_path);
+    e["error_code"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(err));
+    e["error_name"] = game_develop_autopilot::util::JsonValue(editor_error_name(err));
+    e["hint"] = game_develop_autopilot::util::JsonValue(editor_error_hint(err));
     LogSystem::instance().log(LogLevel::Error, LogCategory::Tools,
                               "save_editor_scene failed " +
                                   editor_error_text("", err) + ": " + failed_path);
@@ -713,9 +697,9 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
   } else {
     godot::String file_path = root->get_scene_file_path();
     const std::string saved_path = util::to_std(file_path);
-    r["path"] = godot_autopilot::util::JsonValue(saved_path);
-    r["result"] = godot_autopilot::util::JsonValue("saved");
-    r["disk_persisted"] = godot_autopilot::util::JsonValue(true);
+    r["path"] = game_develop_autopilot::util::JsonValue(saved_path);
+    r["result"] = game_develop_autopilot::util::JsonValue("saved");
+    r["disk_persisted"] = game_develop_autopilot::util::JsonValue(true);
     attach_save_receipt(r, args, root, saved_path);
     scene_dirty_tracker::clear_scene_modified();
   }
@@ -724,31 +708,27 @@ godot_autopilot::util::JsonValue handle_save_scene(const godot_autopilot::util::
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_save_all_scenes(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_save_all_scenes(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "save_editor_scenes called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   editor->save_all_scenes();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "save_editor_scenes completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_reload_scene(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "reload_editor_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *sp = args.Find("scene_path");
   std::string scene_path;
@@ -757,16 +737,11 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
   } else {
     auto *root = editor->get_edited_scene_root();
     if (!root) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("no scene open, provide scene_path");
-      return e;
+      return util::error_json("no scene open, provide scene_path");
     }
     scene_path = util::to_std(root->get_scene_file_path());
     if (scene_path.empty()) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] =
-          godot_autopilot::util::JsonValue("current scene has no file path, provide scene_path");
-      return e;
+      return util::error_json("current scene has no file path, provide scene_path");
     }
   }
   {
@@ -789,9 +764,9 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
     }
   }
   if (!is_open) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
     e["error"] =
-        godot_autopilot::util::JsonValue("scene is not open: " + scene_path + "; reload did not run");
+        game_develop_autopilot::util::JsonValue("scene is not open: " + scene_path + "; reload did not run");
     LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
                               "reload_editor_scene skipped, scene is not open: " +
                                   scene_path);
@@ -805,24 +780,24 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
       break;
     }
   }
-  const godot_autopilot::util::JsonValue *discard_p = args.Find("discard_unsaved");
+  const game_develop_autopilot::util::JsonValue *discard_p = args.Find("discard_unsaved");
   const bool discard_unsaved = discard_p != nullptr && discard_p->IsBool() &&
                                discard_p->GetBool();
-  const godot_autopilot::util::JsonValue *confirm_p = args.Find("confirm");
+  const game_develop_autopilot::util::JsonValue *confirm_p = args.Find("confirm");
   const bool confirm = confirm_p != nullptr && confirm_p->IsBool() &&
                        confirm_p->GetBool();
   if (editor_safety::check_reload_discard(target_unsaved, discard_unsaved,
                                           confirm) !=
       editor_safety::ReloadDiscardFailure::kNone) {
-    godot_autopilot::util::JsonValue e = util::error_json(
+    game_develop_autopilot::util::JsonValue e = util::error_json(
         "scene has unsaved changes: " + unsaved_list_str(unsaved) +
         " — pass discard_unsaved=true and confirm=true to reload and discard them");
-    e["code"] = godot_autopilot::util::JsonValue("confirmation_required");
-    e["confirm_required"] = godot_autopilot::util::JsonValue(true);
-    e["discard_required"] = godot_autopilot::util::JsonValue(true);
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    e["code"] = game_develop_autopilot::util::JsonValue("confirmation_required");
+    e["confirm_required"] = game_develop_autopilot::util::JsonValue(true);
+    e["discard_required"] = game_develop_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < unsaved.size(); i++)
-      arr.PushBack(godot_autopilot::util::JsonValue(util::to_std(unsaved[i])));
+      arr.PushBack(game_develop_autopilot::util::JsonValue(util::to_std(unsaved[i])));
     e["unsaved_scenes"] = std::move(arr);
     return e;
   }
@@ -891,25 +866,25 @@ godot_autopilot::util::JsonValue handle_reload_scene(const godot_autopilot::util
     return util::error_json("snapshot failed, reload aborted: " + snapshot_error);
   }
   editor->reload_scene_from_path(target_path);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("reloaded");
-  r["scene_path"] = godot_autopilot::util::JsonValue(scene_path);
-  r["discarded_unsaved"] = godot_autopilot::util::JsonValue(target_unsaved);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("reloaded");
+  r["scene_path"] = game_develop_autopilot::util::JsonValue(scene_path);
+  r["discarded_unsaved"] = game_develop_autopilot::util::JsonValue(target_unsaved);
   if (!snapshot_path.empty())
-    r["snapshot_path"] = godot_autopilot::util::JsonValue(snapshot_path);
+    r["snapshot_path"] = game_develop_autopilot::util::JsonValue(snapshot_path);
   else if (!snapshot_error.empty())
-    r["snapshot_error"] = godot_autopilot::util::JsonValue(snapshot_error);
+    r["snapshot_error"] = game_develop_autopilot::util::JsonValue(snapshot_error);
   auto *reloaded_root = editor->get_edited_scene_root();
   if (reloaded_root &&
       same_scene_path(reloaded_root->get_scene_file_path(), target_path)) {
-    r["observed"] = godot_autopilot::util::JsonValue(true);
+    r["observed"] = game_develop_autopilot::util::JsonValue(true);
   }
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "reload_editor_scene completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_undo_redo_start(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_undo_redo_start(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "create_editor_undo_redo_action called");
   auto *an = args.Find("name");
@@ -920,43 +895,35 @@ godot_autopilot::util::JsonValue handle_undo_redo_start(const godot_autopilot::u
   std::string action_name = an->GetString();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *undo_redo = editor->get_editor_undo_redo();
   if (!undo_redo) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorUndoRedoManager not available");
-    return e;
+    return util::error_json("EditorUndoRedoManager not available");
   }
   undo_redo->create_action(godot::String(action_name.c_str()),
                            godot::UndoRedo::MERGE_DISABLE, editor);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "create_editor_undo_redo_action completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_undo_redo_commit(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_undo_redo_commit(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "commit_editor_undo_redo called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *undo_redo = editor->get_editor_undo_redo();
   if (!undo_redo) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorUndoRedoManager not available");
-    return e;
+    return util::error_json("EditorUndoRedoManager not available");
   }
   undo_redo->commit_action();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "commit_editor_undo_redo completed");
   return r;
@@ -969,7 +936,7 @@ enum class UndoRedoBranch {
   Undo,
 };
 
-godot_autopilot::util::JsonValue handle_undo_redo_add_method(const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::JsonValue handle_undo_redo_add_method(const game_develop_autopilot::util::JsonValue &args,
                                            UndoRedoBranch branch) {
   const bool is_do = branch == UndoRedoBranch::Do;
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -978,44 +945,33 @@ godot_autopilot::util::JsonValue handle_undo_redo_add_method(const godot_autopil
   auto *np = args.Find("node_path");
   auto *mt = args.Find("method");
   if (!np || !np->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!mt || !mt->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: method");
-    return e;
+    return util::error_json("missing required parameter: method");
   }
   std::string node_path = np->GetString();
   std::string method = mt->GetString();
   auto *editor = godot::EditorInterface::get_singleton();
   std::string hint;
-  auto *node = godot_autopilot::util::resolve_scene_node(
+  auto *node = game_develop_autopilot::util::resolve_scene_node(
       node_path, editor ? editor->get_edited_scene_root() : nullptr, &hint);
   if (!node) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("node not found: " + node_path + " — " + hint);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("node not found: " + node_path + " — " + hint);
     return e;
   }
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *undo_redo = editor->get_editor_undo_redo();
   if (!undo_redo) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorUndoRedoManager not available");
-    return e;
+    return util::error_json("EditorUndoRedoManager not available");
   }
   godot::UndoRedo *history = undo_redo->get_history_undo_redo(
       godot::EditorUndoRedoManager::GLOBAL_HISTORY);
   if (!history) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
-        "global undo history is not available — call editor_undo create first");
-    return e;
+    return util::error_json("global undo history is not available — call editor_undo create first");
   }
   auto *val = args.Find("value");
   const godot::Callable callable(node, godot::StringName(method.c_str()));
@@ -1070,8 +1026,8 @@ godot_autopilot::util::JsonValue handle_undo_redo_add_method(const godot_autopil
       history->add_undo_method(callable);
     }
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             is_do ? "add_editor_undo_redo_do completed"
                                   : "add_editor_undo_redo_undo completed");
@@ -1080,28 +1036,24 @@ godot_autopilot::util::JsonValue handle_undo_redo_add_method(const godot_autopil
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_undo_redo_add_do(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_undo_redo_add_do(const game_develop_autopilot::util::JsonValue &args) {
   return handle_undo_redo_add_method(args, UndoRedoBranch::Do);
 }
 
-godot_autopilot::util::JsonValue handle_undo_redo_add_undo(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_undo_redo_add_undo(const game_develop_autopilot::util::JsonValue &args) {
   return handle_undo_redo_add_method(args, UndoRedoBranch::Undo);
 }
 
-godot_autopilot::util::JsonValue handle_file_system_get_resources(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_file_system_get_resources(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_file_system_tree called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
   godot::EditorFileSystemDirectory *dir = nullptr;
   std::string root_path;
@@ -1118,8 +1070,8 @@ godot_autopilot::util::JsonValue handle_file_system_get_resources(const godot_au
     dir = efs->get_filesystem();
   }
   if (!dir) {
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-    r["result"] = godot_autopilot::util::JsonValue(nullptr);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+    r["result"] = game_develop_autopilot::util::JsonValue(nullptr);
     return r;
   }
   int max_depth = MAX_TREE_DEPTH;
@@ -1127,9 +1079,7 @@ godot_autopilot::util::JsonValue handle_file_system_get_resources(const godot_au
   if (depth_p && depth_p->IsInt()) {
     const int64_t requested = depth_p->GetInt();
     if (requested < 0) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("invalid parameter: depth must be >= 0");
-      return e;
+      return util::error_json("invalid parameter: depth must be >= 0");
     }
     max_depth = requested > MAX_TREE_DEPTH
                     ? MAX_TREE_DEPTH
@@ -1139,69 +1089,61 @@ godot_autopilot::util::JsonValue handle_file_system_get_resources(const godot_au
   auto *filter_p = args.Find("filter");
   if (filter_p && filter_p->IsString())
     filter_lower = util::ascii_lowercase(filter_p->GetString());
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   bool filtered = false;
   bool truncated = dir_to_json(dir, result, 0, max_depth, filter_lower, filtered);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result);
   if (truncated) {
-    r["truncated"] = godot_autopilot::util::JsonValue(true);
-    r["max_depth"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(max_depth));
+    r["truncated"] = game_develop_autopilot::util::JsonValue(true);
+    r["max_depth"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(max_depth));
   }
   if (filtered) {
-    r["filtered"] = godot_autopilot::util::JsonValue(true);
+    r["filtered"] = game_develop_autopilot::util::JsonValue(true);
   }
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_file_system_tree completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_file_system_scan(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_file_system_scan(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "scan_editor_file_system called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
   if (efs->is_scanning()) {
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "scan_editor_file_system skipped: already scanning");
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-    r["skipped"] = godot_autopilot::util::JsonValue(true);
-    r["reason"] = godot_autopilot::util::JsonValue("already scanning");
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+    r["skipped"] = game_develop_autopilot::util::JsonValue(true);
+    r["reason"] = game_develop_autopilot::util::JsonValue("already scanning");
     return r;
   }
   efs->scan();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "scan_editor_file_system completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_set_main_scene(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_main_scene(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_editor_main_scene called");
   auto *pp = args.Find("path");
   if (!pp || !pp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = pp->GetString();
   auto *ps = godot::ProjectSettings::get_singleton();
   if (!ps) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ProjectSettings not available");
-    return e;
+    return util::error_json("ProjectSettings not available");
   }
   {
     const util::ProjectPath checked =
@@ -1220,36 +1162,34 @@ godot_autopilot::util::JsonValue handle_set_main_scene(const godot_autopilot::ut
                   godot::Variant(godot::String(path.c_str())));
   const godot::Error save_err = ps->save();
   if (save_err != godot::OK) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "project settings save failed (error code " +
         std::to_string(static_cast<int64_t>(save_err)) + ")");
     e["error_code"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(save_err));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(save_err));
     return e;
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_editor_main_scene completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_play_current_scene(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_play_current_scene(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "play_editor_current_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   if (editor->is_playing_scene()) {
-    godot_autopilot::util::JsonValue a(godot_autopilot::util::JsonValue::object_tag);
-    a["result"] = godot_autopilot::util::JsonValue("already_playing");
-    a["is_playing"] = godot_autopilot::util::JsonValue(true);
-    a["autosaved"] = godot_autopilot::util::JsonValue(false);
-    a["disk_changed"] = godot_autopilot::util::JsonValue(false);
+    game_develop_autopilot::util::JsonValue a(game_develop_autopilot::util::JsonValue::object_tag);
+    a["result"] = game_develop_autopilot::util::JsonValue("already_playing");
+    a["is_playing"] = game_develop_autopilot::util::JsonValue(true);
+    a["autosaved"] = game_develop_autopilot::util::JsonValue(false);
+    a["disk_changed"] = game_develop_autopilot::util::JsonValue(false);
     return a;
   }
   bool autosave_setting = true;
@@ -1263,26 +1203,26 @@ godot_autopilot::util::JsonValue handle_play_current_scene(const godot_autopilot
   const bool had_unsaved = editor->get_unsaved_scenes().size() > 0;
   editor->play_current_scene();
   if (!editor->is_playing_scene()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "failed to start scene playback: no game process started — ensure the "
         "current scene is saved and runnable");
     return startup_gated_error(editor_in_startup_window(), e);
   }
   const bool autosaved = autosave_setting && had_unsaved;
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
-  r["is_playing"] = godot_autopilot::util::JsonValue(true);
-  r["autosaved"] = godot_autopilot::util::JsonValue(autosaved);
-  r["disk_changed"] = godot_autopilot::util::JsonValue(autosaved);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
+  r["is_playing"] = game_develop_autopilot::util::JsonValue(true);
+  r["autosaved"] = game_develop_autopilot::util::JsonValue(autosaved);
+  r["disk_changed"] = game_develop_autopilot::util::JsonValue(autosaved);
   r["autosave_setting"] =
-      godot_autopilot::util::JsonValue(std::string("run/auto_save/save_before_running"));
+      game_develop_autopilot::util::JsonValue(std::string("run/auto_save/save_before_running"));
   if (autosaved) {
-    r["hint"] = godot_autopilot::util::JsonValue(
+    r["hint"] = game_develop_autopilot::util::JsonValue(
         "Godot saved dirty scenes before running; remove temporary nodes and "
         "call save_editor_scene to restore the disk state");
   }
-  if (auto *plugin = godot_autopilot::debugger_ops::DebugCapturePlugin::get_instance()) {
+  if (auto *plugin = game_develop_autopilot::debugger_ops::DebugCapturePlugin::get_instance()) {
     auto *main_loop = godot::Engine::get_singleton()
                           ? godot::Engine::get_singleton()->get_main_loop()
                           : nullptr;
@@ -1303,80 +1243,68 @@ godot_autopilot::util::JsonValue handle_play_current_scene(const godot_autopilot
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_stop_playing(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_stop_playing(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "stop_editor_playing called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   editor->stop_playing_scene();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "stop_editor_playing completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_resource_filesystem(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_get_resource_filesystem(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_file_system_status called");
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   auto *efs = editor->get_resource_filesystem();
   if (!efs) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorFileSystem not available");
-    return e;
+    return util::error_json("EditorFileSystem not available");
   }
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["scanning"] = godot_autopilot::util::JsonValue(efs->is_scanning());
-  j["progress"] = godot_autopilot::util::JsonValue(efs->get_scanning_progress());
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["scanning"] = game_develop_autopilot::util::JsonValue(efs->is_scanning());
+  j["progress"] = game_develop_autopilot::util::JsonValue(efs->get_scanning_progress());
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(j);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_file_system_status completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_set_plugin_enabled(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_plugin_enabled(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_editor_plugin_enabled called");
   auto *pp = args.Find("plugin");
   auto *ep = args.Find("enabled");
   if (!pp || !pp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: plugin");
-    return e;
+    return util::error_json("missing required parameter: plugin");
   }
   if (!ep || !ep->IsBool()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: enabled (bool)");
-    return e;
+    return util::error_json("missing required parameter: enabled (bool)");
   }
   std::string plugin = pp->GetString();
   bool enabled = ep->GetBool();
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   editor->set_plugin_enabled(godot::String(plugin.c_str()), enabled);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "set_editor_plugin_enabled completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_new_scene(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_new_scene(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "create_editor_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
@@ -1465,11 +1393,11 @@ godot_autopilot::util::JsonValue handle_new_scene(const godot_autopilot::util::J
     godot::Error err = editor->close_scene();
     if (err != godot::Error::OK) {
       release_unclaimed_node(node, editor);
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(editor_error_text("failed to close scene", err));
-      e["error_code"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(err));
-      e["error_name"] = godot_autopilot::util::JsonValue(editor_error_name(err));
-      e["hint"] = godot_autopilot::util::JsonValue(editor_error_hint(err));
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+      e["error"] = game_develop_autopilot::util::JsonValue(editor_error_text("failed to close scene", err));
+      e["error_code"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(err));
+      e["error_name"] = game_develop_autopilot::util::JsonValue(editor_error_name(err));
+      e["hint"] = game_develop_autopilot::util::JsonValue(editor_error_hint(err));
       return e;
     }
     closed_previous = true;
@@ -1477,8 +1405,8 @@ godot_autopilot::util::JsonValue handle_new_scene(const godot_autopilot::util::J
     auto *post_close_root = editor->get_edited_scene_root();
     if (post_close_root) {
       release_unclaimed_node(node, editor);
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+      e["error"] = game_develop_autopilot::util::JsonValue(
           "close_scene only closed the current tab — another open scene tab "
           "still occupies the editor; repeat close_editor_scene until no "
           "scene is open, then retry create_editor_scene with "
@@ -1508,14 +1436,14 @@ godot_autopilot::util::JsonValue handle_new_scene(const godot_autopilot::util::J
     std::lock_guard<std::mutex> lock(g_scene_watch_mutex);
     g_scene_watches[watch_id] = watch;
   }
-  godot_autopilot::util::JsonValue wait_obj(godot_autopilot::util::JsonValue::object_tag);
-  wait_obj["kind"] = godot_autopilot::util::JsonValue("editor_scene_switch");
-  wait_obj["id"] = godot_autopilot::util::JsonValue(watch_id);
-  wait_obj["timeout_ms"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(timeout_ms));
+  game_develop_autopilot::util::JsonValue wait_obj(game_develop_autopilot::util::JsonValue::object_tag);
+  wait_obj["kind"] = game_develop_autopilot::util::JsonValue("editor_scene_switch");
+  wait_obj["id"] = game_develop_autopilot::util::JsonValue(watch_id);
+  wait_obj["timeout_ms"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(timeout_ms));
   const std::string task_id = job_wait::start(
       "editor_scene_switch", 0, static_cast<int64_t>(timeout_ms),
       wait_obj.Dump());
-  godot_autopilot::util::JsonValue marker =
+  game_develop_autopilot::util::JsonValue marker =
       job_wait::mark(task_id, 0, static_cast<int64_t>(timeout_ms));
   LogSystem::instance().log_detailed(
       LogLevel::Info, LogCategory::Tools,
@@ -1527,7 +1455,7 @@ godot_autopilot::util::JsonValue handle_new_scene(const godot_autopilot::util::J
 
 namespace {
 
-godot_autopilot::util::JsonValue advance_scene_switch(int64_t watch_id) {
+game_develop_autopilot::util::JsonValue advance_scene_switch(int64_t watch_id) {
   std::shared_ptr<SceneSwitchWatch> watch;
   {
     std::lock_guard<std::mutex> lock(g_scene_watch_mutex);
@@ -1536,15 +1464,11 @@ godot_autopilot::util::JsonValue advance_scene_switch(int64_t watch_id) {
       watch = it->second;
   }
   if (!watch) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("the scene switch wait state is gone");
-    return e;
+    return util::error_json("the scene switch wait state is gone");
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   const int64_t now_ms = steady_now_ms();
   if (editor->get_edited_scene_root() == watch->node) {
@@ -1552,8 +1476,8 @@ godot_autopilot::util::JsonValue advance_scene_switch(int64_t watch_id) {
       std::lock_guard<std::mutex> lock(g_scene_watch_mutex);
       g_scene_watches.erase(watch_id);
     }
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-    r["done"] = godot_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+    r["done"] = game_develop_autopilot::util::JsonValue(true);
     r["result"] = new_scene_success_result(editor, watch->name, watch->type,
                                            watch->closed_previous);
     return r;
@@ -1563,22 +1487,22 @@ godot_autopilot::util::JsonValue advance_scene_switch(int64_t watch_id) {
       std::lock_guard<std::mutex> lock(g_scene_watch_mutex);
       g_scene_watches.erase(watch_id);
     }
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-    r["done"] = godot_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+    r["done"] = game_develop_autopilot::util::JsonValue(true);
     r["result"] = new_scene_timeout_result(editor, watch->node,
                                            now_ms - watch->started_ms,
                                            watch->deadline_ms -
                                                watch->started_ms);
     return r;
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["done"] = godot_autopilot::util::JsonValue(false);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["done"] = game_develop_autopilot::util::JsonValue(false);
   return r;
 }
 
 } // namespace
 
-godot_autopilot::util::JsonValue wait_scene_switch(int64_t watch_id, int64_t timeout_ms) {
+game_develop_autopilot::util::JsonValue wait_scene_switch(int64_t watch_id, int64_t timeout_ms) {
   if (!runtime_ops::has_editor_queue()) {
     return util::error_json(
         "the editor main thread queue is unavailable — the scene switch "
@@ -1610,7 +1534,7 @@ godot_autopilot::util::JsonValue wait_scene_switch(int64_t watch_id, int64_t tim
     const int64_t remaining_ms = deadline_ms - steady_now_ms();
     if (remaining_ms <= 0)
       break;
-    const godot_autopilot::util::JsonValue slice = dispatch::submit_with_budget(
+    const game_develop_autopilot::util::JsonValue slice = dispatch::submit_with_budget(
         queue, dispatch::make_submit_request("create_editor_scene", remaining_ms),
         [watch_id]() { return advance_scene_switch(watch_id); }).result;
     if (slice.Find("error") != nullptr)
@@ -1624,7 +1548,7 @@ godot_autopilot::util::JsonValue wait_scene_switch(int64_t watch_id, int64_t tim
           "the scene switch finished without a readable result");
     }
   }
-  const godot_autopilot::util::JsonValue final_slice = dispatch::submit_with_budget(
+  const game_develop_autopilot::util::JsonValue final_slice = dispatch::submit_with_budget(
       queue, dispatch::make_submit_request("create_editor_scene finalize", 2000),
       [watch_id]() { return advance_scene_switch(watch_id); }).result;
   if (final_slice.Find("error") == nullptr) {
@@ -1639,14 +1563,12 @@ godot_autopilot::util::JsonValue wait_scene_switch(int64_t watch_id, int64_t tim
       "the editor main thread did not report the scene switch result in time");
 }
 
-godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_open_scene(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "open_editor_scene called");
   auto *pp = args.Find("path");
   if (!pp || !pp->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = pp->GetString();
   {
@@ -1668,14 +1590,12 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return e;
+    return util::error_json("EditorInterface not available");
   }
   godot::PackedStringArray unsaved = editor_unsaved_scenes(editor);
   if (!unsaved.is_empty()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "current scene has unsaved changes: " + unsaved_list_str(unsaved) +
         " — save first (save_editor_scene), or discard the changes by calling "
         "reload_editor_scene with the listed path, then retry open_editor_scene");
@@ -1693,16 +1613,16 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
             reloaded_root != nullptr &&
             same_scene_path(reloaded_root->get_scene_file_path(),
                             requested_path);
-        godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-        r["result"] = godot_autopilot::util::JsonValue("ok");
-        r["path"] = godot_autopilot::util::JsonValue(path);
-        r["already_open"] = godot_autopilot::util::JsonValue(true);
-        r["reloaded"] = godot_autopilot::util::JsonValue(true);
-        r["reload_observed"] = godot_autopilot::util::JsonValue(observed);
+        game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+        r["result"] = game_develop_autopilot::util::JsonValue("ok");
+        r["path"] = game_develop_autopilot::util::JsonValue(path);
+        r["already_open"] = game_develop_autopilot::util::JsonValue(true);
+        r["reloaded"] = game_develop_autopilot::util::JsonValue(true);
+        r["reload_observed"] = game_develop_autopilot::util::JsonValue(observed);
         if (observed) {
-          r["scene_root"] = godot_autopilot::util::JsonValue(
+          r["scene_root"] = game_develop_autopilot::util::JsonValue(
               util::to_std(godot::String(reloaded_root->get_name())));
-          r["scene_root_type"] = godot_autopilot::util::JsonValue(
+          r["scene_root_type"] = game_develop_autopilot::util::JsonValue(
               util::to_std(godot::String(reloaded_root->get_class())));
         }
         LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -1710,15 +1630,15 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
                                       path);
         return r;
       }
-      godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-      r["result"] = godot_autopilot::util::JsonValue("ok");
-      r["path"] = godot_autopilot::util::JsonValue(path);
-      r["already_open"] = godot_autopilot::util::JsonValue(true);
-      r["hint"] = godot_autopilot::util::JsonValue(
+      game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+      r["result"] = game_develop_autopilot::util::JsonValue("ok");
+      r["path"] = game_develop_autopilot::util::JsonValue(path);
+      r["already_open"] = game_develop_autopilot::util::JsonValue(true);
+      r["hint"] = game_develop_autopilot::util::JsonValue(
           "the requested scene is already the edited scene, so it was not "
           "reopened and edits made by scripts since it was opened are not "
           "refreshed");
-      r["suggested_action"] = godot_autopilot::util::JsonValue(
+      r["suggested_action"] = game_develop_autopilot::util::JsonValue(
           "call open_editor_scene with reload_if_open=true to reload this "
           "scene from disk (discards unsaved changes), or close_editor_scene "
           "then open_editor_scene");
@@ -1730,8 +1650,8 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
   editor->open_scene_from_path(requested_path);
   auto *new_root = editor->get_edited_scene_root();
   if (new_root == old_root) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "failed to open scene at " + path +
         " — edited scene did not change (check editor output log)");
     return e;
@@ -1743,16 +1663,16 @@ godot_autopilot::util::JsonValue handle_open_scene(const godot_autopilot::util::
   }
 
   scene_dirty_tracker::clear_scene_modified();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
-  r["path"] = godot_autopilot::util::JsonValue(path);
-  r["already_open"] = godot_autopilot::util::JsonValue(false);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
+  r["path"] = game_develop_autopilot::util::JsonValue(path);
+  r["already_open"] = game_develop_autopilot::util::JsonValue(false);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "open_editor_scene completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_close_scene(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_close_scene(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "close_editor_scene called");
   auto *editor = godot::EditorInterface::get_singleton();
@@ -1767,21 +1687,21 @@ godot_autopilot::util::JsonValue handle_close_scene(const godot_autopilot::util:
   }
   godot::Error err = editor->close_scene();
   if (err != godot::Error::OK) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(editor_error_text("failed to close scene", err));
-    e["error_code"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(err));
-    e["error_name"] = godot_autopilot::util::JsonValue(editor_error_name(err));
-    e["hint"] = godot_autopilot::util::JsonValue(editor_error_hint(err));
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(editor_error_text("failed to close scene", err));
+    e["error_code"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(err));
+    e["error_name"] = game_develop_autopilot::util::JsonValue(editor_error_name(err));
+    e["hint"] = game_develop_autopilot::util::JsonValue(editor_error_hint(err));
     return e;
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("closed");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("closed");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "close_editor_scene completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_save_scene_as(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_save_scene_as(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "save_editor_scene_as called");
   auto *pp = args.Find("path");
@@ -1798,10 +1718,10 @@ godot_autopilot::util::JsonValue handle_save_scene_as(const godot_autopilot::uti
   path = checked.value;
   if (!scene_safety::is_scene_file(path))
     return util::error_json("parameter 'path' must end with .tscn or .scn");
-  const godot_autopilot::util::JsonValue *overwrite_p = args.Find("overwrite");
+  const game_develop_autopilot::util::JsonValue *overwrite_p = args.Find("overwrite");
   const bool overwrite = overwrite_p != nullptr && overwrite_p->IsBool() &&
                          overwrite_p->GetBool();
-  const godot_autopilot::util::JsonValue *confirm_p = args.Find("confirm");
+  const game_develop_autopilot::util::JsonValue *confirm_p = args.Find("confirm");
   const bool confirm = confirm_p != nullptr && confirm_p->IsBool() &&
                        confirm_p->GetBool();
   const bool existed = godot::FileAccess::file_exists(
@@ -1810,20 +1730,20 @@ godot_autopilot::util::JsonValue handle_save_scene_as(const godot_autopilot::uti
       editor_safety::check_save_as_target(true, true, existed, overwrite,
                                           confirm);
   if (target_failure != editor_safety::SaveAsTargetFailure::kNone) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
     if (target_failure == editor_safety::SaveAsTargetFailure::kTargetExists) {
       e = util::error_json("target scene already exists: " + path +
                            " — pass overwrite=true to replace it");
-      e["code"] = godot_autopilot::util::JsonValue("file_exists");
+      e["code"] = game_develop_autopilot::util::JsonValue("file_exists");
     } else {
       e = util::error_json(
           "overwriting an existing scene requires overwrite=true and "
           "confirm=true: " +
           path);
-      e["code"] = godot_autopilot::util::JsonValue("confirmation_required");
-      e["confirm_required"] = godot_autopilot::util::JsonValue(true);
+      e["code"] = game_develop_autopilot::util::JsonValue("confirmation_required");
+      e["confirm_required"] = game_develop_autopilot::util::JsonValue(true);
     }
-    e["path"] = godot_autopilot::util::JsonValue(path);
+    e["path"] = game_develop_autopilot::util::JsonValue(path);
     return e;
   }
   auto *editor = godot::EditorInterface::get_singleton();
@@ -1871,14 +1791,14 @@ godot_autopilot::util::JsonValue handle_save_scene_as(const godot_autopilot::uti
                     same_scene_path(reopened_root->get_scene_file_path(), path_gs);
     }
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("saved");
-  r["path"] = godot_autopilot::util::JsonValue(path);
-  r["tab_path_registered"] = godot_autopilot::util::JsonValue(tab_path_registered);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("saved");
+  r["path"] = game_develop_autopilot::util::JsonValue(path);
+  r["tab_path_registered"] = game_develop_autopilot::util::JsonValue(tab_path_registered);
   if (!tab_path_registered) {
-    r["tab_rebuilt"] = godot_autopilot::util::JsonValue(tab_rebuilt);
+    r["tab_rebuilt"] = game_develop_autopilot::util::JsonValue(tab_rebuilt);
     if (!tab_rebuilt) {
-      r["warning"] = godot_autopilot::util::JsonValue(
+      r["warning"] = game_develop_autopilot::util::JsonValue(
           "saved, but the editor tab path could not be synchronized; "
           "get_open_scenes/reload_editor_scene may not see " + path);
     }
@@ -1894,7 +1814,7 @@ godot_autopilot::util::JsonValue handle_save_scene_as(const godot_autopilot::uti
 }
 
 
-bool save_receipt_flag(const godot_autopilot::util::JsonValue &args, const char *name) {
+bool save_receipt_flag(const game_develop_autopilot::util::JsonValue &args, const char *name) {
   auto *p = args.Find(name);
   return p && p->IsBool() && p->GetBool();
 }
@@ -1908,43 +1828,43 @@ std::string hash_hex(uint64_t value) {
 
 namespace {
 
-std::string editor_action_text(const godot_autopilot::util::JsonValue &args) {
+std::string editor_action_text(const game_develop_autopilot::util::JsonValue &args) {
   auto *action = args.Find("action");
   return (action && action->IsString()) ? action->GetString() : std::string();
 }
 
-godot_autopilot::util::JsonValue editor_action_missing(const std::string &choices) {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue editor_action_missing(const std::string &choices) {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
   error["error"] =
-      godot_autopilot::util::JsonValue("missing required parameter: action (" + choices + ")");
+      game_develop_autopilot::util::JsonValue("missing required parameter: action (" + choices + ")");
   return error;
 }
 
-godot_autopilot::util::JsonValue editor_action_invalid(const std::string &choices) {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue("invalid action: expected " + choices);
+game_develop_autopilot::util::JsonValue editor_action_invalid(const std::string &choices) {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+  error["error"] = game_develop_autopilot::util::JsonValue("invalid action: expected " + choices);
   return error;
 }
 
-godot_autopilot::util::JsonValue editor_open_scenes_result(godot::EditorInterface *editor) {
+game_develop_autopilot::util::JsonValue editor_open_scenes_result(godot::EditorInterface *editor) {
   godot::PackedStringArray scenes = editor->get_open_scenes();
-  godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < scenes.size(); i++) {
-    array.PushBack(godot_autopilot::util::JsonValue(util::to_std(scenes[i])));
+    array.PushBack(game_develop_autopilot::util::JsonValue(util::to_std(scenes[i])));
   }
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["result"] = std::move(array);
   return result;
 }
 
-godot_autopilot::util::JsonValue editor_info_result(godot::EditorInterface *editor) {
-  godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue editor_info_result(godot::EditorInterface *editor) {
+  game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
   auto *engine = godot::Engine::get_singleton();
   if (engine) {
     godot::Dictionary version = engine->get_version_info();
     if (version.has("string")) {
       godot::String text = version["string"];
-      info["engine_version"] = godot_autopilot::util::JsonValue(util::to_std(text));
+      info["engine_version"] = game_develop_autopilot::util::JsonValue(util::to_std(text));
     }
   }
   auto *settings = godot::ProjectSettings::get_singleton();
@@ -1953,40 +1873,40 @@ godot_autopilot::util::JsonValue editor_info_result(godot::EditorInterface *edit
         settings->get_setting("application/config/name");
     if (project_name.get_type() == godot::Variant::STRING) {
       info["project_name"] =
-          godot_autopilot::util::JsonValue(util::to_std(godot::String(project_name)));
+          game_develop_autopilot::util::JsonValue(util::to_std(godot::String(project_name)));
     }
     godot::Variant main_scene =
         settings->get_setting("application/run/main_scene");
     if (main_scene.get_type() == godot::Variant::STRING) {
       info["main_scene"] =
-          godot_autopilot::util::JsonValue(util::to_std(godot::String(main_scene)));
+          game_develop_autopilot::util::JsonValue(util::to_std(godot::String(main_scene)));
     }
   }
   auto *root = editor->get_edited_scene_root();
   if (root) {
-    godot_autopilot::util::JsonValue root_info(godot_autopilot::util::JsonValue::object_tag);
-    root_info["name"] = godot_autopilot::util::JsonValue(util::to_std(root->get_name()));
-    root_info["type"] = godot_autopilot::util::JsonValue(util::to_std(root->get_class()));
+    game_develop_autopilot::util::JsonValue root_info(game_develop_autopilot::util::JsonValue::object_tag);
+    root_info["name"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_name()));
+    root_info["type"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_class()));
     const std::string scene_path = util::to_std(root->get_scene_file_path());
     if (!scene_path.empty()) {
-      root_info["scene_file_path"] = godot_autopilot::util::JsonValue(scene_path);
+      root_info["scene_file_path"] = game_develop_autopilot::util::JsonValue(scene_path);
     }
     info["edited_root"] = std::move(root_info);
   } else {
-    info["edited_root"] = godot_autopilot::util::JsonValue(nullptr);
+    info["edited_root"] = game_develop_autopilot::util::JsonValue(nullptr);
   }
   info["open_scene_count"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(editor->get_open_scenes().size()));
-  info["is_playing"] = godot_autopilot::util::JsonValue(editor->is_playing_scene());
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(editor->get_open_scenes().size()));
+  info["is_playing"] = game_develop_autopilot::util::JsonValue(editor->is_playing_scene());
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["result"] = std::move(info);
   return result;
 }
 
-godot_autopilot::util::JsonValue packed_string_array_json(const godot::PackedStringArray &values) {
-  godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+game_develop_autopilot::util::JsonValue packed_string_array_json(const godot::PackedStringArray &values) {
+  game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < values.size(); i++) {
-    array.PushBack(godot_autopilot::util::JsonValue(util::to_std(values[i])));
+    array.PushBack(game_develop_autopilot::util::JsonValue(util::to_std(values[i])));
   }
   return array;
 }
@@ -2002,21 +1922,21 @@ bool path_list_contains(const godot::PackedStringArray &paths,
   return false;
 }
 
-void attach_undo_history(godot_autopilot::util::JsonValue &result,
+void attach_undo_history(game_develop_autopilot::util::JsonValue &result,
                          godot::EditorUndoRedoManager *manager) {
   godot::UndoRedo *history =
       manager ? manager->get_history_undo_redo(
                     godot::EditorUndoRedoManager::GLOBAL_HISTORY)
               : nullptr;
   result["has_undo"] =
-      godot_autopilot::util::JsonValue(history != nullptr && history->has_undo());
+      game_develop_autopilot::util::JsonValue(history != nullptr && history->has_undo());
   result["has_redo"] =
-      godot_autopilot::util::JsonValue(history != nullptr && history->has_redo());
+      game_develop_autopilot::util::JsonValue(history != nullptr && history->has_redo());
   result["current_action_name"] =
-      godot_autopilot::util::JsonValue(history != nullptr
+      game_develop_autopilot::util::JsonValue(history != nullptr
                          ? util::to_std(history->get_current_action_name())
                          : std::string());
-  result["history_count"] = godot_autopilot::util::JsonValue(
+  result["history_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(history != nullptr ? history->get_history_count()
                                               : 0));
 }
@@ -2045,47 +1965,47 @@ std::string script_resource_path(const godot::Ref<godot::Script> &script) {
   return script.is_valid() ? util::to_std(script->get_path()) : std::string();
 }
 
-godot_autopilot::util::JsonValue scene_root_summary(godot::Node *root,
+game_develop_autopilot::util::JsonValue scene_root_summary(godot::Node *root,
                                   const godot::PackedStringArray &unsaved) {
-  godot_autopilot::util::JsonValue summary(godot_autopilot::util::JsonValue::object_tag);
-  summary["name"] = godot_autopilot::util::JsonValue(util::to_std(root->get_name()));
-  summary["type"] = godot_autopilot::util::JsonValue(util::to_std(root->get_class()));
+  game_develop_autopilot::util::JsonValue summary(game_develop_autopilot::util::JsonValue::object_tag);
+  summary["name"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_name()));
+  summary["type"] = game_develop_autopilot::util::JsonValue(util::to_std(root->get_class()));
   const godot::String scene_path = root->get_scene_file_path();
-  summary["scene_file_path"] = godot_autopilot::util::JsonValue(util::to_std(scene_path));
-  summary["unsaved"] = godot_autopilot::util::JsonValue(path_list_contains(unsaved, scene_path));
+  summary["scene_file_path"] = game_develop_autopilot::util::JsonValue(util::to_std(scene_path));
+  summary["unsaved"] = game_develop_autopilot::util::JsonValue(path_list_contains(unsaved, scene_path));
   return summary;
 }
 
-godot_autopilot::util::JsonValue playing_state_json(godot::EditorInterface *editor) {
-  godot_autopilot::util::JsonValue state(godot_autopilot::util::JsonValue::object_tag);
-  state["is_playing"] = godot_autopilot::util::JsonValue(editor->is_playing_scene());
+game_develop_autopilot::util::JsonValue playing_state_json(godot::EditorInterface *editor) {
+  game_develop_autopilot::util::JsonValue state(game_develop_autopilot::util::JsonValue::object_tag);
+  state["is_playing"] = game_develop_autopilot::util::JsonValue(editor->is_playing_scene());
   state["playing_scene"] =
-      godot_autopilot::util::JsonValue(util::to_std(editor->get_playing_scene()));
+      game_develop_autopilot::util::JsonValue(util::to_std(editor->get_playing_scene()));
   return state;
 }
 
-godot_autopilot::util::JsonValue edited_object_summary(godot::Object *object) {
+game_develop_autopilot::util::JsonValue edited_object_summary(godot::Object *object) {
   if (!object)
-    return godot_autopilot::util::JsonValue(nullptr);
-  godot_autopilot::util::JsonValue summary(godot_autopilot::util::JsonValue::object_tag);
-  summary["class"] = godot_autopilot::util::JsonValue(util::to_std(object->get_class()));
+    return game_develop_autopilot::util::JsonValue(nullptr);
+  game_develop_autopilot::util::JsonValue summary(game_develop_autopilot::util::JsonValue::object_tag);
+  summary["class"] = game_develop_autopilot::util::JsonValue(util::to_std(object->get_class()));
   if (auto *node = godot::Object::cast_to<godot::Node>(object)) {
-    summary["name"] = godot_autopilot::util::JsonValue(util::to_std(node->get_name()));
+    summary["name"] = game_develop_autopilot::util::JsonValue(util::to_std(node->get_name()));
     const std::string scene_path = util::to_std(node->get_scene_file_path());
     if (!scene_path.empty())
-      summary["scene_file_path"] = godot_autopilot::util::JsonValue(scene_path);
+      summary["scene_file_path"] = game_develop_autopilot::util::JsonValue(scene_path);
   } else if (auto *resource =
                  godot::Object::cast_to<godot::Resource>(object)) {
     const std::string resource_path = util::to_std(resource->get_path());
     if (!resource_path.empty())
-      summary["resource_path"] = godot_autopilot::util::JsonValue(resource_path);
+      summary["resource_path"] = game_develop_autopilot::util::JsonValue(resource_path);
   }
   return summary;
 }
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_editor_state(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_state(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_state called");
   const std::string action = editor_action_text(args);
@@ -2100,9 +2020,7 @@ godot_autopilot::util::JsonValue handle_editor_state(const godot_autopilot::util
   }
   auto *editor = godot::EditorInterface::get_singleton();
   if (!editor) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue("EditorInterface not available");
-    return error;
+    return util::error_json("EditorInterface not available");
   }
   if (action == "open") {
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -2111,20 +2029,20 @@ godot_autopilot::util::JsonValue handle_editor_state(const godot_autopilot::util
   }
   if (action == "unsaved") {
     godot::PackedStringArray unsaved = editor_unsaved_scenes(editor);
-    godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < unsaved.size(); i++) {
-      array.PushBack(godot_autopilot::util::JsonValue(util::to_std(unsaved[i])));
+      array.PushBack(game_develop_autopilot::util::JsonValue(util::to_std(unsaved[i])));
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(array);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "get_editor_state unsaved completed");
     return result;
   }
   if (action == "playing") {
-    godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-    inner["is_playing"] = godot_autopilot::util::JsonValue(editor->is_playing_scene());
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+    inner["is_playing"] = game_develop_autopilot::util::JsonValue(editor->is_playing_scene());
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(inner);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "get_editor_state playing completed");
@@ -2138,7 +2056,7 @@ godot_autopilot::util::JsonValue handle_editor_state(const godot_autopilot::util
   return editor_action_invalid("selection|root|open|unsaved|playing|info");
 }
 
-godot_autopilot::util::JsonValue handle_editor_files(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_files(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_editor_files called");
   const std::string action = editor_action_text(args);
@@ -2157,7 +2075,7 @@ godot_autopilot::util::JsonValue handle_editor_files(const godot_autopilot::util
   return editor_action_invalid("tree|status|scan");
 }
 
-godot_autopilot::util::JsonValue handle_editor_scene_control(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_scene_control(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_scene_control called");
   const std::string action = editor_action_text(args);
@@ -2185,7 +2103,7 @@ godot_autopilot::util::JsonValue handle_editor_scene_control(const godot_autopil
   return editor_action_invalid("create|open|close|reload|play|stop");
 }
 
-godot_autopilot::util::JsonValue handle_editor_save(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_save(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "save_editor_scene called");
   std::string action = editor_action_text(args);
@@ -2204,7 +2122,7 @@ godot_autopilot::util::JsonValue handle_editor_save(const godot_autopilot::util:
   return editor_action_invalid("save|save_as|save_all");
 }
 
-godot_autopilot::util::JsonValue handle_editor_selection_set(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_selection_set(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_selection_set called");
   const std::string action = editor_action_text(args);
@@ -2220,7 +2138,7 @@ godot_autopilot::util::JsonValue handle_editor_selection_set(const godot_autopil
   return editor_action_invalid("set|select_tree");
 }
 
-godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_undo(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_undo called");
   const std::string action = editor_action_text(args);
@@ -2237,15 +2155,12 @@ godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util:
   if (action == "add_do" || action == "add_undo") {
     if (auto *side = args.Find("side")) {
       if (!side->IsString()) {
-        godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-        error["error"] =
-            godot_autopilot::util::JsonValue("invalid parameter: side must be 'do' or 'undo'");
-        return error;
+        return util::error_json("invalid parameter: side must be 'do' or 'undo'");
       }
       const std::string expected = action == "add_do" ? "do" : "undo";
       if (side->GetString() != expected) {
-        godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-        error["error"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+        error["error"] = game_develop_autopilot::util::JsonValue(
             "side '" + side->GetString() + "' does not match action '" +
             action + "'");
         return error;
@@ -2265,8 +2180,8 @@ godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util:
     return util::error_json("EditorUndoRedoManager not available");
   }
   if (action == "history") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
     attach_undo_history(result, manager);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_undo history completed");
@@ -2281,11 +2196,11 @@ godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util:
   if (action == "undo" || action == "redo") {
     const bool is_undo = action == "undo";
     const bool performed = is_undo ? history->undo() : history->redo();
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue(
         performed ? (is_undo ? "undone" : "redone")
                   : (is_undo ? "nothing_to_undo" : "nothing_to_redo"));
-    result["performed"] = godot_autopilot::util::JsonValue(performed);
+    result["performed"] = game_develop_autopilot::util::JsonValue(performed);
     attach_undo_history(result, manager);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               is_undo ? "editor_undo undo completed"
@@ -2303,9 +2218,9 @@ godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util:
     }
     manager->clear_history(godot::EditorUndoRedoManager::GLOBAL_HISTORY,
                            increase_version);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("cleared");
-    result["increase_version"] = godot_autopilot::util::JsonValue(increase_version);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("cleared");
+    result["increase_version"] = game_develop_autopilot::util::JsonValue(increase_version);
     attach_undo_history(result, manager);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_undo clear completed");
@@ -2315,7 +2230,7 @@ godot_autopilot::util::JsonValue handle_editor_undo(const godot_autopilot::util:
       "create|add_do|add_undo|commit|undo|redo|history|clear");
 }
 
-godot_autopilot::util::JsonValue handle_editor_config(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_config(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_config called");
   const std::string action = editor_action_text(args);
@@ -2331,7 +2246,7 @@ godot_autopilot::util::JsonValue handle_editor_config(const godot_autopilot::uti
   return editor_action_invalid("main_scene|plugin_enable");
 }
 
-godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_script_editor(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "script_editor called");
   const std::string action = editor_action_text(args);
@@ -2387,18 +2302,18 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
     }
     editor->edit_script(script, static_cast<int32_t>(line),
                         static_cast<int32_t>(column), grab_focus);
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(path);
-    info["line"] = godot_autopilot::util::JsonValue(line);
-    info["column"] = godot_autopilot::util::JsonValue(column);
-    info["grab_focus"] = godot_autopilot::util::JsonValue(grab_focus);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(path);
+    info["line"] = game_develop_autopilot::util::JsonValue(line);
+    info["column"] = game_develop_autopilot::util::JsonValue(column);
+    info["grab_focus"] = game_develop_autopilot::util::JsonValue(grab_focus);
     if (auto *text_edit = current_script_text_edit(script_editor)) {
-      info["caret_line"] = godot_autopilot::util::JsonValue(
+      info["caret_line"] = game_develop_autopilot::util::JsonValue(
           static_cast<int64_t>(text_edit->get_caret_line()) + 1);
-      info["caret_column"] = godot_autopilot::util::JsonValue(
+      info["caret_column"] = game_develop_autopilot::util::JsonValue(
           static_cast<int64_t>(text_edit->get_caret_column()) + 1);
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "script_editor open completed: " + path);
@@ -2432,18 +2347,18 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
       }
       script_editor->goto_line(static_cast<int32_t>(line - 1));
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(
         path.empty()
             ? script_resource_path(script_editor->get_current_script())
             : path);
-    info["line"] = godot_autopilot::util::JsonValue(line);
-    info["via"] = godot_autopilot::util::JsonValue(path.empty() ? "goto_line" : "edit_script");
+    info["line"] = game_develop_autopilot::util::JsonValue(line);
+    info["via"] = game_develop_autopilot::util::JsonValue(path.empty() ? "goto_line" : "edit_script");
     if (auto *text_edit = current_script_text_edit(script_editor)) {
-      info["caret_line"] = godot_autopilot::util::JsonValue(
+      info["caret_line"] = game_develop_autopilot::util::JsonValue(
           static_cast<int64_t>(text_edit->get_caret_line()) + 1);
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "script_editor goto completed");
@@ -2455,51 +2370,51 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
     godot::PackedStringArray unsaved = script_editor->get_unsaved_files();
     const std::string current_path =
         script_resource_path(script_editor->get_current_script());
-    godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < scripts.size(); i++) {
       auto *script = godot::Object::cast_to<godot::Script>(scripts[i]);
       if (!script)
         continue;
-      godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
       const std::string path = util::to_std(script->get_path());
-      item["path"] = godot_autopilot::util::JsonValue(path);
-      item["unsaved"] = godot_autopilot::util::JsonValue(
+      item["path"] = game_develop_autopilot::util::JsonValue(path);
+      item["unsaved"] = game_develop_autopilot::util::JsonValue(
           path_list_contains(unsaved, script->get_path()));
-      item["current"] = godot_autopilot::util::JsonValue(!path.empty() &&
+      item["current"] = game_develop_autopilot::util::JsonValue(!path.empty() &&
                                       path == current_path);
       array.PushBack(std::move(item));
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(array);
-    result["count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(scripts.size()));
+    result["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(scripts.size()));
     return result;
   }
   if (action == "current") {
     godot::Ref<godot::Script> current = script_editor->get_current_script();
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     if (current.is_null()) {
-      result["result"] = godot_autopilot::util::JsonValue(nullptr);
+      result["result"] = game_develop_autopilot::util::JsonValue(nullptr);
       return result;
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(util::to_std(current->get_path()));
-    info["unsaved"] = godot_autopilot::util::JsonValue(path_list_contains(
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(util::to_std(current->get_path()));
+    info["unsaved"] = game_develop_autopilot::util::JsonValue(path_list_contains(
         script_editor->get_unsaved_files(), current->get_path()));
-    info["is_tool"] = godot_autopilot::util::JsonValue(current->is_tool());
+    info["is_tool"] = game_develop_autopilot::util::JsonValue(current->is_tool());
     if (auto *text_edit = current_script_text_edit(script_editor)) {
-      info["caret_line"] = godot_autopilot::util::JsonValue(
+      info["caret_line"] = game_develop_autopilot::util::JsonValue(
           static_cast<int64_t>(text_edit->get_caret_line()) + 1);
-      info["caret_column"] = godot_autopilot::util::JsonValue(
+      info["caret_column"] = game_develop_autopilot::util::JsonValue(
           static_cast<int64_t>(text_edit->get_caret_column()) + 1);
     }
     result["result"] = std::move(info);
     return result;
   }
   if (action == "unsaved") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     godot::PackedStringArray unsaved = script_editor->get_unsaved_files();
     result["result"] = packed_string_array_json(unsaved);
-    result["count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(unsaved.size()));
+    result["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(unsaved.size()));
     return result;
   }
   if (action == "save_all") {
@@ -2508,12 +2423,12 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
     script_editor->save_all_scripts();
     godot::PackedStringArray unsaved_after =
         script_editor->get_unsaved_files();
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
     info["saved_count"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(unsaved_before.size()));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(unsaved_before.size()));
     info["saved_paths"] = packed_string_array_json(unsaved_before);
     info["unsaved_after"] = packed_string_array_json(unsaved_after);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "script_editor save_all completed");
@@ -2521,8 +2436,8 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
   }
   if (action == "reload_open") {
     script_editor->reload_open_files();
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "script_editor reload_open completed");
     return result;
@@ -2535,18 +2450,18 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
     const std::string path = pp->GetString();
     godot::Error err = script_editor->close_file(godot::String(path.c_str()));
     if (err != godot::Error::OK) {
-      godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-      error["error"] = godot_autopilot::util::JsonValue(
+      game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+      error["error"] = game_develop_autopilot::util::JsonValue(
           editor_error_text("failed to close script", err) + ": " + path);
-      error["error_code"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(err));
-      error["error_name"] = godot_autopilot::util::JsonValue(editor_error_name(err));
-      error["hint"] = godot_autopilot::util::JsonValue(editor_error_hint(err));
+      error["error_code"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(err));
+      error["error_name"] = game_develop_autopilot::util::JsonValue(editor_error_name(err));
+      error["hint"] = game_develop_autopilot::util::JsonValue(editor_error_hint(err));
       return error;
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(path);
-    info["closed"] = godot_autopilot::util::JsonValue(true);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(path);
+    info["closed"] = game_develop_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "script_editor close completed: " + path);
@@ -2555,7 +2470,7 @@ godot_autopilot::util::JsonValue handle_script_editor(const godot_autopilot::uti
   return editor_action_invalid(choices);
 }
 
-godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_session(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_session called");
   const std::string action = editor_action_text(args);
@@ -2570,26 +2485,26 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
   if (action == "get") {
     godot::TypedArray<godot::Node> roots = editor->get_open_scene_roots();
     godot::PackedStringArray unsaved = editor->get_unsaved_scenes();
-    godot_autopilot::util::JsonValue root_array(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue root_array(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < roots.size(); i++) {
       auto *root = godot::Object::cast_to<godot::Node>(roots[i]);
       if (!root)
         continue;
       root_array.PushBack(scene_root_summary(root, unsaved));
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
     info["open_scene_roots"] = std::move(root_array);
     info["open_scene_count"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(roots.size()));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(roots.size()));
     info["unsaved_scenes"] = packed_string_array_json(unsaved);
     auto *edited_root = editor->get_edited_scene_root();
     if (edited_root) {
       info["edited_root"] = scene_root_summary(edited_root, unsaved);
     } else {
-      info["edited_root"] = godot_autopilot::util::JsonValue(nullptr);
+      info["edited_root"] = game_develop_autopilot::util::JsonValue(nullptr);
     }
     info["playing"] = playing_state_json(editor);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_session get completed");
@@ -2597,8 +2512,8 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
   }
   if (action == "mark_unsaved") {
     editor->mark_scene_as_unsaved();
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
     result["unsaved_scenes"] =
         packed_string_array_json(editor->get_unsaved_scenes());
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -2607,8 +2522,8 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
   }
   if (action == "play_main") {
     if (editor->is_playing_scene()) {
-      godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-      result["result"] = godot_autopilot::util::JsonValue("already_playing");
+      game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+      result["result"] = game_develop_autopilot::util::JsonValue("already_playing");
       result["playing"] = playing_state_json(editor);
       return result;
     }
@@ -2618,8 +2533,8 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
           "failed to start main scene playback — set "
           "application/run/main_scene and make sure the scene is runnable");
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
     result["playing"] = playing_state_json(editor);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_session play_main completed");
@@ -2632,8 +2547,8 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
     }
     const std::string path = pp->GetString();
     if (editor->is_playing_scene()) {
-      godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-      result["result"] = godot_autopilot::util::JsonValue("already_playing");
+      game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+      result["result"] = game_develop_autopilot::util::JsonValue("already_playing");
       result["playing"] = playing_state_json(editor);
       return result;
     }
@@ -2643,9 +2558,9 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
           "failed to start custom scene playback: " + path +
           " — verify the scene exists and is runnable");
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
-    result["path"] = godot_autopilot::util::JsonValue(path);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
+    result["path"] = game_develop_autopilot::util::JsonValue(path);
     result["playing"] = playing_state_json(editor);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_session play_custom completed");
@@ -2654,7 +2569,7 @@ godot_autopilot::util::JsonValue handle_editor_session(const godot_autopilot::ut
   return editor_action_invalid(choices);
 }
 
-godot_autopilot::util::JsonValue handle_editor_inspect(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_inspect(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_inspect called");
   const std::string action = editor_action_text(args);
@@ -2726,12 +2641,12 @@ godot_autopilot::util::JsonValue handle_editor_inspect(const godot_autopilot::ut
     }
     editor->inspect_object(object, godot::String(for_property.c_str()),
                            inspector_only);
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["kind"] = godot_autopilot::util::JsonValue(kind);
-    info["target"] = godot_autopilot::util::JsonValue(target);
-    info["for_property"] = godot_autopilot::util::JsonValue(for_property);
-    info["inspector_only"] = godot_autopilot::util::JsonValue(inspector_only);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["kind"] = game_develop_autopilot::util::JsonValue(kind);
+    info["target"] = game_develop_autopilot::util::JsonValue(target);
+    info["for_property"] = game_develop_autopilot::util::JsonValue(for_property);
+    info["inspector_only"] = game_develop_autopilot::util::JsonValue(inspector_only);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     return result;
   }
@@ -2751,11 +2666,11 @@ godot_autopilot::util::JsonValue handle_editor_inspect(const godot_autopilot::ut
       return util::error_json("failed to load resource: " + path);
     }
     editor->edit_resource(resource);
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["resource_path"] = godot_autopilot::util::JsonValue(path);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["resource_path"] = game_develop_autopilot::util::JsonValue(path);
     info["resource_type"] =
-        godot_autopilot::util::JsonValue(util::to_std(resource->get_class()));
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue(util::to_std(resource->get_class()));
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_inspect edit_resource completed: " + path);
@@ -2774,11 +2689,11 @@ godot_autopilot::util::JsonValue handle_editor_inspect(const godot_autopilot::ut
       return util::error_json("node not found: " + path + " — " + hint);
     }
     editor->edit_node(node);
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["node_path"] = godot_autopilot::util::JsonValue(path);
-    info["name"] = godot_autopilot::util::JsonValue(util::to_std(node->get_name()));
-    info["type"] = godot_autopilot::util::JsonValue(util::to_std(node->get_class()));
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["node_path"] = game_develop_autopilot::util::JsonValue(path);
+    info["name"] = game_develop_autopilot::util::JsonValue(util::to_std(node->get_name()));
+    info["type"] = game_develop_autopilot::util::JsonValue(util::to_std(node->get_class()));
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_inspect edit_node completed: " + path);
@@ -2789,31 +2704,31 @@ godot_autopilot::util::JsonValue handle_editor_inspect(const godot_autopilot::ut
     return util::error_json("EditorInspector not available");
   }
   if (action == "selected_path") {
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
     info["selected_path"] =
-        godot_autopilot::util::JsonValue(util::to_std(inspector->get_selected_path()));
+        game_develop_autopilot::util::JsonValue(util::to_std(inspector->get_selected_path()));
     info["edited_object"] =
         edited_object_summary(inspector->get_edited_object());
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     return result;
   }
   if (action == "expand_all") {
     inspector->expand_all_folding();
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
     return result;
   }
   if (action == "collapse_all") {
     inspector->collapse_all_folding();
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue("ok");
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue("ok");
     return result;
   }
   return editor_action_invalid(choices);
 }
 
-godot_autopilot::util::JsonValue handle_editor_files_panel(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_files_panel(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_files called");
   const std::string action = editor_action_text(args);
@@ -2833,32 +2748,32 @@ godot_autopilot::util::JsonValue handle_editor_files_panel(const godot_autopilot
     }
     const std::string path = pp->GetString();
     editor->select_file(godot::String(path.c_str()));
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(path);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(path);
     info["selected_paths"] =
         packed_string_array_json(editor->get_selected_paths());
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_files select completed: " + path);
     return result;
   }
   if (action == "selected_paths") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] =
         packed_string_array_json(editor->get_selected_paths());
     return result;
   }
   if (action == "current_path") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] =
-        godot_autopilot::util::JsonValue(util::to_std(editor->get_current_path()));
+        game_develop_autopilot::util::JsonValue(util::to_std(editor->get_current_path()));
     return result;
   }
   if (action == "current_dir") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] =
-        godot_autopilot::util::JsonValue(util::to_std(editor->get_current_directory()));
+        game_develop_autopilot::util::JsonValue(util::to_std(editor->get_current_directory()));
     return result;
   }
   if (action == "navigate") {
@@ -2872,13 +2787,13 @@ godot_autopilot::util::JsonValue handle_editor_files_panel(const godot_autopilot
       return util::error_json("FileSystemDock not available");
     }
     dock->navigate_to_path(godot::String(path.c_str()));
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(path);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(path);
     info["current_dir"] =
-        godot_autopilot::util::JsonValue(util::to_std(editor->get_current_directory()));
+        game_develop_autopilot::util::JsonValue(util::to_std(editor->get_current_directory()));
     info["current_path"] =
-        godot_autopilot::util::JsonValue(util::to_std(editor->get_current_path()));
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue(util::to_std(editor->get_current_path()));
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_files navigate completed: " + path);
@@ -2914,24 +2829,24 @@ godot_autopilot::util::JsonValue handle_editor_files_panel(const godot_autopilot
           " — the file may be new or the scan may be stale; run "
           "get_editor_files action=scan and retry");
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["path"] = godot_autopilot::util::JsonValue(path);
-    info["type"] = godot_autopilot::util::JsonValue(util::to_std(
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["path"] = game_develop_autopilot::util::JsonValue(path);
+    info["type"] = game_develop_autopilot::util::JsonValue(util::to_std(
         godot::String(dir->get_file_type(index))));
     info["script_class"] =
-        godot_autopilot::util::JsonValue(util::to_std(dir->get_file_script_class_name(index)));
+        game_develop_autopilot::util::JsonValue(util::to_std(dir->get_file_script_class_name(index)));
     info["extends"] =
-        godot_autopilot::util::JsonValue(util::to_std(dir->get_file_script_class_extends(index)));
-    info["import_valid"] = godot_autopilot::util::JsonValue(dir->get_file_import_is_valid(index));
-    info["scanning"] = godot_autopilot::util::JsonValue(efs->is_scanning());
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue(util::to_std(dir->get_file_script_class_extends(index)));
+    info["import_valid"] = game_develop_autopilot::util::JsonValue(dir->get_file_import_is_valid(index));
+    info["scanning"] = game_develop_autopilot::util::JsonValue(efs->is_scanning());
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     return result;
   }
   return editor_action_invalid(choices);
 }
 
-godot_autopilot::util::JsonValue handle_editor_info(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_info(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "editor_info called");
   const std::string action = editor_action_text(args);
@@ -2950,29 +2865,29 @@ godot_autopilot::util::JsonValue handle_editor_info(const godot_autopilot::util:
     if (!theme) {
       return util::error_json("editor theme is not available");
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["type"] = godot_autopilot::util::JsonValue(util::to_std(theme->get_class()));
-    info["has_base_scale"] = godot_autopilot::util::JsonValue(theme->has_default_base_scale());
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["type"] = game_develop_autopilot::util::JsonValue(util::to_std(theme->get_class()));
+    info["has_base_scale"] = game_develop_autopilot::util::JsonValue(theme->has_default_base_scale());
     if (theme->has_default_base_scale()) {
-      info["base_scale"] = godot_autopilot::util::JsonValue(theme->get_default_base_scale());
+      info["base_scale"] = game_develop_autopilot::util::JsonValue(theme->get_default_base_scale());
     }
-    info["has_default_font"] = godot_autopilot::util::JsonValue(theme->has_default_font());
+    info["has_default_font"] = game_develop_autopilot::util::JsonValue(theme->has_default_font());
     info["default_font_size"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(theme->get_default_font_size()));
-    info["type_count"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(theme->get_default_font_size()));
+    info["type_count"] = game_develop_autopilot::util::JsonValue(
         static_cast<int64_t>(theme->get_type_list().size()));
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     return result;
   }
   if (action == "scale") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue(editor->get_editor_scale());
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue(editor->get_editor_scale());
     return result;
   }
   if (action == "language") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue(util::to_std(editor->get_editor_language()));
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue(util::to_std(editor->get_editor_language()));
     return result;
   }
   if (action == "paths") {
@@ -2980,30 +2895,30 @@ godot_autopilot::util::JsonValue handle_editor_info(const godot_autopilot::util:
     if (!paths) {
       return util::error_json("EditorPaths not available");
     }
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["data_dir"] = godot_autopilot::util::JsonValue(util::to_std(paths->get_data_dir()));
-    info["config_dir"] = godot_autopilot::util::JsonValue(util::to_std(paths->get_config_dir()));
-    info["cache_dir"] = godot_autopilot::util::JsonValue(util::to_std(paths->get_cache_dir()));
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["data_dir"] = game_develop_autopilot::util::JsonValue(util::to_std(paths->get_data_dir()));
+    info["config_dir"] = game_develop_autopilot::util::JsonValue(util::to_std(paths->get_config_dir()));
+    info["cache_dir"] = game_develop_autopilot::util::JsonValue(util::to_std(paths->get_cache_dir()));
     info["project_settings_dir"] =
-        godot_autopilot::util::JsonValue(util::to_std(paths->get_project_settings_dir()));
-    info["self_contained"] = godot_autopilot::util::JsonValue(paths->is_self_contained());
+        game_develop_autopilot::util::JsonValue(util::to_std(paths->get_project_settings_dir()));
+    info["self_contained"] = game_develop_autopilot::util::JsonValue(paths->is_self_contained());
     if (paths->is_self_contained()) {
       info["self_contained_file"] =
-          godot_autopilot::util::JsonValue(util::to_std(paths->get_self_contained_file()));
+          game_develop_autopilot::util::JsonValue(util::to_std(paths->get_self_contained_file()));
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     return result;
   }
   if (action == "multi_window") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["result"] = godot_autopilot::util::JsonValue(editor->is_multi_window_enabled());
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["result"] = game_develop_autopilot::util::JsonValue(editor->is_multi_window_enabled());
     return result;
   }
   if (action == "distraction_free") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] =
-        godot_autopilot::util::JsonValue(editor->is_distraction_free_mode_enabled());
+        game_develop_autopilot::util::JsonValue(editor->is_distraction_free_mode_enabled());
     return result;
   }
   if (action == "toast") {
@@ -3045,11 +2960,11 @@ godot_autopilot::util::JsonValue handle_editor_info(const godot_autopilot::util:
     }
     toaster->push_toast(godot::String(message.c_str()), severity,
                         godot::String(tooltip.c_str()));
-    godot_autopilot::util::JsonValue info(godot_autopilot::util::JsonValue::object_tag);
-    info["message"] = godot_autopilot::util::JsonValue(message);
-    info["severity"] = godot_autopilot::util::JsonValue(severity_name);
-    info["tooltip"] = godot_autopilot::util::JsonValue(tooltip);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue info(game_develop_autopilot::util::JsonValue::object_tag);
+    info["message"] = game_develop_autopilot::util::JsonValue(message);
+    info["severity"] = game_develop_autopilot::util::JsonValue(severity_name);
+    info["tooltip"] = game_develop_autopilot::util::JsonValue(tooltip);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = std::move(info);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "editor_info toast completed");
@@ -3059,4 +2974,4 @@ godot_autopilot::util::JsonValue handle_editor_info(const godot_autopilot::util:
 }
 
 } // namespace editor_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -62,7 +62,7 @@ std::string compact_for_search(const std::string &source) {
     const unsigned char c = static_cast<unsigned char>(source[i]);
     if (c < 0x80) {
       if (std::isalnum(c)) {
-        out.push_back(godot_autopilot::util::ascii_tolower(static_cast<char>(c)));
+        out.push_back(game_develop_autopilot::util::ascii_tolower(static_cast<char>(c)));
       }
       ++i;
       continue;
@@ -98,7 +98,7 @@ constexpr std::array<bool, 256> kAsciiAlnum = make_ascii_alnum_table();
 constexpr std::array<char, 256> kAsciiLower = make_ascii_lower_table();
 } // namespace
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 std::vector<std::string> Bm25Index::tokenize(const std::string &text) const {
   std::vector<std::string> tokens;
@@ -462,4 +462,4 @@ double Bm25Index::compute_bm25(
   return score;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

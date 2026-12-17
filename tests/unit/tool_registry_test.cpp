@@ -9,17 +9,17 @@
 #include <string>
 #include <utility>
 
-using godot_autopilot::SideEffect;
-using godot_autopilot::ToolRegistry;
-using godot_autopilot::ToolSpec;
-using godot_autopilot::make_spec_tool;
-using godot_autopilot::make_tool_info;
-using godot_autopilot::side_effect_of;
+using game_develop_autopilot::SideEffect;
+using game_develop_autopilot::ToolRegistry;
+using game_develop_autopilot::ToolSpec;
+using game_develop_autopilot::make_spec_tool;
+using game_develop_autopilot::make_tool_info;
+using game_develop_autopilot::side_effect_of;
 
 namespace {
 
-godot_autopilot::util::JsonValue echo_handler(const godot_autopilot::util::JsonValue& args) {
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue echo_handler(const game_develop_autopilot::util::JsonValue& args) {
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   for (const auto& entry : args.GetObject()) {
     result[entry.first] = entry.second;
   }
@@ -28,7 +28,7 @@ godot_autopilot::util::JsonValue echo_handler(const godot_autopilot::util::JsonV
 
 ToolSpec make_spec(const std::string& name, const std::string& description,
                    const std::string& category,
-                   uint32_t flags = godot_autopilot::tool_flags::kNone) {
+                   uint32_t flags = game_develop_autopilot::tool_flags::kNone) {
   ToolSpec spec;
   spec.name = name;
   spec.description = description;
@@ -64,11 +64,11 @@ TEST(ToolRegistryTest, ExecuteEchoArgs) {
 
   auto tool = registry.find("tool_a");
   ASSERT_NE(tool, nullptr);
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
   args["v"] = 5;
-  godot_autopilot::util::JsonValue result = tool->execute(args);
+  game_develop_autopilot::util::JsonValue result = tool->execute(args);
   ASSERT_TRUE(result.IsObject());
-  const godot_autopilot::util::JsonValue* v = result.Find("v");
+  const game_develop_autopilot::util::JsonValue* v = result.Find("v");
   ASSERT_NE(v, nullptr);
   EXPECT_EQ(v->GetInt(), 5);
 }
@@ -85,7 +85,7 @@ TEST(ToolRegistryTest, RoleInterfaceHelpers) {
 TEST(ToolRegistryTest, MetaRegistration) {
   ToolRegistry registry;
   registry.add(make_spec_tool(
-      make_spec("tool_m", "desc m", "Scene", godot_autopilot::tool_flags::kMeta)));
+      make_spec("tool_m", "desc m", "Scene", game_develop_autopilot::tool_flags::kMeta)));
 
   EXPECT_NE(registry.find_meta("tool_m"), nullptr);
   EXPECT_NE(registry.find_any("tool_m"), nullptr);
@@ -96,7 +96,7 @@ TEST(ToolRegistryTest, AddRoutesMetaToolByFlags) {
   ToolRegistry registry;
 
   registry.add(make_spec_tool(
-      make_spec("ping_clone", "desc", "Meta", godot_autopilot::tool_flags::kMeta)));
+      make_spec("ping_clone", "desc", "Meta", game_develop_autopilot::tool_flags::kMeta)));
   registry.add(make_spec_tool(make_spec("plain_domain", "desc", "Scene")));
 
   EXPECT_NE(registry.find_meta("ping_clone"), nullptr);
@@ -113,10 +113,10 @@ TEST(ToolRegistryTest, SpecToolFlagsDriveMetaRoutingAndToolInfo) {
   spec.name = "spec_meta_probe";
   spec.description = "d";
   spec.category = "Meta";
-  spec.flags = godot_autopilot::tool_flags::kMeta |
-               godot_autopilot::tool_flags::kDynamic;
-  spec.handler = [](const godot_autopilot::util::JsonValue&) {
-    return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  spec.flags = game_develop_autopilot::tool_flags::kMeta |
+               game_develop_autopilot::tool_flags::kDynamic;
+  spec.handler = [](const game_develop_autopilot::util::JsonValue&) {
+    return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   };
 
   auto tool = make_spec_tool(std::move(spec));

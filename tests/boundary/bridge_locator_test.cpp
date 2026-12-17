@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::csharp_bridge_detail::bridge_ready_expression;
+using game_develop_autopilot::csharp_bridge_detail::bridge_ready_expression;
 
 TEST(BridgeLocatorTest, ReadyRequiresBridgeMetaOnTheLocatedHolder) {
   const std::string expr = bridge_ready_expression("__gda_holder");

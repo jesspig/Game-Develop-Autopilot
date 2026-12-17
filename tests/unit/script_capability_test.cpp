@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::script_capability::classify;
-using godot_autopilot::script_capability::Code;
+using game_develop_autopilot::script_capability::classify;
+using game_develop_autopilot::script_capability::Code;
 
 TEST(ScriptCapabilityTest, GdScriptNodeIsMountableAndRunnable) {
   const auto r = classify(true, false, true, "GDScript", "Node", false, false,

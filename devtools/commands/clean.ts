@@ -3,23 +3,7 @@ import path from "node:path";
 
 import { OWNED_FILES_MANIFEST, addonDir, resolveProjects } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
-import { readOwnedFilesManifest, removeOwnedFile, type OwnedFilesManifest } from "../lib/owned-files";
-
-function lstatOrNull(target: string): fs.Stats | null {
-  try {
-    return fs.lstatSync(target);
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: unknown }).code === "ENOENT"
-    ) {
-      return null;
-    }
-    throw error;
-  }
-}
+import { lstatOrNull, readOwnedFilesManifest, removeOwnedFile, type OwnedFilesManifest } from "../lib/owned-files";
 
 function warnUnownedEntries(addonDir: string, ownedFiles: ReadonlySet<string>): void {
   for (const entry of fs.readdirSync(addonDir, { withFileTypes: true })) {

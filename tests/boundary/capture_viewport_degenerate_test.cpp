@@ -6,7 +6,7 @@
 
 namespace {
 
-using godot_autopilot::capture_ops::viewport_capture_is_degenerate;
+using game_develop_autopilot::capture_ops::viewport_capture_is_degenerate;
 
 constexpr int kNormalViewportWidth = 1280;
 constexpr int kNormalViewportHeight = 704;
@@ -20,7 +20,7 @@ struct SizeCase {
 };
 
 TEST(CaptureViewportDegenerateTest, ThresholdConstantIsEight) {
-  EXPECT_EQ(godot_autopilot::GDA_CAPTURE_MIN_DIMENSION, 8);
+  EXPECT_EQ(game_develop_autopilot::GDA_CAPTURE_MIN_DIMENSION, 8);
 }
 
 TEST(CaptureViewportDegenerateTest, ImageSizeMatrix) {

@@ -13,7 +13,7 @@
 
 namespace {
 
-using namespace godot_autopilot::skill_gen;
+using namespace game_develop_autopilot::skill_gen;
 
 constexpr size_t kSkillCount = 7;
 constexpr size_t kSkillFileCount = 25;
@@ -29,7 +29,7 @@ const char *const kManualWhitelist[] = {
     "max_depth", "include_properties", "source_code", "function_name",
     "timeout_ms", "auto_owner", "SceneRoot", "target", "retryable", "isError",
     "true", "false", "theme_type",
-    "godot_autopilot", "editor_readiness", "resource_ops", "record_error",
+    "game_develop_autopilot", "editor_readiness", "resource_ops", "record_error",
     "writes_file", "writes_scene", "is_error", "confirm_required",
     "already_playing", "physics_stalled", "node_count", "scan_truncated",
     "just_pressed", "global_rect", "auth_mode", "authorization_mode",
@@ -287,21 +287,20 @@ bool is_skill_aux_path(const std::string &path) {
 
 class SkillCatalogFixture : public ::testing::Test {
 protected:
-  godot_autopilot::ToolCatalog catalog;
+  game_develop_autopilot::ToolCatalog catalog;
 
   SkillCatalogFixture() {
-    godot_autopilot::ToolInfo info;
+    game_develop_autopilot::ToolInfo info;
     info.name = "tool_call";
     info.category = "meta";
     info.description = "generic canonical tool call";
-    info.input_schema = std::make_shared<const godot_autopilot::util::JsonValue>(
-        godot_autopilot::util::JsonValue::Parse(
+    info.input_schema = std::make_shared<const game_develop_autopilot::util::JsonValue>(
+        game_develop_autopilot::util::JsonValue::Parse(
         R"({"type":"object","properties":{"action":{"type":"string","enum":["status","errors","output","log","get","set","create","delete","list","play","stop","validate_scene","sample","sequence","object","node","memory","catalog","monitors","replace","trash","install","save","read","write","query","describe","call","batch"]},"path":{"type":"string"},"confirm":{"type":"boolean"}}})"));
     catalog.add_tool(info);
-    catalog.replace_aliases({{"call", "tool_call"}});
   }
 
-  const godot_autopilot::ToolCatalog &registry_catalog() const {
+  const game_develop_autopilot::ToolCatalog &registry_catalog() const {
     return catalog;
   }
 };
@@ -411,19 +410,16 @@ TEST(SkillGenTest, RenderedFrontmatterWellFormed) {
 
 TEST_F(SkillCatalogFixture, ToolNamesExistInConstructedCatalog) {
   std::set<std::string> allowed;
-  for (const godot_autopilot::ToolInfo &tool :
+  for (const game_develop_autopilot::ToolInfo &tool :
        registry_catalog().get_all_tools()) {
     allowed.insert(tool.name);
-    const godot_autopilot::util::JsonValue *props =
+    const game_develop_autopilot::util::JsonValue *props =
         tool.input_schema ? tool.input_schema->Find("properties") : nullptr;
     if (props != nullptr && props->IsObject()) {
       for (const auto &entry : *props) {
         allowed.insert(entry.first);
       }
     }
-  }
-  for (const std::string &alias : registry_catalog().alias_names()) {
-    allowed.insert(alias);
   }
   for (const char *word : kManualWhitelist) {
     allowed.insert(word);
@@ -562,10 +558,10 @@ std::set<std::string> extract_action_values(const std::string &text) {
       const std::string block = text.substr(tick + 3, close - tick - 3);
       if (is_json) {
         try {
-          const godot_autopilot::util::JsonValue parsed =
-              godot_autopilot::util::JsonValue::Parse(block);
+          const game_develop_autopilot::util::JsonValue parsed =
+              game_develop_autopilot::util::JsonValue::Parse(block);
           if (parsed.IsObject()) {
-            const godot_autopilot::util::JsonValue *action = parsed.Find("action");
+            const game_develop_autopilot::util::JsonValue *action = parsed.Find("action");
             if (action != nullptr && action->IsString()) {
               found.insert(action->GetString());
             }
@@ -597,27 +593,27 @@ std::set<std::string> extract_action_values(const std::string &text) {
   return found;
 }
 
-std::set<std::string> schema_actions(const godot_autopilot::ToolCatalog &catalog) {
+std::set<std::string> schema_actions(const game_develop_autopilot::ToolCatalog &catalog) {
   std::set<std::string> result;
   const auto tool = catalog.get_tool("tool_call");
   if (!tool.has_value()) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *props =
+  const game_develop_autopilot::util::JsonValue *props =
       tool->input_schema ? tool->input_schema->Find("properties") : nullptr;
   if (props == nullptr || !props->IsObject()) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *action = props->Find("action");
+  const game_develop_autopilot::util::JsonValue *action = props->Find("action");
   if (action == nullptr) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *values = action->Find("enum");
+  const game_develop_autopilot::util::JsonValue *values = action->Find("enum");
   if (values == nullptr || !values->IsArray()) {
     return result;
   }
   for (size_t i = 0; i < values->Size(); ++i) {
-    const godot_autopilot::util::JsonValue &item = (*values)[i];
+    const game_develop_autopilot::util::JsonValue &item = (*values)[i];
     if (item.IsString()) {
       result.insert(item.GetString());
     }

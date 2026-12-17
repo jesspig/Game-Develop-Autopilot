@@ -9,7 +9,7 @@
 #include "tools/domains/mesh/mesh_ops.hpp"
 #include <tools/base/tool_spec.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace mesh_tools {
 
 namespace {
@@ -84,8 +84,8 @@ const std::vector<std::string> kMultiMeshInstanceActions = {"assign_to_instance"
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("mesh_surface")
@@ -99,7 +99,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kMeshSurfaceActions, kMeshSurfaceParams,
           "surface_begin: start a SurfaceTool session; add_vertex: append one vertex or a vertex array; add_triangle_fan: append a vertex fan/strip with optional attribute arrays; set_uv/set_normal/set_color: set attributes for following vertices; set_material: assign a Material; commit: build the ArrayMesh and release the session"))
-      .aliases({})
       .examples({"mesh_surface action=surface_begin name=tri primitive=triangles",
        "mesh_surface action=add_vertex session=tri vertex={\"x\":0,\"y\":0,\"z\":0}",
        "mesh_surface action=add_triangle_fan session=tri vertices=[{\"x\":0,\"y\":0,\"z\":0},{\"x\":1,\"y\":0,\"z\":0},{\"x\":0,\"y\":1,\"z\":0}]",
@@ -117,7 +116,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kMeshInspectActions, kMeshInspectParams,
           "inspect: mesh metadata and per-surface counts; surface_arrays: named surface arrays; faces: triangle face list; create_trimesh_shape: derive a ConcavePolygonShape3D; create_convex_shape: derive a ConvexPolygonShape3D; csg_bake: bake a root CSGShape3D into mesh and/or collision shape; free: release a SurfaceTool session"))
-      .aliases({})
       .examples({"mesh_inspect action=inspect mesh=memory://tri_mesh",
        "mesh_inspect action=surface_arrays mesh=memory://tri_mesh surface_index=0",
        "mesh_inspect action=create_convex_shape mesh=memory://tri_mesh name=tri_convex clean=true",
@@ -135,7 +133,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kMultiMeshActions, kMultiMeshParams,
           "create: instantiate and register a MultiMesh; set_transforms: write instance transforms; set_colors: write per-instance colors; set_buffer: write the raw float buffer; info: report metadata"))
-      .aliases({})
       .examples({"multimesh action=create name=scatter mesh=memory://tri_mesh instance_count=100",
        "multimesh action=set_transforms multimesh=memory://scatter transforms=[{\"origin\":{\"x\":0,\"y\":1,\"z\":0}},{\"origin\":{\"x\":2,\"y\":1,\"z\":0}}]",
        "multimesh action=info multimesh=memory://scatter"})
@@ -152,13 +149,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kMultiMeshInstanceActions, kMultiMeshInstanceParams,
           "assign_to_instance: set the MultiMesh on an existing MultiMeshInstance3D in the edited scene"))
-      .aliases({})
       .examples({"multimesh_instance action=assign_to_instance node_path=Level/Scatter multimesh=memory://scatter"})
       .build()));
   return v;
 }
 
 } // namespace mesh_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

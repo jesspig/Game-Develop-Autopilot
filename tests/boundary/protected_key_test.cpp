@@ -4,7 +4,7 @@
 
 #include <string>
 
-using godot_autopilot::config_ops::setting_key_is_protected;
+using game_develop_autopilot::config_ops::setting_key_is_protected;
 
 TEST(ProtectedKeyTest, LowercaseAutoloadProtected) {
   EXPECT_TRUE(setting_key_is_protected("autoload/Player"));

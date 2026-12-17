@@ -27,10 +27,10 @@
 #undef GetObject
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace os_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -316,10 +316,10 @@ JV handle_os_create_process(const JV &args) {
 
   int32_t pid = os->create_process(godot::String(path.c_str()), ps_args);
   if (pid <= 0) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "failed to create process: " + path);
-    e["path"] = godot_autopilot::util::JsonValue(path);
+    e["path"] = game_develop_autopilot::util::JsonValue(path);
     return e;
   }
 
@@ -950,7 +950,7 @@ JV handle_os_shell_open(const JV &args) {
 
 namespace {
 
-godot_autopilot::util::JsonValue os_action_error(const std::string &message) {
+game_develop_autopilot::util::JsonValue os_action_error(const std::string &message) {
   JV error(JV::object_tag);
   error["error"] = JV(message);
   return error;
@@ -1095,4 +1095,4 @@ JV handle_os_system_info(const JV &args) {
 }
 
 } // namespace os_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

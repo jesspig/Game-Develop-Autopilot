@@ -9,7 +9,7 @@
 #include "tools/domains/image/image_ops.hpp"
 #include <tools/base/tool_spec.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace image_tools {
 
 namespace {
@@ -89,8 +89,8 @@ const std::vector<std::string> kTextureGenActions = {
 
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("image_edit")
@@ -104,7 +104,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kImageEditActions, kImageEditParams,
           "create: blank image; load: read an image file from res://; info: report image metadata; resize: scale; crop: keep a region; flip: mirror; rotate: 90/180/270 degrees; fill: replace all pixels with one color"))
-      .aliases({})
       .examples({"image_edit action=create width=64 height=64 name=icon format=rgba8",
        "image_edit action=resize image=memory://icon width=32 height=32 interpolation=nearest",
        "image_edit action=fill image=memory://icon color={\"r\":1,\"g\":0,\"b\":0,\"a\":1}"})
@@ -121,7 +120,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kImagePixelActions, kImagePixelParams,
           "blit: copy src pixels onto image; blend: alpha-blend src onto image; get_pixel: read one color; set_pixel: write one color; compress: encode with an import compression mode; decompress: decode to an uncompressed format; to_texture: create an ImageTexture"))
-      .aliases({})
       .examples({"image_pixel action=blit image=memory://base src=memory://overlay x=0 y=0",
        "image_pixel action=get_pixel image=memory://icon x=0 y=0",
        "image_pixel action=to_texture image=memory://icon name=icon_tex"})
@@ -138,7 +136,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kImageSaveActions, kImageSaveParams,
           "save: write the image as PNG and verify the file"))
-      .aliases({})
       .examples({"image_save action=save image=memory://icon path=res://assets/icon.png"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -153,7 +150,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kTextureGenActions, kTextureGenParams,
           "noise: render a FastNoiseLite image; gradient: render a Gradient image; noise_texture: create a NoiseTexture2D plus a preview image; gradient_texture: create a GradientTexture1D/2D plus a preview image"))
-      .aliases({})
       .examples({"texture_gen action=noise width=256 height=256 seed=7 frequency=0.02 seamless=true name=noise_img",
        "texture_gen action=gradient width=128 height=16 gradient=[{\"offset\":0,\"color\":{\"r\":0,\"g\":0,\"b\":0,\"a\":1}},{\"offset\":1,\"color\":{\"r\":1,\"g\":1,\"b\":1,\"a\":1}}] name=ramp",
        "texture_gen action=gradient_texture name=radial dimension=2d fill=radial width=256 height=256"})
@@ -162,6 +158,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace image_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

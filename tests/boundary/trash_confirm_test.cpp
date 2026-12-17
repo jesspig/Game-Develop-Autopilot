@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::os_ops_detail::trash_needs_confirm;
+using game_develop_autopilot::os_ops_detail::trash_needs_confirm;
 
 TEST(TrashConfirmTest, TrashRequiresConfirm) {
   EXPECT_TRUE(trash_needs_confirm("trash", false));

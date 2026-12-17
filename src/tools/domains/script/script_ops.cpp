@@ -36,7 +36,7 @@
 #include <chrono>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace script_ops {
 
 int script_load_cache_mode(bool fresh) {
@@ -44,8 +44,8 @@ int script_load_cache_mode(bool fresh) {
                : static_cast<int>(godot::ResourceLoader::CACHE_MODE_REUSE);
 }
 
-bool wants_fresh_load(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *flag = args.Find("fresh");
+bool wants_fresh_load(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *flag = args.Find("fresh");
   return flag != nullptr && flag->IsBool() && flag->GetBool();
 }
 
@@ -119,21 +119,21 @@ constexpr const char *NODE_PATH_HINT =
 constexpr int PROPERTY_USAGE_CATEGORY = 0x80;
 constexpr int PROPERTY_USAGE_INTERNAL = 0x08;
 
-godot_autopilot::util::JsonValue serialize_resource(const godot::Ref<godot::Resource> &res) {
+game_develop_autopilot::util::JsonValue serialize_resource(const godot::Ref<godot::Resource> &res) {
   if (res.is_null())
-    return godot_autopilot::util::JsonValue(nullptr);
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["class"] = godot_autopilot::util::JsonValue(util::to_std(res->get_class()));
-  j["path"] = godot_autopilot::util::JsonValue(util::to_std(res->get_path()));
-  j["object_id"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(res->get_instance_id()));
-  j["object_id_str"] = godot_autopilot::util::JsonValue(
+    return game_develop_autopilot::util::JsonValue(nullptr);
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["class"] = game_develop_autopilot::util::JsonValue(util::to_std(res->get_class()));
+  j["path"] = game_develop_autopilot::util::JsonValue(util::to_std(res->get_path()));
+  j["object_id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(res->get_instance_id()));
+  j["object_id_str"] = game_develop_autopilot::util::JsonValue(
       std::to_string(static_cast<int64_t>(res->get_instance_id())));
   return j;
 }
 
 bool load_script_resource(const std::string &path, bool fresh,
                           godot::Ref<godot::Script> &out_script,
-                          godot_autopilot::util::JsonValue &err_out) {
+                          game_develop_autopilot::util::JsonValue &err_out) {
   auto *loader = godot::ResourceLoader::get_singleton();
   if (!loader) {
     err_out = util::error_json("ResourceLoader not available");
@@ -160,22 +160,22 @@ bool load_script_resource(const std::string &path, bool fresh,
 
 bool load_script_or_error(const std::string &path,
                           godot::Ref<godot::Script> &out_script,
-                          godot_autopilot::util::JsonValue &err_out) {
+                          game_develop_autopilot::util::JsonValue &err_out) {
   return load_script_resource(path, false, out_script, err_out);
 }
 
 bool load_script_fresh(const std::string &path,
                        godot::Ref<godot::Script> &out_script,
-                       godot_autopilot::util::JsonValue &err_out) {
+                       game_develop_autopilot::util::JsonValue &err_out) {
   if (!load_script_resource(path, true, out_script, err_out))
     return false;
   out_script->reload(true);
   return true;
 }
 
-bool load_script_for_read(const std::string &path, const godot_autopilot::util::JsonValue &args,
+bool load_script_for_read(const std::string &path, const game_develop_autopilot::util::JsonValue &args,
                           godot::Ref<godot::Script> &out_script,
-                          godot_autopilot::util::JsonValue &err_out) {
+                          game_develop_autopilot::util::JsonValue &err_out) {
   return wants_fresh_load(args)
              ? load_script_fresh(path, out_script, err_out)
              : load_script_or_error(path, out_script, err_out);
@@ -185,9 +185,9 @@ bool load_script_for_read(const std::string &path, const godot_autopilot::util::
 
 bool refresh_script_cache(const std::string &path, std::string &error_out) {
   godot::Ref<godot::Script> refreshed;
-  godot_autopilot::util::JsonValue refresh_err;
+  game_develop_autopilot::util::JsonValue refresh_err;
   if (!load_script_fresh(path, refreshed, refresh_err)) {
-    const godot_autopilot::util::JsonValue *msg = refresh_err.Find("error");
+    const game_develop_autopilot::util::JsonValue *msg = refresh_err.Find("error");
     error_out = (msg != nullptr && msg->IsString())
                     ? msg->GetString()
                     : std::string("script cache refresh failed");
@@ -196,13 +196,13 @@ bool refresh_script_cache(const std::string &path, std::string &error_out) {
   return true;
 }
 
-godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *it_expr = args.Find("expression");
-  const godot_autopilot::util::JsonValue *it_source = args.Find("source_code");
+game_develop_autopilot::util::JsonValue handle_execute_gdscript(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *it_expr = args.Find("expression");
+  const game_develop_autopilot::util::JsonValue *it_source = args.Find("source_code");
   if (it_expr != nullptr && it_source != nullptr)
     return util::error_json(
         "invalid parameter: pass only one of expression/source_code");
-  const godot_autopilot::util::JsonValue *chosen = it_expr != nullptr ? it_expr : it_source;
+  const game_develop_autopilot::util::JsonValue *chosen = it_expr != nullptr ? it_expr : it_source;
   if (chosen == nullptr)
     return util::error_json(
         "missing required parameter: expression or source_code");
@@ -249,8 +249,8 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
   if (gdscript_wrap::has_top_level_func_def(cleaned)) {
 
     if (!gdscript_wrap::defines_function_named(cleaned, "_run")) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("multi-function mode requires a func _run() "
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+      e["error"] = game_develop_autopilot::util::JsonValue("multi-function mode requires a func _run() "
                                   "entry point (or convert the function to a lambda variable)");
       return e;
     }
@@ -262,8 +262,8 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
         expression, "_run",
         "var SceneRoot := EditorInterface.get_edited_scene_root()", true);
     if (!wrap.ok) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue(wrap.error);
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+      e["error"] = game_develop_autopilot::util::JsonValue(wrap.error);
       return e;
     }
     wrapped = wrap.wrapped;
@@ -273,9 +273,7 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
   godot::Ref<godot::GDScript> script;
   script.instantiate();
   if (script.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("failed to create GDScript instance");
-    return e;
+    return util::error_json("failed to create GDScript instance");
   }
 
   {
@@ -319,8 +317,8 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
                  "\nerror lines above were mapped from the generated wrapper "
                  "script";
         });
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(message);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(message);
     return e;
   }
 
@@ -351,10 +349,7 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
     if (temp_added && temp_node->get_parent())
       temp_node->get_parent()->remove_child(temp_node);
     memdelete(temp_node);
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] =
-        godot_autopilot::util::JsonValue("unexpected error: compiled script missing _run method");
-    return e;
+    return util::error_json("unexpected error: compiled script missing _run method");
   }
 
   size_t log_before = debugger_ops::capture_log_count();
@@ -381,53 +376,47 @@ godot_autopilot::util::JsonValue handle_execute_gdscript(const godot_autopilot::
       return dispatch::exec_timeout_result(timeout_ms, execution_ms);
     }
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = VariantJson::serialize(result);
   if (!new_output_text.empty()) {
     r["output"] =
-        godot_autopilot::util::JsonValue(gdscript_wrap::truncate_capture_text(new_output_text));
+        game_develop_autopilot::util::JsonValue(gdscript_wrap::truncate_capture_text(new_output_text));
   }
   if (!new_error_text.empty()) {
     std::string errors = gdscript_wrap::truncate_capture_text(new_error_text);
     if (new_error_text.find("Node not found") != std::string::npos) {
       errors += gdscript_wrap::NODE_NOT_FOUND_HINT;
     }
-    r["errors"] = godot_autopilot::util::JsonValue(errors);
+    r["errors"] = game_develop_autopilot::util::JsonValue(errors);
   }
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_load(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_load(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 
   godot::Ref<godot::Script> script;
-  godot_autopilot::util::JsonValue load_err;
+  game_develop_autopilot::util::JsonValue load_err;
   if (!load_script_for_read(path, args, script, load_err))
     return load_err;
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = serialize_resource(script);
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_create(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   auto *it_code = args.Find("source_code");
   if (!it_code || !it_code->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: source_code");
-    return e;
+    return util::error_json("missing required parameter: source_code");
   }
   std::string path = it_path->GetString();
   std::string source_code = it_code->GetString();
@@ -447,32 +436,30 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
   bool file_exists_on_disk =
       godot::FileAccess::file_exists(godot::String(path.c_str()));
   if (!overwrite && file_exists_on_disk) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("file already exists: " + path +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("file already exists: " + path +
                                 " — pass overwrite=true to replace it");
     return e;
   }
 
   std::string compile_error;
   if (!try_compile_source(source_code, path, compile_error)) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(compile_error);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(compile_error);
     return e;
   }
 
   godot::Ref<godot::GDScript> script;
   script.instantiate();
   if (script.is_null()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("failed to create GDScript");
-    return e;
+    return util::error_json("failed to create GDScript");
   }
 
   script->set_source_code(godot::String::utf8(source_code.c_str()));
   script->set_path_cache(godot::String(path.c_str()));
   if (script->reload() != godot::OK) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(compile_error.empty()
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(compile_error.empty()
                                     ? std::string("script compilation failed")
                                     : compile_error);
     return e;
@@ -480,28 +467,26 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
 
   auto *saver = godot::ResourceSaver::get_singleton();
   if (!saver) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("ResourceSaver not available");
-    return e;
+    return util::error_json("ResourceSaver not available");
   }
 
   std::string dir_created;
   std::string dir_error;
   if (!resource_fs::ensure_parent_directory(path, dir_created, dir_error)) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(dir_error);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(dir_error);
     return e;
   }
 
   godot::Error err = saver->save(script, godot::String(path.c_str()));
   if (err != godot::OK) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("failed to save script, error code: " +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("failed to save script, error code: " +
                                 std::to_string(static_cast<int>(err)));
-    godot_autopilot::util::JsonValue details(godot_autopilot::util::JsonValue::object_tag);
-    details["code"] = godot_autopilot::util::JsonValue("script_save_failed");
-    details["path"] = godot_autopilot::util::JsonValue(path);
-    details["io_error"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(err));
+    game_develop_autopilot::util::JsonValue details(game_develop_autopilot::util::JsonValue::object_tag);
+    details["code"] = game_develop_autopilot::util::JsonValue("script_save_failed");
+    details["path"] = game_develop_autopilot::util::JsonValue(path);
+    details["io_error"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(err));
     e["structured_error"] = std::move(details);
     return e;
   }
@@ -510,19 +495,19 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
   const resource_fs::TextWriteResult write_result =
       resource_fs::verify_text_file(path, source_code, file_system);
   if (!write_result.ok) {
-    godot_autopilot::util::JsonValue e = util::error_json(
+    game_develop_autopilot::util::JsonValue e = util::error_json(
         "script write verification failed: " + write_result.message);
-    godot_autopilot::util::JsonValue details(godot_autopilot::util::JsonValue::object_tag);
-    details["code"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue details(game_develop_autopilot::util::JsonValue::object_tag);
+    details["code"] = game_develop_autopilot::util::JsonValue(
         resource_fs::text_write_failure_code(write_result.failure));
-    details["path"] = godot_autopilot::util::JsonValue(path);
+    details["path"] = game_develop_autopilot::util::JsonValue(path);
     details["io_error"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(write_result.io_error));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(write_result.io_error));
     details["expected_bytes"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(write_result.expected_bytes));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(write_result.expected_bytes));
     if (write_result.actual_bytes >= 0) {
       details["actual_bytes"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(write_result.actual_bytes));
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(write_result.actual_bytes));
     }
     e["structured_error"] = std::move(details);
     return e;
@@ -542,33 +527,33 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
     }
   }
 
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["path"] = godot_autopilot::util::JsonValue(path);
-  j["class"] = godot_autopilot::util::JsonValue("GDScript");
-  j["overwritten"] = godot_autopilot::util::JsonValue(file_exists_on_disk);
-  j["verified"] = godot_autopilot::util::JsonValue(verified);
-  j["readback"] = godot_autopilot::util::JsonValue(readback);
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["path"] = game_develop_autopilot::util::JsonValue(path);
+  j["class"] = game_develop_autopilot::util::JsonValue("GDScript");
+  j["overwritten"] = game_develop_autopilot::util::JsonValue(file_exists_on_disk);
+  j["verified"] = game_develop_autopilot::util::JsonValue(verified);
+  j["readback"] = game_develop_autopilot::util::JsonValue(readback);
   if (readback) {
-    j["disk_bytes"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(read_back.size()));
-    j["content_hash"] = godot_autopilot::util::JsonValue(fnv1a64_hex(read_back));
-    j["content_hash_algo"] = godot_autopilot::util::JsonValue(content_hash_algo_name());
+    j["disk_bytes"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(read_back.size()));
+    j["content_hash"] = game_develop_autopilot::util::JsonValue(fnv1a64_hex(read_back));
+    j["content_hash_algo"] = game_develop_autopilot::util::JsonValue(content_hash_algo_name());
   }
-  j["cache_refreshed"] = godot_autopilot::util::JsonValue(cache_refreshed);
+  j["cache_refreshed"] = game_develop_autopilot::util::JsonValue(cache_refreshed);
   if (!cache_refreshed) {
-    j["cache_refresh_error"] = godot_autopilot::util::JsonValue(cache_refresh_error);
+    j["cache_refresh_error"] = game_develop_autopilot::util::JsonValue(cache_refresh_error);
   }
   godot::StringName global_name = script->get_global_name();
   if (global_name != godot::StringName()) {
     j["global_class_name"] =
-        godot_autopilot::util::JsonValue(util::to_std(godot::String(global_name)));
+        game_develop_autopilot::util::JsonValue(util::to_std(godot::String(global_name)));
 
-    j["global_class_hint"] = godot_autopilot::util::JsonValue(
+    j["global_class_hint"] = game_develop_autopilot::util::JsonValue(
         "global class registration may be delayed — cross-script references "
         "may need preload() or a filesystem rescan");
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(j);
-  r["note"] = godot_autopilot::util::JsonValue(
+  r["note"] = game_develop_autopilot::util::JsonValue(
       "editor cache was refreshed for this file; if a game is running with the "
       "old script, call reload_game_scripts first and then "
       "reload_current_scene (or retry the operation) — reloading the scene "
@@ -577,18 +562,14 @@ godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::Json
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_attach_to_node(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_attach_to_node(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_node = args.Find("node_path");
   auto *it_script = args.Find("script_path");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!it_script || !it_script->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: script_path");
-    return e;
+    return util::error_json("missing required parameter: script_path");
   }
   std::string node_path = it_node->GetString();
   std::string script_path = it_script->GetString();
@@ -600,14 +581,14 @@ godot_autopilot::util::JsonValue handle_attach_to_node(const godot_autopilot::ut
   std::string hint;
   godot::Node *node = util::resolve_scene_node(node_path, root, &hint);
   if (!node) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("node not found: " + node_path +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("node not found: " + node_path +
                                 NODE_PATH_HINT + " — " + hint);
     return e;
   }
 
   godot::Ref<godot::Script> script;
-  godot_autopilot::util::JsonValue load_err;
+  game_develop_autopilot::util::JsonValue load_err;
   if (!load_script_fresh(script_path, script, load_err))
     return load_err;
 
@@ -623,33 +604,31 @@ godot_autopilot::util::JsonValue handle_attach_to_node(const godot_autopilot::ut
   } else {
     node->set_script(godot::Variant(script));
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("script attached to " + node_path);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("script attached to " + node_path);
   const script_capability::Result capability =
       script_capability::inspect_loaded(script);
-  r["instantiated"] = godot_autopilot::util::JsonValue(capability.editor_runnable);
-  r["editor_runnable"] = godot_autopilot::util::JsonValue(capability.editor_runnable);
-  r["runtime_mountable"] = godot_autopilot::util::JsonValue(capability.runtime_mountable);
-  r["code"] = godot_autopilot::util::JsonValue(script_capability::code_name(capability.code));
+  r["instantiated"] = game_develop_autopilot::util::JsonValue(capability.editor_runnable);
+  r["editor_runnable"] = game_develop_autopilot::util::JsonValue(capability.editor_runnable);
+  r["runtime_mountable"] = game_develop_autopilot::util::JsonValue(capability.runtime_mountable);
+  r["code"] = game_develop_autopilot::util::JsonValue(script_capability::code_name(capability.code));
   scene_dirty_tracker::mark_scene_modified();
   util::add_scene_info_fields(r, util::edited_scene_info());
   if (!capability.editor_runnable && capability.runtime_mountable) {
-    r["note"] = godot_autopilot::util::JsonValue(
+    r["note"] = game_develop_autopilot::util::JsonValue(
         "runtime-only script: it runs in the game, not in the editor");
   } else if (!capability.runtime_mountable) {
-    r["note"] = godot_autopilot::util::JsonValue(
+    r["note"] = game_develop_autopilot::util::JsonValue(
         "script is not mountable: " +
         std::string(script_capability::code_name(capability.code)));
   }
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_detach_from_node(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_detach_from_node(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_node = args.Find("node_path");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   std::string node_path = it_node->GetString();
 
@@ -660,8 +639,8 @@ godot_autopilot::util::JsonValue handle_detach_from_node(const godot_autopilot::
   std::string hint;
   godot::Node *node = util::resolve_scene_node(node_path, root, &hint);
   if (!node) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("node not found: " + node_path +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("node not found: " + node_path +
                                 NODE_PATH_HINT + " — " + hint);
     return e;
   }
@@ -679,18 +658,16 @@ godot_autopilot::util::JsonValue handle_detach_from_node(const godot_autopilot::
     node->set_script(godot::Variant());
   }
   scene_dirty_tracker::mark_scene_modified();
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("script detached from " + node_path);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("script detached from " + node_path);
   util::add_scene_info_fields(r, util::edited_scene_info());
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_property(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_prop = args.Find("property");
   if (!it_prop || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
   std::string property = it_prop->GetString();
 
@@ -698,13 +675,13 @@ godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util
   if (it_path && it_path->IsString()) {
     std::string script_path = it_path->GetString();
     godot::Ref<godot::Script> script;
-    godot_autopilot::util::JsonValue load_err;
+    game_develop_autopilot::util::JsonValue load_err;
     if (!load_script_for_read(script_path, args, script, load_err))
       return load_err;
 
     godot::StringName prop_name(property.c_str());
     godot::Variant val = script->get_property_default_value(prop_name);
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = VariantJson::serialize(val);
     return r;
   }
@@ -719,41 +696,33 @@ godot_autopilot::util::JsonValue handle_get_property(const godot_autopilot::util
     std::string hint;
     godot::Node *node = util::resolve_scene_node(node_path, root, &hint);
     if (!node) {
-      godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-      e["error"] = godot_autopilot::util::JsonValue("node not found: " + node_path +
+      game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+      e["error"] = game_develop_autopilot::util::JsonValue("node not found: " + node_path +
                                   NODE_PATH_HINT + " — " + hint);
       return e;
     }
     godot::StringName prop_name(property.c_str());
     godot::Variant val = node->get(prop_name);
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = VariantJson::serialize(val);
     return r;
   }
 
-  godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-  e["error"] = godot_autopilot::util::JsonValue("must provide either script_path or node_path");
-  return e;
+  return util::error_json("must provide either script_path or node_path");
 }
 
-godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_set_property(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_node = args.Find("node_path");
   auto *it_prop = args.Find("property");
   auto *it_val = args.Find("value");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   if (!it_prop || !it_prop->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: property");
-    return e;
+    return util::error_json("missing required parameter: property");
   }
   if (!it_val) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: value");
-    return e;
+    return util::error_json("missing required parameter: value");
   }
   std::string node_path = it_node->GetString();
   std::string property = it_prop->GetString();
@@ -765,8 +734,8 @@ godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util
   std::string hint;
   godot::Node *node = util::resolve_scene_node(node_path, root, &hint);
   if (!node) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("node not found: " + node_path +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("node not found: " + node_path +
                                 NODE_PATH_HINT + " — " + hint);
     return e;
   }
@@ -782,24 +751,20 @@ godot_autopilot::util::JsonValue handle_set_property(const godot_autopilot::util
   node->set(prop_name, value);
   scene_dirty_tracker::mark_scene_modified();
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue("ok");
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue("ok");
   util::add_scene_info_fields(r, util::edited_scene_info());
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_call_function(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_node = args.Find("node_path");
   if (!it_node || !it_node->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: node_path");
-    return e;
+    return util::error_json("missing required parameter: node_path");
   }
   auto *it_func = args.Find("function");
   if (!it_func || !it_func->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: function");
-    return e;
+    return util::error_json("missing required parameter: function");
   }
   std::string node_path = it_node->GetString();
   std::string function = it_func->GetString();
@@ -811,17 +776,17 @@ godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::uti
   std::string hint;
   godot::Node *node = util::resolve_scene_node(node_path, root, &hint);
   if (!node) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("node not found: " + node_path +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("node not found: " + node_path +
                                 NODE_PATH_HINT + " — " + hint);
     return e;
   }
 
   godot::Ref<godot::Script> script = node->get_script();
   if (script.is_valid() && !script->can_instantiate()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
     e["error"] =
-        godot_autopilot::util::JsonValue("script is not instantiable in the editor: " +
+        game_develop_autopilot::util::JsonValue("script is not instantiable in the editor: " +
                        util::to_std(script->get_path()) +
                        " — scripts must be marked @tool to run in the editor, "
                        "or run the game to execute non-tool scripts");
@@ -830,8 +795,8 @@ godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::uti
 
   godot::StringName func_name(function.c_str());
   if (!node->has_method(func_name)) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("method not found: " + function + " on node " +
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue("method not found: " + function + " on node " +
                                 node_path);
     return e;
   }
@@ -857,8 +822,8 @@ godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::uti
   godot::Variant(static_cast<godot::Object*>(node))
       .callp(func_name, argptrs.data(), static_cast<int>(argptrs.size()), result, call_error);
   if (call_error.error != GDEXTENSION_CALL_OK && !(script.is_valid() && !script->can_instantiate())) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(
         "method call failed on node " + node_path + ": call error " +
         std::to_string(static_cast<int>(call_error.error)) + " at argument " +
         std::to_string(call_error.argument));
@@ -866,26 +831,24 @@ godot_autopilot::util::JsonValue handle_call_function(const godot_autopilot::uti
   }
   if (result.get_type() == godot::Variant::NIL && script.is_valid() &&
       !script->can_instantiate()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
     e["error"] =
-        godot_autopilot::util::JsonValue("method call failed on node " + node_path +
+        game_develop_autopilot::util::JsonValue("method call failed on node " + node_path +
                        ": script instance unavailable in the editor — scripts "
                        "must be marked @tool to run in the editor, or run the "
                        "game to execute non-tool scripts");
     return e;
   }
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = VariantJson::serialize(result);
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_reload(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 
@@ -895,32 +858,30 @@ godot_autopilot::util::JsonValue handle_reload(const godot_autopilot::util::Json
     keep_state = ks->GetBool();
 
   godot::Ref<godot::Script> script;
-  godot_autopilot::util::JsonValue load_err;
+  game_develop_autopilot::util::JsonValue load_err;
   if (!load_script_fresh(path, script, load_err))
     return load_err;
 
   godot::Error reload_result = script->reload(keep_state);
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(reload_result));
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(reload_result));
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_get_variable_list(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_variable_list(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: path");
-    return e;
+    return util::error_json("missing required parameter: path");
   }
   std::string path = it_path->GetString();
 
   godot::Ref<godot::Script> script;
-  godot_autopilot::util::JsonValue load_err;
+  game_develop_autopilot::util::JsonValue load_err;
   if (!load_script_for_read(path, args, script, load_err))
     return load_err;
 
   godot::TypedArray<godot::Dictionary> props = script->get_script_property_list();
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::array_tag);
   for (int64_t i = 0; i < props.size(); i++) {
     godot::Dictionary dict = props[i];
     int usage = 0;
@@ -931,25 +892,25 @@ godot_autopilot::util::JsonValue handle_get_variable_list(const godot_autopilot:
         (usage & PROPERTY_USAGE_INTERNAL) != 0) {
       continue;
     }
-    godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-    item["usage"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(usage));
+    game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+    item["usage"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(usage));
     if (dict.has("name")) {
       item["name"] =
-          godot_autopilot::util::JsonValue(util::to_std(dict["name"].operator godot::String()));
+          game_develop_autopilot::util::JsonValue(util::to_std(dict["name"].operator godot::String()));
     }
     if (dict.has("type")) {
       int type_id = static_cast<int>(dict["type"]);
-      item["type_id"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(type_id));
-      item["type"] = godot_autopilot::util::JsonValue(util::to_std(godot::Variant::get_type_name(
+      item["type_id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(type_id));
+      item["type"] = game_develop_autopilot::util::JsonValue(util::to_std(godot::Variant::get_type_name(
           static_cast<godot::Variant::Type>(type_id))));
     }
     result.PushBack(std::move(item));
   }
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result);
   return r;
 }
 
 } // namespace script_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

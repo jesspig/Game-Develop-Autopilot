@@ -5,7 +5,7 @@
 #include "core/path_util.hpp"
 #include "core/storage/project_store.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -69,4 +69,4 @@ std::string StoragePaths::captures_dir(const std::string &project_path) {
   return project_sub_dir(project_path, kCapturesDirName);
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

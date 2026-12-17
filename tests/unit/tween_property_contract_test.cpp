@@ -9,17 +9,17 @@
 #include <iterator>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tween_ops {
 bool tween_ops_property_is_indexed(const std::string &property);
 bool tween_ops_property_path_valid(const std::string &property,
                                    std::string &error);
 } // namespace tween_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 namespace {
 
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonValue;
 
 JsonValue parse(const std::string &text) { return JsonValue::Parse(text); }
 
@@ -58,7 +58,7 @@ std::string read_source(const std::string &relative) {
 } // namespace
 
 TEST(TweenPropertyContractTest, PlainAndSubpropertyPathsUseDistinctReads) {
-  namespace ops = godot_autopilot::tween_ops;
+  namespace ops = game_develop_autopilot::tween_ops;
   EXPECT_FALSE(ops::tween_ops_property_is_indexed("position"));
   EXPECT_TRUE(ops::tween_ops_property_is_indexed("modulate:a"));
   std::string error;
@@ -67,7 +67,7 @@ TEST(TweenPropertyContractTest, PlainAndSubpropertyPathsUseDistinctReads) {
 }
 
 TEST(TweenPropertyContractTest, InvalidPropertyPathsRejectedBeforeRuntime) {
-  namespace ops = godot_autopilot::tween_ops;
+  namespace ops = game_develop_autopilot::tween_ops;
   const char *invalid[] = {"modulate:", ":alpha", "a::b", "a/b:c"};
   for (const char *property : invalid) {
     std::string error;
@@ -77,7 +77,7 @@ TEST(TweenPropertyContractTest, InvalidPropertyPathsRejectedBeforeRuntime) {
 }
 
 TEST(TweenPropertyContractTest, PropertyValidationPrecedesTweenCreation) {
-  namespace ops = godot_autopilot::tween_ops;
+  namespace ops = game_develop_autopilot::tween_ops;
   const JsonValue missing_property =
       parse(R"({"action":"property","path":"Player","target_value":1,"duration":1})");
   const std::string missing_property_error =
@@ -133,7 +133,7 @@ TEST(TweenPropertyContractTest, EditorReadsIndexedTypeAndKillsOnFailure) {
 
 TEST(TweenPropertyContractTest, GameStatusUnknownParameterListsAllowedFields) {
   const JsonValue unknown =
-      godot_autopilot::runtime_ops::handle_game_status(parse(R"({"bogus":1})"));
+      game_develop_autopilot::runtime_ops::handle_game_status(parse(R"({"bogus":1})"));
   const std::string error = error_text(unknown);
   EXPECT_NE(error.find("bogus"), std::string::npos);
   EXPECT_NE(error.find("wait_ready"), std::string::npos);
@@ -141,11 +141,11 @@ TEST(TweenPropertyContractTest, GameStatusUnknownParameterListsAllowedFields) {
   EXPECT_EQ(error.find("accepts no parameters"), std::string::npos);
 
   const JsonValue bad_wait =
-      godot_autopilot::runtime_ops::handle_game_status(
+      game_develop_autopilot::runtime_ops::handle_game_status(
           parse(R"({"wait_ready":"yes"})"));
   EXPECT_EQ(error_text(bad_wait), "wait_ready must be a boolean");
   const JsonValue bad_session =
-      godot_autopilot::runtime_ops::handle_game_status(
+      game_develop_autopilot::runtime_ops::handle_game_status(
           parse(R"({"session_id":"7"})"));
   EXPECT_EQ(error_text(bad_session), "session_id must be an integer");
 }

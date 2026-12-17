@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace detail {
 
@@ -25,6 +25,6 @@ private:
 
 using RuntimeError = detail::OwnedMessageException<std::runtime_error>;
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

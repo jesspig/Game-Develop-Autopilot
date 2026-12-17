@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::grid_detail::grid_frame_count;
-using godot_autopilot::grid_detail::kMaxGridFrames;
+using game_develop_autopilot::grid_detail::grid_frame_count;
+using game_develop_autopilot::grid_detail::kMaxGridFrames;
 
 TEST(GridBudgetTest, NormalGrid) {
   EXPECT_EQ(grid_frame_count(4, 3), 12);

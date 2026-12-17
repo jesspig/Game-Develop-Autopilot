@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class CommandQueue;
 
@@ -76,6 +76,6 @@ int64_t interval_ms();
 int64_t request_timeout_ms();
 
 } // namespace perf_sampler
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

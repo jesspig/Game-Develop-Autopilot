@@ -4,8 +4,8 @@
 
 #include <vector>
 
-using godot_autopilot::scene_ops::ReparentUndoStep;
-using godot_autopilot::scene_ops::reparent_undo_order;
+using game_develop_autopilot::scene_ops::ReparentUndoStep;
+using game_develop_autopilot::scene_ops::reparent_undo_order;
 
 namespace {
 

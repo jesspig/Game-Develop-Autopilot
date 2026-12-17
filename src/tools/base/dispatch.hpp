@@ -15,10 +15,10 @@
 #include "util/tool_outcome.hpp"
 #include <tools/base/tool_invoke.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace dispatch {
 
-using HandlerFn = std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)>;
+using HandlerFn = std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)>;
 
 using HandlerMap = std::unordered_map<std::string, HandlerFn>;
 
@@ -34,25 +34,25 @@ std::string main_thread_timeout_message(const std::string &label,
                                         int64_t waited_ms,
                                         bool cancelled_before_execution);
 
-godot_autopilot::util::JsonValue main_thread_timeout_result(const std::string &label,
+game_develop_autopilot::util::JsonValue main_thread_timeout_result(const std::string &label,
                                           int64_t waited_ms,
                                           bool cancelled_before_execution);
 
 std::string dispatch_exception_message(const std::string &name,
                                        const std::string &reason,
-                                       const godot_autopilot::util::JsonValue &args);
+                                       const game_develop_autopilot::util::JsonValue &args);
 
-godot_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
+game_develop_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
                                         const std::string &reason);
 
-godot_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
+game_develop_autopilot::util::JsonValue queue_unavailable_result(const std::string &name,
                                         const std::string &reason,
                                         const CommandQueue::Stats &stats,
                                         int64_t oldest_pending_ms,
                                         int64_t last_drain_age_ms,
                                         int64_t waited_ms);
 
-godot_autopilot::util::JsonValue dispatch_timeout_result(const std::string &name,
+game_develop_autopilot::util::JsonValue dispatch_timeout_result(const std::string &name,
                                        int64_t waited_ms,
                                        const CommandQueue::Stats &stats,
                                        int64_t oldest_pending_ms,
@@ -60,7 +60,7 @@ godot_autopilot::util::JsonValue dispatch_timeout_result(const std::string &name
                                        bool cancelled_before_execution,
                                        bool health);
 
-godot_autopilot::util::JsonValue exec_timeout_result(int64_t timeout_ms,
+game_develop_autopilot::util::JsonValue exec_timeout_result(int64_t timeout_ms,
                                    int64_t execution_time_ms);
 
 struct SubmitRequest {
@@ -78,11 +78,11 @@ struct SubmitOutcome {
   bool cancelled = false;
   int64_t waited_ms = 0;
   std::string error;
-  godot_autopilot::util::JsonValue result{godot_autopilot::util::JsonValue::object_tag};
+  game_develop_autopilot::util::JsonValue result{game_develop_autopilot::util::JsonValue::object_tag};
 };
 
 SubmitOutcome submit_with_budget(CommandQueue &queue, const SubmitRequest &request,
-                                 std::function<godot_autopilot::util::JsonValue()> fn);
+                                 std::function<game_develop_autopilot::util::JsonValue()> fn);
 
 inline SubmitRequest make_submit_request(const std::string &label, int64_t budget_ms,
                                          uint32_t flags = 0,
@@ -98,19 +98,19 @@ inline SubmitRequest make_submit_request(const std::string &label, int64_t budge
 }
 
 template <typename State, typename Fn>
-std::function<godot_autopilot::util::JsonValue()> bind_state_task(
+std::function<game_develop_autopilot::util::JsonValue()> bind_state_task(
     const std::shared_ptr<State> &state, Fn fn) {
   return [state, fn]() {
     fn(*state);
-    return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+    return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
   };
 }
 
 
-godot_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
-                                      godot_autopilot::util::JsonValue result);
+game_develop_autopilot::util::JsonValue resolve_deferred_wait(const std::string &name,
+                                      game_develop_autopilot::util::JsonValue result);
 
-bool has_deferred_marker(const godot_autopilot::util::JsonValue &result);
+bool has_deferred_marker(const game_develop_autopilot::util::JsonValue &result);
 
 struct DepthContext {
   int depth = 0;
@@ -134,22 +134,21 @@ private:
   std::optional<tools::ScopedTraceContext> trace_scope_;
 };
 
-godot_autopilot::util::JsonValue call_handler(const std::string &name,
-                            const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::JsonValue call_handler(const std::string &name,
+                            const game_develop_autopilot::util::JsonValue &args,
                             const DepthContext &depth_ctx = {},
                             CommandQueue::Execution *execution = nullptr);
 
-godot_autopilot::util::ToolOutcome call_handler_outcome(
-    const std::string &name, const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::ToolOutcome call_handler_outcome(
+    const std::string &name, const game_develop_autopilot::util::JsonValue &args,
     const DepthContext &depth_ctx = {});
 
-godot_autopilot::util::JsonValue export_blocked_json_result();
+game_develop_autopilot::util::JsonValue export_blocked_json_result();
 
 std::string export_blocked_error_text();
 
-std::optional<std::string> resolve_alias_canonical(const std::string &name);
 
 } // namespace dispatch
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

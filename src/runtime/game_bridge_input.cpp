@@ -33,7 +33,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
@@ -50,7 +50,7 @@ void unregister_cancel_handler(int64_t request_id) {
 
 namespace {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 bool allowed_field(const std::string &name,
                   std::initializer_list<const char *> fields) {
@@ -1193,4 +1193,4 @@ void register_input_bridge_classes() {
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

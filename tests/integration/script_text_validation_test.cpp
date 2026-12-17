@@ -9,7 +9,7 @@
 namespace {
 
 using gda_integration::IntegrationHarnessWithAllow;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonValue;
 
 class ScriptTextSuite : public IntegrationHarnessWithAllow {
  public:

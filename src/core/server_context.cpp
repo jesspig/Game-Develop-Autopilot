@@ -42,11 +42,11 @@
 #include "core/transport/port_recovery.hpp"
 #include "util/api_host_context.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
-using JsonValue = godot_autopilot::util::JsonValue;
+using JsonValue = game_develop_autopilot::util::JsonValue;
 
 bool is_loopback_host(std::string_view host) {
   return host == "127.0.0.1" || host == "::1" || host == "[::1]";
@@ -293,7 +293,7 @@ bool ServerContext::start() {
           JsonValue doc;
           try {
             doc = JsonValue::Parse(
-                line, godot_autopilot::util::DuplicateKeyPolicy::strict,
+                line, game_develop_autopilot::util::DuplicateKeyPolicy::strict,
                 ipc_transport::ipc_parse_limits());
           } catch (...) {
             queue_protocol_error(connection_id, "message parse failed");
@@ -533,4 +533,4 @@ void ServerContext::register_tools() {
   }
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

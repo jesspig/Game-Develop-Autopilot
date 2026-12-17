@@ -22,12 +22,12 @@
 #include <cstring>
 #include <vector>
 
-using godot_autopilot::util::containment_status_allows;
-using godot_autopilot::util::normalize_project_path;
-using godot_autopilot::util::ProjectPathResolveStatus;
-using godot_autopilot::util::project_path_lexical;
-using godot_autopilot::util::project_path_resolve_status;
-using godot_autopilot::util::set_scheme_globalize_provider;
+using game_develop_autopilot::util::containment_status_allows;
+using game_develop_autopilot::util::normalize_project_path;
+using game_develop_autopilot::util::ProjectPathResolveStatus;
+using game_develop_autopilot::util::project_path_lexical;
+using game_develop_autopilot::util::project_path_resolve_status;
+using game_develop_autopilot::util::set_scheme_globalize_provider;
 
 namespace {
 

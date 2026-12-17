@@ -41,7 +41,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
@@ -850,4 +850,4 @@ void register_verify_bridge_classes() {
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

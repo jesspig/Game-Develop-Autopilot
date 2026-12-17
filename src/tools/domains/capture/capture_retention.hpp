@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace capture_retention {
 
 inline std::string normalized_directory_key(const std::string &path) {
@@ -30,6 +30,6 @@ inline bool prune_allowed(const std::string &directory,
 }
 
 } // namespace capture_retention
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

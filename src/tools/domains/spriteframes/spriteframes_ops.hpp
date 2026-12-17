@@ -3,15 +3,15 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace spriteframes_ops {
 
-godot_autopilot::util::JsonValue handle_create(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_add_animation(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_add_frame(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_update_spriteframes(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_create(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_add_animation(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_add_frame(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_update_spriteframes(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace spriteframes_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace script_patch_ops {
 
 namespace {
@@ -21,8 +21,8 @@ namespace {
 constexpr size_t CONTEXT_RADIUS = 240;
 constexpr size_t ANCHOR_ECHO_LIMIT = 120;
 
-bool get_flag(const godot_autopilot::util::JsonValue &args, const char *name) {
-  const godot_autopilot::util::JsonValue *flag = args.Find(name);
+bool get_flag(const game_develop_autopilot::util::JsonValue &args, const char *name) {
+  const game_develop_autopilot::util::JsonValue *flag = args.Find(name);
   return flag != nullptr && flag->IsBool() && flag->GetBool();
 }
 
@@ -137,7 +137,7 @@ void notify_editors(const std::string &path) {
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_patch(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_patch(const game_develop_autopilot::util::JsonValue &args) {
   auto *it_path = args.Find("path");
   if (!it_path || !it_path->IsString() || it_path->GetString().empty()) {
     return util::error_json("missing required parameter: path");
@@ -213,52 +213,52 @@ godot_autopilot::util::JsonValue handle_patch(const godot_autopilot::util::JsonV
   }
 
   if (patched == original) {
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["path"] = godot_autopilot::util::JsonValue(path);
-    j["mode"] = godot_autopilot::util::JsonValue(mode);
-    j["anchor_found"] = godot_autopilot::util::JsonValue(true);
-    j["anchor_index"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(anchor_pos));
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["path"] = game_develop_autopilot::util::JsonValue(path);
+    j["mode"] = game_develop_autopilot::util::JsonValue(mode);
+    j["anchor_found"] = game_develop_autopilot::util::JsonValue(true);
+    j["anchor_index"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(anchor_pos));
     j["anchor_occurrences"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(anchor_count));
-    j["unchanged"] = godot_autopilot::util::JsonValue(true);
-    j["disk_write"] = godot_autopilot::util::JsonValue(false);
-    j["verified"] = godot_autopilot::util::JsonValue(true);
-    j["readback"] = godot_autopilot::util::JsonValue(true);
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(anchor_count));
+    j["unchanged"] = game_develop_autopilot::util::JsonValue(true);
+    j["disk_write"] = game_develop_autopilot::util::JsonValue(false);
+    j["verified"] = game_develop_autopilot::util::JsonValue(true);
+    j["readback"] = game_develop_autopilot::util::JsonValue(true);
     j["disk_bytes"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(original.size()));
-    j["content_hash"] = godot_autopilot::util::JsonValue(script_ops::fnv1a64_hex(original));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(original.size()));
+    j["content_hash"] = game_develop_autopilot::util::JsonValue(script_ops::fnv1a64_hex(original));
     j["content_hash_algo"] =
-        godot_autopilot::util::JsonValue(script_ops::content_hash_algo_name());
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+        game_develop_autopilot::util::JsonValue(script_ops::content_hash_algo_name());
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = std::move(j);
     r["note"] =
-        godot_autopilot::util::JsonValue("patched text is identical to the file on disk; "
+        game_develop_autopilot::util::JsonValue("patched text is identical to the file on disk; "
                        "nothing was written");
     return r;
   }
 
   if (preview_only) {
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["path"] = godot_autopilot::util::JsonValue(path);
-    j["mode"] = godot_autopilot::util::JsonValue(mode);
-    j["anchor_found"] = godot_autopilot::util::JsonValue(true);
-    j["anchor_index"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(anchor_pos));
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["path"] = game_develop_autopilot::util::JsonValue(path);
+    j["mode"] = game_develop_autopilot::util::JsonValue(mode);
+    j["anchor_found"] = game_develop_autopilot::util::JsonValue(true);
+    j["anchor_index"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(anchor_pos));
     j["anchor_occurrences"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(anchor_count));
-    j["preview"] = godot_autopilot::util::JsonValue(preview);
-    j["dry_run"] = godot_autopilot::util::JsonValue(dry_run);
-    j["disk_write"] = godot_autopilot::util::JsonValue(false);
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(anchor_count));
+    j["preview"] = game_develop_autopilot::util::JsonValue(preview);
+    j["dry_run"] = game_develop_autopilot::util::JsonValue(dry_run);
+    j["disk_write"] = game_develop_autopilot::util::JsonValue(false);
     j["original_bytes"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(original.size()));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(original.size()));
     j["patched_bytes"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(patched.size()));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(patched.size()));
     j["before_context"] =
-        godot_autopilot::util::JsonValue(context_around(original, anchor_pos, anchor.size()));
-    j["after_context"] = godot_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue(context_around(original, anchor_pos, anchor.size()));
+    j["after_context"] = game_develop_autopilot::util::JsonValue(
         context_around(patched, edit_pos, replacement.size()));
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = std::move(j);
-    r["note"] = godot_autopilot::util::JsonValue(
+    r["note"] = game_develop_autopilot::util::JsonValue(
         "preview only — nothing was written and the patched text was not "
         "compiled; the formal write compiles before saving and aborts with "
         "zero disk writes on compilation failure");
@@ -277,16 +277,16 @@ godot_autopilot::util::JsonValue handle_patch(const godot_autopilot::util::JsonV
     std::string message = save_error + " Original content " +
                           (rolled_back ? "was restored."
                                        : "RESTORE FAILED: " + rollback_error);
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue(message);
-    e["disk_write"] = godot_autopilot::util::JsonValue(true);
-    e["rolled_back"] = godot_autopilot::util::JsonValue(rolled_back);
-    godot_autopilot::util::JsonValue details(godot_autopilot::util::JsonValue::object_tag);
-    details["code"] = godot_autopilot::util::JsonValue("script_write_failed");
-    details["path"] = godot_autopilot::util::JsonValue(path);
-    details["rolled_back"] = godot_autopilot::util::JsonValue(rolled_back);
+    game_develop_autopilot::util::JsonValue e(game_develop_autopilot::util::JsonValue::object_tag);
+    e["error"] = game_develop_autopilot::util::JsonValue(message);
+    e["disk_write"] = game_develop_autopilot::util::JsonValue(true);
+    e["rolled_back"] = game_develop_autopilot::util::JsonValue(rolled_back);
+    game_develop_autopilot::util::JsonValue details(game_develop_autopilot::util::JsonValue::object_tag);
+    details["code"] = game_develop_autopilot::util::JsonValue("script_write_failed");
+    details["path"] = game_develop_autopilot::util::JsonValue(path);
+    details["rolled_back"] = game_develop_autopilot::util::JsonValue(rolled_back);
     if (!rolled_back) {
-      details["rollback_error"] = godot_autopilot::util::JsonValue(rollback_error);
+      details["rollback_error"] = game_develop_autopilot::util::JsonValue(rollback_error);
     }
     e["structured_error"] = std::move(details);
     return e;
@@ -301,30 +301,30 @@ godot_autopilot::util::JsonValue handle_patch(const godot_autopilot::util::JsonV
   std::string cache_refresh_error;
   bool cache_refreshed = script_ops::refresh_script_cache(path, cache_refresh_error);
 
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["path"] = godot_autopilot::util::JsonValue(path);
-  j["mode"] = godot_autopilot::util::JsonValue(mode);
-  j["anchor_found"] = godot_autopilot::util::JsonValue(true);
-  j["anchor_index"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(anchor_pos));
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["path"] = game_develop_autopilot::util::JsonValue(path);
+  j["mode"] = game_develop_autopilot::util::JsonValue(mode);
+  j["anchor_found"] = game_develop_autopilot::util::JsonValue(true);
+  j["anchor_index"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(anchor_pos));
   j["anchor_occurrences"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(anchor_count));
-  j["disk_write"] = godot_autopilot::util::JsonValue(true);
-  j["verified"] = godot_autopilot::util::JsonValue(verified);
-  j["readback"] = godot_autopilot::util::JsonValue(readback);
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(anchor_count));
+  j["disk_write"] = game_develop_autopilot::util::JsonValue(true);
+  j["verified"] = game_develop_autopilot::util::JsonValue(verified);
+  j["readback"] = game_develop_autopilot::util::JsonValue(readback);
   if (readback) {
-    j["disk_bytes"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(read_back.size()));
-    j["content_hash"] = godot_autopilot::util::JsonValue(script_ops::fnv1a64_hex(read_back));
+    j["disk_bytes"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(read_back.size()));
+    j["content_hash"] = game_develop_autopilot::util::JsonValue(script_ops::fnv1a64_hex(read_back));
     j["content_hash_algo"] =
-        godot_autopilot::util::JsonValue(script_ops::content_hash_algo_name());
+        game_develop_autopilot::util::JsonValue(script_ops::content_hash_algo_name());
   }
-  j["rolled_back"] = godot_autopilot::util::JsonValue(rolled_back);
-  j["cache_refreshed"] = godot_autopilot::util::JsonValue(cache_refreshed);
+  j["rolled_back"] = game_develop_autopilot::util::JsonValue(rolled_back);
+  j["cache_refreshed"] = game_develop_autopilot::util::JsonValue(cache_refreshed);
   if (!cache_refreshed) {
-    j["cache_refresh_error"] = godot_autopilot::util::JsonValue(cache_refresh_error);
+    j["cache_refresh_error"] = game_develop_autopilot::util::JsonValue(cache_refresh_error);
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(j);
-  r["note"] = godot_autopilot::util::JsonValue(
+  r["note"] = game_develop_autopilot::util::JsonValue(
       "editor cache was refreshed for this file; if a game is running with the "
       "old script, call reload_game_scripts first and then "
       "reload_current_scene (or retry the operation) — reloading the scene "
@@ -334,4 +334,4 @@ godot_autopilot::util::JsonValue handle_patch(const godot_autopilot::util::JsonV
 }
 
 } // namespace script_patch_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

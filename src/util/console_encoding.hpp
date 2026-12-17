@@ -18,7 +18,7 @@
 #endif
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 inline size_t utf8_sequence_length(unsigned char lead) {
@@ -228,6 +228,6 @@ inline std::string decode_console_output(const std::string &text) {
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

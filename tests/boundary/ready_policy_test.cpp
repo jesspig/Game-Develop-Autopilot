@@ -2,12 +2,12 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::decide_game_request;
-using godot_autopilot::is_broadcast_eligible;
-using godot_autopilot::ReadyDecision;
-using godot_autopilot::select_game_session;
-using godot_autopilot::SessionSelection;
-using godot_autopilot::should_queue_for_ready;
+using game_develop_autopilot::decide_game_request;
+using game_develop_autopilot::is_broadcast_eligible;
+using game_develop_autopilot::ReadyDecision;
+using game_develop_autopilot::select_game_session;
+using game_develop_autopilot::SessionSelection;
+using game_develop_autopilot::should_queue_for_ready;
 
 TEST(ReadyPolicyTest, SceneReadySessionSendsNow) {
     EXPECT_EQ(decide_game_request(1, 1, 0, true), ReadyDecision::SendNow);

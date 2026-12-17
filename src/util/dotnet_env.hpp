@@ -10,7 +10,7 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/variant.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace dotnet_env {
 
 struct DotnetProbe {
@@ -67,6 +67,6 @@ inline DotnetProbe probe_current() {
 }
 
 } // namespace dotnet_env
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

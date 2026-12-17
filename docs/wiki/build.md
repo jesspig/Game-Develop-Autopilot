@@ -51,7 +51,7 @@ resource: docs/wiki/build.md
 - `deploy` 与 `clean` 的 `--project` 可重复。
 - `package` 的 `--libs-dir` 与 `--preset` 不可组合，且 `--preset` 只接受 `debug` 或 `release`。
 - `test` 的 `--preset` 只接受 `debug` 或 `release`，且 `--single` 接正则。
-- `audit-tools` 的 `--report` 不可与 `--baseline` 或 `--target` 组合；`--out` 必须带 `--report`。
+- `audit-tools` 的 `--report` 不可与 `--baseline` 组合；`--out` 必须带 `--report`。
 
 缺参时给出期望一个参数的错误。参数解析内部结构不在本页钉定的范围内。
 
@@ -106,11 +106,11 @@ resource: docs/wiki/build.md
 
 ## 源文件计数口径
 
-以仓库跟踪的全部自有 `.cpp` 源文件集合与构建清单登记集合逐项相等校验，本轮实测 `.cpp` 文件数为 171。该校验仅比对 `.cpp`，不计头文件，清单的组织方式不在本页钉定的范围内。
+运行 `bun tests/guard/source_manifest_guard.ts --list` 查看登记清单。CI 将它与 Git 跟踪的 `src/` 下全部 `.cpp` 路径逐项比对，新增和删除源文件都要同步构建清单。
 
 ## 持续集成与发布流水线
 
-持续集成作业共 8 个：`no-python`、`docs-guards`、`changes`、`build`、`tests-linux`、`gcp-contract`、`cli-cpp`、`cli-sanitizers`。发布作业共 7 个：`validate`、`test`、`build`、`merge-macos`、`cli`、`cli-musl`、`package`。任一作业失败即整体流水线失败。
+持续集成作业共 7 个：`docs-guards`、`changes`、`build`、`tests-linux`、`gcp-contract`、`cli-cpp`、`cli-sanitizers`。发布作业共 7 个：`validate`、`test`、`build`、`merge-macos`、`cli`、`cli-musl`、`package`。任一作业失败即整体流水线失败。
 
 纯文档变更跳过的范围与发布作业内各步先后未钉定，以流水线定义为准；缓存命中策略与作业内部步骤不在本页钉定的范围内。
 

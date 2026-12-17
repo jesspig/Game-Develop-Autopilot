@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_ui_actions {
 
 namespace {
@@ -42,7 +42,7 @@ std::string trim_ascii(const std::string &text) {
   return text.substr(begin, end - begin);
 }
 
-bool read_required_string_arg(const godot_autopilot::util::JsonValue &args, const char *name,
+bool read_required_string_arg(const game_develop_autopilot::util::JsonValue &args, const char *name,
                               std::string *out, std::string *error) {
   const util::StringArgStatus status =
       util::string_arg_status(args, name, *out, false);
@@ -57,10 +57,10 @@ bool read_required_string_arg(const godot_autopilot::util::JsonValue &args, cons
   return true;
 }
 
-bool read_bool_arg(const godot_autopilot::util::JsonValue &args, const char *name,
+bool read_bool_arg(const game_develop_autopilot::util::JsonValue &args, const char *name,
                    bool default_value, bool *out, std::string *error) {
   *out = default_value;
-  const godot_autopilot::util::JsonValue *value = args.Find(name);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(name);
   if (!value)
     return true;
   if (!value->IsBool()) {
@@ -121,7 +121,7 @@ godot::Key parse_function_key(const std::string &key_lower) {
   return input_map_ops::resolve_function_key(key_lower);
 }
 
-godot_autopilot::util::JsonValue handle_click_editor_element(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_click_editor_element(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "click_editor_element called");
 
@@ -139,7 +139,7 @@ godot_autopilot::util::JsonValue handle_click_editor_element(const godot_autopil
   }
 
   std::string button_name = "left";
-  if (const godot_autopilot::util::JsonValue *button_p = args.Find("button")) {
+  if (const game_develop_autopilot::util::JsonValue *button_p = args.Find("button")) {
     if (!button_p->IsString())
       return util::error_json("invalid parameter: button must be a string");
     button_name = button_p->GetString();
@@ -181,21 +181,21 @@ godot_autopilot::util::JsonValue handle_click_editor_element(const godot_autopil
       return util::error_json("Input singleton not available");
   }
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["ok"] = godot_autopilot::util::JsonValue(true);
-  inner["path"] = godot_autopilot::util::JsonValue(element.path);
-  inner["type"] = godot_autopilot::util::JsonValue(element.type);
-  inner["button"] = godot_autopilot::util::JsonValue(lower_ascii(button_name));
-  inner["double_click"] = godot_autopilot::util::JsonValue(double_click);
-  inner["window_id"] = godot_autopilot::util::JsonValue(window_id);
-  godot_autopilot::util::JsonValue position(godot_autopilot::util::JsonValue::object_tag);
-  position["x"] = godot_autopilot::util::JsonValue(static_cast<double>(pos.x));
-  position["y"] = godot_autopilot::util::JsonValue(static_cast<double>(pos.y));
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["ok"] = game_develop_autopilot::util::JsonValue(true);
+  inner["path"] = game_develop_autopilot::util::JsonValue(element.path);
+  inner["type"] = game_develop_autopilot::util::JsonValue(element.type);
+  inner["button"] = game_develop_autopilot::util::JsonValue(lower_ascii(button_name));
+  inner["double_click"] = game_develop_autopilot::util::JsonValue(double_click);
+  inner["window_id"] = game_develop_autopilot::util::JsonValue(window_id);
+  game_develop_autopilot::util::JsonValue position(game_develop_autopilot::util::JsonValue::object_tag);
+  position["x"] = game_develop_autopilot::util::JsonValue(static_cast<double>(pos.x));
+  position["y"] = game_develop_autopilot::util::JsonValue(static_cast<double>(pos.y));
   inner["position"] = std::move(position);
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_type_editor_element_text(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_type_editor_element_text(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "type_editor_element_text called");
 
@@ -248,16 +248,16 @@ godot_autopilot::util::JsonValue handle_type_editor_element_text(const godot_aut
       return util::error_json("Input singleton not available");
   }
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["ok"] = godot_autopilot::util::JsonValue(true);
-  inner["path"] = godot_autopilot::util::JsonValue(path);
-  inner["length"] = godot_autopilot::util::JsonValue(text_str.length());
-  inner["focused"] = godot_autopilot::util::JsonValue(focused);
-  inner["submit"] = godot_autopilot::util::JsonValue(submit);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["ok"] = game_develop_autopilot::util::JsonValue(true);
+  inner["path"] = game_develop_autopilot::util::JsonValue(path);
+  inner["length"] = game_develop_autopilot::util::JsonValue(text_str.length());
+  inner["focused"] = game_develop_autopilot::util::JsonValue(focused);
+  inner["submit"] = game_develop_autopilot::util::JsonValue(submit);
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_run_editor_shortcut(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_run_editor_shortcut(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "run_editor_shortcut called");
 
@@ -316,28 +316,25 @@ godot_autopilot::util::JsonValue handle_run_editor_shortcut(const godot_autopilo
   if (!inject_key_ex(key, false, ctrl, shift, alt, meta, 0))
     return util::error_json("Input singleton not available");
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["ok"] = godot_autopilot::util::JsonValue(true);
-  inner["shortcut"] = godot_autopilot::util::JsonValue(shortcut);
-  inner["key"] = godot_autopilot::util::JsonValue(static_cast<int>(key));
-  inner["ctrl"] = godot_autopilot::util::JsonValue(ctrl);
-  inner["shift"] = godot_autopilot::util::JsonValue(shift);
-  inner["alt"] = godot_autopilot::util::JsonValue(alt);
-  inner["meta"] = godot_autopilot::util::JsonValue(meta);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["ok"] = game_develop_autopilot::util::JsonValue(true);
+  inner["shortcut"] = game_develop_autopilot::util::JsonValue(shortcut);
+  inner["key"] = game_develop_autopilot::util::JsonValue(static_cast<int>(key));
+  inner["ctrl"] = game_develop_autopilot::util::JsonValue(ctrl);
+  inner["shift"] = game_develop_autopilot::util::JsonValue(shift);
+  inner["alt"] = game_develop_autopilot::util::JsonValue(alt);
+  inner["meta"] = game_develop_autopilot::util::JsonValue(meta);
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_editor_ui_action(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_ui_action(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "editor_ui_action called");
   auto *action_p = args.Find("action");
   const std::string action =
       (action_p && action_p->IsString()) ? action_p->GetString() : std::string();
   if (action.empty()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] =
-        godot_autopilot::util::JsonValue("missing required parameter: action (click|type|shortcut)");
-    return error;
+    return util::error_json("missing required parameter: action (click|type|shortcut)");
   }
   if (action == "click") {
     return handle_click_editor_element(args);
@@ -348,11 +345,8 @@ godot_autopilot::util::JsonValue handle_editor_ui_action(const godot_autopilot::
   if (action == "shortcut") {
     return handle_run_editor_shortcut(args);
   }
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] =
-      godot_autopilot::util::JsonValue("invalid action: expected click|type|shortcut");
-  return error;
+  return util::error_json("invalid action: expected click|type|shortcut");
 }
 
 } // namespace editor_ui_actions
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

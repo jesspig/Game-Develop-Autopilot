@@ -2,12 +2,12 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::resource_ops_detail::ResourceScanBudget;
-using godot_autopilot::resource_ops_detail::scan_must_abort;
+using game_develop_autopilot::resource_ops_detail::ResourceScanBudget;
+using game_develop_autopilot::resource_ops_detail::scan_must_abort;
 
 TEST(SidecarTransactionTest, FileCountLimitFailsClosed) {
   ResourceScanBudget budget;
-  budget.files_listed = godot_autopilot::GDA_SCAN_MAX_FILES;
+  budget.files_listed = game_develop_autopilot::GDA_SCAN_MAX_FILES;
   EXPECT_TRUE(budget.hit_limit(0, 0));
   EXPECT_TRUE(budget.truncated);
   EXPECT_TRUE(scan_must_abort(budget, false));
@@ -16,7 +16,7 @@ TEST(SidecarTransactionTest, FileCountLimitFailsClosed) {
 
 TEST(SidecarTransactionTest, SingleFileLimitFailsClosed) {
   ResourceScanBudget budget;
-  EXPECT_TRUE(budget.hit_limit(godot_autopilot::GDA_SCAN_MAX_FILE_BYTES + 1, 0));
+  EXPECT_TRUE(budget.hit_limit(game_develop_autopilot::GDA_SCAN_MAX_FILE_BYTES + 1, 0));
   EXPECT_TRUE(budget.truncated);
   EXPECT_TRUE(scan_must_abort(budget, false));
   EXPECT_EQ(budget.limit_reason, "single_file_bytes");
@@ -24,7 +24,7 @@ TEST(SidecarTransactionTest, SingleFileLimitFailsClosed) {
 
 TEST(SidecarTransactionTest, TotalBytesLimitFailsClosed) {
   ResourceScanBudget budget;
-  budget.bytes_scanned = godot_autopilot::GDA_SCAN_MAX_TOTAL_BYTES;
+  budget.bytes_scanned = game_develop_autopilot::GDA_SCAN_MAX_TOTAL_BYTES;
   EXPECT_TRUE(budget.hit_limit(1, 0));
   EXPECT_TRUE(budget.truncated);
   EXPECT_TRUE(scan_must_abort(budget, false));
@@ -33,7 +33,7 @@ TEST(SidecarTransactionTest, TotalBytesLimitFailsClosed) {
 
 TEST(SidecarTransactionTest, DepthLimitFailsClosed) {
   ResourceScanBudget budget;
-  EXPECT_TRUE(budget.hit_limit(0, godot_autopilot::GDA_SCAN_MAX_DEPTH + 1));
+  EXPECT_TRUE(budget.hit_limit(0, game_develop_autopilot::GDA_SCAN_MAX_DEPTH + 1));
   EXPECT_TRUE(budget.truncated);
   EXPECT_TRUE(scan_must_abort(budget, false));
   EXPECT_EQ(budget.limit_reason, "directory_depth");

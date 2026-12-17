@@ -8,22 +8,21 @@
 
 #include "tools/base/runtime_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime_ops {
-godot_autopilot::util::JsonValue handle_game_input_bundle(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_ui_elements(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_click_game_ui_element(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_game_locale(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_set_game_locale(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_get_translation_list(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_translate_text(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_state_bundle(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_ui_bundle(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_evidence_bundle(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_localization_bundle(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_game_script_bundle(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_input_bundle(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_ui_elements(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_click_game_ui_element(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_game_locale(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_set_game_locale(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_translation_list(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_translate_text(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_state_bundle(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_ui_bundle(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_evidence_bundle(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_localization_bundle(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_game_script_bundle(const game_develop_autopilot::util::JsonValue &args);
 } // namespace runtime_ops
 namespace game_tools {
 
@@ -154,38 +153,10 @@ const std::vector<ParamSpec> kSetGameLocaleParams = {
     {"locale", "string", "Game locale to activate in en or en_US format (e.g. en_US, zh_CN, en); other formats are rejected without changing state", true},
 };
 
-inline godot_autopilot::util::JsonValue game_alias_action(const godot_autopilot::util::JsonValue &args,
-                                        const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    out = args;
-  }
-  out["action"] = godot_autopilot::util::JsonValue(action);
-  return out;
-}
-
-inline godot_autopilot::util::JsonValue game_alias_rename(const godot_autopilot::util::JsonValue &args,
-                                        const char *from, const char *to,
-                                        const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    out = args;
-  }
-  auto *value = args.Find(from);
-  if (value != nullptr) {
-    out[to] = *value;
-  }
-  if (out.IsObject()) {
-    out.GetObject().erase(from);
-  }
-  out["action"] = godot_autopilot::util::JsonValue(action);
-  return out;
-}
-
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(9);
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_game_state")
@@ -198,24 +169,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .handler(runtime_ops::handle_game_state_bundle)
       .raw_schema(schema::build_action_schema(kGetGameStateActions, kGetGameStateParams,
                                   "Game state to read: status|session|input|job"))
-      .aliases({
-          ToolAlias{"get_game_status", "get_game_state",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "status");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_game_input_status", "get_game_state",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_rename(args, "action", "input_action",
-                                               "input");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_game_job", "get_game_state",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "job");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"status\"}", "{\"action\":\"input\",\"input_action\":\"ui_accept\"}",
        "{\"action\":\"job\",\"job_id\":1,\"timeout_ms\":2000}"})
       .build()));
@@ -230,13 +183,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .handler(runtime_ops::handle_game_ui_bundle)
       .raw_schema(schema::build_action_schema(kGetGameUiActions, kGetGameUiParams,
                                   "Game UI data to read: elements"))
-      .aliases({
-          ToolAlias{"get_game_ui_elements", "get_game_ui",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "elements");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"elements\",\"filter\":\"Start\",\"visible_only\":true}"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -251,23 +197,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(kGetGameEvidenceActions,
                                   kGetGameEvidenceParams,
                                   "Evidence action: sample|collect|validate"))
-      .aliases({
-          ToolAlias{"sample_game_property", "get_game_evidence",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "sample");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"collect_game_evidence", "get_game_evidence",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "collect");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"validate_game_ui_layout", "get_game_evidence",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "validate");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"sample\",\"node_path\":\"/root/Main/Player\",\"property\":\"position\",\"frames\":10}",
        "{\"action\":\"collect\"}"})
       .build()));
@@ -282,19 +211,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .handler(runtime_ops::handle_game_script_bundle)
       .raw_schema(schema::build_action_schema(kGameScriptActions, kGameScriptParams,
                                   "Script action: execute|start_job"))
-      .aliases({
-          ToolAlias{"execute_game_script", "game_script",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_rename(args, "action", "script_action",
-                                               "execute");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"start_game_job", "game_script",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "start_job");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"execute\",\"script_action\":\"script\",\"source_code\":\"return 1\"}",
        "{\"action\":\"start_job\",\"op\":\"eval\",\"params\":{\"action\":\"script\",\"source_code\":\"return 1\"}}"})
       .build()));
@@ -309,25 +225,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .handler(runtime_ops::handle_game_input_bundle)
       .raw_schema(schema::build_action_schema(kGameInputActions, kGameInputParams,
                                   "Input action: queue|wait|sequence"))
-      .aliases({
-          ToolAlias{"queue_game_input", "game_input",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_rename(args, "action", "input_action",
-                                               "queue");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"wait_game_input", "game_input",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_rename(args, "action", "input_action",
-                                               "wait");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"sequence_game_inputs", "game_input",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "sequence");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"queue\",\"type\":\"key\",\"keycode\":\"A\"}",
        "{\"action\":\"wait\",\"input_action\":\"ui_accept\",\"state\":\"just_pressed\"}"})
       .build()));
@@ -373,29 +270,12 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(kGetGameLocalizationActions,
                                   kGetGameLocalizationParams,
                                   "Localization data to read: locale|list|translate"))
-      .aliases({
-          ToolAlias{"get_game_locale", "get_game_localization",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "locale");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"get_translation_list", "get_game_localization",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "list");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{"translate_text", "get_game_localization",
-                    [](const godot_autopilot::util::JsonValue &args) {
-                      return game_alias_action(args, "translate");
-                    },
-                    {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })
       .examples({"{\"action\":\"locale\"}", "{\"action\":\"translate\",\"key\":\"HELLO\"}"})
       .build()));
   return v;
 }
 
 } // namespace game_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

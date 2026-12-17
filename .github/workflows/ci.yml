@@ -19,22 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  no-python:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: "1.4.x"
-
-      # 开发链只允许 Bun + CMake + 编译器；本作业不安装 Python。
-      - name: No-Python guard
-        run: bun tests/guard/no_python_guard.ts
-
   # 文档与脚本守卫只需要 Bun + 仓库文件，不依赖编译产物：独立成早期作业做秒级失败，
   # 避免文档类违规要等 10~20 分钟的三平台构建完才暴露。
   docs-guards:
@@ -48,6 +32,12 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.x"
+
+      - name: Check build and protocol dependencies
+        run: bun tests/guard/dependency_guard.ts
+
+      - name: Generate tool data and wiki pages
+        run: bun devtools/render-tools-pages.ts
 
       - name: Wiki guard
         run: bun tests/guard/wiki_guard.ts
@@ -70,7 +60,7 @@ jobs:
       - name: Devtools and CLI artifact contracts
         run: bun test devtools/ tests/guard/cli_artifact.test.ts
 
-      - name: Cross-platform inventory round trip
+      - name: Test inventory validation
         run: bun test tests/guard/test_inventory_guard.test.ts
 
   changes:
@@ -272,6 +262,7 @@ jobs:
           fi
           echo "dynamic source count: $(printf '%s\n' "$tracked" | grep -c .)"
           bun tests/guard/source_manifest_guard.ts
+          bun devtools/render-tools-pages.ts
           bun tests/guard/wiki_guard.ts --root "$GITHUB_WORKSPACE"
 
       - name: sccache stats
@@ -344,9 +335,6 @@ jobs:
 
       - name: Source guards
         run: ctest --preset debug -L guard --output-on-failure
-
-      - name: Test inventory guard
-        run: bun tests/guard/test_inventory_guard.ts --preset debug
 
       - name: CLI golden compare
         run: |

@@ -5,10 +5,10 @@
 #include "tools/base/runtime_ops.hpp"
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_tree_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -235,4 +235,4 @@ JV handle_set_pause(const JV &args) {
 }
 
 } // namespace scene_tree_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

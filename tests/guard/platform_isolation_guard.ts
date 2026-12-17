@@ -50,10 +50,10 @@ function runSelfTests(): number {
     ["src/cli/main.cpp", "#ifdef _WIN32"],
     ["src/cli/model/json_text.cpp", "#include <unistd.h>"],
     ["src/cli/spec/command_spec.cpp", "DWORD count = 0;"],
-    ["src/cli/model/payload.cpp", "  #endif"],
+    ["src/cli/model/json_value.cpp", "  #endif"],
     ["src/cli/model/envelope.cpp", '#include <Windows.h>'],
     ["src/cli/model/json_text.cpp", 'CreateProcessA("x")'],
-    ["src/cli/model/payload.cpp", 'execlp("x")'],
+    ["src/cli/model/json_value.cpp", 'execlp("x")'],
   ];
   for (const [relative, text] of negatives) {
     if (scanSource(relative, text).length < 1) {

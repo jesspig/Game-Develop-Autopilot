@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace coords {
 
 namespace {
@@ -130,4 +130,4 @@ DiffResult diff_sample(const uint8_t *a, const uint8_t *b, int width, int height
 }
 
 } // namespace coords
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -9,9 +9,9 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
-godot_autopilot::util::JsonValue build_cancel_request_body(int64_t request_id);
+game_develop_autopilot::util::JsonValue build_cancel_request_body(int64_t request_id);
 
 bool debugger_capture_initialized();
 
@@ -63,6 +63,6 @@ namespace debugger_ops {
 std::string capture_get_errors_text(size_t limit);
 
 } // namespace debugger_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

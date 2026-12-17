@@ -11,10 +11,10 @@
 #include <string>
 #include <unordered_map>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace render_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -535,4 +535,4 @@ JV handle_environment_set_volumetric_fog(const JV &args) {
 }
 
 } // namespace render_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -12,7 +12,6 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "services/crypto/sha256.hpp"
-#include "services/docs/engine.hpp"
 
 namespace gda {
 namespace cli {

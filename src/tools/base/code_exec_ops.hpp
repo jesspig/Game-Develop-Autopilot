@@ -12,12 +12,12 @@ class UndoRedo;
 
 }
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace code_exec_ops {
 
 int max_timeout_ms();
 
-godot_autopilot::util::JsonValue handle_code_execute(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_code_execute(const game_develop_autopilot::util::JsonValue &args);
 
 void batch_undo_snapshot(godot::UndoRedo *&history, uint64_t &version_before,
                          std::string &error);
@@ -43,5 +43,5 @@ bool batch_rollback_undo(godot::UndoRedo *history, uint64_t version_before,
                          BatchUndoRollback &rollback);
 
 } // namespace code_exec_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 #endif

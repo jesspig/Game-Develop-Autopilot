@@ -3,7 +3,7 @@
 #include <cmath>
 #include <godot_cpp/classes/object.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 namespace {
@@ -297,4 +297,4 @@ ReadbackStatus check_readback(const godot::Variant &expected_value,
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

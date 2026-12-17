@@ -27,12 +27,11 @@
 #include <tools/base/runtime_ops.hpp>
 #include <tools/base/schema_builder.hpp>
 #include <tools/base/confirmation.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 #include <tools/base/tool_args.hpp>
 #include <tools/base/tool_base.hpp>
 #include <tools/base/tool_invoke.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 using ParamSpec = schema::ParamDef;
 
@@ -48,18 +47,6 @@ constexpr uint32_t kUndoable = 1u << 6;
 constexpr uint32_t kHealthProbe = 1u << 7;
 constexpr uint32_t kLongBlocking = 1u << 8;
 } // namespace tool_flags
-
-struct ToolAlias {
-  std::string name;
-  std::string canonical;
-  std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> adapt_args;
-  std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> project_result;
-  std::string deprecated_since;
-  std::string removal_version;
-  std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> validate_args;
-  std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &, const godot_autopilot::util::JsonValue &)>
-      project_result_with_args;
-};
 
 enum class ToolRisk { kNone, kLow, kHigh };
 
@@ -82,9 +69,8 @@ struct ToolSpec {
   SideEffect side_effect = SideEffect::None;
   uint32_t flags = tool_flags::kNone;
   std::vector<ParamSpec> params;
-  std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> handler;
-  godot_autopilot::util::JsonValue raw_schema;
-  std::vector<ToolAlias> aliases;
+  std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> handler;
+  game_develop_autopilot::util::JsonValue raw_schema;
   std::vector<std::string> examples;
   ToolRisk risk = ToolRisk::kNone;
 };
@@ -131,23 +117,13 @@ public:
     return *this;
   }
 
-  Builder &handler(std::function<godot_autopilot::util::JsonValue(const godot_autopilot::util::JsonValue &)> value) {
+  Builder &handler(std::function<game_develop_autopilot::util::JsonValue(const game_develop_autopilot::util::JsonValue &)> value) {
     spec_.handler = std::move(value);
     return *this;
   }
 
-  Builder &raw_schema(godot_autopilot::util::JsonValue value) {
+  Builder &raw_schema(game_develop_autopilot::util::JsonValue value) {
     spec_.raw_schema = std::move(value);
-    return *this;
-  }
-
-  Builder &aliases(std::vector<ToolAlias> values) {
-    spec_.aliases = std::move(values);
-    return *this;
-  }
-
-  Builder &aliases(std::initializer_list<ToolAlias> values) {
-    spec_.aliases.assign(values.begin(), values.end());
     return *this;
   }
 
@@ -211,17 +187,17 @@ constexpr int64_t kSlowToolMs = 2000;
 constexpr std::size_t kArgsDetailMax = 512;
 constexpr std::size_t kErrDetailMax = 256;
 
-inline std::string string_field(const godot_autopilot::util::JsonValue &object,
+inline std::string string_field(const game_develop_autopilot::util::JsonValue &object,
                                  const char *key) {
-  const godot_autopilot::util::JsonValue *value = object.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = object.Find(key);
   if (value == nullptr || !value->IsString()) {
     return std::string();
   }
   return value->GetString();
 }
 
-inline bool bool_field(const godot_autopilot::util::JsonValue &object, const char *key) {
-  const godot_autopilot::util::JsonValue *value = object.Find(key);
+inline bool bool_field(const game_develop_autopilot::util::JsonValue &object, const char *key) {
+  const game_develop_autopilot::util::JsonValue *value = object.Find(key);
   return value != nullptr && value->IsBool() && value->GetBool();
 }
 
@@ -230,12 +206,12 @@ struct ToolVerdict {
   std::string error_code;
 };
 
-inline ToolVerdict verdict_of(const godot_autopilot::util::JsonValue &result) {
+inline ToolVerdict verdict_of(const game_develop_autopilot::util::JsonValue &result) {
   ToolVerdict verdict;
   if (!result.IsObject()) {
     return verdict;
   }
-  const godot_autopilot::util::JsonValue *structured = result.Find("structured_error");
+  const game_develop_autopilot::util::JsonValue *structured = result.Find("structured_error");
   const std::string structured_code =
       structured != nullptr && structured->IsObject()
           ? string_field(*structured, "code")
@@ -251,7 +227,7 @@ inline ToolVerdict verdict_of(const godot_autopilot::util::JsonValue &result) {
   } else if (bool_field(result, "runtime_error")) {
     verdict.error_code = "runtime_error";
   }
-  verdict.ok = !godot_autopilot::util::is_error(result);
+  verdict.ok = !game_develop_autopilot::util::is_error(result);
   return verdict;
 }
 inline std::string truncated_text(const std::string &text, std::size_t max) {
@@ -269,45 +245,45 @@ struct ImageHit {
 };
 
 inline void append_image_hit(std::vector<ImageHit> &hits,
-                             const godot_autopilot::util::JsonValue &scope, const char *key,
+                             const game_develop_autopilot::util::JsonValue &scope, const char *key,
                              const char *kind) {
-  const godot_autopilot::util::JsonValue *value = scope.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = scope.Find(key);
   if (!value || !value->IsString()) {
     return;
   }
   ImageHit hit;
   hit.base64 = value->GetString();
   hit.kind = kind;
-  if (const godot_autopilot::util::JsonValue *width = scope.Find("width");
+  if (const game_develop_autopilot::util::JsonValue *width = scope.Find("width");
       width && width->IsInt()) {
     hit.width = static_cast<int>(width->GetInt());
   }
-  if (const godot_autopilot::util::JsonValue *height = scope.Find("height");
+  if (const game_develop_autopilot::util::JsonValue *height = scope.Find("height");
       height && height->IsInt()) {
     hit.height = static_cast<int>(height->GetInt());
   }
   hits.push_back(std::move(hit));
 }
 
-inline std::vector<ImageHit> collect_trace_images(const godot_autopilot::util::JsonValue &result) {
+inline std::vector<ImageHit> collect_trace_images(const game_develop_autopilot::util::JsonValue &result) {
   std::vector<ImageHit> hits;
-  const godot_autopilot::util::JsonValue *scopes[3] = {nullptr, nullptr, nullptr};
+  const game_develop_autopilot::util::JsonValue *scopes[3] = {nullptr, nullptr, nullptr};
   if (result.IsObject()) {
     scopes[0] = &result;
-    if (const godot_autopilot::util::JsonValue *inner = result.Find("result");
+    if (const game_develop_autopilot::util::JsonValue *inner = result.Find("result");
         inner && inner->IsObject()) {
       scopes[1] = inner;
     }
-    if (const godot_autopilot::util::JsonValue *inner = result.Find("data");
+    if (const game_develop_autopilot::util::JsonValue *inner = result.Find("data");
         inner && inner->IsObject()) {
       scopes[2] = inner;
     }
   }
-  for (const godot_autopilot::util::JsonValue *scope : scopes) {
+  for (const game_develop_autopilot::util::JsonValue *scope : scopes) {
     if (!scope) {
       continue;
     }
-    if (const godot_autopilot::util::JsonValue *format = scope->Find("format");
+    if (const game_develop_autopilot::util::JsonValue *format = scope->Find("format");
         format && format->IsString() && format->GetString() == "png") {
       append_image_hit(hits, *scope, "data", "cap");
     }
@@ -337,7 +313,7 @@ inline std::vector<std::string> &deferred_trace_order() {
   return order;
 }
 
-inline bool deferred_key_of(const godot_autopilot::util::JsonValue &result, std::string *key) {
+inline bool deferred_key_of(const game_develop_autopilot::util::JsonValue &result, std::string *key) {
   if (!result.IsObject()) {
     return false;
   }
@@ -377,12 +353,12 @@ inline bool take_deferred_trace(const std::string &key, DeferredTrace *record) {
   return true;
 }
 
-inline std::string error_text_of(const godot_autopilot::util::JsonValue &result) {
-  if (const godot_autopilot::util::JsonValue *error = result.Find("error");
+inline std::string error_text_of(const game_develop_autopilot::util::JsonValue &result) {
+  if (const game_develop_autopilot::util::JsonValue *error = result.Find("error");
       error != nullptr && error->IsString()) {
     return truncated_text(error->GetString(), kErrDetailMax);
   }
-  if (const godot_autopilot::util::JsonValue *details = result.Find("error_details");
+  if (const game_develop_autopilot::util::JsonValue *details = result.Find("error_details");
       details != nullptr && details->IsString()) {
     return truncated_text(details->GetString(), kErrDetailMax);
   }
@@ -416,7 +392,7 @@ inline void emit_tool_call(TraceEvent event, int64_t duration_ms,
 }
 
 inline bool finish_deferred_trace(const std::string &key,
-                                  const godot_autopilot::util::JsonValue &final_result) {
+                                  const game_develop_autopilot::util::JsonValue &final_result) {
   DeferredTrace record;
   if (!take_deferred_trace(key, &record)) {
     return false;
@@ -443,7 +419,7 @@ struct ArgRules {
   bool strict_unknown = false;
 };
 
-inline ArgRules make_arg_rules(const godot_autopilot::util::JsonValue &schema,
+inline ArgRules make_arg_rules(const game_develop_autopilot::util::JsonValue &schema,
                                const std::vector<ParamSpec> &params) {
   ArgRules rules;
   rules.allowed.insert("confirm");
@@ -455,7 +431,7 @@ inline ArgRules make_arg_rules(const godot_autopilot::util::JsonValue &schema,
   if (!schema.IsObject()) {
     return rules;
   }
-  const godot_autopilot::util::JsonValue *properties = schema.Find("properties");
+  const game_develop_autopilot::util::JsonValue *properties = schema.Find("properties");
   if (properties == nullptr || !properties->IsObject()) {
     return rules;
   }
@@ -464,12 +440,12 @@ inline ArgRules make_arg_rules(const godot_autopilot::util::JsonValue &schema,
   }
   for (const auto &entry : properties->GetObject()) {
     rules.allowed.insert(entry.first);
-    const godot_autopilot::util::JsonValue *values = entry.second.Find("enum");
+    const game_develop_autopilot::util::JsonValue *values = entry.second.Find("enum");
     if (values == nullptr || !values->IsArray()) {
       continue;
     }
     std::vector<std::string> choices;
-    for (const godot_autopilot::util::JsonValue &value : values->GetArray()) {
+    for (const game_develop_autopilot::util::JsonValue &value : values->GetArray()) {
       if (value.IsString()) {
         choices.push_back(value.GetString());
       }
@@ -481,21 +457,21 @@ inline ArgRules make_arg_rules(const godot_autopilot::util::JsonValue &schema,
   return rules;
 }
 
-inline godot_autopilot::util::JsonValue validate_arguments(
-    const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue validate_arguments(
+    const game_develop_autopilot::util::JsonValue &args,
     const std::vector<ParamSpec> &params, const ArgRules &rules) {
   if (!args.IsObject()) {
-    return godot_autopilot::util::ToolOutcome::failure(
-               godot_autopilot::util::ErrorCode::invalid_type,
+    return game_develop_autopilot::util::ToolOutcome::failure(
+               game_develop_autopilot::util::ErrorCode::invalid_type,
                "tool arguments must be an object")
         .payload;
   }
   std::string definition_error;
   if (!schema::validate_param_defs(params, definition_error)) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(definition_error);
-    error["code"] = godot_autopilot::util::JsonValue("invalid_tool_definition");
-    error["retryable"] = godot_autopilot::util::JsonValue(false);
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(definition_error);
+    error["code"] = game_develop_autopilot::util::JsonValue("invalid_tool_definition");
+    error["retryable"] = game_develop_autopilot::util::JsonValue(false);
     return error;
   }
   try {
@@ -506,19 +482,19 @@ inline godot_autopilot::util::JsonValue validate_arguments(
         const std::string &name = entry.first;
         if (rules.allowed.find(name) == rules.allowed.end()) {
           throw ToolArgError("unknown parameter: " + name,
-                             godot_autopilot::util::ErrorCode::unknown_parameter);
+                             game_develop_autopilot::util::ErrorCode::unknown_parameter);
         }
       }
     }
     for (const auto &choice : rules.enums) {
-      const godot_autopilot::util::JsonValue *value = args.Find(choice.first);
+      const game_develop_autopilot::util::JsonValue *value = args.Find(choice.first);
       if (value == nullptr || value->IsNull()) {
         continue;
       }
       if (!value->IsString()) {
         throw ToolArgError("invalid parameter: " + choice.first +
                                " must be a string",
-                           godot_autopilot::util::ErrorCode::invalid_type);
+                           game_develop_autopilot::util::ErrorCode::invalid_type);
       }
       bool found = false;
       for (const std::string &allowed : choice.second) {
@@ -535,21 +511,21 @@ inline godot_autopilot::util::JsonValue validate_arguments(
         }
         throw ToolArgError("invalid parameter: " + choice.first +
                                " must be one of " + expected,
-                           godot_autopilot::util::ErrorCode::invalid_type);
+                           game_develop_autopilot::util::ErrorCode::invalid_type);
       }
     }
   } catch (const ToolArgError &ex) {
-    return godot_autopilot::util::ToolOutcome::failure(ex.code(), ex.what()).payload;
+    return game_develop_autopilot::util::ToolOutcome::failure(ex.code(), ex.what()).payload;
   }
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-inline godot_autopilot::util::JsonValue validate_dynamic_args(
-    const godot_autopilot::util::JsonValue &args,
+inline game_develop_autopilot::util::JsonValue validate_dynamic_args(
+    const game_develop_autopilot::util::JsonValue &args,
     const std::vector<ParamSpec> &params) {
   return validate_arguments(
       args, params,
-      make_arg_rules(godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag),
+      make_arg_rules(game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag),
                      params));
 }
 
@@ -557,8 +533,8 @@ inline godot_autopilot::util::JsonValue validate_dynamic_args(
 
 namespace pipeline {
 
-godot_autopilot::util::JsonValue run_post(const ToolSpec &spec, const godot_autopilot::util::JsonValue &args,
-                        godot_autopilot::util::JsonValue result);
+game_develop_autopilot::util::JsonValue run_post(const ToolSpec &spec, const game_develop_autopilot::util::JsonValue &args,
+                        game_develop_autopilot::util::JsonValue result);
 
 } // namespace pipeline
 
@@ -567,9 +543,9 @@ public:
   explicit SpecTool(ToolSpec spec);
 
   const ToolMeta &meta() const override;
-  godot_autopilot::util::JsonValue execute(const godot_autopilot::util::JsonValue &args) override;
-  godot_autopilot::util::JsonValue input_schema() const override;
-  std::shared_ptr<const godot_autopilot::util::JsonValue> input_schema_shared()
+  game_develop_autopilot::util::JsonValue execute(const game_develop_autopilot::util::JsonValue &args) override;
+  game_develop_autopilot::util::JsonValue input_schema() const override;
+  std::shared_ptr<const game_develop_autopilot::util::JsonValue> input_schema_shared()
       const override;
   SideEffect side_effects() const override;
   uint32_t tool_flags() const override;
@@ -579,11 +555,11 @@ private:
   ToolSpec spec_;
   ToolMeta meta_;
   spec_detail::ArgRules arg_rules_;
-  std::shared_ptr<const godot_autopilot::util::JsonValue> schema_;
+  std::shared_ptr<const game_develop_autopilot::util::JsonValue> schema_;
 };
 
 inline SpecTool::SpecTool(ToolSpec spec) : spec_(std::move(spec)) {
-  schema_ = std::make_shared<const godot_autopilot::util::JsonValue>(
+  schema_ = std::make_shared<const game_develop_autopilot::util::JsonValue>(
       spec_.raw_schema.IsObject() ? spec_.raw_schema : schema::build_schema(spec_.params));
   arg_rules_ = spec_detail::make_arg_rules(*schema_, spec_.params);
   meta_ = ToolMeta{spec_.name, spec_.description, spec_.category, spec_.tags};
@@ -591,7 +567,7 @@ inline SpecTool::SpecTool(ToolSpec spec) : spec_(std::move(spec)) {
 
 inline const ToolMeta &SpecTool::meta() const { return meta_; }
 
-inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot::util::JsonValue &args) {
+inline game_develop_autopilot::util::JsonValue SpecTool::execute(const game_develop_autopilot::util::JsonValue &args) {
   const int64_t wall_start = TraceRecorder::wall_now_ms();
   const auto steady_start = std::chrono::steady_clock::now();
   const std::string parent_span = tools::current_span_id();
@@ -606,7 +582,7 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
   const int depth = tools::invoke_depth();
   const SanitizeResult sanitized =
       TraceRecorder::sanitize_args(args.Dump(), sanitize_policy::enabled());
-  const auto emit_failure = [&](const godot_autopilot::util::JsonValue &failure) {
+  const auto emit_failure = [&](const game_develop_autopilot::util::JsonValue &failure) {
     const spec_detail::ToolVerdict failure_verdict = spec_detail::verdict_of(failure);
     TraceEvent event;
     event.trace_id = trace_id;
@@ -647,12 +623,12 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
         spec_detail::bool_field(failure, "retryable"));
   };
   if (confirmation::required(spec_.name, spec_.side_effect, args)) {
-    godot_autopilot::util::JsonValue ack =
+    game_develop_autopilot::util::JsonValue ack =
         risk::ack_required(spec_.name, spec_.side_effect, args);
     emit_failure(ack);
     return ack;
   }
-  godot_autopilot::util::JsonValue call_args = args;
+  game_develop_autopilot::util::JsonValue call_args = args;
   bool declares_confirm = false;
   for (const ParamSpec &param : spec_.params) {
     if (param.name == "confirm") {
@@ -664,13 +640,13 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
       call_args.Find("confirm") != nullptr) {
     call_args.GetObject().erase("confirm");
   }
-  const godot_autopilot::util::JsonValue validation =
+  const game_develop_autopilot::util::JsonValue validation =
       spec_detail::validate_arguments(call_args, spec_.params, arg_rules_);
   if (validation.Find("error") != nullptr) {
     emit_failure(validation);
     return validation;
   }
-  godot_autopilot::util::JsonValue result = spec_.handler(call_args);
+  game_develop_autopilot::util::JsonValue result = spec_.handler(call_args);
   result = pipeline::run_post(spec_, call_args, std::move(result));
   const int64_t duration_ms =
       std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -748,9 +724,9 @@ inline godot_autopilot::util::JsonValue SpecTool::execute(const godot_autopilot:
   return result;
 }
 
-inline godot_autopilot::util::JsonValue SpecTool::input_schema() const { return *schema_; }
+inline game_develop_autopilot::util::JsonValue SpecTool::input_schema() const { return *schema_; }
 
-inline std::shared_ptr<const godot_autopilot::util::JsonValue>
+inline std::shared_ptr<const game_develop_autopilot::util::JsonValue>
 SpecTool::input_schema_shared() const {
   return schema_;
 }
@@ -761,64 +737,10 @@ inline uint32_t SpecTool::tool_flags() const { return spec_.flags; }
 
 inline const ToolSpec &SpecTool::spec() const { return spec_; }
 
-inline godot_autopilot::util::JsonValue apply_alias_args(const ToolAlias &alias,
-                                       const godot_autopilot::util::JsonValue &args) {
-  godot_autopilot::util::JsonValue adapted = alias.adapt_args ? alias.adapt_args(args) : args;
-  if (args.IsObject() && adapted.IsObject()) {
-    const godot_autopilot::util::JsonValue *confirm = args.Find("confirm");
-    if (confirm != nullptr && adapted.Find("confirm") == nullptr) {
-      adapted["confirm"] = *confirm;
-    }
-  }
-  return adapted;
-}
-
-inline godot_autopilot::util::JsonValue annotate_alias_result(const ToolAlias &alias,
-                                            godot_autopilot::util::JsonValue result) {
-  if (!result.IsObject()) {
-    godot_autopilot::util::JsonValue wrapped(godot_autopilot::util::JsonValue::object_tag);
-    wrapped["result"] = std::move(result);
-    result = std::move(wrapped);
-  }
-  result["deprecated_alias"] = godot_autopilot::util::JsonValue(alias.name);
-  result["canonical_name"] = godot_autopilot::util::JsonValue(alias.canonical);
-  if (!alias.removal_version.empty()) {
-    result["alias_removal_version"] = godot_autopilot::util::JsonValue(alias.removal_version);
-  }
-  if (!alias.deprecated_since.empty()) {
-    result["deprecated_since"] = godot_autopilot::util::JsonValue(alias.deprecated_since);
-  }
-  return result;
-}
-
-inline godot_autopilot::util::JsonValue apply_alias_result(const ToolAlias &alias,
-                                         godot_autopilot::util::JsonValue result) {
-  if (alias.project_result) {
-    result = alias.project_result(result);
-  }
-  return annotate_alias_result(alias, std::move(result));
-}
-
-inline godot_autopilot::util::JsonValue apply_alias_result(const ToolAlias &alias,
-                                         godot_autopilot::util::JsonValue result,
-                                         const godot_autopilot::util::JsonValue &args) {
-  if (alias.project_result_with_args) {
-    result = alias.project_result_with_args(result, args);
-  } else if (alias.project_result) {
-    result = alias.project_result(result);
-  }
-  return annotate_alias_result(alias, std::move(result));
-}
-
-inline ToolSpec with_aliases(ToolSpec spec, std::vector<ToolAlias> aliases) {
-  spec.aliases = std::move(aliases);
-  return spec;
-}
-
 inline std::unique_ptr<ToolBase> make_spec_tool(ToolSpec spec) {
   return std::make_unique<SpecTool>(std::move(spec));
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

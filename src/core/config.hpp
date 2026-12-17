@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 constexpr int GDA_DEFAULT_PORT = 9527;
 constexpr int GDA_PORT_CANDIDATE_BASE = 20000;
@@ -112,6 +112,6 @@ constexpr size_t GDA_SCAN_MAX_FILE_BYTES = 2 * 1024 * 1024;
 constexpr size_t GDA_SCAN_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 constexpr size_t GDA_SCAN_MAX_DEPTH = 64;
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

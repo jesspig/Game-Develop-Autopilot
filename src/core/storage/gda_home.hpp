@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class HomeResolver {
 public:
@@ -39,6 +39,6 @@ private:
   static DataDirProvider &data_dir_provider();
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

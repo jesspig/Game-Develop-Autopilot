@@ -12,7 +12,7 @@
 
 namespace {
 
-using godot_autopilot::RuntimeError;
+using game_develop_autopilot::RuntimeError;
 
 std::string unique_probe_name(const char *stem) {
   static std::atomic<unsigned long long> counter{0};
@@ -77,7 +77,7 @@ TEST(ConfigLoaderStrict, RejectsEmptyExpect) {
 }
 
 TEST(ConfigLoaderStrict, RequireTypeRejectsUnknownExpected) {
-  const godot_autopilot::util::JsonValue value = godot_autopilot::util::JsonValue::Parse(R"({"a":1})");
+  const game_develop_autopilot::util::JsonValue value = game_develop_autopilot::util::JsonValue::Parse(R"({"a":1})");
   EXPECT_THROW(gda_test::RequireType(value, "probe", "integer"), RuntimeError);
   EXPECT_NO_THROW(gda_test::RequireType(value, "probe", "object"));
 }

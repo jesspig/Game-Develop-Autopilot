@@ -5,15 +5,15 @@
 #include <gtest/gtest.h>
 #include <string>
 
-using godot_autopilot::CommandQueue;
-using godot_autopilot::runtime_ops::discard_pending;
+using game_develop_autopilot::CommandQueue;
+using game_develop_autopilot::runtime_ops::discard_pending;
 #include "tools/base/job_wait.hpp"
-using godot_autopilot::runtime_ops::has_editor_queue;
-using godot_autopilot::runtime_ops::LateResult;
-using godot_autopilot::runtime_ops::late_result_summary;
-using godot_autopilot::runtime_ops::needs_error_break_suppression;
-using godot_autopilot::runtime_ops::push_late_result;
-using godot_autopilot::runtime_ops::set_editor_queue;
+using game_develop_autopilot::runtime_ops::has_editor_queue;
+using game_develop_autopilot::runtime_ops::LateResult;
+using game_develop_autopilot::runtime_ops::late_result_summary;
+using game_develop_autopilot::runtime_ops::needs_error_break_suppression;
+using game_develop_autopilot::runtime_ops::push_late_result;
+using game_develop_autopilot::runtime_ops::set_editor_queue;
 
 TEST(RuntimeOpsTest, EditorQueueInjectionRoundTrip) {
     CommandQueue q;
@@ -26,18 +26,18 @@ TEST(RuntimeOpsTest, EditorQueueInjectionRoundTrip) {
 }
 
 TEST(RuntimeOpsTest, DeferredJobResultCarriesRequestId) {
-    godot_autopilot::util::JsonValue pending =
-        godot_autopilot::job_wait::mark("task-7", 7, 8020);
-    EXPECT_TRUE(godot_autopilot::job_wait::is_deferred(pending));
-    EXPECT_EQ(godot_autopilot::job_wait::request_id_of(pending), 7);
-    EXPECT_EQ(godot_autopilot::job_wait::timeout_of(pending), 8020);
+    game_develop_autopilot::util::JsonValue pending =
+        game_develop_autopilot::job_wait::mark("task-7", 7, 8020);
+    EXPECT_TRUE(game_develop_autopilot::job_wait::is_deferred(pending));
+    EXPECT_EQ(game_develop_autopilot::job_wait::request_id_of(pending), 7);
+    EXPECT_EQ(game_develop_autopilot::job_wait::timeout_of(pending), 8020);
 
-    godot_autopilot::util::JsonValue empty(godot_autopilot::util::JsonValue::object_tag);
-    EXPECT_FALSE(godot_autopilot::job_wait::is_deferred(empty));
-    godot_autopilot::util::JsonValue string_value = godot_autopilot::util::JsonValue::Parse("\"not-an-object\"");
-    EXPECT_FALSE(godot_autopilot::job_wait::is_deferred(string_value));
-    godot_autopilot::util::JsonValue array_value = godot_autopilot::util::JsonValue::Parse("[1, 2]");
-    EXPECT_FALSE(godot_autopilot::job_wait::is_deferred(array_value));
+    game_develop_autopilot::util::JsonValue empty(game_develop_autopilot::util::JsonValue::object_tag);
+    EXPECT_FALSE(game_develop_autopilot::job_wait::is_deferred(empty));
+    game_develop_autopilot::util::JsonValue string_value = game_develop_autopilot::util::JsonValue::Parse("\"not-an-object\"");
+    EXPECT_FALSE(game_develop_autopilot::job_wait::is_deferred(string_value));
+    game_develop_autopilot::util::JsonValue array_value = game_develop_autopilot::util::JsonValue::Parse("[1, 2]");
+    EXPECT_FALSE(game_develop_autopilot::job_wait::is_deferred(array_value));
 }
 
 
@@ -106,33 +106,33 @@ TEST(RuntimeOpsTest, LateResultBufferAppendsFifoAndIgnoresZeroCap) {
 }
 
 TEST(RuntimeOpsTest, LateResultSummaryPrefersErrorText) {
-    godot_autopilot::util::JsonValue both = godot_autopilot::util::JsonValue::Parse(
+    game_develop_autopilot::util::JsonValue both = game_develop_autopilot::util::JsonValue::Parse(
         "{\"error\":\"boom\",\"result\":{\"x\":1}}");
     EXPECT_EQ(late_result_summary(both), "\"boom\"");
 
-    godot_autopilot::util::JsonValue only_result = godot_autopilot::util::JsonValue::Parse("{\"result\":{\"x\":1}}");
+    game_develop_autopilot::util::JsonValue only_result = game_develop_autopilot::util::JsonValue::Parse("{\"result\":{\"x\":1}}");
     EXPECT_EQ(late_result_summary(only_result), "{\"x\":1}");
 
-    godot_autopilot::util::JsonValue neither = godot_autopilot::util::JsonValue::Parse("{\"other\":1}");
+    game_develop_autopilot::util::JsonValue neither = game_develop_autopilot::util::JsonValue::Parse("{\"other\":1}");
     EXPECT_TRUE(late_result_summary(neither).empty());
 }
 
 TEST(RuntimeOpsTest, LateResultSummaryTruncatesAtTwoHundredChars) {
     const std::string exact_payload(198, 'a');
-    godot_autopilot::util::JsonValue exact =
-        godot_autopilot::util::JsonValue::Parse("{\"error\":\"" + exact_payload + "\"}");
+    game_develop_autopilot::util::JsonValue exact =
+        game_develop_autopilot::util::JsonValue::Parse("{\"error\":\"" + exact_payload + "\"}");
     EXPECT_EQ(late_result_summary(exact), "\"" + exact_payload + "\"");
     EXPECT_EQ(late_result_summary(exact).size(), 200u);
 
     const std::string over_payload(200, 'b');
-    godot_autopilot::util::JsonValue over =
-        godot_autopilot::util::JsonValue::Parse("{\"error\":\"" + over_payload + "\"}");
+    game_develop_autopilot::util::JsonValue over =
+        game_develop_autopilot::util::JsonValue::Parse("{\"error\":\"" + over_payload + "\"}");
     EXPECT_EQ(late_result_summary(over).size(), 200u);
     EXPECT_EQ(late_result_summary(over), "\"" + over_payload.substr(0, 199));
 
     const std::string long_result(300, 'c');
-    godot_autopilot::util::JsonValue long_result_json =
-        godot_autopilot::util::JsonValue::Parse("{\"result\":\"" + long_result + "\"}");
+    game_develop_autopilot::util::JsonValue long_result_json =
+        game_develop_autopilot::util::JsonValue::Parse("{\"result\":\"" + long_result + "\"}");
     EXPECT_EQ(late_result_summary(long_result_json).size(), 200u);
     EXPECT_EQ(late_result_summary(long_result_json),
               "\"" + long_result.substr(0, 199));

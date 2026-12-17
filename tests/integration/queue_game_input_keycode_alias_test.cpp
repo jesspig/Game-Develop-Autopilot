@@ -13,11 +13,11 @@ class KeycodeAliasSuite : public IntegrationHarnessWithAllow {
   KeycodeAliasSuite() : IntegrationHarnessWithAllow("game_runtime") {}
 };
 
-godot_autopilot::util::JsonValue make_args() {
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue make_args() {
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-void assert_risk_ack_required(const godot_autopilot::util::JsonValue &result) {
+void assert_risk_ack_required(const game_develop_autopilot::util::JsonValue &result) {
   const auto *code = result.Find("code");
   ASSERT_NE(code, nullptr) << result.Dump();
   ASSERT_TRUE(code->IsString()) << result.Dump();
@@ -30,18 +30,20 @@ void assert_risk_ack_required(const godot_autopilot::util::JsonValue &result) {
 }
 
 TEST_F(KeycodeAliasSuite, QueueGameInputPrefixedKeycodeAcceptedToChannel) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["type"] = godot_autopilot::util::JsonValue("key");
-  args["keycode"] = godot_autopilot::util::JsonValue("KEY_P");
-  godot_autopilot::util::JsonValue result = call("queue_game_input", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["type"] = game_develop_autopilot::util::JsonValue("key");
+  args["keycode"] = game_develop_autopilot::util::JsonValue("KEY_P");
+  args["action"] = game_develop_autopilot::util::JsonValue("queue");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   assert_risk_ack_required(result);
 }
 
 TEST_F(KeycodeAliasSuite, QueueGameInputBareKeycodeAcceptedToChannel) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["type"] = godot_autopilot::util::JsonValue("key");
-  args["keycode"] = godot_autopilot::util::JsonValue("P");
-  godot_autopilot::util::JsonValue result = call("queue_game_input", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["type"] = game_develop_autopilot::util::JsonValue("key");
+  args["keycode"] = game_develop_autopilot::util::JsonValue("P");
+  args["action"] = game_develop_autopilot::util::JsonValue("queue");
+  game_develop_autopilot::util::JsonValue result = call("game_input", args);
   assert_risk_ack_required(result);
 }
 

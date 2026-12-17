@@ -32,7 +32,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_ui_ops {
 
 namespace {
@@ -510,40 +510,40 @@ int viewport_image_dimension(godot::SubViewport *viewport, bool width) {
   return static_cast<int>(std::lround(value));
 }
 
-godot_autopilot::util::JsonValue element_to_json(const Element &element) {
-  godot_autopilot::util::JsonValue object(godot_autopilot::util::JsonValue::object_tag);
-  object["id"] = godot_autopilot::util::JsonValue(element.id);
+game_develop_autopilot::util::JsonValue element_to_json(const Element &element) {
+  game_develop_autopilot::util::JsonValue object(game_develop_autopilot::util::JsonValue::object_tag);
+  object["id"] = game_develop_autopilot::util::JsonValue(element.id);
   if (!element.path.empty())
-    object["path"] = godot_autopilot::util::JsonValue(element.path);
+    object["path"] = game_develop_autopilot::util::JsonValue(element.path);
   if (!element.type.empty())
-    object["type"] = godot_autopilot::util::JsonValue(element.type);
+    object["type"] = game_develop_autopilot::util::JsonValue(element.type);
   if (!element.name.empty())
-    object["name"] = godot_autopilot::util::JsonValue(element.name);
+    object["name"] = game_develop_autopilot::util::JsonValue(element.name);
   if (!element.text.empty())
-    object["text"] = godot_autopilot::util::JsonValue(element.text);
+    object["text"] = game_develop_autopilot::util::JsonValue(element.text);
   if (!element.tooltip.empty())
-    object["tooltip"] = godot_autopilot::util::JsonValue(element.tooltip);
+    object["tooltip"] = game_develop_autopilot::util::JsonValue(element.tooltip);
   if (!element.accessibility_name.empty())
-    object["accessibility_name"] = godot_autopilot::util::JsonValue(element.accessibility_name);
+    object["accessibility_name"] = game_develop_autopilot::util::JsonValue(element.accessibility_name);
   if (!element.placeholder.empty())
-    object["placeholder"] = godot_autopilot::util::JsonValue(element.placeholder);
-  object["enabled"] = godot_autopilot::util::JsonValue(element.enabled);
-  godot_autopilot::util::JsonValue position(godot_autopilot::util::JsonValue::object_tag);
-  position["x"] = godot_autopilot::util::JsonValue(element.x);
-  position["y"] = godot_autopilot::util::JsonValue(element.y);
+    object["placeholder"] = game_develop_autopilot::util::JsonValue(element.placeholder);
+  object["enabled"] = game_develop_autopilot::util::JsonValue(element.enabled);
+  game_develop_autopilot::util::JsonValue position(game_develop_autopilot::util::JsonValue::object_tag);
+  position["x"] = game_develop_autopilot::util::JsonValue(element.x);
+  position["y"] = game_develop_autopilot::util::JsonValue(element.y);
   object["position"] = std::move(position);
-  godot_autopilot::util::JsonValue size(godot_autopilot::util::JsonValue::object_tag);
-  size["x"] = godot_autopilot::util::JsonValue(element.w);
-  size["y"] = godot_autopilot::util::JsonValue(element.h);
+  game_develop_autopilot::util::JsonValue size(game_develop_autopilot::util::JsonValue::object_tag);
+  size["x"] = game_develop_autopilot::util::JsonValue(element.w);
+  size["y"] = game_develop_autopilot::util::JsonValue(element.h);
   object["size"] = std::move(size);
-  object["window_id"] = godot_autopilot::util::JsonValue(element.window_id);
+  object["window_id"] = game_develop_autopilot::util::JsonValue(element.window_id);
   return object;
 }
 
-bool read_int_param(const godot_autopilot::util::JsonValue &args, const char *name, int default_value, int *out,
+bool read_int_param(const game_develop_autopilot::util::JsonValue &args, const char *name, int default_value, int *out,
                     std::string *error) {
   *out = default_value;
-  const godot_autopilot::util::JsonValue *value = args.Find(name);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(name);
   if (!value)
     return true;
   if (!value->IsNumber()) {
@@ -560,10 +560,10 @@ bool read_int_param(const godot_autopilot::util::JsonValue &args, const char *na
   return true;
 }
 
-bool read_bool_param(const godot_autopilot::util::JsonValue &args, const char *name, bool default_value, bool *out,
+bool read_bool_param(const game_develop_autopilot::util::JsonValue &args, const char *name, bool default_value, bool *out,
                      std::string *error) {
   *out = default_value;
-  const godot_autopilot::util::JsonValue *value = args.Find(name);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(name);
   if (!value)
     return true;
   if (!value->IsBool()) {
@@ -574,9 +574,9 @@ bool read_bool_param(const godot_autopilot::util::JsonValue &args, const char *n
   return true;
 }
 
-bool read_string_param(const godot_autopilot::util::JsonValue &args, const char *name, std::string *out,
+bool read_string_param(const game_develop_autopilot::util::JsonValue &args, const char *name, std::string *out,
                        std::string *error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(name);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(name);
   if (!value)
     return true;
   if (!value->IsString()) {
@@ -587,9 +587,9 @@ bool read_string_param(const godot_autopilot::util::JsonValue &args, const char 
   return true;
 }
 
-bool extract_vec2(const godot_autopilot::util::JsonValue &object, godot::Vector2 *out) {
-  const godot_autopilot::util::JsonValue *x = object.Find("x");
-  const godot_autopilot::util::JsonValue *y = object.Find("y");
+bool extract_vec2(const game_develop_autopilot::util::JsonValue &object, godot::Vector2 *out) {
+  const game_develop_autopilot::util::JsonValue *x = object.Find("x");
+  const game_develop_autopilot::util::JsonValue *y = object.Find("y");
   if (!x || !x->IsNumber() || !y || !y->IsNumber())
     return false;
   const double xv = x->IsInt() ? static_cast<double>(x->GetInt()) : x->GetDouble();
@@ -953,29 +953,29 @@ std::vector<SceneNodeHit> pick_scene_nodes_2d(double window_x, double window_y,
   return hits;
 }
 
-godot_autopilot::util::JsonValue scene_tree_row_to_json(const SceneTreeRow &row) {
-  godot_autopilot::util::JsonValue object(godot_autopilot::util::JsonValue::object_tag);
-  object["path"] = godot_autopilot::util::JsonValue(row.path);
-  object["name"] = godot_autopilot::util::JsonValue(row.name);
+game_develop_autopilot::util::JsonValue scene_tree_row_to_json(const SceneTreeRow &row) {
+  game_develop_autopilot::util::JsonValue object(game_develop_autopilot::util::JsonValue::object_tag);
+  object["path"] = game_develop_autopilot::util::JsonValue(row.path);
+  object["name"] = game_develop_autopilot::util::JsonValue(row.name);
   if (!row.type.empty())
-    object["type"] = godot_autopilot::util::JsonValue(row.type);
-  object["depth"] = godot_autopilot::util::JsonValue(row.depth);
-  object["selected"] = godot_autopilot::util::JsonValue(row.selected);
-  object["collapsed"] = godot_autopilot::util::JsonValue(row.collapsed);
-  object["visible"] = godot_autopilot::util::JsonValue(row.visible);
+    object["type"] = game_develop_autopilot::util::JsonValue(row.type);
+  object["depth"] = game_develop_autopilot::util::JsonValue(row.depth);
+  object["selected"] = game_develop_autopilot::util::JsonValue(row.selected);
+  object["collapsed"] = game_develop_autopilot::util::JsonValue(row.collapsed);
+  object["visible"] = game_develop_autopilot::util::JsonValue(row.visible);
   if (row.has_rect) {
-    godot_autopilot::util::JsonValue rect(godot_autopilot::util::JsonValue::object_tag);
-    godot_autopilot::util::JsonValue position(godot_autopilot::util::JsonValue::object_tag);
-    position["x"] = godot_autopilot::util::JsonValue(row.x);
-    position["y"] = godot_autopilot::util::JsonValue(row.y);
-    godot_autopilot::util::JsonValue size(godot_autopilot::util::JsonValue::object_tag);
-    size["x"] = godot_autopilot::util::JsonValue(row.w);
-    size["y"] = godot_autopilot::util::JsonValue(row.h);
+    game_develop_autopilot::util::JsonValue rect(game_develop_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue position(game_develop_autopilot::util::JsonValue::object_tag);
+    position["x"] = game_develop_autopilot::util::JsonValue(row.x);
+    position["y"] = game_develop_autopilot::util::JsonValue(row.y);
+    game_develop_autopilot::util::JsonValue size(game_develop_autopilot::util::JsonValue::object_tag);
+    size["x"] = game_develop_autopilot::util::JsonValue(row.w);
+    size["y"] = game_develop_autopilot::util::JsonValue(row.h);
     rect["position"] = std::move(position);
     rect["size"] = std::move(size);
     object["rect"] = std::move(rect);
   } else {
-    object["rect"] = godot_autopilot::util::JsonValue(nullptr);
+    object["rect"] = game_develop_autopilot::util::JsonValue(nullptr);
   }
   return object;
 }
@@ -1089,7 +1089,7 @@ void draw_annotations(godot::Ref<godot::Image> image, const std::vector<MarkRect
   }
 }
 
-godot_autopilot::util::JsonValue handle_get_editor_ui_elements(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_editor_ui_elements(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "get_editor_ui_elements called");
 
@@ -1112,15 +1112,15 @@ godot_autopilot::util::JsonValue handle_get_editor_ui_elements(const godot_autop
   const std::vector<Element> elements =
       collect_elements(query, type_filter, interactive_only, max_elements, &truncated);
 
-  godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
   for (const Element &element : elements)
     array.PushBack(element_to_json(element));
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
   inner["elements"] = std::move(array);
-  inner["count"] = godot_autopilot::util::JsonValue(static_cast<int>(elements.size()));
-  inner["truncated"] = godot_autopilot::util::JsonValue(truncated);
-  inner["space"] = godot_autopilot::util::JsonValue("window");
+  inner["count"] = game_develop_autopilot::util::JsonValue(static_cast<int>(elements.size()));
+  inner["truncated"] = game_develop_autopilot::util::JsonValue(truncated);
+  inner["space"] = game_develop_autopilot::util::JsonValue("window");
   if (elements.empty()) {
     std::string note =
         "no visible editor UI elements matched: the editor window may not be "
@@ -1133,16 +1133,16 @@ godot_autopilot::util::JsonValue handle_get_editor_ui_elements(const godot_autop
       note += " (type_filter='" + type_filter + "')";
     if (interactive_only)
       note += " (interactive_only=true)";
-    inner["note"] = godot_autopilot::util::JsonValue(note);
+    inner["note"] = game_develop_autopilot::util::JsonValue(note);
   }
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_hit_test_editor_point(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_hit_test_editor_point(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "hit_test_editor_point called");
 
-  const godot_autopilot::util::JsonValue *position = args.Find("position");
+  const game_develop_autopilot::util::JsonValue *position = args.Find("position");
   if (!position || !position->IsObject())
     return util::error_json("missing required parameter: position");
   godot::Vector2 point;
@@ -1165,14 +1165,14 @@ godot_autopilot::util::JsonValue handle_hit_test_editor_point(const godot_autopi
   const std::vector<Element> hits =
       hit_test(point.x, point.y, window_id, max_results);
 
-  godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
   for (const Element &element : hits)
     array.PushBack(element_to_json(element));
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
   inner["hits"] = std::move(array);
-  inner["count"] = godot_autopilot::util::JsonValue(static_cast<int>(hits.size()));
-  inner["space"] = godot_autopilot::util::JsonValue("window");
+  inner["count"] = game_develop_autopilot::util::JsonValue(static_cast<int>(hits.size()));
+  inner["space"] = game_develop_autopilot::util::JsonValue("window");
 
   if (include_scene_nodes) {
     SceneTreeRow row;
@@ -1180,29 +1180,29 @@ godot_autopilot::util::JsonValue handle_hit_test_editor_point(const godot_autopi
     if (scene_tree_row_at_point(point.x, point.y, window_id, &row, &tree_error)) {
       inner["scene_tree_item"] = scene_tree_row_to_json(row);
     } else if (!tree_error.empty()) {
-      inner["scene_tree_error"] = godot_autopilot::util::JsonValue(tree_error);
+      inner["scene_tree_error"] = game_develop_autopilot::util::JsonValue(tree_error);
     }
 
     std::string pick_error;
     const std::vector<SceneNodeHit> scene_nodes =
         pick_scene_nodes_2d(point.x, point.y, window_id, 8, &pick_error);
-    godot_autopilot::util::JsonValue scene_nodes_json(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue scene_nodes_json(game_develop_autopilot::util::JsonValue::array_tag);
     for (const SceneNodeHit &node : scene_nodes) {
-      godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-      item["path"] = godot_autopilot::util::JsonValue(node.path);
-      item["name"] = godot_autopilot::util::JsonValue(node.name);
-      item["type"] = godot_autopilot::util::JsonValue(node.type);
+      game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+      item["path"] = game_develop_autopilot::util::JsonValue(node.path);
+      item["name"] = game_develop_autopilot::util::JsonValue(node.name);
+      item["type"] = game_develop_autopilot::util::JsonValue(node.type);
       scene_nodes_json.PushBack(std::move(item));
     }
     inner["scene_nodes"] = std::move(scene_nodes_json);
-    inner["scene_node_count"] = godot_autopilot::util::JsonValue(static_cast<int>(scene_nodes.size()));
+    inner["scene_node_count"] = game_develop_autopilot::util::JsonValue(static_cast<int>(scene_nodes.size()));
     if (!pick_error.empty())
-      inner["scene_nodes_error"] = godot_autopilot::util::JsonValue(pick_error);
+      inner["scene_nodes_error"] = game_develop_autopilot::util::JsonValue(pick_error);
   }
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_scene_tree_items(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_scene_tree_items(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "scene_tree_items called");
 
@@ -1248,20 +1248,20 @@ godot_autopilot::util::JsonValue handle_scene_tree_items(const godot_autopilot::
                               "use get_scene_tree for the scene model");
   }
 
-  godot_autopilot::util::JsonValue array(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue array(game_develop_autopilot::util::JsonValue::array_tag);
   for (const SceneTreeRow &row : rows)
     array.PushBack(scene_tree_row_to_json(row));
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
   inner["rows"] = std::move(array);
-  inner["count"] = godot_autopilot::util::JsonValue(static_cast<int>(rows.size()));
-  inner["truncated"] = godot_autopilot::util::JsonValue(truncated);
-  inner["window_id"] = godot_autopilot::util::JsonValue(window_id);
-  inner["space"] = godot_autopilot::util::JsonValue("window");
+  inner["count"] = game_develop_autopilot::util::JsonValue(static_cast<int>(rows.size()));
+  inner["truncated"] = game_develop_autopilot::util::JsonValue(truncated);
+  inner["window_id"] = game_develop_autopilot::util::JsonValue(window_id);
+  inner["space"] = game_develop_autopilot::util::JsonValue("window");
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_select_scene_tree_node(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_select_scene_tree_node(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "select_scene_tree_node called");
 
@@ -1348,21 +1348,21 @@ godot_autopilot::util::JsonValue handle_select_scene_tree_node(const godot_autop
   const int selected_count =
       static_cast<int>(selection->get_selected_nodes().size());
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["ok"] = godot_autopilot::util::JsonValue(true);
-  inner["path"] = godot_autopilot::util::JsonValue(node_scene_path(node, scene_root));
-  inner["selected_count"] = godot_autopilot::util::JsonValue(selected_count);
-  inner["inspected"] = godot_autopilot::util::JsonValue(inspected);
-  inner["focused"] = godot_autopilot::util::JsonValue(focused);
-  inner["tree_found"] = godot_autopilot::util::JsonValue(tree_found);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["ok"] = game_develop_autopilot::util::JsonValue(true);
+  inner["path"] = game_develop_autopilot::util::JsonValue(node_scene_path(node, scene_root));
+  inner["selected_count"] = game_develop_autopilot::util::JsonValue(selected_count);
+  inner["inspected"] = game_develop_autopilot::util::JsonValue(inspected);
+  inner["focused"] = game_develop_autopilot::util::JsonValue(focused);
+  inner["tree_found"] = game_develop_autopilot::util::JsonValue(tree_found);
   if (!tree_found)
-    inner["note"] = godot_autopilot::util::JsonValue(
+    inner["note"] = game_develop_autopilot::util::JsonValue(
         "editor scene tree control not found, so the row was not scrolled into "
         "view; selection and inspector still applied");
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_get_editor_viewport_geometry(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_get_editor_viewport_geometry(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "get_editor_viewport_geometry called");
 
@@ -1386,36 +1386,36 @@ godot_autopilot::util::JsonValue handle_get_editor_viewport_geometry(const godot
   const int image_height = viewport_image_dimension(viewport, false);
   godot::Window *window = viewport->get_window();
 
-  godot_autopilot::util::JsonValue inner(godot_autopilot::util::JsonValue::object_tag);
-  inner["viewport"] = godot_autopilot::util::JsonValue(which);
-  inner["window_id"] = godot_autopilot::util::JsonValue(window ? window->get_window_id() : 0);
-  inner["space"] = godot_autopilot::util::JsonValue("window");
-  inner["image_width"] = godot_autopilot::util::JsonValue(image_width);
-  inner["image_height"] = godot_autopilot::util::JsonValue(image_height);
-  godot_autopilot::util::JsonValue viewport_size(godot_autopilot::util::JsonValue::object_tag);
-  viewport_size["x"] = godot_autopilot::util::JsonValue(image_width);
-  viewport_size["y"] = godot_autopilot::util::JsonValue(image_height);
+  game_develop_autopilot::util::JsonValue inner(game_develop_autopilot::util::JsonValue::object_tag);
+  inner["viewport"] = game_develop_autopilot::util::JsonValue(which);
+  inner["window_id"] = game_develop_autopilot::util::JsonValue(window ? window->get_window_id() : 0);
+  inner["space"] = game_develop_autopilot::util::JsonValue("window");
+  inner["image_width"] = game_develop_autopilot::util::JsonValue(image_width);
+  inner["image_height"] = game_develop_autopilot::util::JsonValue(image_height);
+  game_develop_autopilot::util::JsonValue viewport_size(game_develop_autopilot::util::JsonValue::object_tag);
+  viewport_size["x"] = game_develop_autopilot::util::JsonValue(image_width);
+  viewport_size["y"] = game_develop_autopilot::util::JsonValue(image_height);
   inner["viewport_size"] = std::move(viewport_size);
 
-  godot_autopilot::util::JsonValue mapping_json(godot_autopilot::util::JsonValue::object_tag);
-  mapping_json["scale_x"] = godot_autopilot::util::JsonValue(mapping.scale_x);
-  mapping_json["scale_y"] = godot_autopilot::util::JsonValue(mapping.scale_y);
-  mapping_json["offset_x"] = godot_autopilot::util::JsonValue(mapping.offset_x);
-  mapping_json["offset_y"] = godot_autopilot::util::JsonValue(mapping.offset_y);
+  game_develop_autopilot::util::JsonValue mapping_json(game_develop_autopilot::util::JsonValue::object_tag);
+  mapping_json["scale_x"] = game_develop_autopilot::util::JsonValue(mapping.scale_x);
+  mapping_json["scale_y"] = game_develop_autopilot::util::JsonValue(mapping.scale_y);
+  mapping_json["offset_x"] = game_develop_autopilot::util::JsonValue(mapping.offset_x);
+  mapping_json["offset_y"] = game_develop_autopilot::util::JsonValue(mapping.offset_y);
   inner["mapping"] = std::move(mapping_json);
 
   if (which == "2d") {
     const godot::Transform2D canvas_transform = viewport->get_global_canvas_transform();
     const godot::Vector2 canvas_origin = canvas_transform.get_origin();
     const godot::Vector2 canvas_zoom = canvas_transform.get_scale();
-    godot_autopilot::util::JsonValue canvas(godot_autopilot::util::JsonValue::object_tag);
-    godot_autopilot::util::JsonValue origin(godot_autopilot::util::JsonValue::object_tag);
-    origin["x"] = godot_autopilot::util::JsonValue(static_cast<double>(canvas_origin.x));
-    origin["y"] = godot_autopilot::util::JsonValue(static_cast<double>(canvas_origin.y));
+    game_develop_autopilot::util::JsonValue canvas(game_develop_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue origin(game_develop_autopilot::util::JsonValue::object_tag);
+    origin["x"] = game_develop_autopilot::util::JsonValue(static_cast<double>(canvas_origin.x));
+    origin["y"] = game_develop_autopilot::util::JsonValue(static_cast<double>(canvas_origin.y));
     canvas["origin"] = std::move(origin);
-    godot_autopilot::util::JsonValue zoom(godot_autopilot::util::JsonValue::object_tag);
-    zoom["x"] = godot_autopilot::util::JsonValue(static_cast<double>(canvas_zoom.x));
-    zoom["y"] = godot_autopilot::util::JsonValue(static_cast<double>(canvas_zoom.y));
+    game_develop_autopilot::util::JsonValue zoom(game_develop_autopilot::util::JsonValue::object_tag);
+    zoom["x"] = game_develop_autopilot::util::JsonValue(static_cast<double>(canvas_zoom.x));
+    zoom["y"] = game_develop_autopilot::util::JsonValue(static_cast<double>(canvas_zoom.y));
     canvas["zoom"] = std::move(zoom);
     inner["canvas"] = std::move(canvas);
   }
@@ -1423,15 +1423,15 @@ godot_autopilot::util::JsonValue handle_get_editor_viewport_geometry(const godot
   return util::ok_result(std::move(inner));
 }
 
-godot_autopilot::util::JsonValue handle_editor_ui(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_editor_ui(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Debug, LogCategory::Tools,
                             "get_editor_ui called");
   auto *action_p = args.Find("action");
   const std::string action =
       (action_p && action_p->IsString()) ? action_p->GetString() : std::string();
   if (action.empty()) {
-    godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-    error["error"] = godot_autopilot::util::JsonValue(
+    game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+    error["error"] = game_develop_autopilot::util::JsonValue(
         "missing required parameter: action "
         "(elements|hit|geometry|scene_tree_items)");
     return error;
@@ -1448,11 +1448,8 @@ godot_autopilot::util::JsonValue handle_editor_ui(const godot_autopilot::util::J
   if (action == "scene_tree_items") {
     return handle_scene_tree_items(args);
   }
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue(
-      "invalid action: expected elements|hit|geometry|scene_tree_items");
-  return error;
+  return util::error_json("invalid action: expected elements|hit|geometry|scene_tree_items");
 }
 
 } // namespace editor_ui_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

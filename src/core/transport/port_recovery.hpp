@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace port_recovery {
 
 struct ResidualInstance {
@@ -154,6 +154,6 @@ inline std::string build_hint(const RecoveryPlan &plan) {
 }
 
 } // namespace port_recovery
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

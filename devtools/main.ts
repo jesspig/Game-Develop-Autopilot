@@ -27,7 +27,7 @@ const USAGE = [
   "  package                  [--libs-dir <dir> | --preset debug|release]",
   "  package-check <zip>",
   "  test                     [--preset debug|release] [--single <用例名>]",
-  "  audit-tools              [--json|--baseline|--target] [--report [--json] [--out <file>]]",
+  "  audit-tools              [--json|--baseline] [--report [--json] [--out <file>]]",
   "  jam                      [--theme <id|theme>] [--json]",
   "  jam create               --theme <id|theme> --name <name> [--slug <slug>] [--out <dir>] [--json]",
   "  jam e2e                  [--reset] [--theme <id|theme>] [--json]",
@@ -122,7 +122,6 @@ function parseToolAudit(args: string[]): ToolAuditOptions {
   const options: ToolAuditOptions = {
     json: false,
     baseline: false,
-    target: false,
     report: false,
     out: null,
   };
@@ -130,7 +129,6 @@ function parseToolAudit(args: string[]): ToolAuditOptions {
     const arg = args[index];
     if (arg === "--json") options.json = true;
     else if (arg === "--baseline") options.baseline = true;
-    else if (arg === "--target") options.target = true;
     else if (arg === "--report") options.report = true;
     else if (arg === "--out") {
       const value = args[index + 1];
@@ -141,18 +139,11 @@ function parseToolAudit(args: string[]): ToolAuditOptions {
       index += 1;
     } else throw new UsageError(`audit-tools: unrecognized argument: ${arg}`);
   }
-  if (options.report) {
-    if (options.baseline || options.target) {
-      throw new UsageError("audit-tools: --report cannot be combined with --baseline or --target");
-    }
-  } else {
-    const selected = [options.json, options.baseline, options.target].filter(Boolean).length;
-    if (selected > 1) {
-      throw new UsageError("audit-tools: choose only one of --json, --baseline, --target");
-    }
-    if (options.out !== null) {
-      throw new UsageError("audit-tools: --out requires --report");
-    }
+  if (options.baseline && (options.report || options.json)) {
+    throw new UsageError("audit-tools: --baseline cannot be combined with --report or --json");
+  }
+  if (options.out !== null && !options.report) {
+    throw new UsageError("audit-tools: --out requires --report");
   }
   return options;
 }

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace nav_budget {
 
 inline constexpr double kMaxGridDimension = 2048.0;
@@ -53,6 +53,6 @@ inline GridExtentVerdict validate_grid_extent(double width, double height) {
 }
 
 } // namespace nav_budget
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

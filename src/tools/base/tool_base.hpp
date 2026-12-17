@@ -14,7 +14,7 @@
 #include <tools/base/schema_builder.hpp>
 #include <util/error_util.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class SideEffect { None, WritesFile, WritesConfig, ShowsAlert, ModifiesWindow, Process,
                         CodeExecute, GameRuntime, Destructive, WritesScene };
@@ -70,11 +70,11 @@ class ToolBase {
 public:
   virtual ~ToolBase() = default;
   virtual const ToolMeta &meta() const = 0;
-  virtual godot_autopilot::util::JsonValue execute(const godot_autopilot::util::JsonValue &args) = 0;
-  virtual godot_autopilot::util::JsonValue input_schema() const = 0;
-  virtual std::shared_ptr<const godot_autopilot::util::JsonValue>
+  virtual game_develop_autopilot::util::JsonValue execute(const game_develop_autopilot::util::JsonValue &args) = 0;
+  virtual game_develop_autopilot::util::JsonValue input_schema() const = 0;
+  virtual std::shared_ptr<const game_develop_autopilot::util::JsonValue>
   input_schema_shared() const {
-    return std::make_shared<const godot_autopilot::util::JsonValue>(input_schema());
+    return std::make_shared<const game_develop_autopilot::util::JsonValue>(input_schema());
   }
   virtual uint32_t tool_flags() const { return 0; }
 };
@@ -84,6 +84,6 @@ inline SideEffect side_effect_of(const ToolBase &t) {
   return side ? side->side_effects() : SideEffect::None;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

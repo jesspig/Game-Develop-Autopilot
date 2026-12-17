@@ -12,30 +12,30 @@
 
 #include "util/console_encoding.hpp"
 
-using godot_autopilot::CommandQueue;
-using godot_autopilot::dispatch::SubmitOutcome;
-using godot_autopilot::dispatch::dispatch_exception_message;
-using godot_autopilot::dispatch::dispatch_timeout_result;
-using godot_autopilot::dispatch::queue_unavailable_result;
-using godot_autopilot::dispatch::bind_state_task;
-using godot_autopilot::dispatch::make_submit_request;
-using godot_autopilot::dispatch::submit_with_budget;
-using godot_autopilot::tool_flags::kHealthProbe;
+using game_develop_autopilot::CommandQueue;
+using game_develop_autopilot::dispatch::SubmitOutcome;
+using game_develop_autopilot::dispatch::dispatch_exception_message;
+using game_develop_autopilot::dispatch::dispatch_timeout_result;
+using game_develop_autopilot::dispatch::queue_unavailable_result;
+using game_develop_autopilot::dispatch::bind_state_task;
+using game_develop_autopilot::dispatch::make_submit_request;
+using game_develop_autopilot::dispatch::submit_with_budget;
+using game_develop_autopilot::tool_flags::kHealthProbe;
 
 namespace {
 
-godot_autopilot::util::JsonValue empty_payload() {
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue empty_payload() {
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
 class SanitizePolicyGuard {
 public:
   explicit SanitizePolicyGuard(bool enabled)
-      : previous_(godot_autopilot::sanitize_policy::enabled()) {
-    godot_autopilot::sanitize_policy::set_enabled(enabled);
+      : previous_(game_develop_autopilot::sanitize_policy::enabled()) {
+    game_develop_autopilot::sanitize_policy::set_enabled(enabled);
   }
   ~SanitizePolicyGuard() {
-    godot_autopilot::sanitize_policy::set_enabled(previous_);
+    game_develop_autopilot::sanitize_policy::set_enabled(previous_);
   }
   SanitizePolicyGuard(const SanitizePolicyGuard &) = delete;
   SanitizePolicyGuard &operator=(const SanitizePolicyGuard &) = delete;
@@ -50,7 +50,7 @@ TEST(DispatchSemanticsTest, ClosedQueueRejectionBecomesStructuredError) {
   CommandQueue queue;
   queue.close();
 
-  godot_autopilot::util::JsonValue result;
+  game_develop_autopilot::util::JsonValue result;
   ASSERT_NO_THROW(result = submit_with_budget(
       queue, make_submit_request("gda_probe", 50, kHealthProbe, true, false),
       [] { return empty_payload(); }).result);
@@ -71,7 +71,7 @@ TEST(DispatchSemanticsTest, FullQueueRejectionBecomesStructuredError) {
   CommandQueue queue(1);
   auto pending = queue.submit([] { return 7; });
 
-  godot_autopilot::util::JsonValue result;
+  game_develop_autopilot::util::JsonValue result;
   ASSERT_NO_THROW(result = submit_with_budget(
       queue, make_submit_request("gda_probe", 50, kHealthProbe, true, false),
       [] { return empty_payload(); }).result);
@@ -141,7 +141,7 @@ TEST(DispatchSemanticsTest, QueueUnavailableResultCarriesDiagnosticFields) {
   stats.pending = 3;
   stats.capacity = 8;
 
-  const godot_autopilot::util::JsonValue result = queue_unavailable_result(
+  const game_develop_autopilot::util::JsonValue result = queue_unavailable_result(
       "gda_probe", "the command queue is full", stats, 120, 45, 120);
 
   EXPECT_EQ(result["code"].GetString(), "queue_unavailable");
@@ -159,7 +159,7 @@ TEST(DispatchSemanticsTest, TimeoutResultIsCancelledAndNotRetryable) {
   stats.pending = 1;
   stats.capacity = 1024;
 
-  const godot_autopilot::util::JsonValue result =
+  const game_develop_autopilot::util::JsonValue result =
       dispatch_timeout_result("gda_probe", 27000, stats, 100, 200, false,
                               false);
 
@@ -176,7 +176,7 @@ TEST(DispatchSemanticsTest, TimeoutResultIsCancelledAndNotRetryable) {
 TEST(DispatchSemanticsTest, TimeoutResultKeepsTheCancelHitDiagnostic) {
   CommandQueue::Stats stats;
 
-  const godot_autopilot::util::JsonValue result =
+  const game_develop_autopilot::util::JsonValue result =
       dispatch_timeout_result("gda_probe", 5000, stats, -1, -1, true, true);
 
   EXPECT_EQ(result["code"].GetString(), "main_thread_timeout");
@@ -191,7 +191,7 @@ TEST(DispatchSemanticsTest, MainThreadSliceTimeoutIsCancelledAndNotRetryable) {
   CommandQueue queue;
   bool slice_ran = false;
 
-  const godot_autopilot::util::JsonValue result = submit_with_budget(
+  const game_develop_autopilot::util::JsonValue result = submit_with_budget(
       queue, make_submit_request("gda_probe", 50),
       [&slice_ran]() {
         slice_ran = true;
@@ -210,7 +210,7 @@ TEST(DispatchSemanticsTest, MainThreadSliceRejectionBecomesStructuredError) {
   CommandQueue queue;
   queue.close();
 
-  godot_autopilot::util::JsonValue result;
+  game_develop_autopilot::util::JsonValue result;
   ASSERT_NO_THROW(result = submit_with_budget(
       queue, make_submit_request("gda_probe", 50),
       [] { return empty_payload(); }).result);
@@ -225,7 +225,7 @@ TEST(DispatchSemanticsTest, MainThreadSliceTimeoutReportsRealCancelOutcome) {
   bool slice_ran = false;
   const int64_t budget_ms = 50;
 
-  const godot_autopilot::util::JsonValue result = submit_with_budget(
+  const game_develop_autopilot::util::JsonValue result = submit_with_budget(
       queue, make_submit_request("gda_probe", budget_ms),
       [&slice_ran]() {
         slice_ran = true;
@@ -246,9 +246,9 @@ TEST(DispatchSemanticsTest, MainThreadSliceTimeoutReportsRealCancelOutcome) {
 TEST(DispatchSemanticsTest, ExceptionMessageDropsSensitiveArgValues) {
   SanitizePolicyGuard policy(true);
   const std::string sentinel = "GDA_SENTINEL_4711";
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
-  args["password"] = godot_autopilot::util::JsonValue(sentinel);
-  args["path"] = godot_autopilot::util::JsonValue("/tmp/visible.txt");
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
+  args["password"] = game_develop_autopilot::util::JsonValue(sentinel);
+  args["path"] = game_develop_autopilot::util::JsonValue("/tmp/visible.txt");
 
   const std::string message =
       dispatch_exception_message("gda_probe", "boom", args);
@@ -264,13 +264,13 @@ TEST(DispatchSemanticsTest, ExceptionMessageKeepsTruncatedMultibyteArgsValid) {
   for (int i = 0; i < 200; ++i) {
     payload += "\xE4\xB8\xAD";
   }
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
-  args["text"] = godot_autopilot::util::JsonValue(payload);
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
+  args["text"] = game_develop_autopilot::util::JsonValue(payload);
 
   const std::string message =
       dispatch_exception_message("gda_probe", "boom", args);
 
-  EXPECT_TRUE(godot_autopilot::util::is_valid_utf8(message));
+  EXPECT_TRUE(game_develop_autopilot::util::is_valid_utf8(message));
   EXPECT_NE(message.find("\xE4\xB8\xAD"), std::string::npos);
   EXPECT_LT(message.size(), payload.size());
 }

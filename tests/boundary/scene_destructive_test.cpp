@@ -8,15 +8,15 @@
 #include <memory>
 #include <string>
 
-using godot_autopilot::editor_safety::check_reload_discard;
-using godot_autopilot::editor_safety::check_save_as_target;
-using godot_autopilot::editor_safety::ReloadDiscardFailure;
-using godot_autopilot::editor_safety::SaveAsTargetFailure;
-using godot_autopilot::scene_safety::check_replace_confirm;
-using godot_autopilot::scene_safety::is_scene_file;
-using godot_autopilot::scene_safety::PackRecoveryAction;
-using godot_autopilot::scene_safety::pack_recovery_action;
-using godot_autopilot::scene_safety::ReplaceConfirmFailure;
+using game_develop_autopilot::editor_safety::check_reload_discard;
+using game_develop_autopilot::editor_safety::check_save_as_target;
+using game_develop_autopilot::editor_safety::ReloadDiscardFailure;
+using game_develop_autopilot::editor_safety::SaveAsTargetFailure;
+using game_develop_autopilot::scene_safety::check_replace_confirm;
+using game_develop_autopilot::scene_safety::is_scene_file;
+using game_develop_autopilot::scene_safety::PackRecoveryAction;
+using game_develop_autopilot::scene_safety::pack_recovery_action;
+using game_develop_autopilot::scene_safety::ReplaceConfirmFailure;
 
 TEST(SceneDestructiveTest, PackRecoveryDecisions) {
   EXPECT_EQ(pack_recovery_action(true, true, true),
@@ -73,37 +73,37 @@ TEST(SceneDestructiveTest, ReloadDiscardGate) {
   EXPECT_EQ(check_reload_discard(true, true, true), ReloadDiscardFailure::kNone);
 }
 
-static godot_autopilot::util::JsonValue find_tool_schema(
-    const std::vector<std::unique_ptr<godot_autopilot::ToolBase>> &tools,
+static game_develop_autopilot::util::JsonValue find_tool_schema(
+    const std::vector<std::unique_ptr<game_develop_autopilot::ToolBase>> &tools,
     const std::string &name) {
   for (const auto &tool : tools) {
     if (tool->meta().name == name) {
       return tool->input_schema();
     }
   }
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-static bool schema_has_property(const godot_autopilot::util::JsonValue &schema,
+static bool schema_has_property(const game_develop_autopilot::util::JsonValue &schema,
                                 const std::string &name) {
-  const godot_autopilot::util::JsonValue *properties = schema.Find("properties");
+  const game_develop_autopilot::util::JsonValue *properties = schema.Find("properties");
   return properties != nullptr && properties->IsObject() &&
          properties->Find(name) != nullptr;
 }
 
 TEST(SceneDestructiveTest, SchemasExposeDestructiveGuards) {
-  const auto scene_tools = godot_autopilot::scene_tools::make_tools();
-  const godot_autopilot::util::JsonValue edit = find_tool_schema(scene_tools, "edit_scene_node");
+  const auto scene_tools = game_develop_autopilot::scene_tools::make_tools();
+  const game_develop_autopilot::util::JsonValue edit = find_tool_schema(scene_tools, "edit_scene_node");
   EXPECT_TRUE(schema_has_property(edit, "confirm"));
-  const godot_autopilot::util::JsonValue pack = find_tool_schema(scene_tools, "pack_scene");
+  const game_develop_autopilot::util::JsonValue pack = find_tool_schema(scene_tools, "pack_scene");
   EXPECT_TRUE(schema_has_property(pack, "overwrite"));
 
-  const auto editor_tools = godot_autopilot::editor_tools::make_tools();
-  const godot_autopilot::util::JsonValue scene_control =
+  const auto editor_tools = game_develop_autopilot::editor_tools::make_tools();
+  const game_develop_autopilot::util::JsonValue scene_control =
       find_tool_schema(editor_tools, "editor_scene_control");
   EXPECT_TRUE(schema_has_property(scene_control, "discard_unsaved"));
   EXPECT_TRUE(schema_has_property(scene_control, "confirm"));
-  const godot_autopilot::util::JsonValue save = find_tool_schema(editor_tools, "save_editor_scene");
+  const game_develop_autopilot::util::JsonValue save = find_tool_schema(editor_tools, "save_editor_scene");
   EXPECT_TRUE(schema_has_property(save, "overwrite"));
   EXPECT_TRUE(schema_has_property(save, "confirm"));
 }

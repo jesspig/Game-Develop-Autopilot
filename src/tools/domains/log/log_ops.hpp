@@ -7,16 +7,16 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace log_ops {
 
 std::vector<std::string> filter_log_lines(const std::vector<std::string> &lines,
                                           const std::string &filter,
                                           int64_t limit);
 
-godot_autopilot::util::JsonValue handle_log_get_game_entries(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_log_get_game_entries(const game_develop_autopilot::util::JsonValue &args);
 
 }
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

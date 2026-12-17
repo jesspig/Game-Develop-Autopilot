@@ -4,13 +4,13 @@
 
 #include "tools/base/tool_base.hpp"
 
-using godot_autopilot::SideEffect;
+using game_develop_autopilot::SideEffect;
 
 namespace {
 
 bool parses_to(const std::string &text, SideEffect expected) {
   SideEffect out = SideEffect::None;
-  return godot_autopilot::parse_side_effect(text, out) && out == expected;
+  return game_develop_autopilot::parse_side_effect(text, out) && out == expected;
 }
 
 } // namespace
@@ -33,5 +33,5 @@ TEST(SideEffectParseTest, AcceptsAllLegacyNames) {
 
 TEST(SideEffectParseTest, RejectsUnknown) {
   SideEffect out = SideEffect::None;
-  EXPECT_FALSE(godot_autopilot::parse_side_effect("unknown", out));
+  EXPECT_FALSE(game_develop_autopilot::parse_side_effect("unknown", out));
 }

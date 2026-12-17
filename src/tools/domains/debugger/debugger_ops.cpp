@@ -29,7 +29,7 @@
 #include <deque>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace debugger_ops {
 
 namespace {
@@ -171,7 +171,7 @@ public:
     return oss.str();
   }
 
-  godot_autopilot::util::JsonValue get_grouped_errors(size_t group_limit) {
+  game_develop_autopilot::util::JsonValue get_grouped_errors(size_t group_limit) {
     std::lock_guard<std::mutex> lock(mtx_);
     struct Group {
       size_t count = 0;
@@ -214,39 +214,39 @@ public:
     });
     if (group_limit < order.size())
       order.resize(group_limit);
-    godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
     for (size_t gi : order) {
       const ErrorEntry &sample = errors_[groups[gi].sample];
-      godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-      item["count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(groups[gi].count));
+      game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+      item["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(groups[gi].count));
       item["first_time"] =
-          godot_autopilot::util::JsonValue(time_text(errors_[groups[gi].first_index]));
+          game_develop_autopilot::util::JsonValue(time_text(errors_[groups[gi].first_index]));
       item["last_time"] =
-          godot_autopilot::util::JsonValue(time_text(errors_[groups[gi].last_index]));
-      item["file"] = godot_autopilot::util::JsonValue(sample.source_file);
-      item["func"] = godot_autopilot::util::JsonValue(sample.source_func);
-      item["line"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(sample.source_line));
-      item["error"] = godot_autopilot::util::JsonValue(sample.error);
-      item["descr"] = godot_autopilot::util::JsonValue(sample.error_descr);
-      item["is_warning"] = godot_autopilot::util::JsonValue(sample.is_warning);
-      godot_autopilot::util::JsonValue stack(godot_autopilot::util::JsonValue::array_tag);
+          game_develop_autopilot::util::JsonValue(time_text(errors_[groups[gi].last_index]));
+      item["file"] = game_develop_autopilot::util::JsonValue(sample.source_file);
+      item["func"] = game_develop_autopilot::util::JsonValue(sample.source_func);
+      item["line"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(sample.source_line));
+      item["error"] = game_develop_autopilot::util::JsonValue(sample.error);
+      item["descr"] = game_develop_autopilot::util::JsonValue(sample.error_descr);
+      item["is_warning"] = game_develop_autopilot::util::JsonValue(sample.is_warning);
+      game_develop_autopilot::util::JsonValue stack(game_develop_autopilot::util::JsonValue::array_tag);
       const size_t frames =
           std::min<size_t>(sample.stack_files.size(), 8);
       for (size_t j = 0; j < frames; j++) {
-        stack.PushBack(godot_autopilot::util::JsonValue(sample.stack_files[j] + ":" +
+        stack.PushBack(game_develop_autopilot::util::JsonValue(sample.stack_files[j] + ":" +
                                       std::to_string(sample.stack_lines[j]) +
                                       " @ " + sample.stack_funcs[j] + "()"));
       }
       item["stack"] = std::move(stack);
       arr.PushBack(std::move(item));
     }
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["grouped"] = godot_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["grouped"] = game_develop_autopilot::util::JsonValue(true);
     result["groups"] = std::move(arr);
     result["total_errors"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(errors_.size()));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(errors_.size()));
     result["total_groups"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(groups.size()));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(groups.size()));
     return result;
   }
 
@@ -524,12 +524,12 @@ void OutputCaptureLogger::_log_error(const godot::String &p_function,
     text += p_code.utf8().ptr();
     text += ")";
   }
-  godot_autopilot::debugger_ops::capture_add_log_entry(text, true);
+  game_develop_autopilot::debugger_ops::capture_add_log_entry(text, true);
 }
 
 void OutputCaptureLogger::_log_message(const godot::String &p_message,
                                        bool p_error) {
-  godot_autopilot::debugger_ops::capture_add_log_entry(
+  game_develop_autopilot::debugger_ops::capture_add_log_entry(
       p_message.utf8().ptr(), p_error);
 }
 
@@ -549,7 +549,7 @@ void DebugCapturePlugin::_setup_session(int32_t p_session_id) {
   }
   session_ = get_session(p_session_id);
   if (session_.is_valid()) {
-    godot_autopilot::debugger_ops::capture_add_log_entry(
+    game_develop_autopilot::debugger_ops::capture_add_log_entry(
         "Debug session started", false);
   }
   start_hello_retry(p_session_id);
@@ -580,7 +580,7 @@ void DebugCapturePlugin::send_hello(int32_t id) {
     return;
   godot::Array payload;
   session->send_message(
-      godot::StringName(godot_autopilot::GDA_MSG_HELLO.data()), payload);
+      godot::StringName(game_develop_autopilot::GDA_MSG_HELLO.data()), payload);
 }
 
 void DebugCapturePlugin::_on_hello_timer(int32_t session_id) {
@@ -659,22 +659,22 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
                                   int32_t p_session_id) {
   std::string msg = p_message.utf8().ptr();
 
-  if (msg == std::string(godot_autopilot::GDA_MSG_READY)) {
+  if (msg == std::string(game_develop_autopilot::GDA_MSG_READY)) {
     bool scene_ready = false;
-    godot_autopilot::util::JsonValue ready_body;
+    game_develop_autopilot::util::JsonValue ready_body;
     bool have_ready_body = false;
     if (p_data.size() >= 1) {
       const std::string ready_text =
           std::string(godot::String(p_data[0]).utf8().ptr());
       try {
-        ready_body = godot_autopilot::util::JsonValue::Parse(ready_text);
+        ready_body = game_develop_autopilot::util::JsonValue::Parse(ready_text);
         have_ready_body = ready_body.IsObject();
       } catch (...) {
         have_ready_body = false;
       }
       if (have_ready_body) {
-        if (const godot_autopilot::util::JsonValue *flag =
-                ready_body.Find(godot_autopilot::GDA_FIELD_SCENE_READY)) {
+        if (const game_develop_autopilot::util::JsonValue *flag =
+                ready_body.Find(game_develop_autopilot::GDA_FIELD_SCENE_READY)) {
           if (flag->IsBool()) {
             scene_ready = flag->GetBool();
           }
@@ -694,7 +694,7 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
       entry.ready = true;
       entry.scene_ready = scene_ready;
       if (have_ready_body) {
-        if (const godot_autopilot::util::JsonValue *bridge =
+        if (const game_develop_autopilot::util::JsonValue *bridge =
                 ready_body.Find(std::string("csharp_bridge"))) {
           if (bridge->IsString())
             entry.csharp_bridge = bridge->GetString();
@@ -703,18 +703,18 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
     }
     stop_hello_retry(p_session_id);
     if (newly_ready) {
-      godot_autopilot::runtime_ops::run_channel_self_check(p_session_id);
+      game_develop_autopilot::runtime_ops::run_channel_self_check(p_session_id);
     }
     if (scene_ready && mark_session_scene_ready(p_session_id)) {
-      godot_autopilot::runtime_ops::on_session_ready(p_session_id);
+      game_develop_autopilot::runtime_ops::on_session_ready(p_session_id);
     }
     return true;
   }
 
-  if (msg == std::string(godot_autopilot::GDA_MSG_RESPONSE)) {
+  if (msg == std::string(game_develop_autopilot::GDA_MSG_RESPONSE)) {
     if (p_data.size() >= 1) {
       godot::String payload = p_data[0];
-      godot_autopilot::runtime_ops::handle_game_response(
+      game_develop_autopilot::runtime_ops::handle_game_response(
           std::string(payload.utf8().ptr()), p_session_id);
     }
     return true;
@@ -725,8 +725,8 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
 
 namespace {
 
-godot_autopilot::util::JsonValue capture_note_for_empty_result() {
-  return godot_autopilot::util::JsonValue(
+game_develop_autopilot::util::JsonValue capture_note_for_empty_result() {
+  return game_develop_autopilot::util::JsonValue(
       capture_session_active()
           ? "session active but the game reported no data — verify the game "
             "project loads the game-develop-autopilot extension; fall back to "
@@ -769,7 +769,7 @@ const char *plugin_log_category_name(LogCategory category) {
   }
 }
 
-bool plugin_log_entry_matches(const godot_autopilot::LogEntry &entry,
+bool plugin_log_entry_matches(const game_develop_autopilot::LogEntry &entry,
                               const LogSystem::Query &query) {
   if (entry.level < query.min_level)
     return false;
@@ -791,7 +791,7 @@ bool plugin_log_entry_matches(const godot_autopilot::LogEntry &entry,
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_output_get_log(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_log called");
   size_t limit = 50;
@@ -799,20 +799,20 @@ godot_autopilot::util::JsonValue handle_output_get_log(const godot_autopilot::ut
     if (l->IsInt())
       limit = static_cast<size_t>(l->GetInt());
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
-  r["result"] = godot_autopilot::util::JsonValue(DebuggerCapture::instance().get_log_text(limit));
-  r["error_count"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
+  r["result"] = game_develop_autopilot::util::JsonValue(DebuggerCapture::instance().get_log_text(limit));
+  r["error_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(DebuggerCapture::instance().error_count(limit)));
-  r["log_count"] = godot_autopilot::util::JsonValue(
+  r["log_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(DebuggerCapture::instance().log_count()));
-  r["watermark"] = godot_autopilot::util::JsonValue(
+  r["watermark"] = game_develop_autopilot::util::JsonValue(
       r["error_count"].GetInt() > 0 ? "errors_present" : "clean");
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_log completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_plugin_log_get(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_plugin_log called");
   constexpr int64_t DEFAULT_LIMIT = 100;
@@ -872,7 +872,7 @@ godot_autopilot::util::JsonValue handle_plugin_log_get(const godot_autopilot::ut
   }
 
   LogSystem &log = LogSystem::instance();
-  std::vector<godot_autopilot::LogEntry> entries;
+  std::vector<game_develop_autopilot::LogEntry> entries;
   size_t next_index = log.next_index();
   if (auto *s = args.Find("since_index")) {
     if (!s->IsInt() || s->GetInt() < 0)
@@ -880,7 +880,7 @@ godot_autopilot::util::JsonValue handle_plugin_log_get(const godot_autopilot::ut
           "invalid parameter: since_index must be a non-negative integer");
     entries = log.query_from(static_cast<size_t>(s->GetInt()), &next_index);
     entries.erase(std::remove_if(entries.begin(), entries.end(),
-                                 [&query](const godot_autopilot::LogEntry &e) {
+                                 [&query](const game_develop_autopilot::LogEntry &e) {
                                    return !plugin_log_entry_matches(e, query);
                                  }),
                   entries.end());
@@ -899,32 +899,32 @@ godot_autopilot::util::JsonValue handle_plugin_log_get(const godot_autopilot::ut
       next_index = entries.back().serial + 1;
   }
 
-  godot_autopilot::util::JsonValue arr(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
   for (const auto &entry : entries) {
-    godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-    item["serial"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(entry.serial));
+    game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+    item["serial"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(entry.serial));
     std::time_t tt = std::chrono::system_clock::to_time_t(entry.timestamp);
     char buf[32] = {0};
     std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&tt));
-    item["timestamp"] = godot_autopilot::util::JsonValue(buf);
-    item["level"] = godot_autopilot::util::JsonValue(plugin_log_level_name(entry.level));
-    item["category"] = godot_autopilot::util::JsonValue(plugin_log_category_name(entry.category));
-    item["message"] = godot_autopilot::util::JsonValue(entry.message);
+    item["timestamp"] = game_develop_autopilot::util::JsonValue(buf);
+    item["level"] = game_develop_autopilot::util::JsonValue(plugin_log_level_name(entry.level));
+    item["category"] = game_develop_autopilot::util::JsonValue(plugin_log_category_name(entry.category));
+    item["message"] = game_develop_autopilot::util::JsonValue(entry.message);
     arr.PushBack(std::move(item));
   }
 
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["entries"] = std::move(arr);
-  result["count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(entries.size()));
-  result["next_index"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(next_index));
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  result["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(entries.size()));
+  result["next_index"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(next_index));
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_plugin_log completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_debugger_get_errors(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_errors called");
   size_t limit = 20;
@@ -948,24 +948,24 @@ godot_autopilot::util::JsonValue handle_debugger_get_errors(const godot_autopilo
     has_since_seq = true;
   }
   if (capture_session_active()) {
-    godot_autopilot::util::JsonValue params(godot_autopilot::util::JsonValue::object_tag);
-    params["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(limit));
+    game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
+    params["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(limit));
     if (grouped)
-      params["group"] = godot_autopilot::util::JsonValue(true);
+      params["group"] = game_develop_autopilot::util::JsonValue(true);
     if (has_since_seq)
-      params["since_seq"] = godot_autopilot::util::JsonValue(since_seq);
+      params["since_seq"] = game_develop_autopilot::util::JsonValue(since_seq);
     return runtime_ops::handle_gda_send("get_errors", params, 5000);
   }
   if (grouped) {
-    godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
     r["result"] = DebuggerCapture::instance().get_grouped_errors(limit);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "get_debugger_errors completed (grouped)");
     return r;
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   std::string errors_text = DebuggerCapture::instance().get_errors_text(limit);
-  r["result"] = godot_autopilot::util::JsonValue(errors_text);
+  r["result"] = game_develop_autopilot::util::JsonValue(errors_text);
   if (errors_text.empty())
     r["note"] = capture_note_for_empty_result();
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -973,7 +973,7 @@ godot_autopilot::util::JsonValue handle_debugger_get_errors(const godot_autopilo
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_debugger_get_output(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_debugger_get_output(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_output called");
   size_t limit = 50;
@@ -982,14 +982,14 @@ godot_autopilot::util::JsonValue handle_debugger_get_output(const godot_autopilo
       limit = static_cast<size_t>(l->GetInt());
   }
   if (capture_session_active()) {
-    godot_autopilot::util::JsonValue params(godot_autopilot::util::JsonValue::object_tag);
-    params["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(limit));
+    game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
+    params["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(limit));
     return runtime_ops::handle_gda_send("get_output", params, 5000);
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   std::string output_text =
       DebuggerCapture::instance().get_game_output_text(limit);
-  r["result"] = godot_autopilot::util::JsonValue(output_text);
+  r["result"] = game_develop_autopilot::util::JsonValue(output_text);
   if (output_text.empty())
     r["note"] = capture_note_for_empty_result();
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -997,17 +997,17 @@ godot_autopilot::util::JsonValue handle_debugger_get_output(const godot_autopilo
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_debugger_get_scene_tree(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_debugger_get_scene_tree(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_scene_tree called");
   if (capture_session_active()) {
-    godot_autopilot::util::JsonValue params(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
     return runtime_ops::handle_gda_send("get_tree", params, 5000);
   }
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   std::string scene_tree_text =
       DebuggerCapture::instance().get_scene_tree_text();
-  r["result"] = godot_autopilot::util::JsonValue(scene_tree_text);
+  r["result"] = game_develop_autopilot::util::JsonValue(scene_tree_text);
   if (scene_tree_text.empty())
     r["note"] = capture_note_for_empty_result();
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
@@ -1015,18 +1015,18 @@ godot_autopilot::util::JsonValue handle_debugger_get_scene_tree(const godot_auto
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_debugger_get_session_info(const godot_autopilot::util::JsonValue &) {
+game_develop_autopilot::util::JsonValue handle_debugger_get_session_info(const game_develop_autopilot::util::JsonValue &) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_session_info called");
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] =
-      godot_autopilot::util::JsonValue(DebuggerCapture::instance().get_session_info_text());
+      game_develop_autopilot::util::JsonValue(DebuggerCapture::instance().get_session_info_text());
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_session_info completed");
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_debugger_stream(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_debugger_stream(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "get_debugger_stream called");
   auto *ap = args.Find("action");
@@ -1085,11 +1085,11 @@ godot_autopilot::util::JsonValue handle_debugger_stream(const godot_autopilot::u
 
 namespace {
 
-godot_autopilot::util::JsonValue no_debugger_session_error() {
-  godot_autopilot::util::JsonValue error(godot_autopilot::util::JsonValue::object_tag);
-  error["error"] = godot_autopilot::util::JsonValue("no active debugger session");
-  error["code"] = godot_autopilot::util::JsonValue("no_active_debugger_session");
-  error["hint"] = godot_autopilot::util::JsonValue(
+game_develop_autopilot::util::JsonValue no_debugger_session_error() {
+  game_develop_autopilot::util::JsonValue error(game_develop_autopilot::util::JsonValue::object_tag);
+  error["error"] = game_develop_autopilot::util::JsonValue("no active debugger session");
+  error["code"] = game_develop_autopilot::util::JsonValue("no_active_debugger_session");
+  error["hint"] = game_develop_autopilot::util::JsonValue(
       "start the game from the editor (editor_session action=play_main or "
       "editor_scene_control action=play) and retry");
   return error;
@@ -1111,31 +1111,31 @@ godot::Ref<godot::EditorDebuggerSession> find_active_debugger_session(
   return {};
 }
 
-godot_autopilot::util::JsonValue script_breakpoints_json(godot::ScriptEditor *script_editor) {
+game_develop_autopilot::util::JsonValue script_breakpoints_json(godot::ScriptEditor *script_editor) {
   godot::PackedStringArray raw = script_editor->get_breakpoints();
-  godot_autopilot::util::JsonValue entries(godot_autopilot::util::JsonValue::array_tag);
+  game_develop_autopilot::util::JsonValue entries(game_develop_autopilot::util::JsonValue::array_tag);
   for (int i = 0; i < raw.size(); i++) {
     const godot::String entry = raw[i];
-    godot_autopilot::util::JsonValue item(godot_autopilot::util::JsonValue::object_tag);
-    item["raw"] = godot_autopilot::util::JsonValue(util::to_std(entry));
+    game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
+    item["raw"] = game_develop_autopilot::util::JsonValue(util::to_std(entry));
     const int colon = entry.rfind(":");
     if (colon > 0) {
-      item["path"] = godot_autopilot::util::JsonValue(util::to_std(entry.substr(0, colon)));
-      item["line"] = godot_autopilot::util::JsonValue(
+      item["path"] = game_develop_autopilot::util::JsonValue(util::to_std(entry.substr(0, colon)));
+      item["line"] = game_develop_autopilot::util::JsonValue(
           static_cast<int64_t>(entry.substr(colon + 1).to_int()));
-      item["enabled"] = godot_autopilot::util::JsonValue(true);
+      item["enabled"] = game_develop_autopilot::util::JsonValue(true);
     }
     entries.PushBack(std::move(item));
   }
-  godot_autopilot::util::JsonValue payload(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue payload(game_develop_autopilot::util::JsonValue::object_tag);
   payload["breakpoints"] = std::move(entries);
-  payload["count"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(raw.size()));
+  payload["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(raw.size()));
   return payload;
 }
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_debugger_breakpoints(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_debugger_breakpoints(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "debugger_breakpoints called");
   auto *ap = args.Find("action");
@@ -1152,7 +1152,7 @@ godot_autopilot::util::JsonValue handle_debugger_breakpoints(const godot_autopil
     return util::error_json("ScriptEditor not available");
   }
   if (action == "list") {
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = script_breakpoints_json(script_editor);
     LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                               "debugger_breakpoints list completed");
@@ -1186,12 +1186,12 @@ godot_autopilot::util::JsonValue handle_debugger_breakpoints(const godot_autopil
   const bool enabled = action == "set";
   session->set_breakpoint(godot::String(path.c_str()),
                           static_cast<int32_t>(line), enabled);
-  godot_autopilot::util::JsonValue info = script_breakpoints_json(script_editor);
-  info["path"] = godot_autopilot::util::JsonValue(path);
-  info["line"] = godot_autopilot::util::JsonValue(line);
-  info["enabled"] = godot_autopilot::util::JsonValue(enabled);
-  info["session_id"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(session_id));
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue info = script_breakpoints_json(script_editor);
+  info["path"] = game_develop_autopilot::util::JsonValue(path);
+  info["line"] = game_develop_autopilot::util::JsonValue(line);
+  info["enabled"] = game_develop_autopilot::util::JsonValue(enabled);
+  info["session_id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(session_id));
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["result"] = std::move(info);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "debugger_breakpoints " + action + " completed: " +
@@ -1224,4 +1224,4 @@ void register_classes() {
 
 } // namespace debugger_ops
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

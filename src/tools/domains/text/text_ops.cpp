@@ -32,10 +32,10 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace text_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -585,11 +585,11 @@ std::vector<CSharpClassInfo> parse_csharp_classes(const std::string &source) {
   return infos;
 }
 
-godot_autopilot::util::JsonValue script_load_diagnostics(bool loaded, bool instantiable) {
-  godot_autopilot::util::JsonValue diag(godot_autopilot::util::JsonValue::object_tag);
-  diag["ok"] = godot_autopilot::util::JsonValue(loaded);
+game_develop_autopilot::util::JsonValue script_load_diagnostics(bool loaded, bool instantiable) {
+  game_develop_autopilot::util::JsonValue diag(game_develop_autopilot::util::JsonValue::object_tag);
+  diag["ok"] = game_develop_autopilot::util::JsonValue(loaded);
   if (loaded)
-    diag["instantiable"] = godot_autopilot::util::JsonValue(instantiable);
+    diag["instantiable"] = game_develop_autopilot::util::JsonValue(instantiable);
   return diag;
 }
 
@@ -791,28 +791,28 @@ JV build_script_diagnostics(const godot::String &gs_path,
 
 } // namespace
 
-godot_autopilot::util::JsonValue file_write_failure_json(
+game_develop_autopilot::util::JsonValue file_write_failure_json(
     const std::string &path, const std::string &mode,
     const resource_fs::TextWriteResult &result) {
-  godot_autopilot::util::JsonValue error = util::error_json(
+  game_develop_autopilot::util::JsonValue error = util::error_json(
       "file write failed for " + path + ": " + result.message);
-  godot_autopilot::util::JsonValue details(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue details(game_develop_autopilot::util::JsonValue::object_tag);
   details["code"] =
-      godot_autopilot::util::JsonValue(resource_fs::text_write_failure_code(result.failure));
-  details["path"] = godot_autopilot::util::JsonValue(path);
-  details["mode"] = godot_autopilot::util::JsonValue(mode);
+      game_develop_autopilot::util::JsonValue(resource_fs::text_write_failure_code(result.failure));
+  details["path"] = game_develop_autopilot::util::JsonValue(path);
+  details["mode"] = game_develop_autopilot::util::JsonValue(mode);
   details["io_error"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(result.io_error));
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(result.io_error));
   details["expected_bytes"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(result.expected_bytes));
-  details["created"] = godot_autopilot::util::JsonValue(result.created);
-  details["append_created"] = godot_autopilot::util::JsonValue(result.append_created);
-  details["rolled_back"] = godot_autopilot::util::JsonValue(result.rolled_back);
-  details["restore_failed"] = godot_autopilot::util::JsonValue(result.restore_failed);
-  details["failure_stage"] = godot_autopilot::util::JsonValue(result.failure_stage);
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(result.expected_bytes));
+  details["created"] = game_develop_autopilot::util::JsonValue(result.created);
+  details["append_created"] = game_develop_autopilot::util::JsonValue(result.append_created);
+  details["rolled_back"] = game_develop_autopilot::util::JsonValue(result.rolled_back);
+  details["restore_failed"] = game_develop_autopilot::util::JsonValue(result.restore_failed);
+  details["failure_stage"] = game_develop_autopilot::util::JsonValue(result.failure_stage);
   if (result.actual_bytes >= 0) {
     details["actual_bytes"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(result.actual_bytes));
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(result.actual_bytes));
   }
   error["structured_error"] = std::move(details);
   return error;
@@ -1269,4 +1269,4 @@ JV handle_find_in_files(const JV &args) {
 }
 
 } // namespace text_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

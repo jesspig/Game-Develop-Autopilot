@@ -14,10 +14,10 @@
 #include <windows.h>
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace log_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 std::vector<std::string> filter_log_lines(const std::vector<std::string> &lines,
                                           const std::string &filter,
@@ -269,4 +269,4 @@ JV handle_log_get_game_entries(const JV &args) {
 }
 
 } // namespace log_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

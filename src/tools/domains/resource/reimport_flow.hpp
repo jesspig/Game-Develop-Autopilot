@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_ops_detail {
 
 inline std::string reimport_sidecar_path(const std::string &path) {
@@ -50,6 +50,6 @@ inline int64_t clamp_import_wait_ms(int64_t requested_ms) {
 }
 
 } // namespace resource_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -60,6 +60,7 @@ jobs:
       # 文档与脚本守卫不依赖编译产物：先跑，避免文档类违规要等配置与构建后才暴露。
       - name: Docs guards
         run: |
+          bun devtools/render-tools-pages.ts
           bun tests/guard/wiki_guard.ts
           bun tests/guard/wiki_guard.ts --self-test
           bun tests/guard/source_manifest_guard.ts
@@ -91,40 +92,6 @@ jobs:
 
       - name: CLI tests
         run: ctest --preset debug -L cli --output-on-failure
-
-      - name: Test inventory guard
-        run: bun tests/guard/test_inventory_guard.ts --preset debug
-
-      # 数值唯一真相在 tests/data/*.json 与 git 源文件清单；此处动态核对结构，不固化第二个计数。
-      - name: Reconcile numeric baseline
-        run: |
-          set -eu
-          bun -e '
-            const baseline = await Bun.file("tests/data/tool_catalog_baseline.json").json();
-            const matrix = await Bun.file("tests/data/capability_matrix.json").json();
-            const rows = matrix.rows;
-            const metaRows = matrix.meta_rows ?? [];
-            if (!Array.isArray(rows) || rows.length !== matrix.row_count) {
-              throw new Error("capability_matrix rows length differs from row_count");
-            }
-            if (!Array.isArray(metaRows) || rows.length + metaRows.length !== matrix.catalog_row_count) {
-              throw new Error("capability_matrix catalog_row_count differs from rows + meta_rows");
-            }
-            if (matrix.mapped_count + matrix.kept_count !== matrix.catalog_row_count) {
-              throw new Error("capability_matrix mapped + kept differs from catalog_row_count");
-            }
-            const baselineAliases = baseline.alias_names ?? [];
-            if (!Array.isArray(baselineAliases) || baseline.alias_count <= 0 || baseline.alias_count > baselineAliases.length) {
-              throw new Error("tool_catalog_baseline alias_count differs from alias_names");
-            }
-            console.log("numeric baseline: alias=" + baseline.alias_count + ", matrix_rows=" + matrix.row_count + ", catalog_rows=" + matrix.catalog_row_count);
-          '
-          cpp_count="$(git ls-files 'src/*.cpp' 'src/**/*.cpp' | sort -u | wc -l | tr -d ' ')"
-          if [ "${cpp_count}" -le 0 ]; then
-            echo "::error::No tracked C++ sources found under src/ (pathspec 'src/*.cpp' 'src/**/*.cpp')"
-            exit 1
-          fi
-          echo "source inventory: ${cpp_count} tracked C++ sources (git ls-files 'src/*.cpp' 'src/**/*.cpp')"
 
   build:
     needs: validate
@@ -167,9 +134,6 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.x"
-
-      - name: No-Python guard
-        run: bun tests/guard/no_python_guard.ts
 
       - name: Install Ninja
         uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5

@@ -16,7 +16,7 @@
 
 #include "../core/observability/log_system.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class GdaLogDock : public godot::EditorDock {
   GDCLASS(GdaLogDock, godot::EditorDock)
@@ -95,6 +95,6 @@ private:
   void _rebuild_trace_view();
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

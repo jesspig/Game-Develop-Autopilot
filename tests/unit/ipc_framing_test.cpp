@@ -7,9 +7,9 @@
 TEST(IpcFramingTest, LengthPrefixedSingleFrameRoundTrips) {
   const std::string payload = "{\"jsonrpc\":\"2.0\",\"id\":1}";
   const std::string encoded =
-      godot_autopilot::ipc_framing::encode_length_prefixed(payload);
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(payload);
   const auto frames =
-      godot_autopilot::ipc_framing::extract_length_prefixed(encoded);
+      game_develop_autopilot::ipc_framing::extract_length_prefixed(encoded);
   ASSERT_EQ(frames.frames.size(), 1u);
   EXPECT_EQ(frames.frames[0], payload);
   EXPECT_TRUE(frames.remainder.empty());
@@ -17,11 +17,11 @@ TEST(IpcFramingTest, LengthPrefixedSingleFrameRoundTrips) {
 }
 
 TEST(IpcFramingTest, LengthPrefixedStickyFramesAreSplit) {
-  const std::string a = godot_autopilot::ipc_framing::encode_length_prefixed("a");
+  const std::string a = game_develop_autopilot::ipc_framing::encode_length_prefixed("a");
   const std::string b =
-      godot_autopilot::ipc_framing::encode_length_prefixed("{\"b\":2}");
+      game_develop_autopilot::ipc_framing::encode_length_prefixed("{\"b\":2}");
   const auto frames =
-      godot_autopilot::ipc_framing::extract_length_prefixed(a + b);
+      game_develop_autopilot::ipc_framing::extract_length_prefixed(a + b);
   ASSERT_EQ(frames.frames.size(), 2u);
   EXPECT_EQ(frames.frames[0], "a");
   EXPECT_EQ(frames.frames[1], "{\"b\":2}");
@@ -30,9 +30,9 @@ TEST(IpcFramingTest, LengthPrefixedStickyFramesAreSplit) {
 
 TEST(IpcFramingTest, LengthPrefixedPartialFrameStaysInRemainder) {
   const std::string encoded =
-      godot_autopilot::ipc_framing::encode_length_prefixed("hello");
+      game_develop_autopilot::ipc_framing::encode_length_prefixed("hello");
   const auto frames =
-      godot_autopilot::ipc_framing::extract_length_prefixed(
+      game_develop_autopilot::ipc_framing::extract_length_prefixed(
           encoded.substr(0, encoded.size() - 2));
   EXPECT_TRUE(frames.frames.empty());
   EXPECT_EQ(frames.remainder.size(), encoded.size() - 2);
@@ -41,9 +41,9 @@ TEST(IpcFramingTest, LengthPrefixedPartialFrameStaysInRemainder) {
 
 TEST(IpcFramingTest, LengthPrefixedOversizedFrameSetsOverflow) {
   const std::string encoded =
-      godot_autopilot::ipc_framing::encode_length_prefixed(std::string(64, 'z'));
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(std::string(64, 'z'));
   const auto frames =
-      godot_autopilot::ipc_framing::extract_length_prefixed(encoded, 32);
+      game_develop_autopilot::ipc_framing::extract_length_prefixed(encoded, 32);
   EXPECT_TRUE(frames.overflow);
   EXPECT_TRUE(frames.frames.empty());
 }
@@ -51,9 +51,9 @@ TEST(IpcFramingTest, LengthPrefixedOversizedFrameSetsOverflow) {
 TEST(IpcFramingTest, LengthPrefixedFourMebibyteFrameRoundTrips) {
   const std::string payload(4 * 1024 * 1024, 'q');
   const std::string encoded =
-      godot_autopilot::ipc_framing::encode_length_prefixed(payload);
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(payload);
   const auto frames =
-      godot_autopilot::ipc_framing::extract_length_prefixed(encoded);
+      game_develop_autopilot::ipc_framing::extract_length_prefixed(encoded);
   ASSERT_EQ(frames.frames.size(), 1u);
   EXPECT_EQ(frames.frames[0].size(), payload.size());
   EXPECT_TRUE(frames.frames[0] == payload);
@@ -62,10 +62,10 @@ TEST(IpcFramingTest, LengthPrefixedFourMebibyteFrameRoundTrips) {
 TEST(IpcFramingTest, WireBufferFitsMaximumFramePlusPrefix) {
   const std::string payload(4 * 1024 * 1024, 'q');
   const std::string encoded =
-      godot_autopilot::ipc_framing::encode_length_prefixed(payload);
-  EXPECT_EQ(godot_autopilot::ipc_framing::max_wire_buffer_bytes(),
-            godot_autopilot::ipc_framing::kMaxFrameBytes +
-                godot_autopilot::ipc_framing::kLengthPrefixBytes);
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(payload);
+  EXPECT_EQ(game_develop_autopilot::ipc_framing::max_wire_buffer_bytes(),
+            game_develop_autopilot::ipc_framing::kMaxFrameBytes +
+                game_develop_autopilot::ipc_framing::kLengthPrefixBytes);
   EXPECT_LE(encoded.size(),
-            godot_autopilot::ipc_framing::max_wire_buffer_bytes());
+            game_develop_autopilot::ipc_framing::max_wire_buffer_bytes());
 }

@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_ops_detail {
 
 enum class UidVerdict { kAcceptAdd, kAcceptSet, kReject };
@@ -66,6 +66,6 @@ inline UidVerdict validate_uid_assignment(bool explicit_uid, int64_t uid,
 }
 
 } // namespace resource_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

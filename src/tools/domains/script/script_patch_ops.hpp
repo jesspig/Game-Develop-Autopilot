@@ -3,12 +3,12 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace script_patch_ops {
 
-godot_autopilot::util::JsonValue handle_patch(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_patch(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace script_patch_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

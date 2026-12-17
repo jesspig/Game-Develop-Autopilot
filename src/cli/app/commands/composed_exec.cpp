@@ -24,17 +24,10 @@ std::string method_for(const spec::InvocationPlan& plan) {
   switch (plan.verb) {
     case Verb::kGet: return "get";
     case Verb::kSet: return plan.member.name.find('.') != std::string::npos ? "set_indexed" : "set";
-    case Verb::kList: return "list";
     case Verb::kCall: return plan.member.name;
     case Verb::kSignal: return "emit_signal";
-    case Verb::kTree: return "get_scene_tree";
-    case Verb::kResource: return "resource_load";
-    case Verb::kFile: return "read_file";
-    case Verb::kExec: return "execute_script";
-    case Verb::kTxn: return "create_editor_undo_redo_action";
-    case Verb::kWatch: return "create_timer";
+    default: return {};
   }
-  return std::string();
 }
 
 }  // namespace

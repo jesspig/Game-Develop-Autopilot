@@ -43,10 +43,10 @@
 #include <type_traits>
 #include <unordered_map>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace nav_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -1947,4 +1947,4 @@ JV handle_astar_path(const JV &args) {
 }
 
 } // namespace nav_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

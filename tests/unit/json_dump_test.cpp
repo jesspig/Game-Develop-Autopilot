@@ -6,7 +6,7 @@
 #include "util/hash_util.hpp"
 #include "util/json_value.hpp"
 
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonValue;
 
 TEST(JsonDumpTest, CompactDumpOfMixedDocument) {
   JsonValue value = JsonValue::Parse(R"({"a":[1,2.5,true,null,"x"]})");
@@ -88,8 +88,8 @@ TEST(JsonDumpTest, MeasureDumpMatchesDumpSizeAndHash) {
       const std::string dumped = doc.Dump(indent);
       const JsonValue::DumpStats stats = doc.MeasureDump(indent);
       EXPECT_EQ(stats.size, dumped.size());
-      EXPECT_EQ(godot_autopilot::util::fnv1a64_hex_from_hash(stats.fnv1a),
-                godot_autopilot::util::fnv1a64_hex(dumped));
+      EXPECT_EQ(game_develop_autopilot::util::fnv1a64_hex_from_hash(stats.fnv1a),
+                game_develop_autopilot::util::fnv1a64_hex(dumped));
     }
   }
 }

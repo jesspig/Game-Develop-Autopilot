@@ -2,10 +2,10 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::runtime_budget::remaining_timeout_ms;
-using godot_autopilot::runtime_budget::SequencePlanFailure;
-using godot_autopilot::runtime_budget::tween_capacity_available;
-using godot_autopilot::runtime_budget::validate_sequence_plan;
+using game_develop_autopilot::runtime_budget::remaining_timeout_ms;
+using game_develop_autopilot::runtime_budget::SequencePlanFailure;
+using game_develop_autopilot::runtime_budget::tween_capacity_available;
+using game_develop_autopilot::runtime_budget::validate_sequence_plan;
 
 TEST(RuntimeLifecycleTest, AwaitReusesRemainingBudget) {
   EXPECT_EQ(remaining_timeout_ms(5000, 0), 5000);

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace transport_lifecycle {
 
 enum class WorkerPhase {
@@ -95,6 +95,6 @@ inline size_t remaining_after_reap(size_t total, size_t reapable) {
 }
 
 } // namespace transport_lifecycle
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::SanitizeResult;
-using godot_autopilot::TraceEvent;
-using godot_autopilot::TraceKind;
-using godot_autopilot::TraceRecorder;
+using game_develop_autopilot::SanitizeResult;
+using game_develop_autopilot::TraceEvent;
+using game_develop_autopilot::TraceKind;
+using game_develop_autopilot::TraceRecorder;
 
 TEST(TraceRecorderTest, NewIdsAreUniqueAndPrefixed) {
     const std::string trace_a = TraceRecorder::new_trace_id();

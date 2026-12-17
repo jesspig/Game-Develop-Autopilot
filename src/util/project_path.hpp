@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 struct ProjectPath {
@@ -280,6 +280,6 @@ inline std::string current_project_root_path() {
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

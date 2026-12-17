@@ -12,9 +12,9 @@
 
 namespace {
 
-using godot_autopilot::util::JsonError;
-using godot_autopilot::util::JsonErrorCode;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonError;
+using game_develop_autopilot::util::JsonErrorCode;
+using game_develop_autopilot::util::JsonValue;
 
 } // namespace
 
@@ -36,12 +36,12 @@ TEST(ToolReliabilityContractTest, Q5bReferenceIntChannelRejected) {
 
 TEST(ToolReliabilityContractTest, Q4ReferenceDispatchBudget) {
   std::cout << "PROBE Q4 reference default_ms="
-            << godot_autopilot::GDA_DISPATCH_WAIT_DEFAULT_MS
-            << " max_ms=" << godot_autopilot::GDA_DISPATCH_WAIT_MAX_MS
-            << " game_max_ms=" << godot_autopilot::GDA_MAX_GAME_OP_TIMEOUT_MS
+            << game_develop_autopilot::GDA_DISPATCH_WAIT_DEFAULT_MS
+            << " max_ms=" << game_develop_autopilot::GDA_DISPATCH_WAIT_MAX_MS
+            << " game_max_ms=" << game_develop_autopilot::GDA_MAX_GAME_OP_TIMEOUT_MS
             << std::endl;
-  EXPECT_EQ(godot_autopilot::GDA_DISPATCH_WAIT_DEFAULT_MS, 27000);
-  EXPECT_EQ(godot_autopilot::GDA_DISPATCH_WAIT_MAX_MS, 29000);
+  EXPECT_EQ(game_develop_autopilot::GDA_DISPATCH_WAIT_DEFAULT_MS, 27000);
+  EXPECT_EQ(game_develop_autopilot::GDA_DISPATCH_WAIT_MAX_MS, 29000);
 }
 TEST(ToolReliabilityContractTest, Q5bRepairedIntegerChannelsAccepted) {
   JsonValue channels(JsonValue::ObjectTag{});
@@ -52,7 +52,7 @@ TEST(ToolReliabilityContractTest, Q5bRepairedIntegerChannelsAccepted) {
   fields["a"] = JsonValue(1);
   double parsed[4] = {-1.0, -1.0, -1.0, -1.0};
   std::string error;
-  ASSERT_TRUE(godot_autopilot::theme_ops::parse_color_channels(channels, parsed, error));
+  ASSERT_TRUE(game_develop_autopilot::theme_ops::parse_color_channels(channels, parsed, error));
   std::cout << "PROBE Q5b repaired r=" << parsed[0] << " g=" << parsed[1]
             << " b=" << parsed[2] << " a=" << parsed[3] << std::endl;
   EXPECT_DOUBLE_EQ(parsed[0], 0.0);
@@ -61,11 +61,11 @@ TEST(ToolReliabilityContractTest, Q5bRepairedIntegerChannelsAccepted) {
   EXPECT_DOUBLE_EQ(parsed[3], 1.0);
 
   fields["a"] = JsonValue(2);
-  EXPECT_FALSE(godot_autopilot::theme_ops::parse_color_channels(channels, parsed, error));
+  EXPECT_FALSE(game_develop_autopilot::theme_ops::parse_color_channels(channels, parsed, error));
   EXPECT_NE(error.find("out of range"), std::string::npos);
 }
 TEST(ToolReliabilityContractTest, Q5aRepairedSidecarTextNormalization) {
-  using godot_autopilot::resource_ops_detail::normalized_uid_sidecar;
+  using game_develop_autopilot::resource_ops_detail::normalized_uid_sidecar;
   EXPECT_EQ(normalized_uid_sidecar("uid://abc123\n"), "uid://abc123");
   EXPECT_EQ(normalized_uid_sidecar("  \xef\xbb\xbfuid://xyz  \r\n"),
             "uid://xyz");
@@ -75,7 +75,7 @@ TEST(ToolReliabilityContractTest, Q5aRepairedSidecarTextNormalization) {
             << std::endl;
 }
 TEST(ToolReliabilityContractTest, Q2RepairedUndoSchemaAndNoEditorPath) {
-  const auto tools = godot_autopilot::editor_tools::make_tools();
+  const auto tools = game_develop_autopilot::editor_tools::make_tools();
   bool found = false;
   for (const auto &tool : tools) {
     if (tool->meta().name != "editor_undo") {
@@ -90,7 +90,7 @@ TEST(ToolReliabilityContractTest, Q2RepairedUndoSchemaAndNoEditorPath) {
 }
 
 TEST(ToolReliabilityContractTest, Q9UndoValueContractUnchanged) {
-  const auto tools = godot_autopilot::editor_tools::make_tools();
+  const auto tools = game_develop_autopilot::editor_tools::make_tools();
   bool checked = false;
   for (const auto &tool : tools) {
     if (tool->meta().name != "editor_undo") {

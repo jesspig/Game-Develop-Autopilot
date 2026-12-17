@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace os_ops_detail {
 
 inline std::string termination_detail(bool termination_confirmed) {
@@ -14,6 +14,6 @@ inline std::string termination_detail(bool termination_confirmed) {
 }
 
 } // namespace os_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

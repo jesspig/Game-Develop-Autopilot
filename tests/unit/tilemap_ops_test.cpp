@@ -4,11 +4,11 @@
 
 #include <cstdint>
 
-using godot_autopilot::tilemap_ops::kMaxFillCells;
-using godot_autopilot::tilemap_ops::normalize_rect_range;
-using godot_autopilot::tilemap_ops::rect_cell_count_bounded;
-using godot_autopilot::tilemap_ops::rect_exceeds_cell_limit;
-using godot_autopilot::tilemap_ops::RectRange;
+using game_develop_autopilot::tilemap_ops::kMaxFillCells;
+using game_develop_autopilot::tilemap_ops::normalize_rect_range;
+using game_develop_autopilot::tilemap_ops::rect_cell_count_bounded;
+using game_develop_autopilot::tilemap_ops::rect_exceeds_cell_limit;
+using game_develop_autopilot::tilemap_ops::RectRange;
 
 TEST(TilemapOpsTest, NormalizeKeepsForwardCorners) {
   const RectRange r = normalize_rect_range(2, 3, 5, 9);

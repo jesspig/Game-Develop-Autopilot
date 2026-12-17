@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 inline std::string json_escape(const std::string &text) {
@@ -52,6 +52,6 @@ inline void append_json_escaped(std::string &out, const std::string &text) {
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

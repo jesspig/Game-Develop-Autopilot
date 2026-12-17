@@ -10,7 +10,7 @@ namespace godot {
 class Node;
 }
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_verify {
 
 constexpr std::size_t kMaxMissingPaths = 50;
@@ -45,6 +45,6 @@ VerifyResult compare_tree_with_text(godot::Node *root, const std::string &tscn_t
 std::string read_text_file(const std::string &res_path, bool &ok);
 
 } // namespace scene_verify
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

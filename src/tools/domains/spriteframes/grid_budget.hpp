@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace grid_detail {
 
 constexpr int64_t kMaxGridFrames = 10000;
@@ -15,6 +15,6 @@ inline int64_t grid_frame_count(int64_t hframes, int64_t vframes) {
 }
 
 } // namespace grid_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

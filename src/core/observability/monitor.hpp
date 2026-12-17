@@ -14,7 +14,7 @@
 #include "core/observability/log_system.hpp"
 #include "core/observability/trace_recorder.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor {
 
 struct RequestRecord {
@@ -130,6 +130,6 @@ private:
 };
 
 } // namespace monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

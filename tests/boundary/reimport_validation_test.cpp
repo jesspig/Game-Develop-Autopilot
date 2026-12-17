@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::resource_ops_detail::validate_reimport_counts;
-using godot_autopilot::resource_ops_detail::ReimportCounts;
+using game_develop_autopilot::resource_ops_detail::validate_reimport_counts;
+using game_develop_autopilot::resource_ops_detail::ReimportCounts;
 
 TEST(ReimportValidationTest, FilesMustBeNonEmptyStringArray) {
   ReimportCounts c;

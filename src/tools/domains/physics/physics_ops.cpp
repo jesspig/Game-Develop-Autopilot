@@ -59,10 +59,10 @@
 #include "util/json_value.hpp"
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace physics_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -2874,4 +2874,4 @@ JV handle_physics_query(const JV &args) {
 }
 
 } // namespace physics_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

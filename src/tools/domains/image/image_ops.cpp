@@ -35,7 +35,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace image_ops {
 
 namespace {
@@ -43,14 +43,14 @@ namespace {
 constexpr int kMaxDimension = 4096;
 constexpr int kDefaultDimension = 256;
 
-godot_autopilot::util::JsonValue make_result(godot_autopilot::util::JsonValue value) {
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue make_result(game_develop_autopilot::util::JsonValue value) {
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(value);
   return r;
 }
 
-std::string action_of(const godot_autopilot::util::JsonValue &args) {
-  const godot_autopilot::util::JsonValue *value = args.Find("action");
+std::string action_of(const game_develop_autopilot::util::JsonValue &args) {
+  const game_develop_autopilot::util::JsonValue *value = args.Find("action");
   if (value == nullptr || !value->IsString()) {
     return std::string();
   }
@@ -65,7 +65,7 @@ std::string invalid_param(const char *name, const std::string &expected) {
   return std::string("invalid parameter: ") + name + " must be " + expected;
 }
 
-bool read_required_string(const godot_autopilot::util::JsonValue &args, const char *key,
+bool read_required_string(const game_develop_autopilot::util::JsonValue &args, const char *key,
                           const std::string &action, std::string &out,
                           std::string &error) {
   const util::StringArgStatus status =
@@ -81,9 +81,9 @@ bool read_required_string(const godot_autopilot::util::JsonValue &args, const ch
   return true;
 }
 
-bool read_optional_string(const godot_autopilot::util::JsonValue &args, const char *key,
+bool read_optional_string(const game_develop_autopilot::util::JsonValue &args, const char *key,
                           std::string &out, std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   if (value == nullptr) {
     return true;
   }
@@ -95,10 +95,10 @@ bool read_optional_string(const godot_autopilot::util::JsonValue &args, const ch
   return true;
 }
 
-bool read_required_int(const godot_autopilot::util::JsonValue &args, const char *key,
+bool read_required_int(const game_develop_autopilot::util::JsonValue &args, const char *key,
                        const std::string &action, int64_t &out,
                        std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   if (value == nullptr) {
     error = missing_param(action, key);
     return false;
@@ -112,9 +112,9 @@ bool read_required_int(const godot_autopilot::util::JsonValue &args, const char 
   return true;
 }
 
-bool read_int_or(const godot_autopilot::util::JsonValue &args, const char *key, int64_t fallback,
+bool read_int_or(const game_develop_autopilot::util::JsonValue &args, const char *key, int64_t fallback,
                  int64_t &out, std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   if (value == nullptr) {
     out = fallback;
     return true;
@@ -128,9 +128,9 @@ bool read_int_or(const godot_autopilot::util::JsonValue &args, const char *key, 
   return true;
 }
 
-bool read_double_or(const godot_autopilot::util::JsonValue &args, const char *key,
+bool read_double_or(const game_develop_autopilot::util::JsonValue &args, const char *key,
                     double fallback, double &out, std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   if (value == nullptr) {
     out = fallback;
     return true;
@@ -144,9 +144,9 @@ bool read_double_or(const godot_autopilot::util::JsonValue &args, const char *ke
   return true;
 }
 
-bool read_bool_or(const godot_autopilot::util::JsonValue &args, const char *key, bool fallback,
+bool read_bool_or(const game_develop_autopilot::util::JsonValue &args, const char *key, bool fallback,
                   bool &out, std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   if (value == nullptr) {
     out = fallback;
     return true;
@@ -167,7 +167,7 @@ bool check_dimension(int64_t value, const char *name, std::string &error) {
   return true;
 }
 
-bool read_color(const godot_autopilot::util::JsonValue &value, const char *name,
+bool read_color(const game_develop_autopilot::util::JsonValue &value, const char *name,
                 godot::Color &out, std::string &error) {
   if (!value.IsObject()) {
     error = invalid_param(name, "an object {r, g, b, a}");
@@ -189,7 +189,7 @@ bool read_color(const godot_autopilot::util::JsonValue &value, const char *name,
     }
   }
   for (const char *channel : channels) {
-    const godot_autopilot::util::JsonValue *component = value.Find(channel);
+    const game_develop_autopilot::util::JsonValue *component = value.Find(channel);
     if (component != nullptr && !component->IsNumber()) {
       error = std::string("invalid parameter: ") + name + "." + channel +
               " must be a number";
@@ -200,10 +200,10 @@ bool read_color(const godot_autopilot::util::JsonValue &value, const char *name,
   return true;
 }
 
-bool read_optional_color(const godot_autopilot::util::JsonValue &args, const char *key,
+bool read_optional_color(const game_develop_autopilot::util::JsonValue &args, const char *key,
                          godot::Color &out, bool &present,
                          std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   present = value != nullptr;
   if (value == nullptr) {
     return true;
@@ -211,21 +211,21 @@ bool read_optional_color(const godot_autopilot::util::JsonValue &args, const cha
   return read_color(*value, key, out, error);
 }
 
-godot_autopilot::util::JsonValue color_to_json(const godot::Color &color) {
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["r"] = godot_autopilot::util::JsonValue(static_cast<double>(color.r));
-  j["g"] = godot_autopilot::util::JsonValue(static_cast<double>(color.g));
-  j["b"] = godot_autopilot::util::JsonValue(static_cast<double>(color.b));
-  j["a"] = godot_autopilot::util::JsonValue(static_cast<double>(color.a));
+game_develop_autopilot::util::JsonValue color_to_json(const godot::Color &color) {
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["r"] = game_develop_autopilot::util::JsonValue(static_cast<double>(color.r));
+  j["g"] = game_develop_autopilot::util::JsonValue(static_cast<double>(color.g));
+  j["b"] = game_develop_autopilot::util::JsonValue(static_cast<double>(color.b));
+  j["a"] = game_develop_autopilot::util::JsonValue(static_cast<double>(color.a));
   return j;
 }
 
-godot_autopilot::util::JsonValue rect2i_to_json(const godot::Rect2i &rect) {
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["x"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(rect.position.x));
-  j["y"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(rect.position.y));
-  j["width"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(rect.size.x));
-  j["height"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(rect.size.y));
+game_develop_autopilot::util::JsonValue rect2i_to_json(const godot::Rect2i &rect) {
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["x"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(rect.position.x));
+  j["y"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(rect.position.y));
+  j["width"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(rect.size.x));
+  j["height"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(rect.size.y));
   return j;
 }
 
@@ -428,7 +428,7 @@ bool load_image_file(const std::string &path, godot::Ref<godot::Image> &out,
   return true;
 }
 
-bool resolve_image_locator(const godot_autopilot::util::JsonValue &value,
+bool resolve_image_locator(const game_develop_autopilot::util::JsonValue &value,
                            godot::Ref<godot::Image> &out,
                            std::string &error) {
   util::ObjectLocatorFields fields;
@@ -523,11 +523,11 @@ bool resolve_image_locator(const godot_autopilot::util::JsonValue &value,
   return true;
 }
 
-bool resolve_required_image(const godot_autopilot::util::JsonValue &args,
+bool resolve_required_image(const game_develop_autopilot::util::JsonValue &args,
                             const std::string &action, const char *key,
                             godot::Ref<godot::Image> &out,
                             std::string &error) {
-  const godot_autopilot::util::JsonValue *value = args.Find(key);
+  const game_develop_autopilot::util::JsonValue *value = args.Find(key);
   if (value == nullptr) {
     error = missing_param(action, key);
     return false;
@@ -555,39 +555,39 @@ std::string effective_name(const godot::Ref<godot::Resource> &res,
   return util::to_std(res->get_name());
 }
 
-godot_autopilot::util::JsonValue image_to_json(const godot::Ref<godot::Image> &image,
+game_develop_autopilot::util::JsonValue image_to_json(const godot::Ref<godot::Image> &image,
                              const std::string &name) {
   const std::string effective = effective_name(image, name);
   const int64_t object_id =
       static_cast<int64_t>(image->get_instance_id());
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["class"] = godot_autopilot::util::JsonValue("Image");
-  j["object_id"] = godot_autopilot::util::JsonValue(object_id);
-  j["object_id_str"] = godot_autopilot::util::JsonValue(std::to_string(object_id));
-  j["name"] = godot_autopilot::util::JsonValue(effective);
-  j["path"] = godot_autopilot::util::JsonValue(util::to_std(image->get_path()));
-  j["width"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(image->get_width()));
-  j["height"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(image->get_height()));
-  j["format"] = godot_autopilot::util::JsonValue(format_name_of(image->get_format()));
-  j["image_ref"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["class"] = game_develop_autopilot::util::JsonValue("Image");
+  j["object_id"] = game_develop_autopilot::util::JsonValue(object_id);
+  j["object_id_str"] = game_develop_autopilot::util::JsonValue(std::to_string(object_id));
+  j["name"] = game_develop_autopilot::util::JsonValue(effective);
+  j["path"] = game_develop_autopilot::util::JsonValue(util::to_std(image->get_path()));
+  j["width"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(image->get_width()));
+  j["height"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(image->get_height()));
+  j["format"] = game_develop_autopilot::util::JsonValue(format_name_of(image->get_format()));
+  j["image_ref"] = game_develop_autopilot::util::JsonValue(
       effective.empty() ? std::to_string(object_id) : "memory://" + effective);
   return j;
 }
 
-godot_autopilot::util::JsonValue texture_to_json(const godot::Ref<godot::Texture2D> &texture,
+game_develop_autopilot::util::JsonValue texture_to_json(const godot::Ref<godot::Texture2D> &texture,
                                const std::string &name) {
   const std::string effective = effective_name(texture, name);
   const int64_t object_id =
       static_cast<int64_t>(texture->get_instance_id());
-  godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-  j["class"] = godot_autopilot::util::JsonValue(util::to_std(texture->get_class()));
-  j["object_id"] = godot_autopilot::util::JsonValue(object_id);
-  j["object_id_str"] = godot_autopilot::util::JsonValue(std::to_string(object_id));
-  j["name"] = godot_autopilot::util::JsonValue(effective);
-  j["path"] = godot_autopilot::util::JsonValue(util::to_std(texture->get_path()));
-  j["width"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(texture->get_width()));
-  j["height"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(texture->get_height()));
-  j["texture_ref"] = godot_autopilot::util::JsonValue(
+  game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+  j["class"] = game_develop_autopilot::util::JsonValue(util::to_std(texture->get_class()));
+  j["object_id"] = game_develop_autopilot::util::JsonValue(object_id);
+  j["object_id_str"] = game_develop_autopilot::util::JsonValue(std::to_string(object_id));
+  j["name"] = game_develop_autopilot::util::JsonValue(effective);
+  j["path"] = game_develop_autopilot::util::JsonValue(util::to_std(texture->get_path()));
+  j["width"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(texture->get_width()));
+  j["height"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(texture->get_height()));
+  j["texture_ref"] = game_develop_autopilot::util::JsonValue(
       effective.empty() ? std::to_string(object_id) : "memory://" + effective);
   return j;
 }
@@ -771,7 +771,7 @@ std::string fractal_type_name_of(godot::FastNoiseLite::FractalType type) {
   return "unknown";
 }
 
-bool build_noise(const godot_autopilot::util::JsonValue &args,
+bool build_noise(const game_develop_autopilot::util::JsonValue &args,
                  godot::Ref<godot::FastNoiseLite> &out, std::string &error) {
   out.instantiate();
   int64_t seed = 0;
@@ -842,9 +842,9 @@ bool build_noise(const godot_autopilot::util::JsonValue &args,
   return true;
 }
 
-bool build_gradient(const godot_autopilot::util::JsonValue &args, bool default_preset,
+bool build_gradient(const game_develop_autopilot::util::JsonValue &args, bool default_preset,
                     godot::Ref<godot::Gradient> &out, std::string &error) {
-  const godot_autopilot::util::JsonValue *points = args.Find("gradient");
+  const game_develop_autopilot::util::JsonValue *points = args.Find("gradient");
   if (points == nullptr && !default_preset) {
     out = godot::Ref<godot::Gradient>();
     return true;
@@ -859,7 +859,7 @@ bool build_gradient(const godot_autopilot::util::JsonValue &args, bool default_p
           "gradient", "a non-empty array of {offset, color} objects");
       return false;
     }
-    for (const godot_autopilot::util::JsonValue &entry : points->GetArray()) {
+    for (const game_develop_autopilot::util::JsonValue &entry : points->GetArray()) {
       if (!entry.IsObject()) {
         error = invalid_param("gradient entry", "an object {offset, color}");
         return false;
@@ -871,7 +871,7 @@ bool build_gradient(const godot_autopilot::util::JsonValue &args, bool default_p
           return false;
         }
       }
-      const godot_autopilot::util::JsonValue *offset = entry.Find("offset");
+      const game_develop_autopilot::util::JsonValue *offset = entry.Find("offset");
       if (offset == nullptr || !offset->IsNumber()) {
         error = invalid_param("gradient entry.offset", "a number in 0..1");
         return false;
@@ -883,7 +883,7 @@ bool build_gradient(const godot_autopilot::util::JsonValue &args, bool default_p
         error = invalid_param("gradient entry.offset", "a number in 0..1");
         return false;
       }
-      const godot_autopilot::util::JsonValue *color = entry.Find("color");
+      const game_develop_autopilot::util::JsonValue *color = entry.Find("color");
       if (color == nullptr) {
         error = "missing required parameter for gradient entry: color";
         return false;
@@ -927,7 +927,7 @@ godot::Ref<godot::Image> render_noise_image(
   return noise->get_image(width, height, invert, false, normalize);
 }
 
-bool resolve_generation_size(const godot_autopilot::util::JsonValue &args, int &width,
+bool resolve_generation_size(const game_develop_autopilot::util::JsonValue &args, int &width,
                              int &height, std::string &error) {
   int64_t width_value = kDefaultDimension;
   int64_t height_value = kDefaultDimension;
@@ -948,7 +948,7 @@ bool resolve_generation_size(const godot_autopilot::util::JsonValue &args, int &
   return true;
 }
 
-godot_autopilot::util::JsonValue handle_noise_image(const godot_autopilot::util::JsonValue &args,
+game_develop_autopilot::util::JsonValue handle_noise_image(const game_develop_autopilot::util::JsonValue &args,
                                   bool as_texture) {
   std::string error;
   int width = kDefaultDimension;
@@ -1001,21 +1001,21 @@ godot_autopilot::util::JsonValue handle_noise_image(const godot_autopilot::util:
   if (as_texture) {
     image = apply_color_ramp(image, color_ramp);
   }
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["mode"] = godot_autopilot::util::JsonValue(as_texture ? "noise_texture" : "noise");
-  result["width"] = godot_autopilot::util::JsonValue(width);
-  result["height"] = godot_autopilot::util::JsonValue(height);
-  result["seed"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(noise->get_seed()));
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["mode"] = game_develop_autopilot::util::JsonValue(as_texture ? "noise_texture" : "noise");
+  result["width"] = game_develop_autopilot::util::JsonValue(width);
+  result["height"] = game_develop_autopilot::util::JsonValue(height);
+  result["seed"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(noise->get_seed()));
   result["frequency"] =
-      godot_autopilot::util::JsonValue(static_cast<double>(noise->get_frequency()));
+      game_develop_autopilot::util::JsonValue(static_cast<double>(noise->get_frequency()));
   result["noise_type"] =
-      godot_autopilot::util::JsonValue(noise_type_name_of(noise->get_noise_type()));
+      game_develop_autopilot::util::JsonValue(noise_type_name_of(noise->get_noise_type()));
   result["fractal_type"] =
-      godot_autopilot::util::JsonValue(fractal_type_name_of(noise->get_fractal_type()));
-  result["seamless"] = godot_autopilot::util::JsonValue(seamless);
-  result["normalize"] = godot_autopilot::util::JsonValue(normalize);
-  result["invert"] = godot_autopilot::util::JsonValue(invert);
-  result["skirt"] = godot_autopilot::util::JsonValue(skirt);
+      game_develop_autopilot::util::JsonValue(fractal_type_name_of(noise->get_fractal_type()));
+  result["seamless"] = game_develop_autopilot::util::JsonValue(seamless);
+  result["normalize"] = game_develop_autopilot::util::JsonValue(normalize);
+  result["invert"] = game_develop_autopilot::util::JsonValue(invert);
+  result["skirt"] = game_develop_autopilot::util::JsonValue(skirt);
   if (as_texture) {
     godot::Ref<godot::NoiseTexture2D> texture;
     texture.instantiate();
@@ -1042,7 +1042,7 @@ godot_autopilot::util::JsonValue handle_noise_image(const godot_autopilot::util:
   return make_result(std::move(result));
 }
 
-godot_autopilot::util::JsonValue handle_gradient_image(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_gradient_image(const game_develop_autopilot::util::JsonValue &args) {
   std::string error;
   int width = kDefaultDimension;
   int height = kDefaultDimension;
@@ -1073,16 +1073,16 @@ godot_autopilot::util::JsonValue handle_gradient_image(const godot_autopilot::ut
                       std::to_string(width) + "x" + std::to_string(height));
   }
   register_named_resource(image, name);
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["mode"] = godot_autopilot::util::JsonValue("gradient");
-  result["axis"] = godot_autopilot::util::JsonValue(axis);
-  result["width"] = godot_autopilot::util::JsonValue(width);
-  result["height"] = godot_autopilot::util::JsonValue(height);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["mode"] = game_develop_autopilot::util::JsonValue("gradient");
+  result["axis"] = game_develop_autopilot::util::JsonValue(axis);
+  result["width"] = game_develop_autopilot::util::JsonValue(width);
+  result["height"] = game_develop_autopilot::util::JsonValue(height);
   result["image"] = image_to_json(image, name);
   return make_result(std::move(result));
 }
 
-godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_gradient_texture(const game_develop_autopilot::util::JsonValue &args) {
   std::string error;
   int width = kDefaultDimension;
   int height = kDefaultDimension;
@@ -1113,10 +1113,10 @@ godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::
     image_name = name + "_image";
   }
   godot::Ref<godot::Image> image;
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["mode"] = godot_autopilot::util::JsonValue("gradient_texture");
-  result["dimension"] = godot_autopilot::util::JsonValue(dimension);
-  result["width"] = godot_autopilot::util::JsonValue(width);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["mode"] = game_develop_autopilot::util::JsonValue("gradient_texture");
+  result["dimension"] = game_develop_autopilot::util::JsonValue(dimension);
+  result["width"] = game_develop_autopilot::util::JsonValue(width);
   if (dimension == "1d") {
     godot::Ref<godot::GradientTexture1D> texture;
     texture.instantiate();
@@ -1124,7 +1124,7 @@ godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::
     texture->set_width(width);
     register_named_resource(texture, name);
     image = render_gradient_image(gradient, width, 1, "horizontal");
-    result["height"] = godot_autopilot::util::JsonValue(1);
+    result["height"] = game_develop_autopilot::util::JsonValue(1);
     result["texture"] = texture_to_json(texture, name);
   } else {
     std::string fill = "linear";
@@ -1148,7 +1148,7 @@ godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::
     }
     godot::Vector2 fill_from(0.0f, 0.0f);
     godot::Vector2 fill_to(1.0f, 0.0f);
-    const godot_autopilot::util::JsonValue *from_p = args.Find("fill_from");
+    const game_develop_autopilot::util::JsonValue *from_p = args.Find("fill_from");
     if (from_p != nullptr) {
       if (!from_p->IsObject()) {
         error = invalid_param("fill_from", "an object {x, y}");
@@ -1156,7 +1156,7 @@ godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::
       }
       fill_from = util::json_to_vec2(*from_p);
     }
-    const godot_autopilot::util::JsonValue *to_p = args.Find("fill_to");
+    const game_develop_autopilot::util::JsonValue *to_p = args.Find("fill_to");
     if (to_p != nullptr) {
       if (!to_p->IsObject()) {
         error = invalid_param("fill_to", "an object {x, y}");
@@ -1190,9 +1190,9 @@ godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::
     register_named_resource(texture, name);
     image = render_fill_image(gradient, width, height, fill, fill_from,
                               fill_to, repeat);
-    result["height"] = godot_autopilot::util::JsonValue(height);
-    result["fill"] = godot_autopilot::util::JsonValue(fill);
-    result["repeat"] = godot_autopilot::util::JsonValue(repeat);
+    result["height"] = game_develop_autopilot::util::JsonValue(height);
+    result["fill"] = game_develop_autopilot::util::JsonValue(fill);
+    result["repeat"] = game_develop_autopilot::util::JsonValue(repeat);
     result["texture"] = texture_to_json(texture, name);
   }
   if (image.is_null() || image->is_empty()) {
@@ -1205,7 +1205,7 @@ godot_autopilot::util::JsonValue handle_gradient_texture(const godot_autopilot::
 
 } // namespace
 
-godot_autopilot::util::JsonValue handle_edit_action(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_edit_action(const game_develop_autopilot::util::JsonValue &args) {
   const std::string action = action_of(args);
   if (action.empty()) {
     return util::error_json("missing required parameter: action");
@@ -1274,8 +1274,8 @@ godot_autopilot::util::JsonValue handle_edit_action(const godot_autopilot::util:
     }
     register_named_resource(image, name);
     resource_registry::register_resource(image, normalized);
-    godot_autopilot::util::JsonValue result = image_to_json(image, name);
-    result["source_path"] = godot_autopilot::util::JsonValue(normalized);
+    game_develop_autopilot::util::JsonValue result = image_to_json(image, name);
+    result["source_path"] = game_develop_autopilot::util::JsonValue(normalized);
     return make_result(std::move(result));
   }
   if (action == "info") {
@@ -1283,12 +1283,12 @@ godot_autopilot::util::JsonValue handle_edit_action(const godot_autopilot::util:
     if (!resolve_required_image(args, action, "image", image, error)) {
       return util::error_json(error);
     }
-    godot_autopilot::util::JsonValue result = image_to_json(image, "");
+    game_develop_autopilot::util::JsonValue result = image_to_json(image, "");
     result["data_size"] =
-        godot_autopilot::util::JsonValue(static_cast<int64_t>(image->get_data_size()));
-    result["is_empty"] = godot_autopilot::util::JsonValue(image->is_empty());
-    result["is_compressed"] = godot_autopilot::util::JsonValue(image->is_compressed());
-    result["has_mipmaps"] = godot_autopilot::util::JsonValue(image->has_mipmaps());
+        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(image->get_data_size()));
+    result["is_empty"] = game_develop_autopilot::util::JsonValue(image->is_empty());
+    result["is_compressed"] = game_develop_autopilot::util::JsonValue(image->is_compressed());
+    result["has_mipmaps"] = game_develop_autopilot::util::JsonValue(image->has_mipmaps());
     result["used_rect"] = rect2i_to_json(image->get_used_rect());
     return make_result(std::move(result));
   }
@@ -1415,7 +1415,7 @@ godot_autopilot::util::JsonValue handle_edit_action(const godot_autopilot::util:
     if (!resolve_required_image(args, action, "image", image, error)) {
       return util::error_json(error);
     }
-    const godot_autopilot::util::JsonValue *color_p = args.Find("color");
+    const game_develop_autopilot::util::JsonValue *color_p = args.Find("color");
     if (color_p == nullptr) {
       return util::error_json(missing_param(action, "color"));
     }
@@ -1429,7 +1429,7 @@ godot_autopilot::util::JsonValue handle_edit_action(const godot_autopilot::util:
   return util::error_json("unknown action: " + action);
 }
 
-godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_pixel_action(const game_develop_autopilot::util::JsonValue &args) {
   const std::string action = action_of(args);
   if (action.empty()) {
     return util::error_json("missing required parameter: action");
@@ -1485,12 +1485,12 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
     } else {
       image->blit_rect(prepared, src_rect, dest);
     }
-    godot_autopilot::util::JsonValue result = image_to_json(image, "");
-    result["operation"] = godot_autopilot::util::JsonValue(action);
+    game_develop_autopilot::util::JsonValue result = image_to_json(image, "");
+    result["operation"] = game_develop_autopilot::util::JsonValue(action);
     result["src_rect"] = rect2i_to_json(src_rect);
-    result["dest"] = godot_autopilot::util::JsonValue(
-        godot_autopilot::util::JsonValue::Object{{"x", godot_autopilot::util::JsonValue(static_cast<int64_t>(x))},
-                               {"y", godot_autopilot::util::JsonValue(static_cast<int64_t>(y))}});
+    result["dest"] = game_develop_autopilot::util::JsonValue(
+        game_develop_autopilot::util::JsonValue::Object{{"x", game_develop_autopilot::util::JsonValue(static_cast<int64_t>(x))},
+                               {"y", game_develop_autopilot::util::JsonValue(static_cast<int64_t>(y))}});
     return make_result(std::move(result));
   }
   if (action == "get_pixel" || action == "set_pixel") {
@@ -1514,13 +1514,13 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
     if (action == "get_pixel") {
       const godot::Color color = image->get_pixel(static_cast<int32_t>(x),
                                                   static_cast<int32_t>(y));
-      godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-      result["x"] = godot_autopilot::util::JsonValue(x);
-      result["y"] = godot_autopilot::util::JsonValue(y);
+      game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+      result["x"] = game_develop_autopilot::util::JsonValue(x);
+      result["y"] = game_develop_autopilot::util::JsonValue(y);
       result["color"] = color_to_json(color);
       return make_result(std::move(result));
     }
-    const godot_autopilot::util::JsonValue *color_p = args.Find("color");
+    const game_develop_autopilot::util::JsonValue *color_p = args.Find("color");
     if (color_p == nullptr) {
       return util::error_json(missing_param(action, "color"));
     }
@@ -1529,9 +1529,9 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
       return util::error_json(error);
     }
     image->set_pixel(static_cast<int32_t>(x), static_cast<int32_t>(y), color);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-    result["x"] = godot_autopilot::util::JsonValue(x);
-    result["y"] = godot_autopilot::util::JsonValue(y);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+    result["x"] = game_develop_autopilot::util::JsonValue(x);
+    result["y"] = game_develop_autopilot::util::JsonValue(y);
     result["color"] = color_to_json(color);
     return make_result(std::move(result));
   }
@@ -1569,8 +1569,8 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
                         std::to_string(static_cast<int>(save_error)) +
                         " (the image may already be compressed)");
     }
-    godot_autopilot::util::JsonValue result = image_to_json(image, "");
-    result["compressed"] = godot_autopilot::util::JsonValue(true);
+    game_develop_autopilot::util::JsonValue result = image_to_json(image, "");
+    result["compressed"] = game_develop_autopilot::util::JsonValue(true);
     return make_result(std::move(result));
   }
   if (action == "decompress") {
@@ -1584,8 +1584,8 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
                         std::to_string(static_cast<int>(decompress_error)) +
                         " (the image may not be compressed)");
     }
-    godot_autopilot::util::JsonValue result = image_to_json(image, "");
-    result["compressed"] = godot_autopilot::util::JsonValue(false);
+    game_develop_autopilot::util::JsonValue result = image_to_json(image, "");
+    result["compressed"] = game_develop_autopilot::util::JsonValue(false);
     return make_result(std::move(result));
   }
   if (action == "to_texture") {
@@ -1603,7 +1603,7 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
       return util::error_json("failed to create ImageTexture from image");
     }
     register_named_resource(texture, name);
-    godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["texture"] = texture_to_json(texture, name);
     result["image"] = image_to_json(image, "");
     return make_result(std::move(result));
@@ -1611,7 +1611,7 @@ godot_autopilot::util::JsonValue handle_pixel_action(const godot_autopilot::util
   return util::error_json("unknown action: " + action);
 }
 
-godot_autopilot::util::JsonValue handle_save_action(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_save_action(const game_develop_autopilot::util::JsonValue &args) {
   const std::string action = action_of(args);
   if (action.empty()) {
     return util::error_json("missing required parameter: action");
@@ -1658,19 +1658,19 @@ godot_autopilot::util::JsonValue handle_save_action(const godot_autopilot::util:
         godot::FileAccess::get_file_as_bytes(target);
     bytes = data.size();
   }
-  godot_autopilot::util::JsonValue result(godot_autopilot::util::JsonValue::object_tag);
-  result["path"] = godot_autopilot::util::JsonValue(project_path.value);
-  result["bytes"] = godot_autopilot::util::JsonValue(bytes);
-  result["width"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(image->get_width()));
-  result["height"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(image->get_height()));
-  result["verified"] = godot_autopilot::util::JsonValue(verified);
+  game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
+  result["path"] = game_develop_autopilot::util::JsonValue(project_path.value);
+  result["bytes"] = game_develop_autopilot::util::JsonValue(bytes);
+  result["width"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(image->get_width()));
+  result["height"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(image->get_height()));
+  result["verified"] = game_develop_autopilot::util::JsonValue(verified);
   if (!dir_created.empty()) {
-    result["directories_created"] = godot_autopilot::util::JsonValue(dir_created);
+    result["directories_created"] = game_develop_autopilot::util::JsonValue(dir_created);
   }
   return make_result(std::move(result));
 }
 
-godot_autopilot::util::JsonValue handle_texture_gen_action(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_texture_gen_action(const game_develop_autopilot::util::JsonValue &args) {
   const std::string action = action_of(args);
   if (action.empty()) {
     return util::error_json("missing required parameter: action");
@@ -1688,4 +1688,4 @@ godot_autopilot::util::JsonValue handle_texture_gen_action(const godot_autopilot
 }
 
 } // namespace image_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

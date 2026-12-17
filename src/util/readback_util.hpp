@@ -4,7 +4,7 @@
 #include <godot_cpp/variant/variant.hpp>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 enum class ReadbackStatus { MATCHED, REJECTED, CONVERTED, NOOP };
@@ -16,6 +16,6 @@ ReadbackStatus check_readback(const godot::Variant &expected_value,
                               bool type_sensitive = false);
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

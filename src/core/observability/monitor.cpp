@@ -10,7 +10,7 @@
 #include "core/observability/trace_recorder.hpp"
 #include "util/string_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor {
 
 namespace {
@@ -551,4 +551,4 @@ LockProbe::~LockProbe() {
 }
 
 } // namespace monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

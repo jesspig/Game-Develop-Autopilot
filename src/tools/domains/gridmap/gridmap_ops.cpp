@@ -22,10 +22,10 @@
 #include "util/json_value.hpp"
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace gridmap_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -582,4 +582,4 @@ JV handle_get_used_cells(const JV &args) {
 }
 
 } // namespace gridmap_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -1,7 +1,7 @@
 #ifndef GDA_COLLISION_VALIDATION_HPP
 #define GDA_COLLISION_VALIDATION_HPP
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace tileset_detail {
 
 inline bool physics_layer_valid(int layer, int layer_count) {
@@ -9,6 +9,6 @@ inline bool physics_layer_valid(int layer, int layer_count) {
 }
 
 } // namespace tileset_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

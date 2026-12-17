@@ -12,7 +12,7 @@
 #include "core/observability/log_persist.hpp"
 #include "core/observability/monitor.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace perf_sampler {
 
 namespace {
@@ -141,4 +141,4 @@ void tick(double delta) {
 }
 
 } // namespace perf_sampler
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

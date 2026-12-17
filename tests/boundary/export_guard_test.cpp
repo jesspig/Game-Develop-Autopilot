@@ -11,9 +11,9 @@
 
 #include "core/observability/trace_recorder.hpp"
 
-using godot_autopilot::ExportGuard;
-using godot_autopilot::ExportState;
-using godot_autopilot::TraceRecorder;
+using game_develop_autopilot::ExportGuard;
+using game_develop_autopilot::ExportState;
+using game_develop_autopilot::TraceRecorder;
 
 namespace {
 

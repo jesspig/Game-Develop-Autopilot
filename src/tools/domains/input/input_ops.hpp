@@ -3,25 +3,25 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace input_ops {
 
-godot_autopilot::util::JsonValue handle_get_input_state(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_input_action(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_input_key(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_input_gamepad(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_action_press(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_action_release(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_is_action_pressed(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_is_action_just_pressed(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_key_press(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_key_release(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_mouse_move(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_mouse_button_press(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_mouse_button_release(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_gamepad_vibration_start(const godot_autopilot::util::JsonValue &args);
-godot_autopilot::util::JsonValue handle_gamepad_vibration_stop(const godot_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_get_input_state(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_input_action(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_input_key(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_input_gamepad(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_action_press(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_action_release(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_is_action_pressed(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_is_action_just_pressed(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_key_press(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_key_release(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_mouse_move(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_mouse_button_press(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_mouse_button_release(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_gamepad_vibration_start(const game_develop_autopilot::util::JsonValue &args);
+game_develop_autopilot::util::JsonValue handle_gamepad_vibration_stop(const game_develop_autopilot::util::JsonValue &args);
 
 } // namespace input_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 #endif

@@ -6,7 +6,7 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class ConfigReadStatus { kOk, kMissing, kParseFailed };
 
@@ -22,24 +22,24 @@ public:
   static bool save_desensitize(bool value);
 
   static bool merge_value(ConfigReadStatus status,
-                          const godot_autopilot::util::JsonValue::Object &doc, const char *key,
-                          const godot_autopilot::util::JsonValue &value, std::string &out_text);
+                          const game_develop_autopilot::util::JsonValue::Object &doc, const char *key,
+                          const game_develop_autopilot::util::JsonValue &value, std::string &out_text);
 };
 
 inline bool PluginConfig::merge_value(ConfigReadStatus status,
-                                      const godot_autopilot::util::JsonValue::Object &doc,
+                                      const game_develop_autopilot::util::JsonValue::Object &doc,
                                       const char *key,
-                                      const godot_autopilot::util::JsonValue &value,
+                                      const game_develop_autopilot::util::JsonValue &value,
                                       std::string &out_text) {
   if (status == ConfigReadStatus::kParseFailed) {
     return false;
   }
-  godot_autopilot::util::JsonValue::Object merged = doc;
+  game_develop_autopilot::util::JsonValue::Object merged = doc;
   merged[key] = value;
-  out_text = godot_autopilot::util::JsonValue(std::move(merged)).Dump(2);
+  out_text = game_develop_autopilot::util::JsonValue(std::move(merged)).Dump(2);
   return true;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -5,11 +5,11 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::resource_ops_detail::clamp_import_wait_ms;
-using godot_autopilot::resource_ops_detail::import_state_is_terminal;
-using godot_autopilot::resource_ops_detail::import_wait_should_continue;
-using godot_autopilot::resource_ops_detail::plan_reimport_scan;
-using godot_autopilot::resource_ops_detail::reimport_sidecar_path;
+using game_develop_autopilot::resource_ops_detail::clamp_import_wait_ms;
+using game_develop_autopilot::resource_ops_detail::import_state_is_terminal;
+using game_develop_autopilot::resource_ops_detail::import_wait_should_continue;
+using game_develop_autopilot::resource_ops_detail::plan_reimport_scan;
+using game_develop_autopilot::resource_ops_detail::reimport_sidecar_path;
 
 TEST(ReimportFlowTest, SidecarPathAppendImport) {
   EXPECT_EQ(reimport_sidecar_path("res://assets/icon.png"),

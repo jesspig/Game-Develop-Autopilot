@@ -18,9 +18,9 @@
 #include <unistd.h>
 #endif
 
-using godot_autopilot::InstanceCandidate;
-using godot_autopilot::InstanceConflict;
-using godot_autopilot::InstanceGuard;
+using game_develop_autopilot::InstanceCandidate;
+using game_develop_autopilot::InstanceConflict;
+using game_develop_autopilot::InstanceGuard;
 
 namespace {
 
@@ -277,19 +277,19 @@ TEST(InstanceGuardTest, ConflictMessageNamesThePidAndTheExemption) {
 }
 
 TEST(InstanceGuardTest, ProcessLivenessFollowsTheCurrentProcess) {
-  EXPECT_TRUE(godot_autopilot::process_is_alive(current_process_id()));
-  EXPECT_FALSE(godot_autopilot::process_is_alive(0));
-  EXPECT_FALSE(godot_autopilot::process_is_alive(-1));
+  EXPECT_TRUE(game_develop_autopilot::process_is_alive(current_process_id()));
+  EXPECT_FALSE(game_develop_autopilot::process_is_alive(0));
+  EXPECT_FALSE(game_develop_autopilot::process_is_alive(-1));
 }
 
 TEST(InstanceGuardTest, PortProbeDetectsAnOccupiedPort) {
   PortHolder holder;
   ASSERT_GT(holder.port(), 0);
-  EXPECT_TRUE(godot_autopilot::port_is_in_use(holder.port(), "127.0.0.1"));
+  EXPECT_TRUE(game_develop_autopilot::port_is_in_use(holder.port(), "127.0.0.1"));
 }
 
 TEST(InstanceGuardTest, PortProbeRejectsInvalidPorts) {
-  EXPECT_FALSE(godot_autopilot::port_is_in_use(0, "127.0.0.1"));
-  EXPECT_FALSE(godot_autopilot::port_is_in_use(-1, "127.0.0.1"));
-  EXPECT_FALSE(godot_autopilot::port_is_in_use(70000, "127.0.0.1"));
+  EXPECT_FALSE(game_develop_autopilot::port_is_in_use(0, "127.0.0.1"));
+  EXPECT_FALSE(game_develop_autopilot::port_is_in_use(-1, "127.0.0.1"));
+  EXPECT_FALSE(game_develop_autopilot::port_is_in_use(70000, "127.0.0.1"));
 }

@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace node_count {
 
@@ -56,6 +56,6 @@ inline int64_t user_node_count(const godot::SceneTree *tree) {
 
 } // namespace node_count
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

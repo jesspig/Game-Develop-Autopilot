@@ -33,7 +33,7 @@
 #include <unistd.h>
 #endif
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_transport {
 
 namespace {
@@ -957,4 +957,4 @@ IpcTransport &ipc_transport_instance() {
 }
 
 } // namespace ipc_transport
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

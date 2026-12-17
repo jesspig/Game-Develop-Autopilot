@@ -4,13 +4,13 @@
 #include <cstdint>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 constexpr int64_t kEditorStartupWindowMs = 5000;
 
 bool is_import_in_progress();
 
-godot_autopilot::util::JsonValue busy_error();
+game_develop_autopilot::util::JsonValue busy_error();
 
 void note_editor_startup();
 
@@ -23,13 +23,13 @@ inline bool is_startup_window(bool has_edited_root, int64_t startup_elapsed_ms) 
 
 bool editor_in_startup_window();
 
-godot_autopilot::util::JsonValue startup_in_progress_error();
+game_develop_autopilot::util::JsonValue startup_in_progress_error();
 
-inline godot_autopilot::util::JsonValue startup_gated_error(bool in_startup_window,
-                                          const godot_autopilot::util::JsonValue &normal_error) {
+inline game_develop_autopilot::util::JsonValue startup_gated_error(bool in_startup_window,
+                                          const game_develop_autopilot::util::JsonValue &normal_error) {
   return in_startup_window ? startup_in_progress_error() : normal_error;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

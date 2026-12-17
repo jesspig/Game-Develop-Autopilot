@@ -9,7 +9,7 @@
 namespace {
 
 using gda_integration::IntegrationHarnessWithAllow;
-using JsonValue = godot_autopilot::util::JsonValue;
+using JsonValue = game_develop_autopilot::util::JsonValue;
 
 class DisplayRenderSuite : public IntegrationHarnessWithAllow {
  public:

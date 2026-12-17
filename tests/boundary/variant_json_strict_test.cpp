@@ -9,10 +9,10 @@
 
 namespace {
 
-using godot_autopilot::VariantJson;
+using game_develop_autopilot::VariantJson;
 
 godot::Variant strict_parse(const char *json, const char *type_hint) {
-  return VariantJson::deserialize_strict(godot_autopilot::util::JsonValue::Parse(json), type_hint);
+  return VariantJson::deserialize_strict(game_develop_autopilot::util::JsonValue::Parse(json), type_hint);
 }
 
 } // namespace
@@ -267,48 +267,48 @@ TEST(VariantJsonStrictTest, SignalRejectsMissingObjectId) {
 }
 
 TEST(VariantJsonTypedTest, Vector2RejectsWrongKind) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("\"oops\""), "vector2"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("\"oops\""), "vector2"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, Vector2RejectsShortArray) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("[5]"), "vector2"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("[5]"), "vector2"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, Vector2RejectsMissingComponent) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("{\"x\":1}"), "vector2"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("{\"x\":1}"), "vector2"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, Vector3RejectsShortArray) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("[1,2]"), "vector3"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("[1,2]"), "vector3"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, QuaternionRejectsShortArray) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("[0,0,0]"), "quaternion"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("[0,0,0]"), "quaternion"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, IntRejectsWrongKind) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("\"abc\""), "int"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("\"abc\""), "int"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, FloatRejectsWrongKind) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("\"abc\""), "float"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("\"abc\""), "float"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, BoolRejectsWrongKind) {
-  EXPECT_THROW(VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("1"), "bool"),
+  EXPECT_THROW(VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("1"), "bool"),
                std::runtime_error);
 }
 
 TEST(VariantJsonTypedTest, PackedInt32ArrayRejectsWrongKind) {
   EXPECT_THROW(
-      VariantJson::deserialize(godot_autopilot::util::JsonValue::Parse("\"abc\""), "packed_int32_array"),
+      VariantJson::deserialize(game_develop_autopilot::util::JsonValue::Parse("\"abc\""), "packed_int32_array"),
       std::runtime_error);
 }
 

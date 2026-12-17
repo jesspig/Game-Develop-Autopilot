@@ -48,15 +48,15 @@ public:
 class ToolInvoker {
 public:
   virtual ~ToolInvoker() = default;
-  virtual godot_autopilot::util::JsonValue invoke(const std::string &name,
-                                                  const godot_autopilot::util::JsonValue &args,
-                                                  godot_autopilot::CommandQueue::Execution *execution = nullptr) = 0;
+  virtual game_develop_autopilot::util::JsonValue invoke(const std::string &name,
+                                                  const game_develop_autopilot::util::JsonValue &args,
+                                                  game_develop_autopilot::CommandQueue::Execution *execution = nullptr) = 0;
 };
 
 class ToolRuntimeSetup {
 public:
   virtual ~ToolRuntimeSetup() = default;
-  virtual void install(godot_autopilot::CommandQueue &queue, int port) = 0;
+  virtual void install(game_develop_autopilot::CommandQueue &queue, int port) = 0;
   virtual void clear() = 0;
   virtual const char *surface_label() const = 0;
 };

@@ -121,26 +121,7 @@ set_target_properties(gda_protocol PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON)
 
-if(WIN32)
-    set(GDA_CLI_PLATFORM_TARGET_SOURCES
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/stdio_windows.cpp
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/platform_win32.cpp
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/net_win32.cpp
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/process_win32.cpp)
-else()
-    set(GDA_CLI_PLATFORM_TARGET_SOURCES
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/stdio_posix.cpp
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/platform_posix.cpp
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/net_posix.cpp
-        ${CMAKE_SOURCE_DIR}/src/cli/platform/process_posix.cpp)
-endif()
-list(APPEND GDA_CLI_PLATFORM_TARGET_SOURCES
-    ${CMAKE_SOURCE_DIR}/src/cli/platform/random.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/platform/lock.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/platform/process_common.cpp
-    ${CMAKE_SOURCE_DIR}/src/cli/platform/time.cpp)
-
-add_library(gda_cli_core STATIC ${GDA_CLI_FOUNDATION_SOURCES} ${GDA_CLI_PLATFORM_TARGET_SOURCES})
+add_library(gda_cli_core STATIC ${GDA_CLI_FOUNDATION_SOURCES} ${GDA_CLI_PLATFORM_SOURCES})
 target_include_directories(gda_cli_core PUBLIC
     ${CMAKE_SOURCE_DIR}/src/cli
     ${CMAKE_BINARY_DIR}/generated)
@@ -172,4 +153,3 @@ if(GDA_ENABLE_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
-

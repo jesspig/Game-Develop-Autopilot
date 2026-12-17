@@ -30,26 +30,26 @@ struct ToolFacts {
   bool complete = false;
 };
 
-godot_autopilot::util::JsonValue empty_object() {
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue empty_object() {
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-godot_autopilot::util::JsonValue call_search_all(IntegrationHarness &harness) {
-  godot_autopilot::util::JsonValue args = empty_object();
-  args["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
+game_develop_autopilot::util::JsonValue call_search_all(IntegrationHarness &harness) {
+  game_develop_autopilot::util::JsonValue args = empty_object();
+  args["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
   return harness.call("search_tools", args);
 }
 
-godot_autopilot::util::JsonValue fetch_tool_detail(IntegrationHarness &harness,
+game_develop_autopilot::util::JsonValue fetch_tool_detail(IntegrationHarness &harness,
                                 const std::string &name) {
-  godot_autopilot::util::JsonValue args = empty_object();
-  args["name"] = godot_autopilot::util::JsonValue(name);
+  game_develop_autopilot::util::JsonValue args = empty_object();
+  args["name"] = game_develop_autopilot::util::JsonValue(name);
   return harness.call("get_tool_detail", args);
 }
 
 std::vector<std::string> enumerate_tool_names(IntegrationHarness &harness) {
   std::vector<std::string> names;
-  const godot_autopilot::util::JsonValue result = call_search_all(harness);
+  const game_develop_autopilot::util::JsonValue result = call_search_all(harness);
   const auto *results = result.Find("results");
   if (!results || !results->IsArray()) {
     return names;
@@ -71,7 +71,7 @@ ToolFacts read_tool_facts(IntegrationHarness &harness,
                           const std::string &name) {
   ToolFacts facts;
   facts.name = name;
-  const godot_autopilot::util::JsonValue detail = fetch_tool_detail(harness, name);
+  const game_develop_autopilot::util::JsonValue detail = fetch_tool_detail(harness, name);
   const auto *tool = detail.Find("tool");
   if (!tool || !tool->IsObject()) {
     return facts;
@@ -129,9 +129,9 @@ std::string call_group_of(const ToolFacts &facts) {
 
 void expect_missing_parameter_error(IntegrationHarness &harness,
                                     const ToolFacts &facts) {
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
-  args["confirm"] = godot_autopilot::util::JsonValue(true);
-  const godot_autopilot::util::JsonValue response = harness.call(facts.name, args);
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
+  args["confirm"] = game_develop_autopilot::util::JsonValue(true);
+  const game_develop_autopilot::util::JsonValue response = harness.call(facts.name, args);
   EXPECT_TRUE(response.IsObject()) << facts.name << " -> " << response.Dump();
   if (!response.IsObject()) {
     return;
@@ -172,7 +172,7 @@ void run_empty_arg_group(IntegrationHarness &harness, const char *group) {
 }
 
 TEST_F(IntegrationHarness, SearchToolsEmptyQueryEnumeratesAllTools) {
-  const godot_autopilot::util::JsonValue result = call_search_all(*this);
+  const game_develop_autopilot::util::JsonValue result = call_search_all(*this);
   ASSERT_TRUE(result.IsObject()) << result.Dump();
   const auto *results = result.Find("results");
   ASSERT_NE(results, nullptr) << result.Dump();
@@ -201,7 +201,7 @@ TEST_F(IntegrationHarness, MetaToolsDistinguishableByCategoryField) {
   std::set<std::string> categories;
   std::vector<std::string> meta_names;
   for (const auto &name : names) {
-    const godot_autopilot::util::JsonValue detail = fetch_tool_detail(*this, name);
+    const game_develop_autopilot::util::JsonValue detail = fetch_tool_detail(*this, name);
     const auto *tool = detail.Find("tool");
     EXPECT_NE(tool, nullptr) << name << " -> " << detail.Dump();
     if (!tool) {
@@ -236,7 +236,7 @@ TEST_F(IntegrationHarness, DetailContractForEveryEnumeratedTool) {
   ASSERT_FALSE(names.empty());
   std::size_t checked = 0;
   for (const auto &name : names) {
-    const godot_autopilot::util::JsonValue detail = fetch_tool_detail(*this, name);
+    const game_develop_autopilot::util::JsonValue detail = fetch_tool_detail(*this, name);
     EXPECT_TRUE(detail.IsObject()) << name << " -> " << detail.Dump();
     const auto *tool = detail.Find("tool");
     EXPECT_NE(tool, nullptr) << name << " -> " << detail.Dump();
@@ -266,7 +266,7 @@ TEST_F(IntegrationHarness, DetailContractForEveryEnumeratedTool) {
 }
 
 TEST_F(IntegrationHarness, DetailContractUnknownNameReportsToolNotFound) {
-  const godot_autopilot::util::JsonValue detail =
+  const game_develop_autopilot::util::JsonValue detail =
       fetch_tool_detail(*this, "gda_contract_no_such_tool_probe");
   const auto *error = detail.Find("error");
   ASSERT_NE(error, nullptr) << detail.Dump();

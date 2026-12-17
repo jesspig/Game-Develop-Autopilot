@@ -17,10 +17,10 @@
 #include <string>
 #include <unordered_map>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace input_map_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -410,9 +410,9 @@ JV handle_action_add_event(const JV &args) {
     auto *ps = godot::ProjectSettings::get_singleton();
     if (ps) {
       const godot::Error persist_error = persist_action(action, im, ps);
-      const auto persist_state = godot_autopilot::persistence::persistence_state(
+      const auto persist_state = game_develop_autopilot::persistence::persistence_state(
           true, persist_error == godot::OK);
-      if (godot_autopilot::persistence::is_false_confirmation(persist_state))
+      if (game_develop_autopilot::persistence::is_false_confirmation(persist_state))
         return persist_failed_result(persist_error, action);
     }
   }
@@ -463,9 +463,9 @@ JV handle_action_erase_event(const JV &args) {
     auto *ps = godot::ProjectSettings::get_singleton();
     if (ps) {
       const godot::Error persist_error = persist_action(action, im, ps);
-      const auto persist_state = godot_autopilot::persistence::persistence_state(
+      const auto persist_state = game_develop_autopilot::persistence::persistence_state(
           true, persist_error == godot::OK);
-      if (godot_autopilot::persistence::is_false_confirmation(persist_state))
+      if (game_develop_autopilot::persistence::is_false_confirmation(persist_state))
         return persist_failed_result(persist_error, action);
     }
   }
@@ -505,9 +505,9 @@ JV handle_action_set_deadzone(const JV &args) {
     auto *ps = godot::ProjectSettings::get_singleton();
     if (ps) {
       const godot::Error persist_error = persist_action(action, im, ps);
-      const auto persist_state = godot_autopilot::persistence::persistence_state(
+      const auto persist_state = game_develop_autopilot::persistence::persistence_state(
           true, persist_error == godot::OK);
-      if (godot_autopilot::persistence::is_false_confirmation(persist_state))
+      if (game_develop_autopilot::persistence::is_false_confirmation(persist_state))
         return persist_failed_result(persist_error, action);
     }
   }
@@ -548,9 +548,9 @@ JV handle_add_action(const JV &args) {
           ps->get_setting("input/" + godot::String(action.c_str()));
       if (existing.get_type() == godot::Variant::NIL) {
         const godot::Error persist_error = persist_action(action, im, ps);
-      const auto persist_state = godot_autopilot::persistence::persistence_state(
+      const auto persist_state = game_develop_autopilot::persistence::persistence_state(
           true, persist_error == godot::OK);
-      if (godot_autopilot::persistence::is_false_confirmation(persist_state))
+      if (game_develop_autopilot::persistence::is_false_confirmation(persist_state))
         return persist_failed_result(persist_error, action);
       }
     }
@@ -671,9 +671,9 @@ JV handle_set_action_bundle(const JV &args) {
       return e;
     }
     const godot::Error persist_error = persist_action(action, im, ps);
-      const auto persist_state = godot_autopilot::persistence::persistence_state(
+      const auto persist_state = game_develop_autopilot::persistence::persistence_state(
           true, persist_error == godot::OK);
-      if (godot_autopilot::persistence::is_false_confirmation(persist_state))
+      if (game_develop_autopilot::persistence::is_false_confirmation(persist_state))
         return persist_failed_result(persist_error, action);
   }
   JV r(JV::object_tag);
@@ -1085,4 +1085,4 @@ JV handle_erase_input_map(const JV &args) {
 }
 
 } // namespace input_map_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -7,13 +7,13 @@
 
 namespace {
 
-using JV = godot_autopilot::util::JsonValue;
-using godot_autopilot::ToolSpec;
-using godot_autopilot::make_spec_tool;
-namespace tool_flags = godot_autopilot::tool_flags;
-using godot_autopilot::SideEffect;
+using JV = game_develop_autopilot::util::JsonValue;
+using game_develop_autopilot::ToolSpec;
+using game_develop_autopilot::make_spec_tool;
+namespace tool_flags = game_develop_autopilot::tool_flags;
+using game_develop_autopilot::SideEffect;
 
-std::unique_ptr<godot_autopilot::ToolBase> make_tool(int &calls) {
+std::unique_ptr<game_develop_autopilot::ToolBase> make_tool(int &calls) {
   return make_spec_tool(
       ToolSpec::builder()
           .name("args_validation_probe")
@@ -23,7 +23,7 @@ std::unique_ptr<godot_autopilot::ToolBase> make_tool(int &calls) {
           .params({{"path", "string", "", true},
                    {"count", "integer", "", false},
                    {"mode", "string", "", false}})
-          .raw_schema(godot_autopilot::schema::build_schema(
+          .raw_schema(game_develop_autopilot::schema::build_schema(
               {{"path", "string", "", true},
                {"count", "integer", "", false},
                {"mode", "string", "", false}}))
@@ -35,16 +35,16 @@ std::unique_ptr<godot_autopilot::ToolBase> make_tool(int &calls) {
 }
 
 int code_number(const JV &result) {
-  const godot_autopilot::util::ToolOutcome outcome =
-      godot_autopilot::util::ToolOutcome::from_json(result);
-  return godot_autopilot::util::error_code_numeric(outcome.code);
+  const game_develop_autopilot::util::ToolOutcome outcome =
+      game_develop_autopilot::util::ToolOutcome::from_json(result);
+  return game_develop_autopilot::util::error_code_numeric(outcome.code);
 }
 
 } // namespace
 
 TEST(ToolArgsFrameworkTest, MissingRequiredRejectedBeforeHandler) {
   int calls = 0;
-  std::unique_ptr<godot_autopilot::ToolBase> tool = make_tool(calls);
+  std::unique_ptr<game_develop_autopilot::ToolBase> tool = make_tool(calls);
   const JV result = tool->execute(JV::Parse("{}"));
   EXPECT_EQ(calls, 0);
   EXPECT_EQ(code_number(result), 17);
@@ -54,7 +54,7 @@ TEST(ToolArgsFrameworkTest, MissingRequiredRejectedBeforeHandler) {
 
 TEST(ToolArgsFrameworkTest, WrongTypeRejectedBeforeHandler) {
   int calls = 0;
-  std::unique_ptr<godot_autopilot::ToolBase> tool = make_tool(calls);
+  std::unique_ptr<game_develop_autopilot::ToolBase> tool = make_tool(calls);
   const JV result = tool->execute(JV::Parse(R"({"path": 7})"));
   EXPECT_EQ(calls, 0);
   EXPECT_EQ(code_number(result), 18);
@@ -62,7 +62,7 @@ TEST(ToolArgsFrameworkTest, WrongTypeRejectedBeforeHandler) {
 
 TEST(ToolArgsFrameworkTest, UnknownParameterRejectedBeforeHandler) {
   int calls = 0;
-  std::unique_ptr<godot_autopilot::ToolBase> tool = make_tool(calls);
+  std::unique_ptr<game_develop_autopilot::ToolBase> tool = make_tool(calls);
   const JV result = tool->execute(JV::Parse(R"({"path": "x", "extra": 1})"));
   EXPECT_EQ(calls, 0);
   EXPECT_EQ(code_number(result), 19);
@@ -72,7 +72,7 @@ TEST(ToolArgsFrameworkTest, UnknownParameterRejectedBeforeHandler) {
 
 TEST(ToolArgsFrameworkTest, ConfirmAndMetaAreWhitelisted) {
   int calls = 0;
-  std::unique_ptr<godot_autopilot::ToolBase> tool = make_tool(calls);
+  std::unique_ptr<game_develop_autopilot::ToolBase> tool = make_tool(calls);
   const JV result = tool->execute(
       JV::Parse(R"({"path": "x", "confirm": true, "_meta": {"a": 1}})"));
   EXPECT_EQ(calls, 1);
@@ -81,7 +81,7 @@ TEST(ToolArgsFrameworkTest, ConfirmAndMetaAreWhitelisted) {
 
 TEST(ToolArgsFrameworkTest, EnumFromSchemaIsValidated) {
   int calls = 0;
-  JV schema = godot_autopilot::schema::build_schema(
+  JV schema = game_develop_autopilot::schema::build_schema(
       {{"mode", "string", "", false}});
   JV values(JV::array_tag);
   values.PushBack(JV("a"));

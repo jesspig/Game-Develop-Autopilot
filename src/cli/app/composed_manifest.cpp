@@ -25,7 +25,24 @@ model::JsonValue composed_manifest() {
   out.set("groups", groups);
 
   model::JsonValue flags = model::JsonValue::array();
-  const char* const names[] = {"--backend", "--scene", "--resource", "--object-id", "--memory", "--class", "--singleton", "--monitor", "--group", "--logs", "--debugger", "--docs", "--process", "--property", "--method", "--signal", "--what", "--value", "--args", "--type-hint", "--confirm", "--timeout", "--format", "--pretty", "--raw", "--help", "--version", "--offline", "--ci", "--detach", "--rollback", "--tail", "--cursor", "--reason", "--progress", "--limit", "--level", "--since", "--skill-file", "--path", "--prune", "--with-csharp-runtime", "--format", "--save", "--dest", "--project", "--id", "--socket", "--dir", "--target", "--after-frames", "--when", "--scale", "--type", "--parent", "--props", "--extends", "--source", "--dry-run", "--new-name", "--to", "--group", "--pattern", "--max-depth", "--include-properties", "--include-groups", "--include-index", "--verify", "--hash", "--overwrite", "--force", "--ci", "--rename", "--move", "--script", "--stop", "--schema-version", "--ok", "--data", "--error", "--meta", "--warnings", "--label", "--junit", "--section", "--skill", "--version", "--patch", "--scripts", "--source", "--script", "--to", "--directory", "--from", "--node", "--signal", "--method", "--name", "--load", "--interval", "--type-hint", "--value", "--property", "--args", "--what", "--property", "--save", "--dir", "--target", "--parent", "--props", "--owner", "--groups", "--connections", "--spec", "--curve", "--max-depth", "--pattern", "--group", "--include-properties", "--include-groups", "--include-index", "--verify", "--hash", "--path", "--dest", "--new-directory", "--overwrite", "--confirm", "--type", "--signal", "--from", "--query", "--all-projects", "--headless", "--action", "--shard", "--retries", "--coverage", "--wait", "--detach", "--cursor", "--level", "--source", "--since", "--limit", "--tail", "--timeout", "--format", "--pretty", "--raw", "--slow", "--mode", "--event", "--report-file", "--cmd", "--member"};
+  const char* const names[] = {
+      "--backend", "--scene", "--resource", "--object-id", "--memory", "--class", "--singleton",
+      "--monitor", "--group", "--logs", "--debugger", "--docs", "--process", "--property",
+      "--method", "--signal", "--what", "--value", "--args", "--type-hint", "--confirm",
+      "--timeout", "--format", "--pretty", "--raw", "--help", "--version", "--offline", "--ci",
+      "--detach", "--rollback", "--tail", "--cursor", "--reason", "--progress", "--limit",
+      "--level", "--since", "--skill-file", "--path", "--prune", "--with-csharp-runtime", "--save",
+      "--dest", "--project", "--id", "--socket", "--dir", "--target", "--after-frames", "--when",
+      "--scale", "--type", "--parent", "--props", "--extends", "--source", "--dry-run",
+      "--new-name", "--to", "--pattern", "--max-depth", "--include-properties", "--include-groups",
+      "--include-index", "--verify", "--hash", "--overwrite", "--force", "--rename", "--move",
+      "--script", "--stop", "--schema-version", "--ok", "--data", "--error", "--meta", "--warnings",
+      "--label", "--junit", "--section", "--skill", "--patch", "--scripts", "--directory", "--from",
+      "--node", "--name", "--load", "--interval", "--owner", "--groups", "--connections", "--spec",
+      "--curve", "--new-directory", "--query", "--all-projects", "--headless", "--action",
+      "--shard", "--retries", "--coverage", "--wait", "--slow", "--mode", "--event",
+      "--report-file", "--cmd", "--member",
+  };
   for (const char* name : names) flags.push(model::JsonValue::string(name));
   out.set("flags", flags);
   out.set("aliases", model::JsonValue::array());
@@ -53,18 +70,7 @@ model::JsonValue composed_manifest() {
   status.push(model::JsonValue::string("error"));
   contract.set("status_fields", status);
   contract.set("command_paths", commands);
-  model::JsonValue migrations = model::JsonValue::array();
-  model::JsonValue migration = model::JsonValue::object();
-  migration.set("from", model::JsonValue::string("--tool"));
-  migration.set("to", model::JsonValue::string("--backend"));
-  migration.set("reason", model::JsonValue::string("backend selection uses an explicit flag"));
-  migrations.push(migration);
-  model::JsonValue json_migration2 = model::JsonValue::object();
-  json_migration2.set("from", model::JsonValue::string("--json"));
-  json_migration2.set("to", model::JsonValue::string("--format json"));
-  json_migration2.set("reason", model::JsonValue::string("one output format flag"));
-  migrations.push(json_migration2);
-  contract.set("flag_migrations", migrations);
+  contract.set("flag_migrations", top_migrations);
   model::JsonValue envelope_keys = model::JsonValue::array();
   const char* const envelope_names[] = {"schema_version", "ok", "command", "data", "error", "meta", "warnings"}; 
   for (const char* name : envelope_names) envelope_keys.push(model::JsonValue::string(name));

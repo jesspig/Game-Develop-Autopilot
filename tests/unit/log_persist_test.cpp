@@ -7,19 +7,19 @@
 #include <string>
 #include <thread>
 
-using godot_autopilot::LogCategory;
-using godot_autopilot::LogLevel;
-using godot_autopilot::LogPersist;
+using game_develop_autopilot::LogCategory;
+using game_develop_autopilot::LogLevel;
+using game_develop_autopilot::LogPersist;
 
 namespace {
 
 class SanitizePolicyGuard {
 public:
   explicit SanitizePolicyGuard(bool enabled)
-      : previous_(godot_autopilot::sanitize_policy::enabled()) {
-    godot_autopilot::sanitize_policy::set_enabled(enabled);
+      : previous_(game_develop_autopilot::sanitize_policy::enabled()) {
+    game_develop_autopilot::sanitize_policy::set_enabled(enabled);
   }
-  ~SanitizePolicyGuard() { godot_autopilot::sanitize_policy::set_enabled(previous_); }
+  ~SanitizePolicyGuard() { game_develop_autopilot::sanitize_policy::set_enabled(previous_); }
   SanitizePolicyGuard(const SanitizePolicyGuard &) = delete;
   SanitizePolicyGuard &operator=(const SanitizePolicyGuard &) = delete;
 

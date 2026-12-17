@@ -4,26 +4,26 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::CommandQueue;
-using godot_autopilot::dispatch::main_thread_wait_budget_ms;
-using godot_autopilot::dispatch::make_submit_request;
-using godot_autopilot::dispatch::submit_with_budget;
-using godot_autopilot::GDA_DISPATCH_WAIT_DEFAULT_MS;
-using godot_autopilot::GDA_DISPATCH_WAIT_HEALTH_MS;
-using godot_autopilot::GDA_DISPATCH_WAIT_LONG_BLOCKING_MS;
-using godot_autopilot::GDA_DISPATCH_WAIT_MAX_MS;
-using godot_autopilot::GDA_DISPATCH_WAIT_MIN_MS;
-using godot_autopilot::GDA_TRANSPORT_TIMEOUT_MS;
-using godot_autopilot::tool_flags::kCaptureImage;
-using godot_autopilot::tool_flags::kDynamic;
-using godot_autopilot::tool_flags::kHealthProbe;
-using godot_autopilot::tool_flags::kLongBlocking;
-using godot_autopilot::tool_flags::kMeta;
-using godot_autopilot::tool_flags::kMutating;
-using godot_autopilot::tool_flags::kNone;
-using godot_autopilot::tool_flags::kObserve;
-using godot_autopilot::tool_flags::kSceneTarget;
-using godot_autopilot::tool_flags::kUndoable;
+using game_develop_autopilot::CommandQueue;
+using game_develop_autopilot::dispatch::main_thread_wait_budget_ms;
+using game_develop_autopilot::dispatch::make_submit_request;
+using game_develop_autopilot::dispatch::submit_with_budget;
+using game_develop_autopilot::GDA_DISPATCH_WAIT_DEFAULT_MS;
+using game_develop_autopilot::GDA_DISPATCH_WAIT_HEALTH_MS;
+using game_develop_autopilot::GDA_DISPATCH_WAIT_LONG_BLOCKING_MS;
+using game_develop_autopilot::GDA_DISPATCH_WAIT_MAX_MS;
+using game_develop_autopilot::GDA_DISPATCH_WAIT_MIN_MS;
+using game_develop_autopilot::GDA_TRANSPORT_TIMEOUT_MS;
+using game_develop_autopilot::tool_flags::kCaptureImage;
+using game_develop_autopilot::tool_flags::kDynamic;
+using game_develop_autopilot::tool_flags::kHealthProbe;
+using game_develop_autopilot::tool_flags::kLongBlocking;
+using game_develop_autopilot::tool_flags::kMeta;
+using game_develop_autopilot::tool_flags::kMutating;
+using game_develop_autopilot::tool_flags::kNone;
+using game_develop_autopilot::tool_flags::kObserve;
+using game_develop_autopilot::tool_flags::kSceneTarget;
+using game_develop_autopilot::tool_flags::kUndoable;
 
 namespace {
 
@@ -123,9 +123,9 @@ TEST(DispatchBudgetTest, ClampCeilingStaysBelowTheTransportTimeout) {
 TEST(DispatchBudgetTest, ClosedQueueReturnsQueueUnavailable) {
   CommandQueue queue;
   queue.close();
-  const godot_autopilot::util::JsonValue result = submit_with_budget(
+  const game_develop_autopilot::util::JsonValue result = submit_with_budget(
       queue, make_submit_request("ping", 50, kHealthProbe, true, false),
-      [] { return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag); }).result;
+      [] { return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag); }).result;
   EXPECT_TRUE(result.Find("error") != nullptr);
   EXPECT_EQ(result["code"].GetString(), "queue_unavailable");
   EXPECT_TRUE(result["retryable"].GetBool());
@@ -135,9 +135,9 @@ TEST(DispatchBudgetTest, ClosedQueueReturnsQueueUnavailable) {
 TEST(DispatchBudgetTest, FullQueueReturnsQueueUnavailable) {
   CommandQueue queue(1);
   auto pending = queue.submit([] { return 7; });
-  const godot_autopilot::util::JsonValue result = submit_with_budget(
+  const game_develop_autopilot::util::JsonValue result = submit_with_budget(
       queue, make_submit_request("ping", 50, kHealthProbe, true, false),
-      [] { return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag); }).result;
+      [] { return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag); }).result;
   EXPECT_EQ(result["code"].GetString(), "queue_unavailable");
   EXPECT_NE(result["error"].GetString().find("full"), std::string::npos);
   queue.drain();
@@ -146,12 +146,12 @@ TEST(DispatchBudgetTest, FullQueueReturnsQueueUnavailable) {
 TEST(DispatchBudgetTest, TimeoutCancelsUnstartedTask) {
   CommandQueue queue;
   bool ran = false;
-  const godot_autopilot::dispatch::SubmitOutcome outcome = submit_with_budget(
+  const game_develop_autopilot::dispatch::SubmitOutcome outcome = submit_with_budget(
       queue, make_submit_request("gda_probe", 20),
       [&ran]() {
         ran = true;
-        return godot_autopilot::util::JsonValue(
-            godot_autopilot::util::JsonValue::object_tag);
+        return game_develop_autopilot::util::JsonValue(
+            game_develop_autopilot::util::JsonValue::object_tag);
       });
   EXPECT_TRUE(outcome.timed_out);
   EXPECT_TRUE(outcome.cancelled);
@@ -164,10 +164,10 @@ TEST(DispatchBudgetTest, TimeoutCancelsUnstartedTask) {
 
 TEST(DispatchBudgetTest, ToolTimeoutReportsCancellationAndQueueDiagnostics) {
   CommandQueue queue;
-  const godot_autopilot::dispatch::SubmitOutcome outcome = submit_with_budget(
+  const game_develop_autopilot::dispatch::SubmitOutcome outcome = submit_with_budget(
       queue, make_submit_request("ping", 50, kHealthProbe, true, false),
-      [] { return godot_autopilot::util::JsonValue(
-               godot_autopilot::util::JsonValue::object_tag); });
+      [] { return game_develop_autopilot::util::JsonValue(
+               game_develop_autopilot::util::JsonValue::object_tag); });
   EXPECT_TRUE(outcome.timed_out);
   EXPECT_TRUE(outcome.cancelled);
   EXPECT_EQ(outcome.result["code"].GetString(), "main_thread_timeout");

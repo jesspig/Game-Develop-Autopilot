@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::editor_ops_detail::scan_error_lines;
-using godot_autopilot::editor_ops_detail::truncate_digest;
+using game_develop_autopilot::editor_ops_detail::scan_error_lines;
+using game_develop_autopilot::editor_ops_detail::truncate_digest;
 
 TEST(CSharpBuildResultTest, DigestUnderLimitIsUnchanged) {
   auto d = truncate_digest("short output", 100);

@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class StoragePaths {
 public:
@@ -16,6 +16,6 @@ public:
   static std::string captures_dir(const std::string &project_path);
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

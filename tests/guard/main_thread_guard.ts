@@ -104,12 +104,12 @@ const FOREIGN_MAIN_THREAD_SCOPES: ReadonlyMap<string, ReadonlySet<string>> = new
   [
     "src/core/observability/log_persist.cpp",
     new Set([
-      "godot_autopilot::LogPersist::init_session",
-      "godot_autopilot::LogPersist::flush_on_main_thread",
-      "godot_autopilot::LogPersist::flush_trace_images",
-      "godot_autopilot::LogPersist::rotate_on_init",
-      "godot_autopilot::append_persist_file",
-      "godot_autopilot::prune_persist_dir",
+      "game_develop_autopilot::LogPersist::init_session",
+      "game_develop_autopilot::LogPersist::flush_on_main_thread",
+      "game_develop_autopilot::LogPersist::flush_trace_images",
+      "game_develop_autopilot::LogPersist::rotate_on_init",
+      "game_develop_autopilot::append_persist_file",
+      "game_develop_autopilot::prune_persist_dir",
     ]),
   ],
 ]);
@@ -120,8 +120,8 @@ const GODOT_API_PATTERNS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const CROSS_FILE_EXEMPTIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^(?:godot_autopilot::)?runtime_ops::/, "runtime_ops 经主线程队列或调试器回调进入，跨文件调用只传数据"],
-  [/^(?:godot_autopilot::)?util::/, "util 为纯数据转换，跨文件调用不直接触碰引擎状态"],
+  [/^(?:game_develop_autopilot::)?runtime_ops::/, "runtime_ops 经主线程队列或调试器回调进入，跨文件调用只传数据"],
+  [/^(?:game_develop_autopilot::)?util::/, "util 为纯数据转换，跨文件调用不直接触碰引擎状态"],
 ];
 
 const CONTROL_KEYWORDS = new Set([
@@ -581,14 +581,14 @@ function runSelfTests(): number {
     );
     return 1;
   }
-  const badInFunction = "namespace godot_autopilot {\nvoid f() { auto* e = godot::Engine::get_singleton(); }\n}";
+  const badInFunction = "namespace game_develop_autopilot {\nvoid f() { auto* e = godot::Engine::get_singleton(); }\n}";
   const hits = scanFile(fixtureRel, badInFunction);
   if (!hits.some((hit) => hit[4].split("::").at(-1) === "f")) {
     const scopes = JSON.stringify([...new Set(hits.map((hit) => hit[4]))].sort());
     console.error(`self-test FAIL: 违规且函数链含 f/${hits.length} 条, 函数链 ${scopes}`);
     return 1;
   }
-  const bareCall = "namespace godot_autopilot {\nvoid f() { using namespace godot; auto* e = Engine::get_singleton(); }\n}";
+  const bareCall = "namespace game_develop_autopilot {\nvoid f() { using namespace godot; auto* e = Engine::get_singleton(); }\n}";
   if (scanFile(fixtureRel, bareCall).length === 0) {
     console.error("self-test FAIL: using namespace godot bare Engine:: call not detected");
     return 1;
@@ -605,7 +605,7 @@ function runSelfTests(): number {
     return 1;
   }
   const allowedRel = "src/core/observability/log_persist.cpp";
-  const allowedText = 'void godot_autopilot::append_persist_file() { godot::FileAccess::exists("x"); }';
+  const allowedText = 'void game_develop_autopilot::append_persist_file() { godot::FileAccess::exists("x"); }';
   const allowedHits = scanFile(allowedRel, allowedText);
   if (allowedHits.length > 0) {
     console.error(`self-test FAIL: 0 violations/${allowedHits.length} hits: 豁免作用域内调用不应报违规`);
@@ -616,27 +616,27 @@ function runSelfTests(): number {
     console.error(`self-test FAIL: 0 violations/${literalHits.length} hits: 字符串字面量未被词法剥离`);
     return 1;
   }
-  const nonWhitelisted = "namespace godot_autopilot {\nvoid f() { godot::TCPServer server; }\n}";
+  const nonWhitelisted = "namespace game_develop_autopilot {\nvoid f() { godot::TCPServer server; }\n}";
   if (scanFile(fixtureRel, nonWhitelisted).length === 0) {
     console.error("self-test FAIL: 白名单外 godot::TCPServer 未报违规");
     return 1;
   }
-  const declarationType = "namespace godot_autopilot {\nstruct Entry { godot::String name; };\n}";
+  const declarationType = "namespace game_develop_autopilot {\nstruct Entry { godot::String name; };\n}";
   if (scanFile(fixtureRel, declarationType).length === 0) {
     console.error("self-test FAIL: 声明型 godot::String 未报违规");
     return 1;
   }
-  const nonExemptFn = "namespace godot_autopilot {\nvoid unregistered() { godot::Engine::get_singleton(); }\n}";
+  const nonExemptFn = "namespace game_develop_autopilot {\nvoid unregistered() { godot::Engine::get_singleton(); }\n}";
   if (scanFile(allowedRel, nonExemptFn).length === 0) {
     console.error("self-test FAIL: log_persist 非豁免函数未报违规");
     return 1;
   }
-  const multilineExempt = 'void godot_autopilot::prune_persist_dir() {\n  godot::String a;\n  godot::FileAccess::open("x", godot::FileAccess::READ);\n}';
+  const multilineExempt = 'void game_develop_autopilot::prune_persist_dir() {\n  godot::String a;\n  godot::FileAccess::open("x", godot::FileAccess::READ);\n}';
   if (scanFile(allowedRel, multilineExempt).length > 0) {
     console.error("self-test FAIL: 多行豁免函数体被误报");
     return 1;
   }
-  const qualifiedText = "namespace godot_autopilot {\nvoid godot_autopilot::LogPersist::flush_trace_images() { godot::Engine::get_singleton(); }\n}";
+  const qualifiedText = "namespace game_develop_autopilot {\nvoid game_develop_autopilot::LogPersist::flush_trace_images() { godot::Engine::get_singleton(); }\n}";
   const qualifiedHits = scanFile(allowedRel, qualifiedText);
   if (qualifiedHits.length > 0) {
     console.error(`self-test FAIL: 全限定定义被双前缀误判/${qualifiedHits.length} 条`);
@@ -644,8 +644,8 @@ function runSelfTests(): number {
   }
   const crossFiles = new Map<string, string>([
     ["src/tools/domains/demo/demo_ops.cpp",
-      "namespace godot_autopilot { void godot_probe() { godot::Engine::get_singleton(); } }"],
-    ["src/core/self_test_fixture.cpp", "godot_autopilot::godot_probe();"],
+      "namespace game_develop_autopilot { void godot_probe() { godot::Engine::get_singleton(); } }"],
+    ["src/core/self_test_fixture.cpp", "game_develop_autopilot::godot_probe();"],
   ]);
   if (crossFileViolations(crossFiles).length === 0) {
     console.error("self-test FAIL: 跨文件反查未捕获外线程对主线程函数的直接调用");
@@ -653,8 +653,8 @@ function runSelfTests(): number {
   }
   const exemptFiles = new Map<string, string>([
     ["src/tools/base/runtime_ops.cpp",
-      "namespace godot_autopilot { namespace runtime_ops { void probe() { godot::Engine::get_singleton(); } } }"],
-    ["src/core/self_test_fixture.cpp", "godot_autopilot::runtime_ops::probe();"],
+      "namespace game_develop_autopilot { namespace runtime_ops { void probe() { godot::Engine::get_singleton(); } } }"],
+    ["src/core/self_test_fixture.cpp", "game_develop_autopilot::runtime_ops::probe();"],
   ]);
   if (crossFileViolations(exemptFiles).length !== 0) {
     console.error("self-test FAIL: runtime_ops 显式豁免未生效");

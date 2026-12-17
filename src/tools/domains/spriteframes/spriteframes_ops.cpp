@@ -14,10 +14,10 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace spriteframes_ops {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -234,7 +234,7 @@ JV handle_add_frame(const JV &args) {
   return r;
 }
 
-godot_autopilot::util::JsonValue handle_update_spriteframes(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_update_spriteframes(const game_develop_autopilot::util::JsonValue &args) {
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
     return util::error_json("missing required parameter: action");
@@ -254,4 +254,4 @@ godot_autopilot::util::JsonValue handle_update_spriteframes(const godot_autopilo
 }
 
 } // namespace spriteframes_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -4,9 +4,9 @@
 
 namespace {
 
-using godot_autopilot::dotnet_env::DotnetProbe;
-using godot_autopilot::dotnet_env::feature_name_is_dotnet;
-using godot_autopilot::dotnet_env::is_dotnet_environment;
+using game_develop_autopilot::dotnet_env::DotnetProbe;
+using game_develop_autopilot::dotnet_env::feature_name_is_dotnet;
+using game_develop_autopilot::dotnet_env::is_dotnet_environment;
 
 DotnetProbe probe(bool mono_feature, bool dotnet_feature,
                   bool csharp_script_class, int engine_major,

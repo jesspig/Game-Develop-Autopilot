@@ -37,7 +37,7 @@
 #undef GetObject
 #endif
 
-using namespace godot_autopilot;
+using namespace game_develop_autopilot;
 
 namespace {
 
@@ -72,8 +72,8 @@ struct TempNodeGuard {
   }
 };
 
-godot_autopilot::util::JsonValue extract_structured_error(const std::string &err_text) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue extract_structured_error(const std::string &err_text) {
+  game_develop_autopilot::util::JsonValue out(game_develop_autopilot::util::JsonValue::object_tag);
 
   std::string line = err_text.substr(0, err_text.find('\n'));
   if (line.empty())
@@ -103,14 +103,14 @@ godot_autopilot::util::JsonValue extract_structured_error(const std::string &err
            head[file_start - 1] != ']') {
       --file_start;
     }
-    out["file"] = godot_autopilot::util::JsonValue(head.substr(file_start, colon - file_start));
-    out["line"] = godot_autopilot::util::JsonValue(
+    out["file"] = game_develop_autopilot::util::JsonValue(head.substr(file_start, colon - file_start));
+    out["line"] = game_develop_autopilot::util::JsonValue(
         static_cast<int64_t>(std::stoi(head.substr(i, num_end - i))));
     break;
   }
 
   if (!message.empty()) {
-    out["message"] = godot_autopilot::util::JsonValue(message);
+    out["message"] = game_develop_autopilot::util::JsonValue(message);
   }
   return out;
 }
@@ -248,7 +248,7 @@ bool compile_and_map_errors(ExecContext &ctx, std::string &error_out) {
 
   ctx.script->set_source_code(godot::String::utf8(ctx.wrapped.c_str()));
 
-  size_t compile_log_before = godot_autopilot::domain_hooks::debugger_log_count();
+  size_t compile_log_before = game_develop_autopilot::domain_hooks::debugger_log_count();
   godot::Error parse_err = ctx.script->reload();
   if (parse_err != godot::OK) {
     int code = static_cast<int>(parse_err);
@@ -258,7 +258,7 @@ bool compile_and_map_errors(ExecContext &ctx, std::string &error_out) {
     std::string message = gdscript_wrap::compose_compile_failure_message(
         "GDScript compilation failed: " + err_name +
             " (code " + std::to_string(code) + ")",
-        godot_autopilot::domain_hooks::debugger_new_error_text(
+        game_develop_autopilot::domain_hooks::debugger_new_error_text(
             compile_log_before),
         ctx.wrapped,
         [&](const std::string &captured) {
@@ -275,7 +275,7 @@ bool compile_and_map_errors(ExecContext &ctx, std::string &error_out) {
 }
 
 bool run_with_timeout(ExecContext &ctx, std::string &error_out) {
-  size_t log_before = godot_autopilot::domain_hooks::debugger_log_count();
+  size_t log_before = game_develop_autopilot::domain_hooks::debugger_log_count();
 
   ctx.child_count_before = 0;
   ctx.scene_root_for_leak = nullptr;
@@ -341,9 +341,9 @@ bool run_with_timeout(ExecContext &ctx, std::string &error_out) {
 
     ctx.result = temp_node->call(fn_name);
     ctx.new_error_text =
-        godot_autopilot::domain_hooks::debugger_new_error_text(log_before);
+        game_develop_autopilot::domain_hooks::debugger_new_error_text(log_before);
     ctx.new_output_text =
-        godot_autopilot::domain_hooks::debugger_new_output_text(log_before);
+        game_develop_autopilot::domain_hooks::debugger_new_output_text(log_before);
     ctx.execution_time_ms = elapsed_ms_since(ctx.start_time);
     if (is_timeout_sentinel(ctx.result) ||
         ctx.execution_time_ms >= ctx.timeout_ms) {
@@ -390,57 +390,57 @@ void reconcile_leaked_children(ExecContext &ctx) {
   }
 }
 
-godot_autopilot::util::JsonValue build_exec_result(ExecContext &ctx) {
+game_develop_autopilot::util::JsonValue build_exec_result(ExecContext &ctx) {
   auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                      std::chrono::steady_clock::now() - ctx.start_time)
                      .count();
 
-  godot_autopilot::util::JsonValue r(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
 
   if (ctx.result.get_type() == godot::Variant::OBJECT) {
     godot::Object *obj = ctx.result.operator godot::Object *();
     godot::Resource *res_obj = godot::Object::cast_to<godot::Resource>(obj);
     if (res_obj) {
       godot::Ref<godot::Resource> res(res_obj);
-      godot_autopilot::resource_registry::register_resource(res, "");
-      godot_autopilot::util::JsonValue reg(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::resource_registry::register_resource(res, "");
+      game_develop_autopilot::util::JsonValue reg(game_develop_autopilot::util::JsonValue::object_tag);
       reg["object_id"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(res->get_instance_id()));
-      reg["object_id_str"] = godot_autopilot::util::JsonValue(
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(res->get_instance_id()));
+      reg["object_id_str"] = game_develop_autopilot::util::JsonValue(
           std::to_string(static_cast<int64_t>(res->get_instance_id())));
-      reg["class"] = godot_autopilot::util::JsonValue(util::to_std(res->get_class()));
-      reg["path"] = godot_autopilot::util::JsonValue(util::to_std(res->get_path()));
+      reg["class"] = game_develop_autopilot::util::JsonValue(util::to_std(res->get_class()));
+      reg["path"] = game_develop_autopilot::util::JsonValue(util::to_std(res->get_path()));
       r["registered_resource"] = std::move(reg);
     }
   }
 
-  r["result"] = godot_autopilot::VariantJson::serialize(ctx.result);
-  r["execution_time_ms"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(elapsed));
+  r["result"] = game_develop_autopilot::VariantJson::serialize(ctx.result);
+  r["execution_time_ms"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(elapsed));
   r["auto_owner_set"] =
-      godot_autopilot::util::JsonValue(static_cast<int64_t>(ctx.auto_owner_set));
-  r["wrapped_source"] = godot_autopilot::util::JsonValue(ctx.wrapped);
+      game_develop_autopilot::util::JsonValue(static_cast<int64_t>(ctx.auto_owner_set));
+  r["wrapped_source"] = game_develop_autopilot::util::JsonValue(ctx.wrapped);
   if (!ctx.new_output_text.empty()) {
-    r["output"] = godot_autopilot::util::JsonValue(
+    r["output"] = game_develop_autopilot::util::JsonValue(
         gdscript_wrap::truncate_capture_text(ctx.new_output_text));
   }
   if (!ctx.new_error_text.empty()) {
-    r["runtime_error"] = godot_autopilot::util::JsonValue(true);
+    r["runtime_error"] = game_develop_autopilot::util::JsonValue(true);
     std::string error_details =
         gdscript_wrap::truncate_capture_text(ctx.new_error_text);
     if (ctx.new_error_text.find("Node not found") != std::string::npos) {
       error_details += gdscript_wrap::NODE_NOT_FOUND_HINT;
     }
-    r["error_details"] = godot_autopilot::util::JsonValue(error_details);
-    godot_autopilot::util::JsonValue structured = extract_structured_error(ctx.new_error_text);
+    r["error_details"] = game_develop_autopilot::util::JsonValue(error_details);
+    game_develop_autopilot::util::JsonValue structured = extract_structured_error(ctx.new_error_text);
     if (structured.IsObject() && !structured.Empty()) {
-      structured["code"] = godot_autopilot::util::JsonValue("tool_error");
+      structured["code"] = game_develop_autopilot::util::JsonValue("tool_error");
       r["structured_error"] = std::move(structured);
     }
-    r["error"] = godot_autopilot::util::JsonValue(error_details);
-    r["code"] = godot_autopilot::util::JsonValue("tool_error");
+    r["error"] = game_develop_autopilot::util::JsonValue(error_details);
+    r["code"] = game_develop_autopilot::util::JsonValue("tool_error");
   }
   if (!ctx.temp_added) {
-    r["note"] = godot_autopilot::util::JsonValue("temporary node was not added to any scene tree "
+    r["note"] = game_develop_autopilot::util::JsonValue("temporary node was not added to any scene tree "
                                "— get_tree() will be null");
   }
   return r;
@@ -448,7 +448,7 @@ godot_autopilot::util::JsonValue build_exec_result(ExecContext &ctx) {
 
 } // namespace
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace code_exec_ops {
 
 int max_timeout_ms() {
@@ -560,16 +560,14 @@ bool batch_rollback_undo(godot::UndoRedo *history, uint64_t version_before,
   return true;
 }
 
-godot_autopilot::util::JsonValue handle_code_execute(const godot_autopilot::util::JsonValue &args) {
+game_develop_autopilot::util::JsonValue handle_code_execute(const game_develop_autopilot::util::JsonValue &args) {
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "code_execute called");
 
   ExecContext ctx;
   auto *src = args.Find("source_code");
   if (!src || !src->IsString()) {
-    godot_autopilot::util::JsonValue e(godot_autopilot::util::JsonValue::object_tag);
-    e["error"] = godot_autopilot::util::JsonValue("missing required parameter: source_code");
-    return e;
+    return util::error_json("missing required parameter: source_code");
   }
   if (src->GetString().empty())
     return util::error_json("source_code must not be empty");
@@ -635,11 +633,11 @@ godot_autopilot::util::JsonValue handle_code_execute(const godot_autopilot::util
   }
   reconcile_leaked_children(ctx);
 
-  godot_autopilot::util::JsonValue r = build_exec_result(ctx);
+  game_develop_autopilot::util::JsonValue r = build_exec_result(ctx);
   LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
                             "code_execute completed");
   return r;
 }
 
 } // namespace code_exec_ops
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

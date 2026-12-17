@@ -5,13 +5,13 @@
 
 #include <tools/base/tool_spec.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace pipeline {
 
-godot_autopilot::util::JsonValue run_post(const ToolSpec &spec, const godot_autopilot::util::JsonValue &args,
-                        godot_autopilot::util::JsonValue result);
+game_develop_autopilot::util::JsonValue run_post(const ToolSpec &spec, const game_develop_autopilot::util::JsonValue &args,
+                        game_develop_autopilot::util::JsonValue result);
 
 } // namespace pipeline
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

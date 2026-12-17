@@ -12,7 +12,7 @@
 
 #include "tools/base/dynamic_spec_store.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class AutopilotTools : public godot::Object {
   GDCLASS(AutopilotTools, godot::Object)
@@ -42,6 +42,6 @@ private:
   dynamic_specs::NodeOwnerRegistry node_owners_;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

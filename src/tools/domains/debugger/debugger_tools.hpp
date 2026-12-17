@@ -8,9 +8,8 @@
 
 #include "tools/domains/debugger/debugger_ops.hpp"
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace debugger_tools {
 
 namespace {
@@ -47,28 +46,12 @@ const std::vector<ParamSpec> kDebuggerBreakpointsParams = {
 const std::vector<std::string> kGetDebuggerStreamActions = {
     "log", "output", "errors", "session"};
 
-inline godot_autopilot::util::JsonValue stream_args(const godot_autopilot::util::JsonValue &args,
-                                  const char *action, const char *source) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  if (args.IsObject()) {
-    for (const auto &entry : args.GetObject()) {
-      if (entry.first != "action" && entry.first != "source" &&
-          entry.first != "confirm") {
-        out[entry.first] = entry.second;
-      }
-    }
-  }
-  out["action"] = godot_autopilot::util::JsonValue(action);
-  out["source"] = godot_autopilot::util::JsonValue(source);
-  return out;
-}
-
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(4);
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("get_debugger_stream")
       .desc("Read one debugger stream in one tool. action selects the stream: 'log' reads a log stream, 'output' reads stdout/stderr of the running game, 'errors' reads script errors of the running game, 'session' reports the debug session state. source selects where action=log reads from: 'editor' (default) is the editor-process engine log buffer captured by the OS logger — it always has data and needs no running game; 'plugin' is the plugin's own LogSystem buffer with internal diagnostics (authorization denials, timeouts) and supports level/category/filter/since_index; 'game' reads the running game over the runtime channel. action=output and action=errors only accept source='game' and require a game launched from the editor (play_editor_current_scene) whose project loads the game-develop-autopilot extension; without an active session they return an empty result plus a note. action=session returns a text summary with active, breaked, running and session count and ignores source. The on-disk game log is a different source: use get_game_log_entries. Optional limit caps returned entries; action=errors also accepts group and since_seq. Example: {\"action\": \"log\"} or {\"action\": \"errors\", \"since_seq\": 0} or {\"action\": \"log\", \"source\": \"plugin\", \"level\": \"warning\"}.")
       .category("Debugger")
@@ -80,37 +63,10 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kGetDebuggerStreamActions, kGetDebuggerStreamParams,
           "log: log stream selected by source (editor engine log, plugin LogSystem, or running game output); output: running game stdout/stderr; errors: running game script errors; session: debugger session state"))
-      .aliases({})
       .examples({"get_debugger_stream action=log source=editor",
        "get_debugger_stream action=errors group=true",
        "get_debugger_stream action=session"})
-      .build(),
-      {
-          ToolAlias{
-              "get_debugger_log", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return stream_args(args, "log", "editor");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "get_debugger_output", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return stream_args(args, "output", "game");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "get_debugger_errors", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return stream_args(args, "errors", "game");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "get_debugger_session_info", "get_debugger_stream",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return stream_args(args, "session", "editor");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })));
+      .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
       .name("debugger_breakpoints")
       .desc("List, set and clear script breakpoints in the editor debugger in one action tool. action='list' reads ScriptEditor.get_breakpoints() and returns each entry as {path, line, raw, enabled}; action='set' enables the breakpoint at path/line and action='clear' disables it through the active EditorDebuggerSession.set_breakpoint(path, line, enabled). list works without a running game; set/clear return the structured error 'no active debugger session' when no debug session is attached. set/clear modify editor window state but never ask for confirmation. Breakpoints only bind to res:// scripts.")
@@ -123,7 +79,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(kDebuggerBreakpointsActions,
                                   kDebuggerBreakpointsParams,
                                   "Breakpoint action: list|set|clear"))
-      .aliases({})
       .examples({"{\"action\":\"list\"}",
        "{\"action\":\"set\",\"path\":\"res://scripts/player.gd\",\"line\":12}"})
       .build()));
@@ -137,7 +92,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .params(kGetPluginLogParams)
       .handler(debugger_ops::handle_plugin_log_get)
       .raw_schema({})
-      .aliases({})
       .examples({"{\"level\": \"warning\"}", "{\"since_index\": 0}"})
       .build()));
   v.push_back(make_spec_tool(ToolSpec::builder()
@@ -154,6 +108,6 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
 }
 
 } // namespace debugger_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

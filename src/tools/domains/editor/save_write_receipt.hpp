@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace editor_ops_detail {
 
 struct FileStamp {
@@ -26,6 +26,6 @@ inline WriteOutcome decide_write_outcome(const FileStamp &before, const FileStam
 FileStamp file_stamp(const std::string &path);
 
 } // namespace editor_ops_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

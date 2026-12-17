@@ -13,16 +13,16 @@
 
 namespace {
 
-using godot_autopilot::TraceRecorder;
+using game_develop_autopilot::TraceRecorder;
 
-godot_autopilot::util::JsonValue parse(const std::string &text) {
-  return godot_autopilot::util::JsonValue::Parse(text);
+game_develop_autopilot::util::JsonValue parse(const std::string &text) {
+  return game_develop_autopilot::util::JsonValue::Parse(text);
 }
 
 } // namespace
 
 TEST(CodeQualityC5Test, FullMapEvictsOldestInsertionNotArbitrary) {
-  namespace detail = godot_autopilot::spec_detail;
+  namespace detail = game_develop_autopilot::spec_detail;
   const std::string first_key = "pending:first";
   detail::DeferredTrace record;
   record.event.tool = "first_tool";
@@ -42,7 +42,7 @@ TEST(CodeQualityC5Test, FullMapEvictsOldestInsertionNotArbitrary) {
 }
 
 TEST(CodeQualityC5Test, RestoringKeyDoesNotCreateDuplicateOrder) {
-  namespace detail = godot_autopilot::spec_detail;
+  namespace detail = game_develop_autopilot::spec_detail;
   const std::string key = "pending:reinsert";
   detail::DeferredTrace record;
   record.event.tool = "v1";
@@ -56,7 +56,7 @@ TEST(CodeQualityC5Test, RestoringKeyDoesNotCreateDuplicateOrder) {
 }
 
 TEST(CodeQualityC3Test, DeferredTraceIsEmittedWhenResolved) {
-  namespace detail = godot_autopilot::spec_detail;
+  namespace detail = game_develop_autopilot::spec_detail;
   TraceRecorder &recorder = TraceRecorder::instance();
   recorder.clear_for_test();
   const std::size_t before = recorder.size();
@@ -67,7 +67,7 @@ TEST(CodeQualityC3Test, DeferredTraceIsEmittedWhenResolved) {
   record.event.wall_start_ms = TraceRecorder::wall_now_ms();
   detail::stash_deferred_trace("pending:c3_probe", std::move(record));
 
-  const godot_autopilot::util::JsonValue final_result =
+  const game_develop_autopilot::util::JsonValue final_result =
       parse(R"({"result":{"ok":true},"new_errors_since_last_call":0})");
   EXPECT_TRUE(detail::finish_deferred_trace("pending:c3_probe", final_result));
   EXPECT_FALSE(detail::finish_deferred_trace("pending:c3_probe", final_result));
@@ -80,16 +80,16 @@ TEST(CodeQualityC3Test, DeferredTraceIsEmittedWhenResolved) {
 }
 
 TEST(CodeQualityC6Test, AddRejectsDuplicateToolName) {
-  godot_autopilot::ToolRegistry registry;
+  game_develop_autopilot::ToolRegistry registry;
   auto make = [](const std::string &name) {
-    godot_autopilot::ToolSpec spec;
+    game_develop_autopilot::ToolSpec spec;
     spec.name = name;
     spec.description = "desc";
     spec.category = "Test";
-    spec.handler = [](const godot_autopilot::util::JsonValue &) {
-      return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+    spec.handler = [](const game_develop_autopilot::util::JsonValue &) {
+      return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
     };
-    return godot_autopilot::make_spec_tool(std::move(spec));
+    return game_develop_autopilot::make_spec_tool(std::move(spec));
   };
   registry.add(make("dup_tool"));
   EXPECT_THROW(registry.add(make("dup_tool")), std::invalid_argument);
@@ -97,20 +97,20 @@ TEST(CodeQualityC6Test, AddRejectsDuplicateToolName) {
 }
 
 TEST(CodeQualityC6Test, AddRejectsNameCollidingWithMetaTool) {
-  godot_autopilot::ToolRegistry registry;
+  game_develop_autopilot::ToolRegistry registry;
   auto make = [](const std::string &name, uint32_t flags) {
-    godot_autopilot::ToolSpec spec;
+    game_develop_autopilot::ToolSpec spec;
     spec.name = name;
     spec.description = "desc";
     spec.category = "Test";
     spec.flags = flags;
-    spec.handler = [](const godot_autopilot::util::JsonValue &) {
-      return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+    spec.handler = [](const game_develop_autopilot::util::JsonValue &) {
+      return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
     };
-    return godot_autopilot::make_spec_tool(std::move(spec));
+    return game_develop_autopilot::make_spec_tool(std::move(spec));
   };
-  registry.add(make("shared_name", godot_autopilot::tool_flags::kMeta));
-  EXPECT_THROW(registry.add(make("shared_name", godot_autopilot::tool_flags::kNone)),
+  registry.add(make("shared_name", game_develop_autopilot::tool_flags::kMeta));
+  EXPECT_THROW(registry.add(make("shared_name", game_develop_autopilot::tool_flags::kNone)),
                std::invalid_argument);
   EXPECT_EQ(registry.meta_size(), 1u);
   EXPECT_EQ(registry.size(), 0u);
@@ -119,11 +119,11 @@ TEST(CodeQualityC6Test, AddRejectsNameCollidingWithMetaTool) {
 namespace {
 
 std::string dynamic_validation_error(
-    const godot_autopilot::util::JsonValue &args,
-    const std::vector<godot_autopilot::ParamSpec> &params) {
-  const godot_autopilot::util::JsonValue result =
-      godot_autopilot::spec_detail::validate_dynamic_args(args, params);
-  const godot_autopilot::util::JsonValue *error = result.Find("error");
+    const game_develop_autopilot::util::JsonValue &args,
+    const std::vector<game_develop_autopilot::ParamSpec> &params) {
+  const game_develop_autopilot::util::JsonValue result =
+      game_develop_autopilot::spec_detail::validate_dynamic_args(args, params);
+  const game_develop_autopilot::util::JsonValue *error = result.Find("error");
   return error != nullptr && error->IsString() ? error->GetString()
                                                : std::string("<no error>");
 }
@@ -131,7 +131,7 @@ std::string dynamic_validation_error(
 } // namespace
 
 TEST(CodeQualityC4Test, ValidateDeclaredChecksRequiredAndTypes) {
-  const std::vector<godot_autopilot::ParamSpec> params = {
+  const std::vector<game_develop_autopilot::ParamSpec> params = {
       {"path", "string", "", true},
       {"count", "integer", "", false},
       {"scale", "number", "", false},
@@ -140,22 +140,22 @@ TEST(CodeQualityC4Test, ValidateDeclaredChecksRequiredAndTypes) {
       {"items", "array", "", false},
   };
 
-  godot_autopilot::Args missing(parse("{}"), params);
+  game_develop_autopilot::Args missing(parse("{}"), params);
   EXPECT_EQ(dynamic_validation_error(parse("{}"), params),
             "missing required parameter: path");
-  EXPECT_THROW(missing.validate_declared(), godot_autopilot::ToolArgError);
+  EXPECT_THROW(missing.validate_declared(), game_develop_autopilot::ToolArgError);
 
-  godot_autopilot::Args wrong(parse(R"({"path":3,"count":1.5})"), params);
-  EXPECT_THROW(wrong.validate_declared(), godot_autopilot::ToolArgError);
+  game_develop_autopilot::Args wrong(parse(R"({"path":3,"count":1.5})"), params);
+  EXPECT_THROW(wrong.validate_declared(), game_develop_autopilot::ToolArgError);
 
-  godot_autopilot::Args valid(
+  game_develop_autopilot::Args valid(
       parse(R"({"path":"res://x","count":2.0,"scale":3,"flag":true,"payload":{},"items":[1]})"),
       params);
   EXPECT_NO_THROW(valid.validate_declared());
 }
 
 TEST(CodeQualityC4Test, DynamicToolRuntimeMatchesSchemaDeclaration) {
-  const std::vector<godot_autopilot::ParamSpec> params = {
+  const std::vector<game_develop_autopilot::ParamSpec> params = {
       {"path", "string", "", true},
       {"count", "integer", "", false},
   };
@@ -171,7 +171,7 @@ TEST(CodeQualityC4Test, DynamicToolRuntimeMatchesSchemaDeclaration) {
 }
 
 TEST(CodeQualityC4Test, DynamicToolRejectsUndeclaredParameter) {
-  const std::vector<godot_autopilot::ParamSpec> params = {
+  const std::vector<game_develop_autopilot::ParamSpec> params = {
       {"path", "string", "", true},
   };
   EXPECT_EQ(dynamic_validation_error(
@@ -182,7 +182,7 @@ TEST(CodeQualityC4Test, DynamicToolRejectsUndeclaredParameter) {
 }
 
 TEST(CodeQualityC4Test, DynamicToolAllowsConfirmMetaField) {
-  const std::vector<godot_autopilot::ParamSpec> params = {
+  const std::vector<game_develop_autopilot::ParamSpec> params = {
       {"path", "string", "", true},
   };
   EXPECT_EQ(dynamic_validation_error(
@@ -201,14 +201,14 @@ TEST(CodeQualityC4Test, DynamicToolWithoutParamsRejectsNonObjectArguments) {
 }
 
 TEST(CodeQualityC4Test, DynamicToolRejectsDuplicateAndUnsupportedParamDefs) {
-  const std::vector<godot_autopilot::ParamSpec> duplicates = {
+  const std::vector<game_develop_autopilot::ParamSpec> duplicates = {
       {"value", "string", "", false},
       {"value", "integer", "", false},
   };
   EXPECT_EQ(dynamic_validation_error(parse("{}"), duplicates),
              "duplicate parameter name: value");
 
-  const std::vector<godot_autopilot::ParamSpec> unsupported = {
+  const std::vector<game_develop_autopilot::ParamSpec> unsupported = {
       {"value", "unknown_kind", "", false},
   };
   EXPECT_EQ(dynamic_validation_error(parse(R"({"value":1})"), unsupported),
@@ -221,7 +221,7 @@ TEST(CodeQualityC4Test, DynamicToolWithoutParamsStillRequiresObjectArguments) {
 }
 
 TEST(CodeQualityC4Test, NullTreatedAsAbsentForDeclaredParam) {
-  const std::vector<godot_autopilot::ParamSpec> params = {
+  const std::vector<game_develop_autopilot::ParamSpec> params = {
       {"path", "string", "", true},
   };
   EXPECT_EQ(dynamic_validation_error(parse(R"({"path":null})"), params),

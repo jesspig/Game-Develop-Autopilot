@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::editor_ops_detail::decide_write_outcome;
-using godot_autopilot::editor_ops_detail::FileStamp;
-using godot_autopilot::editor_ops_detail::WriteOutcome;
+using game_develop_autopilot::editor_ops_detail::decide_write_outcome;
+using game_develop_autopilot::editor_ops_detail::FileStamp;
+using game_develop_autopilot::editor_ops_detail::WriteOutcome;
 
 TEST(SaveWriteReceiptTest, MissingTargetThenCreatedIsVerified) {
   FileStamp before;

@@ -12,11 +12,11 @@
 #include <godot_cpp/variant/string.hpp>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 void register_listener();
 
@@ -97,6 +97,6 @@ JV op_ui_elements(const JV &params);
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

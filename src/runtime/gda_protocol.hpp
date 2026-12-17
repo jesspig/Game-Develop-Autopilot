@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 inline constexpr std::string_view GDA_PREFIX = "gda";
 inline constexpr std::string_view GDA_MSG_READY = "gda:ready";
@@ -58,4 +58,4 @@ inline constexpr std::string_view GDA_FIELD_HEALTHY = "healthy";
 inline constexpr int GDA_NEW_SCENE_SWITCH_WAIT_MS = 2000;
 inline constexpr int GDA_NEW_SCENE_POLL_MS = 50;
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

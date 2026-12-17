@@ -2,7 +2,6 @@
 #define GDA_SPRITEFRAMES_TOOLS_HPP
 
 #include <tools/base/tool_spec.hpp>
-#include <tools/base/tool_lifecycle.hpp>
 #include "tools/domains/spriteframes/spriteframes_ops.hpp"
 
 #include <memory>
@@ -10,7 +9,7 @@
 #include <vector>
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace spriteframes_tools {
 
 namespace {
@@ -30,27 +29,12 @@ const std::vector<ParamSpec> kUpdateSpriteframesParams = {
 const std::vector<std::string> kUpdateSpriteframesActions = {
     "create", "add_animation", "add_frame"};
 
-inline godot_autopilot::util::JsonValue spriteframes_action_args(const godot_autopilot::util::JsonValue &args,
-                                               const char *action) {
-  godot_autopilot::util::JsonValue out(godot_autopilot::util::JsonValue::object_tag);
-  out["action"] = godot_autopilot::util::JsonValue(action);
-  if (!args.IsObject()) {
-    return out;
-  }
-  for (const auto &entry : args.GetObject()) {
-    if (entry.first != "action" && entry.first != "confirm") {
-      out[entry.first] = entry.second;
-    }
-  }
-  return out;
-}
-
 } // namespace
 
-inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
-  std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> v;
+inline std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> make_tools() {
+  std::vector<std::unique_ptr<::game_develop_autopilot::ToolBase>> v;
   v.reserve(1);
-  v.push_back(make_spec_tool(with_aliases(ToolSpec::builder()
+  v.push_back(make_spec_tool(ToolSpec::builder()
       .name("update_spriteframes")
       .desc("Build a SpriteFrames resource in memory and register it as memory://<name>; nothing is written to disk. action selects the operation: 'create' registers a new resource and, as a side effect, removes the built-in 'default' animation so later animations are explicit (optional default_animation creates one empty animation immediately); 'add_animation' appends a named animation with optional fps (default 5) and loop (default true) and must run before add_frame targets it; 'add_frame' adds one or more frames to an existing animation (requires animation and texture path; optional duration default 1.0, and hframes/vframes default 1 split a sprite sheet into per-cell AtlasTextures). Returns create: class, name, path, object_id and default_animation_removed; add_animation: 'ok'; add_frame: 'ok', frames (total count) and added_frames. Example: {\"action\": \"create\", \"name\": \"hero_walk\"} or {\"action\": \"add_frame\", \"name\": \"hero_walk\", \"animation\": \"walk\", \"texture\": \"res://frame.png\"}.")
       .category("SpriteFrames")
@@ -62,34 +46,13 @@ inline std::vector<std::unique_ptr<::godot_autopilot::ToolBase>> make_tools() {
       .raw_schema(schema::build_action_schema(
           kUpdateSpriteframesActions, kUpdateSpriteframesParams,
           "create: register a new in-memory SpriteFrames; add_animation: append a named animation; add_frame: add texture frames to an animation"))
-      .aliases({})
       .examples({"update_spriteframes action=create name=hero_walk",
        "update_spriteframes action=add_animation name=hero_walk animation=walk fps=8"})
-      .build(),
-      {
-          ToolAlias{
-              "create_spriteframes", "update_spriteframes",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return spriteframes_action_args(args, "create");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "add_spriteframes_animation", "update_spriteframes",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return spriteframes_action_args(args, "add_animation");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-          ToolAlias{
-              "add_spriteframes_frame", "update_spriteframes",
-              [](const godot_autopilot::util::JsonValue &args) {
-                return spriteframes_action_args(args, "add_frame");
-              },
-              {}, tool_lifecycle::kDeprecatedSince, tool_lifecycle::kRemovalVersion},
-      })));
+      .build()));
   return v;
 }
 
 } // namespace spriteframes_tools
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

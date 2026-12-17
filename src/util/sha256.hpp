@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 namespace sha256_detail {
@@ -125,6 +125,6 @@ inline std::string sha256_hex(std::string_view content) {
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

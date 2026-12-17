@@ -9,7 +9,7 @@
 #include "util/json_value.hpp"
 #include <unordered_map>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 class RidStore {
@@ -48,12 +48,12 @@ inline std::string unresolved_rid_hint(const char *key) {
          "id from engine_raw_rid or a physics query hit rid";
 }
 
-inline godot_autopilot::util::JsonValue rid_required_error(const char *key) {
+inline game_develop_autopilot::util::JsonValue rid_required_error(const char *key) {
   return util::error_json(unresolved_rid_hint(key));
 }
 
 template <typename Domain>
-inline godot::RID resolve_rid(const godot_autopilot::util::JsonValue &args, const char *key) {
+inline godot::RID resolve_rid(const game_develop_autopilot::util::JsonValue &args, const char *key) {
   auto *it = args.Find(key);
   if (!it || !it->IsNumber())
     return godot::RID();
@@ -61,6 +61,6 @@ inline godot::RID resolve_rid(const godot_autopilot::util::JsonValue &args, cons
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

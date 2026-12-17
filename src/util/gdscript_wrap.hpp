@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace gdscript_wrap {
 
 constexpr size_t MAX_CAPTURE_BYTES = 8192;
@@ -778,6 +778,6 @@ inline std::string insert_entry_check(const std::string &source,
 }
 
 } // namespace gdscript_wrap
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -7,7 +7,7 @@ namespace control {
 ControlService::ControlService()
     : risk_probe_(&catalog_),
       invocation_(InvocationDeps{&clock_, &export_probe_, &risk_probe_, nullptr,
-                                 &catalog_, &jobs_, godot_autopilot::sanitize_policy::enabled()}) {
+                                 &catalog_, &jobs_, game_develop_autopilot::sanitize_policy::enabled()}) {
   previous_jobs_ = active_job_service_slot();
   active_job_service_slot() = &jobs_;
   events_.set_ledger(&ledger_);

@@ -18,11 +18,11 @@ class MetaToolsSuite : public IntegrationHarnessWithAllow {
   MetaToolsSuite() : IntegrationHarnessWithAllow("code_execute") {}
 };
 
-godot_autopilot::util::JsonValue make_args() {
-  return godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag);
+game_develop_autopilot::util::JsonValue make_args() {
+  return game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag);
 }
 
-std::size_t results_count(const godot_autopilot::util::JsonValue &result) {
+std::size_t results_count(const game_develop_autopilot::util::JsonValue &result) {
   const auto *results = result.Find("results");
   if (results == nullptr || !results->IsArray()) {
     return 0;
@@ -30,18 +30,20 @@ std::size_t results_count(const godot_autopilot::util::JsonValue &result) {
   return results->GetArray().size();
 }
 
-TEST_F(MetaToolsSuite, PingReturnsPong) {
-  godot_autopilot::util::JsonValue result = call("ping", make_args());
-  const auto *v = result.Find("result");
-  ASSERT_NE(v, nullptr) << result.Dump();
-  ASSERT_TRUE(v->IsString()) << result.Dump();
-  EXPECT_EQ(v->GetString(), "pong");
+TEST_F(MetaToolsSuite, StatusReportsRunningInstance) {
+  const auto result = call("system_status", make_args());
+  const auto *status = result.Find("result");
+  ASSERT_NE(status, nullptr) << result.Dump();
+  const auto *running = status->Find("running");
+  ASSERT_NE(running, nullptr);
+  ASSERT_TRUE(running->IsBool());
+  EXPECT_TRUE(running->GetBool());
 }
 
 TEST_F(MetaToolsSuite, SearchToolsKeywordReturnsNonEmptyResults) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["query"] = godot_autopilot::util::JsonValue("create_scene_node");
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["query"] = game_develop_autopilot::util::JsonValue("create_scene_node");
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   const auto *v = result.Find("results");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsArray()) << result.Dump();
@@ -49,10 +51,10 @@ TEST_F(MetaToolsSuite, SearchToolsKeywordReturnsNonEmptyResults) {
 }
 
 TEST_F(MetaToolsSuite, SearchToolsCategorySceneReturnsNonEmptyResults) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["query"] = godot_autopilot::util::JsonValue("create_scene_node");
-  args["category"] = godot_autopilot::util::JsonValue("Scene");
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["query"] = game_develop_autopilot::util::JsonValue("create_scene_node");
+  args["category"] = game_develop_autopilot::util::JsonValue("Scene");
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   const auto *v = result.Find("results");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsArray()) << result.Dump();
@@ -60,12 +62,12 @@ TEST_F(MetaToolsSuite, SearchToolsCategorySceneReturnsNonEmptyResults) {
 }
 
 TEST_F(MetaToolsSuite, SearchToolsTagNodeReturnsNonEmptyResults) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["query"] = godot_autopilot::util::JsonValue("create_scene_node");
-  godot_autopilot::util::JsonValue tags(godot_autopilot::util::JsonValue::array_tag);
-  tags.PushBack(godot_autopilot::util::JsonValue("node"));
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["query"] = game_develop_autopilot::util::JsonValue("create_scene_node");
+  game_develop_autopilot::util::JsonValue tags(game_develop_autopilot::util::JsonValue::array_tag);
+  tags.PushBack(game_develop_autopilot::util::JsonValue("node"));
   args["tags"] = std::move(tags);
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   const auto *v = result.Find("results");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsArray()) << result.Dump();
@@ -73,19 +75,22 @@ TEST_F(MetaToolsSuite, SearchToolsTagNodeReturnsNonEmptyResults) {
 }
 
 TEST_F(MetaToolsSuite, SearchToolsDefaultsToTwentyResults) {
-  godot_autopilot::util::JsonValue result = call("search_tools", make_args());
+  game_develop_autopilot::util::JsonValue result = call("search_tools", make_args());
   EXPECT_EQ(results_count(result), static_cast<std::size_t>(20)) << result.Dump();
 }
 
 TEST_F(MetaToolsSuite, SearchToolsLimitTenReturnsTenResults) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(10));
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(10));
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   EXPECT_EQ(results_count(result), static_cast<std::size_t>(10)) << result.Dump();
 }
 
 TEST_F(MetaToolsSuite, SearchToolsLimitZeroReturnsAllTools) {
-  godot_autopilot::util::JsonValue categories = call("list_categories", make_args());
+  auto categories_args = make_args();
+  categories_args["categories"] = game_develop_autopilot::util::JsonValue(true);
+  categories_args["limit"] = game_develop_autopilot::util::JsonValue(int64_t{0});
+  game_develop_autopilot::util::JsonValue categories = call("search_tools", categories_args);
   const auto *category_list = categories.Find("categories");
   ASSERT_NE(category_list, nullptr) << categories.Dump();
   ASSERT_TRUE(category_list->IsArray()) << categories.Dump();
@@ -97,17 +102,17 @@ TEST_F(MetaToolsSuite, SearchToolsLimitZeroReturnsAllTools) {
     total += static_cast<std::size_t>(count->GetInt());
   }
 
-  godot_autopilot::util::JsonValue args = make_args();
-  args["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(0));
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   EXPECT_EQ(results_count(result), total) << result.Dump();
   EXPECT_GT(total, static_cast<std::size_t>(20));
 }
 
 TEST_F(MetaToolsSuite, SearchToolsNegativeLimitReturnsInvalidParameter) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(-1));
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(-1));
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   const auto *error = result.Find("error");
   ASSERT_NE(error, nullptr) << result.Dump();
   ASSERT_TRUE(error->IsString()) << result.Dump();
@@ -117,16 +122,19 @@ TEST_F(MetaToolsSuite, SearchToolsNegativeLimitReturnsInvalidParameter) {
 }
 
 TEST_F(MetaToolsSuite, SearchToolsCategoryHonorsLimit) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["category"] = godot_autopilot::util::JsonValue("Scene");
-  args["limit"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(5));
-  godot_autopilot::util::JsonValue result = call("search_tools", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["category"] = game_develop_autopilot::util::JsonValue("Scene");
+  args["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(5));
+  game_develop_autopilot::util::JsonValue result = call("search_tools", args);
   EXPECT_LE(results_count(result), static_cast<std::size_t>(5)) << result.Dump();
   EXPECT_GT(results_count(result), static_cast<std::size_t>(0)) << result.Dump();
 }
 
 TEST_F(MetaToolsSuite, ListCategoriesReturnsNonEmptyCategories) {
-  godot_autopilot::util::JsonValue result = call("list_categories", make_args());
+  auto categories_args = make_args();
+  categories_args["categories"] = game_develop_autopilot::util::JsonValue(true);
+  categories_args["limit"] = game_develop_autopilot::util::JsonValue(int64_t{0});
+  game_develop_autopilot::util::JsonValue result = call("search_tools", categories_args);
   const auto *v = result.Find("categories");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsArray()) << result.Dump();
@@ -134,9 +142,9 @@ TEST_F(MetaToolsSuite, ListCategoriesReturnsNonEmptyCategories) {
 }
 
 TEST_F(MetaToolsSuite, GetToolDetailExistingReturnsToolShape) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["name"] = godot_autopilot::util::JsonValue("create_scene_node");
-  godot_autopilot::util::JsonValue result = call("get_tool_detail", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["name"] = game_develop_autopilot::util::JsonValue("create_scene_node");
+  game_develop_autopilot::util::JsonValue result = call("get_tool_detail", args);
   const auto *tool = result.Find("tool");
   ASSERT_NE(tool, nullptr) << result.Dump();
   const auto *name = tool->Find("name");
@@ -165,9 +173,9 @@ TEST_F(MetaToolsSuite, GetToolDetailExistingReturnsToolShape) {
 }
 
 TEST_F(MetaToolsSuite, GetToolDetailMissingToolReportsNotFound) {
-  godot_autopilot::util::JsonValue args = make_args();
-  args["name"] = godot_autopilot::util::JsonValue("no_such_tool_xyz");
-  godot_autopilot::util::JsonValue result = call("get_tool_detail", args);
+  game_develop_autopilot::util::JsonValue args = make_args();
+  args["name"] = game_develop_autopilot::util::JsonValue("no_such_tool_xyz");
+  game_develop_autopilot::util::JsonValue result = call("get_tool_detail", args);
   const auto *v = result.Find("error");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsString());
@@ -175,7 +183,7 @@ TEST_F(MetaToolsSuite, GetToolDetailMissingToolReportsNotFound) {
 }
 
 TEST_F(MetaToolsSuite, GetToolDetailMissingNameReportsMissingParameter) {
-  godot_autopilot::util::JsonValue result = call("get_tool_detail", make_args());
+  game_develop_autopilot::util::JsonValue result = call("get_tool_detail", make_args());
   const auto *v = result.Find("error");
   ASSERT_NE(v, nullptr) << result.Dump();
   ASSERT_TRUE(v->IsString());
@@ -186,8 +194,8 @@ TEST_F(MetaToolsSuite, GetToolDetailMissingNameReportsMissingParameter) {
 
 
 TEST_F(MetaToolsSuite, RetiredMetaToolNamesAreUnknown) {
-  for (const char *name : {"call_tool", "batch_execute"}) {
-    godot_autopilot::util::JsonValue result = call(name, make_args());
+  for (const char *name : {"call_tool", "batch_execute", "ping", "list_categories", "read_file", "capture_game_viewport"}) {
+    game_develop_autopilot::util::JsonValue result = call(name, make_args());
     const auto *error = result.Find("error");
     ASSERT_NE(error, nullptr) << result.Dump();
     ASSERT_TRUE(error->IsString()) << result.Dump();

@@ -20,16 +20,16 @@ namespace {
 class ExportExecutionBoundaryTest : public ::testing::Test {
 protected:
   void SetUp() override {
-    godot_autopilot::runtime_ops::set_editor_queue(&queue);
-    const auto registry = godot_autopilot::install_tool_handlers(queue, 9527);
-    godot_autopilot::refresh_derived(registry, catalog, index);
+    game_develop_autopilot::runtime_ops::set_editor_queue(&queue);
+    const auto registry = game_develop_autopilot::install_tool_handlers(queue, 9527);
+    game_develop_autopilot::refresh_derived(registry, catalog, index);
     queue.drain();
   }
 
   void TearDown() override {
-    godot_autopilot::runtime_ops::set_editor_queue(nullptr);
-    godot_autopilot::dispatch::clear_handlers();
-    godot_autopilot::clear_active_registry();
+    game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
+    game_develop_autopilot::dispatch::clear_handlers();
+    game_develop_autopilot::clear_active_registry();
   }
 
   bool wait_for_queued_task() {
@@ -42,12 +42,12 @@ protected:
     return queue.stats().pending == 1u;
   }
 
-  static void expect_export_blocked(const godot_autopilot::util::JsonValue &result) {
+  static void expect_export_blocked(const game_develop_autopilot::util::JsonValue &result) {
     const auto *error = result.Find("error");
     ASSERT_NE(error, nullptr);
     ASSERT_TRUE(error->IsString());
     EXPECT_EQ(error->GetString(),
-              godot_autopilot::dispatch::export_blocked_error_text());
+              game_develop_autopilot::dispatch::export_blocked_error_text());
     const auto *code = result.Find("code");
     ASSERT_NE(code, nullptr);
     ASSERT_TRUE(code->IsString());
@@ -58,23 +58,23 @@ protected:
     EXPECT_TRUE(retryable->GetBool());
   }
 
-  godot_autopilot::CommandQueue queue;
-  godot_autopilot::ToolCatalog catalog;
-  godot_autopilot::Bm25Index index;
+  game_develop_autopilot::CommandQueue queue;
+  game_develop_autopilot::ToolCatalog catalog;
+  game_develop_autopilot::Bm25Index index;
 };
 
 TEST_F(ExportExecutionBoundaryTest,
        ToolCallStartingExportAfterSubmissionIsRejectedAtFinalBoundary) {
-  godot_autopilot::ExportState export_state;
-  std::unique_ptr<godot_autopilot::ExportState::Scope> export_scope;
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::ExportState export_state;
+  std::unique_ptr<game_develop_autopilot::ExportState::Scope> export_scope;
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
   auto completed = queue.submit([&args]() {
-    return godot_autopilot::dispatch::call_handler("search_tools", args);
+    return game_develop_autopilot::dispatch::call_handler("search_tools", args);
   });
 
   const bool queued = wait_for_queued_task();
   export_scope =
-      std::make_unique<godot_autopilot::ExportState::Scope>(export_state);
+      std::make_unique<game_develop_autopilot::ExportState::Scope>(export_state);
   queue.drain();
   export_scope.reset();
 
@@ -84,18 +84,18 @@ TEST_F(ExportExecutionBoundaryTest,
 
 TEST_F(ExportExecutionBoundaryTest,
        ToolCallRejectsExportAlreadyInProgressAtEntry) {
-  godot_autopilot::ExportState export_state;
-  godot_autopilot::ExportState::Scope scope(export_state);
+  game_develop_autopilot::ExportState export_state;
+  game_develop_autopilot::ExportState::Scope scope(export_state);
 
-  expect_export_blocked(godot_autopilot::dispatch::call_handler(
-      "search_tools", godot_autopilot::util::JsonValue::Parse("{}")));
+  expect_export_blocked(game_develop_autopilot::dispatch::call_handler(
+      "search_tools", game_develop_autopilot::util::JsonValue::Parse("{}")));
 }
 
 TEST_F(ExportExecutionBoundaryTest,
        QueuedToolCallCompletesWhenExportNeverStarts) {
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
   auto completed = queue.submit([&args]() {
-    return godot_autopilot::dispatch::call_handler("search_tools", args);
+    return game_develop_autopilot::dispatch::call_handler("search_tools", args);
   });
 
   const bool queued = wait_for_queued_task();
@@ -111,14 +111,14 @@ TEST_F(ExportExecutionBoundaryTest,
 }
 
 TEST(StableExportBlockedResultTest, PreservesShortMessageAcrossCalls) {
-  const auto first = godot_autopilot::dispatch::export_blocked_json_result();
-  const auto second = godot_autopilot::dispatch::export_blocked_json_result();
+  const auto first = game_develop_autopilot::dispatch::export_blocked_json_result();
+  const auto second = game_develop_autopilot::dispatch::export_blocked_json_result();
 
   EXPECT_EQ(first.Dump(), second.Dump());
   const auto *error = second.Find("error");
   ASSERT_NE(error, nullptr);
   EXPECT_STREQ(error->GetString().c_str(),
-               godot_autopilot::dispatch::export_blocked_error_text().c_str());
+               game_develop_autopilot::dispatch::export_blocked_error_text().c_str());
 }
 
 } // namespace

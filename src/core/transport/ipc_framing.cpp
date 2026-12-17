@@ -6,7 +6,7 @@
 #include <limits>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_framing {
 
 namespace {
@@ -177,4 +177,4 @@ std::string encode_length_prefixed(const std::string &payload) {
 }
 
 } // namespace ipc_framing
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

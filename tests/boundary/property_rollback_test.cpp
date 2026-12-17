@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::property_ops_detail::partition_rollback;
+using game_develop_autopilot::property_ops_detail::partition_rollback;
 
 TEST(PropertyRollbackTest, ConfirmedItemsGoToRolledBack) {
   std::vector<std::string> names = {"a", "b", "c"};
