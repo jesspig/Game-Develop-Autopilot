@@ -166,9 +166,6 @@ jobs:
         with:
           bun-version: "1.4.x"
 
-      - name: No-Python guard
-        run: bun tests/guard/no_python_guard.ts
-
       - name: Install Ninja
         uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
 

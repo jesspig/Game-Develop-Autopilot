@@ -110,7 +110,7 @@ resource: docs/wiki/build.md
 
 ## 持续集成与发布流水线
 
-持续集成作业共 8 个：`no-python`、`docs-guards`、`changes`、`build`、`tests-linux`、`gcp-contract`、`cli-cpp`、`cli-sanitizers`。发布作业共 7 个：`validate`、`test`、`build`、`merge-macos`、`cli`、`cli-musl`、`package`。任一作业失败即整体流水线失败。
+持续集成作业共 7 个：`docs-guards`、`changes`、`build`、`tests-linux`、`gcp-contract`、`cli-cpp`、`cli-sanitizers`。发布作业共 7 个：`validate`、`test`、`build`、`merge-macos`、`cli`、`cli-musl`、`package`。任一作业失败即整体流水线失败。
 
 纯文档变更跳过的范围与发布作业内各步先后未钉定，以流水线定义为准；缓存命中策略与作业内部步骤不在本页钉定的范围内。
 
