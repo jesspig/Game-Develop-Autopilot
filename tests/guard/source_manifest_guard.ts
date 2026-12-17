@@ -27,6 +27,7 @@ const L1_MANIFESTS = [
   "api_unit_transport.cmake",
   "api_unit_instance_guard.cmake",
   "cli_unit_sources.cmake",
+  "cli_foundation.cmake",
 ];
 const MANIFEST_BLOCK_PATTERN = /(?:set|add_executable)\s*\(([^)]*)\)/gs;
 const LIBRARY_BLOCK_PATTERN = /add_library\s*\(([^)]*)\)/gs;

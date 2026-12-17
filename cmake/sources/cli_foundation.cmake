@@ -4,21 +4,25 @@ set(GDA_PROTOCOL_SOURCES
     src/core/transport/api_token.cpp
     src/util/json_value.cpp)
 
-set(GDA_CLI_PLATFORM_SOURCES
-    src/cli/platform/stdio_windows.cpp
-    src/cli/platform/stdio_posix.cpp
-    src/cli/platform/platform_win32.cpp
-    src/cli/platform/platform_posix.cpp
-    src/cli/platform/net_win32.cpp
-    src/cli/platform/net_posix.cpp
+if(WIN32)
+    set(GDA_CLI_PLATFORM_SOURCES
+        src/cli/platform/stdio_windows.cpp
+        src/cli/platform/platform_win32.cpp
+        src/cli/platform/net_win32.cpp
+        src/cli/platform/process_win32.cpp)
+else()
+    set(GDA_CLI_PLATFORM_SOURCES
+        src/cli/platform/stdio_posix.cpp
+        src/cli/platform/platform_posix.cpp
+        src/cli/platform/net_posix.cpp
+        src/cli/platform/process_posix.cpp)
+endif()
+
+set(GDA_CLI_FOUNDATION_SOURCES
     src/cli/platform/random.cpp
     src/cli/platform/lock.cpp
     src/cli/platform/process_common.cpp
-    src/cli/platform/process_posix.cpp
-    src/cli/platform/process_win32.cpp
-    src/cli/platform/time.cpp)
-
-set(GDA_CLI_FOUNDATION_SOURCES
+    src/cli/platform/time.cpp
     src/cli/model/json_text.cpp
     src/cli/model/json_value.cpp
     src/cli/model/json_parse.cpp
