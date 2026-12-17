@@ -123,15 +123,10 @@ TEST(GcpEnvelopeTest, ErrorCodesE06ThroughE16) {
 
 TEST(GcpEnvelopeTest, MethodSetCoversAllContractFamilies) {
   const std::vector<std::string> &methods = all_methods();
-  ASSERT_EQ(methods.size(), 14u);
-  const char *expected[] = {
+  const std::vector<std::string> expected = {
       "hello",
       "capabilities.get",
-      "catalog.list",
-      "catalog.search",
-      "catalog.describe",
-      "call.start",
-      "call.get",
+      "program.run",
       "task.list",
       "task.get",
       "task.cancel",
@@ -140,9 +135,9 @@ TEST(GcpEnvelopeTest, MethodSetCoversAllContractFamilies) {
       "events.unsubscribe",
       "trace.get",
   };
-  for (std::size_t index = 0; index < methods.size(); ++index) {
-    EXPECT_EQ(methods[index], expected[index]);
-    EXPECT_TRUE(is_known_method(expected[index]));
+  EXPECT_EQ(methods, expected);
+  for (const auto &method : expected) {
+    EXPECT_TRUE(is_known_method(method));
   }
   EXPECT_FALSE(is_known_method("tools.call"));
   EXPECT_FALSE(is_known_method(""));
@@ -151,19 +146,20 @@ TEST(GcpEnvelopeTest, MethodSetCoversAllContractFamilies) {
 TEST(GcpEnvelopeTest, CapabilityNegotiationIsIntersection) {
   CapabilitySet offered = default_capabilities();
   EXPECT_EQ(offered.protocol_version, 1);
-  EXPECT_EQ(offered.methods.size(), 14u);
+  EXPECT_EQ(offered.methods, all_methods());
+  EXPECT_TRUE(has_feature(offered, "program"));
   EXPECT_TRUE(has_feature(offered, "confirmation"));
   EXPECT_TRUE(has_feature(offered, "tasks"));
   CapabilitySet requested;
   requested.protocol_version = 1;
-  requested.methods = {"hello", "call.start", "unknown.method"};
+  requested.methods = {"hello", "program.run", "unknown.method"};
   requested.features = {"trace", "unknown.feature"};
   CapabilitySet out;
   ASSERT_TRUE(negotiate_capabilities(offered, requested, out));
   EXPECT_EQ(out.protocol_version, 1);
   ASSERT_EQ(out.methods.size(), 2u);
   EXPECT_EQ(out.methods[0], "hello");
-  EXPECT_EQ(out.methods[1], "call.start");
+  EXPECT_EQ(out.methods[1], "program.run");
   ASSERT_EQ(out.features.size(), 1u);
   EXPECT_TRUE(has_feature(out, "trace"));
   EXPECT_FALSE(has_feature(out, "unknown.feature"));
@@ -234,9 +230,19 @@ TEST(GcpEnvelopeTest, ValidationByKind) {
   request.kind = Kind::request;
   request.id = "req-1";
   request.instance_id = "inst-1";
-  request.method = "call.start";
+  request.method = "program.run";
+  request.params = {{"program", "{}"}};
   request.trace.traceparent = fixture::make_traceparent(1);
   EXPECT_TRUE(validate_envelope(request).empty());
+
+  GcpEnvelope invalid = request;
+  for (const Params &params : std::vector<Params>{
+           {}, {{"program", ""}}, {{"program", " \n"}}, {{"tool", "x"}},
+           {{"program", "{}"}, {"program", "{}"}},
+           {{"program", "{}"}, {"confirm", "true"}}}) {
+    invalid.params = params;
+    EXPECT_FALSE(validate_envelope(invalid).empty());
+  }
 
   GcpEnvelope wrong_version = request;
   wrong_version.v = 2;
@@ -301,4 +307,3 @@ TEST(GcpEnvelopeTest, SharedProtocolFixtureMatchesNativeConstants) {
     EXPECT_EQ(fixture_number(text, symbol), entry.numeric) << symbol;
   }
 }
-

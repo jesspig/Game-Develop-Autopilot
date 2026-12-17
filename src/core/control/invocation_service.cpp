@@ -3,10 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <map>
-#include <optional>
 #include <string>
-#include <vector>
 
 #include "core/control/control_types.hpp"
 #include "core/export_guard.hpp"
@@ -25,17 +22,6 @@ void StaticExportProbe::set(bool exporting) { exporting_ = exporting; }
 
 bool StaticExportProbe::exporting() const { return exporting_; }
 
-void StaticRiskProbe::add(const std::string &tool) { tools_.push_back(tool); }
-
-bool StaticRiskProbe::high_risk(const std::string &tool) const {
-  for (const std::string &candidate : tools_) {
-    if (candidate == tool) {
-      return true;
-    }
-  }
-  return false;
-}
-
 std::int64_t SystemClock::now_ms() const {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::system_clock::now().time_since_epoch())
@@ -46,17 +32,6 @@ bool ExportGuardProbe::exporting() const {
   return game_develop_autopilot::ExportGuard::is_exporting();
 }
 
-CatalogRiskProbe::CatalogRiskProbe(const CatalogService *catalog)
-    : catalog_(catalog) {}
-
-bool CatalogRiskProbe::high_risk(const std::string &tool) const {
-  if (catalog_ == nullptr) {
-    return false;
-  }
-  const std::optional<CatalogEntry> entry = catalog_->describe(tool);
-  return entry.has_value() && entry->high_risk;
-}
-
 InvocationService::InvocationService(InvocationDeps deps)
     : deps_(deps), ledger_(deps.ledger) {}
 
@@ -64,10 +39,6 @@ void InvocationService::set_clock(Clock *clock) { deps_.clock = clock; }
 
 void InvocationService::set_export_probe(ExportProbe *probe) {
   deps_.export_probe = probe;
-}
-
-void InvocationService::set_risk_probe(RiskProbe *probe) {
-  deps_.risk_probe = probe;
 }
 
 void InvocationService::set_sink(InvocationSink *sink) { deps_.sink = sink; }
@@ -86,14 +57,6 @@ RequestLedger &InvocationService::ledger() {
 
 std::int64_t InvocationService::now_ms() const {
   return deps_.clock == nullptr ? 0 : deps_.clock->now_ms();
-}
-
-std::string InvocationService::resolve_tool(const std::string &tool) const {
-  if (deps_.catalog == nullptr) {
-    return tool;
-  }
-  const std::string canonical = deps_.catalog->resolve_alias(tool);
-  return canonical.empty() ? tool : canonical;
 }
 
 std::int64_t InvocationService::record_error(const std::string &request_id) {
@@ -138,8 +101,7 @@ void InvocationService::finalize(InvocationResult &result,
                     result.task_id.empty() ? request_id : result.task_id);
 }
 
-InvocationResult InvocationService::dispatch_normalized(
-    const InvocationRequest &request) {
+InvocationResult InvocationService::invoke(const InvocationRequest &request) {
   const LedgerOwner owner = request.connection_id == 0
       ? LedgerOwner{}
       : LedgerOwner{request.connection_id, request.instance_id, request.generation};
@@ -164,14 +126,6 @@ InvocationResult InvocationService::dispatch_normalized(
   return result;
 }
 
-InvocationResult InvocationService::invoke(const InvocationRequest &request) {
-  InvocationRequest normalized = request;
-  normalized.params = normalize_params(request.params);
-  normalized.tool = resolve_tool(request.tool);
-
-  return dispatch_normalized(normalized);
-}
-
 InvocationResult InvocationService::cancel(const std::string &instance_id,
                                            std::int64_t generation,
                                            const std::string &task_id,
@@ -182,8 +136,7 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
     return reject(id, gcp::ErrorCode::task_not_found, "no job service", owner);
   }
   const TaskKey key{instance_id, generation, task_id};
-  if (!deps_.jobs->exists(key) &&
-      !deps_.jobs->exists({kDeferredTaskOwner, 0, task_id})) {
+  if (!deps_.jobs->exists(key)) {
     return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
   }
   if (deps_.jobs->stop_execution(key, now_ms())) {

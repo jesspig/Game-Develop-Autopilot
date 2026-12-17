@@ -23,38 +23,6 @@ if(NOT GDA_BUN_EXECUTABLE)
     message(FATAL_ERROR "[gda] 未找到 Bun。源码守卫与 CLI 契约测试均由 Bun 执行；请安装 Bun 并确保 bun 在 PATH。")
 endif()
 
-file(GLOB GDA_TOOL_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/tools/domains/*/*_tools.hpp")
-add_custom_command(
-    OUTPUT
-        "${CMAKE_SOURCE_DIR}/tests/data/tool_catalog_baseline.json"
-        "${CMAKE_SOURCE_DIR}/docs/wiki/modules/tools_ops_a.md"
-        "${CMAKE_SOURCE_DIR}/docs/wiki/modules/tools_ops_b.md"
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/devtools/render-tools-pages.ts"
-    DEPENDS ${GDA_TOOL_HEADERS}
-        "${CMAKE_SOURCE_DIR}/src/tools/base/register_all.cpp"
-        "${CMAKE_SOURCE_DIR}/devtools/commands/tool-audit.ts"
-        "${CMAKE_SOURCE_DIR}/devtools/render-tools-pages.ts"
-        "${CMAKE_SOURCE_DIR}/tests/guard/tool_pages_render.ts"
-    VERBATIM)
-add_custom_target(gda_tool_data ALL DEPENDS "${CMAKE_SOURCE_DIR}/tests/data/tool_catalog_baseline.json")
-
-# 业务子集源码 (从仓库根引用; ops 实现文件经 make_tools() 被 register_all.cpp 引用, 链接必需)
-# resource_registry.cpp 被 code_exec_ops.cpp / resource_ops.cpp 引用 (grep 确认)
-file(GLOB_RECURSE GDA_TOOLS_OPS_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/src/tools/domains/*/*_ops.cpp"
-    "${CMAKE_SOURCE_DIR}/src/tools/base/*_ops.cpp")
-
-# 链接依赖 (grep 确认)：
-#   variant_json.cpp      — ops 大量调用 VariantJson::serialize/deserialize
-#   scene_dirty_tracker.cpp — editor/group/property/scene/tilemap ops 调用
-#   readback_util.cpp     — property/resource ops 调用 util::check_readback
-#   scene_verify.cpp      — editor_ops.cpp 的 save 收据与 verify_scene_saved 调用
-#                           scene_verify::compare_tree_with_text/read_text_file
-#                           (tools/*_ops.cpp 由上方 GLOB 自动纳入，
-#                           含 script_patch_ops.cpp 与 scene_spec_ops.cpp；
-#                           game_bridge_verify.cpp 为游戏侧运行时，
-#                           仅被 game_bridge.cpp 引用，不进 单元与边界测试业务源)
-#
 # 源清单聚合：基础业务源在 cmake/sources/gda_unit_sources.cmake，
 # 各并行分支的测试源在 cmake/sources/api_unit_*.cmake，
 # 两者在此汇入 GDA_UNIT_BUSINESS_SOURCES。
@@ -83,7 +51,10 @@ set_target_properties(gda_test_business PROPERTIES
     UNITY_BUILD ON
     UNITY_BUILD_BATCH_SIZE 4)
 set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/src/tools/domains/editor/editor_ops.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/runtime_ops.cpp
+    ${CMAKE_SOURCE_DIR}/src/composition/runtime.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_access.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_ops.cpp
     PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 gda_apply_job_pools(gda_test_business)
 
@@ -103,7 +74,7 @@ if(GDA_UNIT_SOURCES)
     add_executable(gda_unit_tests ${GDA_UNIT_ALL_SOURCES} $<TARGET_OBJECTS:gda_test_business>)
 
     # skill 内容头 skill_content_embedded.h 由 cmake/skill_gen.cmake 构建期生成
-    add_dependencies(gda_unit_tests gda_skill_embed_header gda_tool_data)
+    add_dependencies(gda_unit_tests gda_skill_embed_header)
 
     target_include_directories(gda_unit_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests ${CMAKE_BINARY_DIR}/generated)
@@ -234,7 +205,6 @@ set(GDA_CONTRACT_SERVER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/control/catalog_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/job_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/event_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/trace_service.cpp
@@ -325,14 +295,6 @@ add_test(NAME source_manifest_guard
 add_test(NAME source_manifest_guard_self_test
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/source_manifest_guard.ts" --self-test)
 
-# ── ctest 注册: 工具域守卫（零依赖，读源码断言域规格与实现同名前缀） ──
-# 断言 src/tools/<X>_tools.hpp 存在同前缀 <X>_ops.cpp / <X>_*_ops.cpp，
-# 且规格文件引用的每个 <ns>::handle_* 都有定义；豁免与判据见 guard/tool_domain_guard.ts。
-add_test(NAME tool_domain_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_domain_guard.ts")
-
-add_test(NAME tool_metadata_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_metadata_guard.ts")
 
 add_test(NAME install_docs_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/install_docs_guard.ts")
@@ -426,11 +388,6 @@ add_test(NAME comment_guard_self_test
 add_test(NAME main_thread_guard_self_test
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/main_thread_guard.ts" --self-test)
 
-add_test(NAME tool_domain_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_domain_guard.ts" --self-test)
-
-add_test(NAME tool_metadata_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_metadata_guard.ts" --self-test)
 
 add_test(NAME test_inventory_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/test_inventory_guard.ts")
@@ -454,11 +411,8 @@ set_tests_properties(
     version_sync_guard_self_test
     source_manifest_guard
     source_manifest_guard_self_test
-    tool_domain_guard
-    tool_metadata_guard
     install_docs_guard
     install_docs_guard_self_test
-    tool_metadata_guard_self_test
     zip_layout_guard
     zip_layout_guard_self_test
     wiki_guard
@@ -467,5 +421,4 @@ set_tests_properties(
     main_thread_guard_self_test
     layering_guard
     layering_guard_self_test
-    tool_domain_guard_self_test
     PROPERTIES LABELS "guard")

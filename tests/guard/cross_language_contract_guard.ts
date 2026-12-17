@@ -43,13 +43,20 @@ function loadCliContract(root: string): CliContractData {
   if (contract === undefined) throw new Error("the CLI did not emit a contract block");
   return contract;
 }
-const CPP_BRIDGE_OPS = "src/tools/domains/csharp_bridge/csharp_bridge_ops.cpp";
+const CPP_BRIDGE_OPS = "src/composition/managed.cpp";
 const CS_BRIDGE = "csharp_bridge/GdaCSharpBridge.cs";
 const CS_EVENTS = "csharp_bridge/BridgeEvents.cs";
 const CS_CONVERT = "csharp_bridge/BridgeConvert.cs";
 const CS_CALL = "csharp_bridge/BridgeCall.cs";
 const CS_GETSET = "csharp_bridge/BridgeGetSet.cs";
-const BRIDGE_METHODS = ["ping", "get_prop", "set_prop", "call_method", "subscribe", "unsubscribe"];
+const BRIDGE_METHODS: Record<string, string[]> = {
+  ping: [],
+  get_prop: ["Variant", "StringName", "Variant"],
+  set_prop: ["Variant", "StringName", "Variant", "Variant"],
+  call_method: ["Variant", "StringName", "Godot.Collections.Array"],
+  subscribe: ["Variant", "string", "Variant", "StringName"],
+  unsubscribe: ["ulong"],
+};
 const FIXTURE_ERRORS = "tests/contract/fixtures/error_codes.json";
 const FIXTURE_PROTOCOL = "tests/contract/fixtures/protocol.json";
 
@@ -334,10 +341,13 @@ function checkBridgeContract(root: string, errors: Diagnostics): void {
   if (/if\s*\([^)]*abi[^)]*\)\s*\{\s*return\s+invoke_bridge\(/.test(ops)) {
     errors.push(CPP_BRIDGE_OPS + ": incompatible ABI still reaches invoke_bridge");
   }
-  for (const method of BRIDGE_METHODS) {
-    if (!new RegExp("public\\s+Godot\\.Collections\\.Dictionary\\s+" + method + "\\s*\\(").test(bridge) &&
-        !new RegExp("public\\s+Godot\\.Collections\\.Dictionary\\s+" + method + "\\s*\\(").test(events + convert + call + getset)) {
-      errors.push("C# bridge method signature missing: " + method);
+  const declarations = [bridge, events, convert, call, getset].join("\n");
+  for (const [method, expected] of Object.entries(BRIDGE_METHODS)) {
+    const signature = new RegExp("public\\s+Godot\\.Collections\\.Dictionary\\s+" + method + "\\s*\\(([^)]*)\\)");
+    const parameters = declarations.match(signature)?.[1]?.trim();
+    const actual = parameters ? parameters.split(",").map((param) => param.trim().split(/\s+/)[0]) : [];
+    if (parameters === undefined || actual.join(",") !== expected.join(",")) {
+      errors.push("C# bridge method signature mismatch: " + method);
     }
   }
   if (!/_nextGlobalToken\s*=\s*0\s*;/.test(events) || !/Increment\(ref\s+_nextGlobalToken\)\s*-\s*1/.test(events)) {
@@ -349,7 +359,7 @@ function checkBridgeContract(root: string, errors: Diagnostics): void {
   if (!/beginRequest\s*\(/.test(convert) || !/consumeConversionError\s*\(/.test(convert) || !/withConversionError\s*\(/.test(convert)) {
     errors.push(CS_CONVERT + ": request-level conversion error chain is incomplete");
   }
-  if (!/beginRequest\s*\(\s*\)s*;/.test(call) || !/withConversionError\s*\(Fail\(/.test(call)) {
+  if (!/beginRequest\s*\(\s*\)\s*;/.test(call) || !/withConversionError\s*\(Fail\(/.test(call)) {
     errors.push(CS_CALL + ": call_method does not attach conversion errors to results");
   }
   if (!/conversion_error/.test(ops)) {
@@ -444,22 +454,19 @@ function sampleRoot(dir: string): string {
     cli_ipc_protocol: "gda-ipc-v1",
   }));
   write(dir, CPP_BRIDGE_OPS, [
-    `namespace gda { namespace csharp_bridge_ops {`,
+    `namespace game_develop_autopilot::composition {`,
     `constexpr int64_t kBridgeAbiMin = 2;`,
     `constexpr int64_t kBridgeAbiMax = 2;`,
     `if (abi < kBridgeAbiMin || abi > kBridgeAbiMax) { return; }`,
     `if (dict.has("conversion_error")) {}`,
-    `} }`,
+    `}`,
   ].join(String.fromCharCode(10)));
   write(dir, CS_BRIDGE, [
     `public partial class GdaCSharpBridge {`,
     `public const int AbiVersion = 2;`,
     `public Godot.Collections.Dictionary ping() {}`,
-    `public Godot.Collections.Dictionary get_prop() {}`,
-    `public Godot.Collections.Dictionary set_prop() {}`,
-    `public Godot.Collections.Dictionary call_method() {}`,
-    `public Godot.Collections.Dictionary subscribe() {}`,
-    `public Godot.Collections.Dictionary unsubscribe() {}`,
+    `public Godot.Collections.Dictionary subscribe(Variant obj, string eventName, Variant target, StringName targetMethod) {}`,
+    `public Godot.Collections.Dictionary unsubscribe(ulong token) {}`,
     `}`,
   ].join(String.fromCharCode(10)));
   write(dir, CS_EVENTS, [
@@ -473,10 +480,11 @@ function sampleRoot(dir: string): string {
     `public Godot.Collections.Dictionary withConversionError(Godot.Collections.Dictionary reply) {}`,
   ].join(String.fromCharCode(10)));
   write(dir, CS_GETSET, [
-    `public Godot.Collections.Dictionary get_prop() {}`,
-    `public Godot.Collections.Dictionary set_prop() {}`,
+    `public Godot.Collections.Dictionary get_prop(Variant obj, StringName name, Variant allowNonPublic) {}`,
+    `public Godot.Collections.Dictionary set_prop(Variant obj, StringName name, Variant value, Variant allowNonPublic) {}`,
   ].join(String.fromCharCode(10)));
   write(dir, CS_CALL, [
+    `public Godot.Collections.Dictionary call_method(Variant obj, StringName method, Godot.Collections.Array args) {}`,
     `beginRequest();`,
     `return withConversionError(Fail("bad"));`,
   ].join(String.fromCharCode(10)));
@@ -545,6 +553,12 @@ function selfTest(): number {
     write(badAbi, CS_BRIDGE, "public const int AbiVersion = 3;");
     if (!withContract(badAbi, () => check(badAbi)).some((message) => message.includes("outside C++ accepted range"))) {
       console.error("self-test FAIL: ABI drift not detected");
+      return 1;
+    }
+    const badSignature = sampleRoot(path.join(temp, "bad-signature"));
+    write(badSignature, CS_CALL, readText(badSignature, CS_CALL).replace("StringName method", "string method"));
+    if (!withContract(badSignature, () => check(badSignature)).some((message) => message.includes("signature mismatch: call_method"))) {
+      console.error("self-test FAIL: managed argument type drift not detected");
       return 1;
     }
     const badToken = sampleRoot(path.join(temp, "bad-token"));

@@ -1,12 +1,12 @@
 {
   "minimum": {
-    "boundary": 403,
+    "boundary": 241,
     "cli_contract": 9,
-    "cli_unit": 196,
+    "cli_unit": 177,
     "gcp_contract": 20,
-    "guard": 34,
-    "integration": 772,
-    "unit": 822
+    "guard": 30,
+    "integration": 11,
+    "unit": 594
   },
   "non_windows_extra": {
     "boundary": 3,

@@ -5,7 +5,7 @@
 #include "core/editor_coords.hpp"
 #include "gda_protocol.hpp"
 #include "runtime/runtime_budget.hpp"
-#include "tools/domains/input_map/input_map_ops.hpp"
+#include "runtime/key_name.hpp"
 #include "util/error_util.hpp"
 #include <cctype>
 #include <functional>
@@ -474,7 +474,7 @@ godot::Key parse_keycode(const JV &keycode) {
     return godot::KEY_NONE;
 
   std::string s = keycode.GetString();
-  return parse_int_key(input_map_ops::resolve_key_name_code(s));
+  return parse_int_key(resolve_key_name_code(s));
 }
 
 std::string invalid_keycode_error(const JV &keycode) {

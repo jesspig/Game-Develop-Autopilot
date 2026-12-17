@@ -22,6 +22,23 @@ export function inventory(tests: Entry[]) {
   return counts;
 }
 
+export function checkComposition(tests: Entry[]) {
+  const names = new Set(tests.map(test => test.name));
+  for (const name of [
+    "CompositionDispatchTest.ExpiredPlanCannotRunOnLaterDrain",
+    "CompositionDispatchTest.ExportStartingAfterSubmissionBlocksExecution",
+    "CompositionProgramTest.ChecksEveryConfirmationBeforeDispatch",
+    "CompositionProgramTest.StopsAtFirstFailureAndKeepsPartialResults",
+    "CompositionProgramTest.ChecksRuntimeIdsAndManagedArgumentsBeforeAndAfterResolution",
+    "CompositionBoundaryTest.RedactionTraversesBatchResultsWithoutChangingPublicUtf8",
+    "ProgramIntegrationTest.BatchResolvesValuesAcrossStepsInOneFrame",
+    "ProgramIntegrationTest.InvalidLaterStepPreventsEarlierExecution",
+    "ComposedExecLiveTest.SingleAndBatchSendOneProgramWithOrderedPlans",
+    "GameSessionDispatchFixture.RuntimeScriptRequiresConfirmationAndCollectsResponseOnce",
+    "cli_entry_e2e",
+  ]) assert(names.has(name), `missing composition regression: ${name}`);
+}
+
 export function checkMinimums(counts: Map<string, number>, windows: boolean, limits = baseline) {
   const extras: Record<string, number> = limits.non_windows_extra;
   const floors: Record<string, number> = limits.minimum;
@@ -40,6 +57,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === "--self-test") {
     const sample = { name: "sample", command: ["test"], properties: [{ name: "LABELS", value: ["unit"] }] };
+    assert.throws(() => checkComposition([sample]), /missing composition regression/);
     assert.equal(inventory([sample]).get("unit"), 1);
     assert.throws(() => inventory([sample, sample]), /duplicate/);
     assert.throws(() => inventory([{ ...sample, properties: [] }]), /missing labels/);
@@ -48,7 +66,9 @@ if (import.meta.main) {
       throw new Error("usage: test_inventory_guard.ts [--preset name | --self-test]");
     }
     const output = execFileSync("ctest", [...args, "--show-only=json-v1"], { encoding: "utf8", maxBuffer: 64 << 20 });
-    const counts = inventory(JSON.parse(output).tests);
+    const tests = JSON.parse(output).tests;
+    checkComposition(tests);
+    const counts = inventory(tests);
     checkMinimums(counts, process.platform === "win32");
     console.log(Object.fromEntries(counts));
   }

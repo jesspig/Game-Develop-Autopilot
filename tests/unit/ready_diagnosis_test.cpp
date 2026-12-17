@@ -1,5 +1,4 @@
-#include "tools/base/domain_hooks.hpp"
-#include "tools/domains/debugger/debugger_ops.hpp"
+#include "runtime/debugger_ops.hpp"
 
 #include <gtest/gtest.h>
 
@@ -44,15 +43,4 @@ TEST(ReadyDiagnosisTest, HandshakeTimeoutStillReportsExtensionNotLoaded) {
   SessionReadiness state;
   state.hello_attempts = 32;
   EXPECT_STREQ(ready_diagnosis(state), "extension_not_loaded");
-}
-
-TEST(ReadyDiagnosisTest, DomainHooksShareHandshakeWindowSemantics) {
-  using game_develop_autopilot::domain_hooks::SessionReadinessView;
-  SessionReadinessView state;
-  state.hello_attempts = 3;
-  EXPECT_STREQ(game_develop_autopilot::domain_hooks::ready_diagnosis(state),
-               "pending/negotiating");
-  state.hello_attempts = 32;
-  EXPECT_STREQ(game_develop_autopilot::domain_hooks::ready_diagnosis(state),
-               "extension_not_loaded");
 }

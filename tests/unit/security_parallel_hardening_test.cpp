@@ -1,13 +1,14 @@
 #include "core/command_queue.hpp"
 #include "core/config.hpp"
 #include "core/observability/log_system.hpp"
-#include "tools/base/tool_base.hpp"
+
 #include "util/project_path.hpp"
 #include "util/variant_json.hpp"
 
 #include <gtest/gtest.h>
 #include "support/project_path_provider.hpp"
-#include <cstdlib>
+#include <algorithm>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -17,45 +18,6 @@ using game_develop_autopilot::LogCategory;
 using game_develop_autopilot::LogEntry;
 using game_develop_autopilot::LogLevel;
 using game_develop_autopilot::LogSystem;
-
-struct EnvGuard {
-  std::string key;
-  std::string old;
-  bool had = false;
-  EnvGuard(const char* k, const char* v) : key(k) {
-    const char* cur = std::getenv(k);
-    if (cur) { old = cur; had = true; }
-    if (v) {
-#ifdef _WIN32
-      _putenv_s(k, v);
-#else
-      setenv(k, v, 1);
-#endif
-    } else {
-#ifdef _WIN32
-      _putenv_s(k, "");
-#else
-      unsetenv(k);
-#endif
-    }
-  }
-  ~EnvGuard() {
-    if (had) {
-#ifdef _WIN32
-      _putenv_s(key.c_str(), old.c_str());
-#else
-      setenv(key.c_str(), old.c_str(), 1);
-#endif
-    } else {
-#ifdef _WIN32
-      _putenv_s(key.c_str(), "");
-#else
-      unsetenv(key.c_str());
-#endif
-    }
-  }
-};
-
 
 TEST(SecurityHardening, QueueCloseRejectsPending) {
   CommandQueue q(4);

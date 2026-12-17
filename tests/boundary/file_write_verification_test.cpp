@@ -1,4 +1,3 @@
-#include "tools/domains/text/text_ops.hpp"
 #include "util/resource_fs.hpp"
 
 #include <gtest/gtest.h>
@@ -634,36 +633,14 @@ TEST(FileWriteVerificationTest, StandaloneVerificationChecksExactContent) {
   EXPECT_EQ(failed.failure, TextWriteFailure::kReadbackMismatch);
 }
 
-TEST(FileWriteVerificationTest, FailureJsonIsStructuredAndHasNoOkResult) {
+TEST(FileWriteVerificationTest, AppendOpenFailureReportsStageAndCode) {
   FakeTextWriteFs fs("must survive");
   fs.deny_read_write_ = true;
   const TextWriteResult result = write(fs, "new", TextWriteMode::kAppend);
-  const game_develop_autopilot::util::JsonValue error =
-      game_develop_autopilot::text_ops::file_write_failure_json(
-          "res://write-target.txt", "APPEND", result);
-  EXPECT_EQ(error.Find("result"), nullptr);
-  const game_develop_autopilot::util::JsonValue *message = error.Find("error");
-  ASSERT_NE(message, nullptr);
-  ASSERT_TRUE(message->IsString());
-  EXPECT_NE(message->GetString().find("APPEND"), std::string::npos);
-  const game_develop_autopilot::util::JsonValue *structured = error.Find("structured_error");
-  ASSERT_NE(structured, nullptr);
-  ASSERT_TRUE(structured->IsObject());
-  const game_develop_autopilot::util::JsonValue *code = structured->Find("code");
-  ASSERT_NE(code, nullptr);
-  ASSERT_TRUE(code->IsString());
-  EXPECT_EQ(code->GetString(), text_write_failure_code(result.failure));
-  const game_develop_autopilot::util::JsonValue *path = structured->Find("path");
-  ASSERT_NE(path, nullptr);
-  EXPECT_EQ(path->GetString(), "res://write-target.txt");
-  const game_develop_autopilot::util::JsonValue *rolled_back =
-      structured->Find("rolled_back");
-  ASSERT_NE(rolled_back, nullptr);
-  EXPECT_FALSE(rolled_back->GetBool());
-  const game_develop_autopilot::util::JsonValue *stage =
-      structured->Find("failure_stage");
-  ASSERT_NE(stage, nullptr);
-  EXPECT_EQ(stage->GetString(), "append_open");
+  EXPECT_FALSE(result.ok);
+  EXPECT_FALSE(result.rolled_back);
+  EXPECT_EQ(result.failure_stage, "append_open");
+  EXPECT_STREQ(text_write_failure_code(result.failure), "append_open_failed");
 }
 
 } // namespace

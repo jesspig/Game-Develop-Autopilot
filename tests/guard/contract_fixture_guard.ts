@@ -8,10 +8,9 @@ const FIXTURE_NAMES: ReadonlyArray<string> = [
   "auth_request.json",
   "auth_response.json",
   "auth_reject.json",
-  "call_start.json",
+  "program_run.json",
   "result_ok.json",
   "result_error.json",
-  "catalog_entry.json",
   "error_codes.json",
   "protocol.json",
 ];
@@ -79,24 +78,33 @@ function check(root: string): string[] {
     if (cliCppConsumers === 0) errors.push(name + ": no CLI C++ test consumes this fixture");
   }
 
-  const required = ["auth_request.json", "auth_response.json", "auth_reject.json", "call_start.json", "result_ok.json", "result_error.json", "catalog_entry.json", "error_codes.json", "protocol.json"];
-  if (required.some((name) => !docs.has(name))) return errors;
+  if (FIXTURE_NAMES.some((name) => !docs.has(name))) return errors;
   const protocol = docs.get("protocol.json") as Doc;
-  const callStart = docs.get("call_start.json") as Doc;
+  const programRun = docs.get("program_run.json") as Doc;
   const resultOk = docs.get("result_ok.json") as Doc;
   const resultError = docs.get("result_error.json") as Doc;
   const authRequest = docs.get("auth_request.json") as Doc;
   const authResponse = docs.get("auth_response.json") as Doc;
-  const catalog = docs.get("catalog_entry.json") as Doc;
   const codes = docs.get("error_codes.json") as Doc;
 
   try {
     const version = numeric(protocol, "envelope_version");
-    for (const [name, doc] of [["auth_request.json", authRequest], ["auth_response.json", authResponse], ["call_start.json", callStart], ["result_ok.json", resultOk], ["result_error.json", resultError]]) {
+    for (const [name, doc] of [["auth_request.json", authRequest], ["auth_response.json", authResponse], ["program_run.json", programRun], ["result_ok.json", resultOk], ["result_error.json", resultError]]) {
       if (numeric(doc as Doc, "v") !== version) errors.push(name + ": envelope version differs from protocol.json");
     }
-    if (text(resultOk, "request_id") !== text(callStart, "id")) errors.push("result_ok.json: request_id differs from call_start.json id");
-    if (text(resultOk, "instance_id") !== text(callStart, "instance_id")) errors.push("result_ok.json: instance_id differs from call_start.json");
+    const params = programRun.params;
+    if (text(programRun, "method") !== "program.run" || !Array.isArray(params) ||
+        params.length !== 1 || params[0]?.key !== "program" || Object.keys(params[0]).length !== 2 ||
+        typeof params[0].value !== "string" || !params[0].value.trim()) {
+      errors.push("program_run.json: expected one program string");
+    } else {
+      const program = JSON.parse(params[0].value);
+      if (!Array.isArray(program.steps) || !program.steps.length) errors.push("program_run.json: missing steps");
+    }
+    for (const response of [resultOk, resultError]) {
+      if (text(response, "method") !== "program.run" || text(response, "request_id") !== text(programRun, "id") ||
+          text(response, "instance_id") !== text(programRun, "instance_id")) errors.push("program.run response mismatch");
+    }
     if (numeric(resultOk, "error") !== 0 || text(resultOk, "status") !== "ok") errors.push("result_ok.json: status or error is not ok");
     if (text(resultError, "status") !== "error") errors.push("result_error.json: status is not error");
     const errorCode = numeric(resultError, "error");
@@ -129,7 +137,6 @@ function check(root: string): string[] {
     if (text(authRequest, "kind") !== "auth") errors.push("auth_request.json: kind is not auth");
     const authParams = field(authRequest, "params");
     if (authParams === null || typeof authParams !== "object" || (authParams as Doc).gda_token === undefined) errors.push("auth_request.json: gda_token is missing");
-    if (text(catalog, "name") === "") errors.push("catalog_entry.json: name is empty");
   } catch (error) {
     errors.push("cross-fixture check failed: " + (error as Error).message);
   }
@@ -148,6 +155,10 @@ function negativeSample(): boolean {
     const protocol = readDoc(protocolPath);
     protocol.envelope_version = 99;
     fs.writeFileSync(protocolPath, JSON.stringify(protocol), "utf8");
+    const programPath = path.join(fixtureDir, "program_run.json");
+    const request = readDoc(programPath);
+    request.params = [{ key: "program", value: "{}" }, { key: "confirm", value: "true" }];
+    fs.writeFileSync(programPath, JSON.stringify(request), "utf8");
     const okPath = path.join(fixtureDir, "result_ok.json");
     const okDoc = readDoc(okPath);
     okDoc.status = "error";
@@ -166,7 +177,8 @@ function negativeSample(): boolean {
     const expected = [
       "protocol.json: no C++ test consumes this fixture",
       "protocol.json: no CLI C++ test consumes this fixture",
-      "call_start.json: envelope version differs from protocol.json",
+      "program_run.json: expected one program string",
+      "program_run.json: envelope version differs from protocol.json",
       "result_ok.json: status or error is not ok",
     ];
     for (const item of expected) {

@@ -1,11 +1,9 @@
 #pragma once
 
-#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "core/protocol/gcp_envelope.hpp"
 
@@ -43,74 +41,6 @@ inline Artifact make_artifact(const std::string &payload,
   artifact.bytes = payload.size();
   artifact.id = id.empty() ? artifact.digest : id;
   return artifact;
-}
-
-inline bool truthy_bool(const std::string &value) {
-  return value == "true" || value == "1" || value == "yes";
-}
-
-inline bool falsy_bool(const std::string &value) {
-  return value == "false" || value == "0" || value == "no";
-}
-
-inline gcp::Params normalize_params(const gcp::Params &input) {
-  std::vector<gcp::Param> ordered;
-  ordered.reserve(input.size());
-  for (const gcp::Param &param : input) {
-    if (param.key.empty()) {
-      continue;
-    }
-    gcp::Param normalized;
-    normalized.key = param.key;
-    normalized.value = param.value;
-    normalized.typed_value = param.typed_value;
-    if (normalized.key == "confirm" || normalized.key == "wait" ||
-        normalized.key == "deferred" || normalized.key == "await_async") {
-      if (truthy_bool(normalized.value)) {
-        normalized.value = "true";
-      } else if (falsy_bool(normalized.value)) {
-        normalized.value = "false";
-      }
-    }
-    ordered.push_back(normalized);
-  }
-  std::sort(ordered.begin(), ordered.end(),
-            [](const gcp::Param &left, const gcp::Param &right) {
-              if (left.key != right.key) {
-                return left.key < right.key;
-              }
-              if (left.value != right.value) {
-                return left.value < right.value;
-              }
-              return left.typed_value < right.typed_value;
-            });
-  gcp::Params out;
-  out.reserve(ordered.size());
-  for (const gcp::Param &param : ordered) {
-    if (!out.empty() && out.back().key == param.key) {
-      out.back().value = param.value;
-      continue;
-    }
-    out.push_back(param);
-  }
-  return out;
-}
-
-inline bool param_bool(const gcp::Params &params, const std::string &key,
-                       bool fallback) {
-  for (const gcp::Param &param : params) {
-    if (param.key != key) {
-      continue;
-    }
-    if (truthy_bool(param.value)) {
-      return true;
-    }
-    if (falsy_bool(param.value)) {
-      return false;
-    }
-    return fallback;
-  }
-  return fallback;
 }
 
 inline std::int64_t param_int(const gcp::Params &params, const std::string &key,

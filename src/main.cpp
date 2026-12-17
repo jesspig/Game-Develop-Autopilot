@@ -34,10 +34,9 @@
 #include "core/scene_dirty_tracker.hpp"
 #include "core/server_context.hpp"
 #include "runtime/game_bridge.hpp"
-#include "tools/base/autopilot_tools.hpp"
-#include "tools/domains/debugger/debugger_ops.hpp"
-#include "tools/base/runtime_ops.hpp"
-#include "tools/base/tool_runtime_adapter.hpp"
+#include "runtime/runtime_ops.hpp"
+#include "composition/engine.hpp"
+#include "runtime/debugger_ops.hpp"
 #include "ui/gda_log_dock.hpp"
 
 static game_develop_autopilot::LogSystem &get_log_system() {
@@ -59,11 +58,6 @@ static void log_setup_failure(const char *step) {
 }
 
 static game_develop_autopilot::ServerContext *g_server_ctx = nullptr;
-static std::shared_ptr<game_develop_autopilot::RegisteredToolRuntime> g_tool_runtime;
-
-namespace game_develop_autopilot {
-
-} // namespace game_develop_autopilot
 
 static bool gda_cmdline_mode() {
   if (const char *force_headless_env = std::getenv("GDA_FORCE_HEADLESS")) {
@@ -85,7 +79,6 @@ class GameDevelopAutopilotPlugin : public godot::EditorPlugin {
   GDCLASS(GameDevelopAutopilotPlugin, godot::EditorPlugin)
 
   game_develop_autopilot::GdaLogDock *log_dock;
-  game_develop_autopilot::AutopilotTools *tools_singleton;
   godot::Ref<game_develop_autopilot::debugger_ops::OutputCaptureLogger>
       output_logger_;
   godot::Ref<game_develop_autopilot::debugger_ops::DebugCapturePlugin>
@@ -98,7 +91,7 @@ protected:
 
 public:
   GameDevelopAutopilotPlugin()
-      : log_dock(nullptr), tools_singleton(nullptr) {}
+      : log_dock(nullptr) {}
 
   void _enter_tree() override;
   void _exit_tree() override;
@@ -127,6 +120,7 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
   game_develop_autopilot::note_editor_startup();
   set_process_mode(godot::Node::PROCESS_MODE_ALWAYS);
   s_queue.open();
+  game_develop_autopilot::runtime_ops::set_editor_queue(&s_queue);
   game_develop_autopilot::perf_sampler::set_queue(&GameDevelopAutopilotPlugin::queue());
   game_develop_autopilot::sanitize_policy::initialize();
   game_develop_autopilot::LogPersist::instance().init_session();
@@ -145,32 +139,9 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
     }
     return std::string(settings->globalize_path(godot::String(p.c_str())).utf8().get_data());
   });
-  try {
-    auto *engine = godot::Engine::get_singleton();
-    if (!engine) {
-      get_log_system().log(LogLevel::Error, LogCategory::System,
-                           "AutopilotTools singleton not registered: Engine "
-                           "singleton unavailable");
-    } else {
-      if (engine->has_singleton("AutopilotTools")) {
-        engine->unregister_singleton("AutopilotTools");
-      }
-      tools_singleton = memnew(game_develop_autopilot::AutopilotTools);
-      engine->register_singleton("AutopilotTools", tools_singleton);
-      get_log_system().log(LogLevel::Info, LogCategory::System,
-                           "AutopilotTools singleton registered");
-      game_develop_autopilot::monitor::lifecycle("tools_singleton_registered");
-    }
-  } catch (const std::exception &e) {
-    log_setup_failure("autopilot tools singleton", e);
-  } catch (...) {
-    log_setup_failure("autopilot tools singleton");
-  }
   get_log_system().log(LogLevel::Info, LogCategory::System,
                        "==== Game Develop Autopilot plugin starting (version " +
                            std::string(GDA_VERSION) + ") ====");
-  game_develop_autopilot::runtime_ops::set_editor_queue(
-      &GameDevelopAutopilotPlugin::queue());
   get_log_system().log(LogLevel::Info, LogCategory::System,
                        std::string("Runtime mode: ") +
                            (game_develop_autopilot::ModeDetector::is_editor()
@@ -224,11 +195,10 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
     log_setup_failure("debugger plugin");
   }
 
-  g_tool_runtime = std::make_shared<game_develop_autopilot::RegisteredToolRuntime>();
   g_server_ctx = new (std::nothrow)
       game_develop_autopilot::ServerContext(GameDevelopAutopilotPlugin::queue());
   if (g_server_ctx) {
-    g_server_ctx->set_tool_runtime(g_tool_runtime);
+    g_server_ctx->set_executor(game_develop_autopilot::composition::execute);
     bool started = g_server_ctx->start();
     if (started) {
       auto port = g_server_ctx->get_port();
@@ -271,6 +241,7 @@ void GameDevelopAutopilotPlugin::_process(double delta) {
   game_develop_autopilot::perf_sampler::tick(delta);
   game_develop_autopilot::LogPersist::instance().flush_on_main_thread();
   s_queue.drain(game_develop_autopilot::CommandQueue::kFrameDrainBudgetMs);
+  game_develop_autopilot::runtime_ops::process_pending();
   game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
   if (log_dock) {
     log_dock->poll_new_entries();
@@ -286,17 +257,6 @@ void GameDevelopAutopilotPlugin::_exit_tree() {
       delete g_server_ctx;
       g_server_ctx = nullptr;
     }
-    g_tool_runtime.reset();
-
-    if (tools_singleton) {
-      auto *engine = godot::Engine::get_singleton();
-      if (engine && engine->has_singleton("AutopilotTools")) {
-        engine->unregister_singleton("AutopilotTools");
-      }
-      memdelete(tools_singleton);
-      tools_singleton = nullptr;
-    }
-
     if (export_guard_.is_valid()) {
       remove_export_plugin(export_guard_);
       export_guard_.unref();
@@ -365,7 +325,6 @@ GDExtensionEntryPoint(GDExtensionInterfaceGetProcAddress p_get_proc_address,
         game_develop_autopilot::debugger_ops::register_classes();
 
         godot::ClassDB::register_internal_class<game_develop_autopilot::GdaLogDock>();
-        godot::ClassDB::register_internal_class<game_develop_autopilot::AutopilotTools>();
         godot::ClassDB::register_internal_class<game_develop_autopilot::ExportGuard>();
         godot::ClassDB::register_internal_class<GameDevelopAutopilotPlugin>();
         godot::EditorPlugins::add_by_type<GameDevelopAutopilotPlugin>();

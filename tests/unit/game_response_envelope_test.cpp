@@ -1,7 +1,7 @@
 #include "runtime/game_response_envelope.hpp"
 
-#include "tools/base/debugger_access.hpp"
-#include "tools/base/runtime_ops.hpp"
+#include "runtime/debugger_access.hpp"
+#include "runtime/runtime_ops.hpp"
 
 #include <gtest/gtest.h>
 #include "util/json_value.hpp"

@@ -34,7 +34,6 @@ GcpEnvelope make_request(const std::string &method, const std::string &id,
   envelope.id = id;
   envelope.instance_id = instance_id;
   envelope.method = method;
-  envelope.params = {{"tool", "scene"}, {"action", "inspect"}};
   envelope.trace.traceparent = make_traceparent(42);
   envelope.deadline_ms = kDefaultDeadlineMs;
   return envelope;

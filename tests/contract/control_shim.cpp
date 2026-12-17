@@ -15,9 +15,8 @@ std::int64_t SystemClock::now_ms() const {
 bool ExportGuardProbe::exporting() const { return false; }
 
 ControlService::ControlService()
-    : risk_probe_(&catalog_),
-      invocation_(InvocationDeps{&clock_, &export_probe_, &risk_probe_, nullptr,
-                                 &catalog_, &jobs_, true}) {
+    : invocation_(InvocationDeps{&clock_, &export_probe_, nullptr, &jobs_,
+                                 true}) {
   events_.set_ledger(&ledger_);
   invocation_.set_ledger(&ledger_);
 }
@@ -25,10 +24,6 @@ ControlService::ControlService()
 RequestLedger &ControlService::ledger() { return ledger_; }
 
 const RequestLedger &ControlService::ledger() const { return ledger_; }
-
-CatalogService &ControlService::catalog() { return catalog_; }
-
-const CatalogService &ControlService::catalog() const { return catalog_; }
 
 JobService &ControlService::jobs() { return jobs_; }
 
@@ -46,17 +41,6 @@ InvocationService &ControlService::invocation() { return invocation_; }
 
 const InvocationService &ControlService::invocation() const {
   return invocation_;
-}
-
-CatalogRiskProbe::CatalogRiskProbe(const CatalogService *catalog)
-    : catalog_(catalog) {}
-
-bool CatalogRiskProbe::high_risk(const std::string &tool) const {
-  if (catalog_ == nullptr) {
-    return false;
-  }
-  const std::optional<CatalogEntry> entry = catalog_->describe(tool);
-  return entry.has_value() && entry->high_risk;
 }
 
 InvocationService::InvocationService(InvocationDeps deps)

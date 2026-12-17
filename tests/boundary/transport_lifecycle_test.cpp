@@ -1,7 +1,6 @@
 #include "core/command_queue.hpp"
 #include "support/test_temp.hpp"
 #include "core/server_context.hpp"
-#include "tools/base/dispatch.hpp"
 #include "core/storage/instance_registry.hpp"
 #include "core/transport/ipc_endpoint.hpp"
 #include "core/transport/api_token.hpp"
@@ -10,7 +9,6 @@
 #include "core/transport/port_recovery.hpp"
 #include "core/transport/transport_lifecycle.hpp"
 #include "util/json_value.hpp"
-#include "tools/base/register_all.hpp"
 
 #include <gtest/gtest.h>
 
@@ -248,8 +246,6 @@ TEST(ServerContextRefusalTest, LegacyTransportEnvIsRejectedWithStructuredError) 
   ScopedEnv port_env("GDA_PORT", "9527");
 
   game_develop_autopilot::ipc_transport::ipc_transport_instance().stop();
-  game_develop_autopilot::dispatch::clear_handlers();
-  game_develop_autopilot::clear_active_registry();
 
   game_develop_autopilot::CommandQueue queue;
   game_develop_autopilot::ServerContext context(queue);
@@ -265,13 +261,11 @@ TEST(ServerContextRefusalTest, LegacyTransportEnvIsRejectedWithStructuredError) 
   EXPECT_NE(context.last_error().find("GDA_HOST"), std::string::npos);
   EXPECT_FALSE(
       game_develop_autopilot::ipc_transport::ipc_transport_instance().is_listening());
-  EXPECT_TRUE(game_develop_autopilot::get_active_registry()->all_any().empty());
 
   EXPECT_FALSE(context.start());
   EXPECT_FALSE(context.is_running());
   EXPECT_FALSE(
       game_develop_autopilot::ipc_transport::ipc_transport_instance().is_listening());
-  EXPECT_TRUE(game_develop_autopilot::get_active_registry()->all_any().empty());
   context.stop();
   std::filesystem::remove_all(home);
 }
@@ -287,8 +281,6 @@ TEST(ServerContextRefusalTest, TokenGenerationFailureRefusesStart) {
   ScopedEnv home_env("GDA_HOME", home.string());
   ScopedEnv multi_env("GDA_ALLOW_MULTI_INSTANCE", "1");
   game_develop_autopilot::ipc_transport::ipc_transport_instance().stop();
-  game_develop_autopilot::dispatch::clear_handlers();
-  game_develop_autopilot::clear_active_registry();
   game_develop_autopilot::api_token::register_random_bytes(
       [](uint8_t *, size_t) { return false; });
   game_develop_autopilot::CommandQueue queue;
@@ -303,23 +295,27 @@ TEST(ServerContextRefusalTest, TokenGenerationFailureRefusesStart) {
   context.stop();
   std::filesystem::remove_all(home);
 }
+static const std::string kProject = "fixtures/proj";
+static const std::string kWorkProject = "fixtures/work/proj";
+static constexpr char kTestCredential[] = "token";
+
 TEST(PortRecoveryTest, SameProjectPathIgnoresSeparatorStyle) {
   EXPECT_TRUE(game_develop_autopilot::port_recovery::same_project_path(
-      "C:/proj/app", "C:\\proj\\app"));
+      kProject + "/app", "fixtures\\proj\\app"));
   EXPECT_TRUE(game_develop_autopilot::port_recovery::same_project_path(
-      "C:/proj/app/", "C:/proj/app"));
+      kProject + "/app/", kProject + "/app"));
   EXPECT_FALSE(game_develop_autopilot::port_recovery::same_project_path(
-      "C:/proj/app", "C:/proj/other"));
-  EXPECT_FALSE(game_develop_autopilot::port_recovery::same_project_path("", "C:/proj"));
+      kProject + "/app", kProject + "/other"));
+  EXPECT_FALSE(game_develop_autopilot::port_recovery::same_project_path("", kProject));
 }
 
 TEST(PortRecoveryTest, KeepsOnlyRecordsOfTheSameProject) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-a", 9527, 111, "C:/proj"),
-      make_record("gda-b", 9528, 222, "C:/other"),
+      make_record("gda-a", 9527, 111, kProject),
+      make_record("gda-b", 9528, 222, "fixtures/other"),
   };
   const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int) { return false; });
+      records, kProject, 999, [](int) { return false; });
   ASSERT_EQ(plan.stale.size(), 1u);
   EXPECT_EQ(plan.stale.front().instance_id, "gda-a");
   EXPECT_TRUE(plan.live.empty());
@@ -327,11 +323,11 @@ TEST(PortRecoveryTest, KeepsOnlyRecordsOfTheSameProject) {
 
 TEST(PortRecoveryTest, SplitsStaleAndLiveRegistrations) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-dead", 9527, 111, "C:/proj"),
-      make_record("gda-live", 9528, 222, "C:/proj"),
+      make_record("gda-dead", 9527, 111, kProject),
+      make_record("gda-live", 9528, 222, kProject),
   };
   const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int pid) { return pid == 222; });
+      records, kProject, 999, [](int pid) { return pid == 222; });
   ASSERT_EQ(plan.stale.size(), 1u);
   EXPECT_EQ(plan.stale.front().instance_id, "gda-dead");
   ASSERT_EQ(plan.live.size(), 1u);
@@ -341,10 +337,10 @@ TEST(PortRecoveryTest, SplitsStaleAndLiveRegistrations) {
 
 TEST(PortRecoveryTest, SkipsTheCurrentProcessRecord) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-self", 9527, 999, "C:/proj"),
+      make_record("gda-self", 9527, 999, kProject),
   };
   const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int) { return true; });
+      records, kProject, 999, [](int) { return true; });
   EXPECT_TRUE(plan.stale.empty());
   EXPECT_TRUE(plan.live.empty());
 }
@@ -356,11 +352,11 @@ TEST(PortRecoveryTest, HintStaysEmptyWithoutResidualRecords) {
 
 TEST(PortRecoveryTest, HintNamesResidualRecordsWithoutLeakingTokens) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-dead", 9527, 111, "C:/proj"),
-      make_record("gda-live", 9528, 222, "C:/proj"),
+      make_record("gda-dead", 9527, 111, kProject),
+      make_record("gda-live", 9528, 222, kProject),
   };
   const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int pid) { return pid == 222; });
+      records, kProject, 999, [](int pid) { return pid == 222; });
   const std::string hint = build_hint(plan);
   EXPECT_NE(hint.find("gda-dead"), std::string::npos);
   EXPECT_NE(hint.find("gda-live"), std::string::npos);
@@ -441,7 +437,7 @@ namespace {
 std::string owned_socket_path(const std::filesystem::path &dir, int pid,
                               const std::string &suffix) {
   return game_develop_autopilot::ipc_endpoint::derive_socket_path(
-      "proj", "C:/work/proj", dir.string(), dir.string(), pid, suffix);
+      "proj", kWorkProject, dir.string(), dir.string(), pid, suffix);
 }
 
 #ifndef _WIN32
@@ -505,7 +501,7 @@ TEST(IpcOwnershipTest, StopDoesNotRemoveReplacedInode) {
   const std::string path = owned_socket_path(dir, 3333, "cccccccc");
   game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
-  ASSERT_TRUE(transport.listen_unix(path, "token", error)) << error;
+  ASSERT_TRUE(transport.listen_unix(path, kTestCredential, error)) << error;
   const auto original = socket_identity(path);
   std::filesystem::remove(path, ec);
   std::ofstream replacement(path, std::ios::binary);
@@ -532,17 +528,17 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
   const std::string path = owned_socket_path(dir, 999999, "dddddddd");
   game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
-  ASSERT_TRUE(transport.listen_unix(path, "token", error)) << error;
+  ASSERT_TRUE(transport.listen_unix(path, kTestCredential, error)) << error;
   const auto identity = socket_identity(path);
 
   game_develop_autopilot::InstanceRecord dead;
   dead.instance_id = "gda-dead-owner";
   dead.port = 9527;
   dead.pid = 999999;
-  dead.project_path = "C:/work/proj";
+  dead.project_path = kWorkProject;
   dead.endpoints.ipc.kind = "unix";
   dead.endpoints.ipc.path = path;
-  dead.endpoints.ipc.token = "token";
+  dead.endpoints.ipc.token = kTestCredential;
   dead.endpoints.ipc.dev = identity.first;
   dead.endpoints.ipc.ino = identity.second;
   dead.endpoints.ipc.pid = dead.pid;
@@ -559,7 +555,7 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
 
   const std::string live_path = owned_socket_path(dir, 123456, "eeeeeeee");
   game_develop_autopilot::ipc_transport::IpcTransport live;
-  ASSERT_TRUE(live.listen_unix(live_path, "token", error)) << error;
+  ASSERT_TRUE(live.listen_unix(live_path, kTestCredential, error)) << error;
   game_develop_autopilot::InstanceRecord live_record;
   live_record.instance_id = "gda-live-owner";
   live_record.port = 9528;
@@ -567,7 +563,7 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
   live_record.project_path = dead.project_path;
   live_record.endpoints.ipc.kind = "unix";
   live_record.endpoints.ipc.path = live_path;
-  live_record.endpoints.ipc.token = "token";
+  live_record.endpoints.ipc.token = kTestCredential;
   live_record.endpoints.ipc.dev = live.bound_dev();
   live_record.endpoints.ipc.ino = live.bound_ino();
   live_record.endpoints.ipc.pid = live_record.pid;
@@ -595,7 +591,7 @@ TEST(IpcOwnershipTest, RegistryRoundTripsOwnershipFields) {
   std::filesystem::create_directories(home, ec);
   ScopedEnv home_env("GDA_HOME", home.string());
   game_develop_autopilot::InstanceRecord record = make_record(
-      "gda-owner", 9527, 4242, "C:/work/proj");
+      "gda-owner", 9527, 4242, kWorkProject);
   record.endpoints.ipc.kind = "tcp";
   record.endpoints.ipc.host = "127.0.0.1";
   record.endpoints.ipc.port = 12345;

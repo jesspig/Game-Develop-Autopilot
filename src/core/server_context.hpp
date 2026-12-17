@@ -8,7 +8,7 @@
 
 #include "command_queue.hpp"
 #include "config.hpp"
-#include "core/control/tool_interfaces.hpp"
+#include "composition/executor.hpp"
 #include "core/transport/ipc_waiters.hpp"
 #include "core/storage/project_store.hpp"
 
@@ -32,7 +32,7 @@ public:
 
   static ServerContext *instance();
 
-  void set_tool_runtime(std::shared_ptr<gda::control::ToolRuntime> runtime);
+  void set_executor(composition::Executor executor) { executor_ = std::move(executor); }
 
   bool start();
   void stop();
@@ -45,7 +45,7 @@ public:
 
 private:
   CommandQueue &queue_;
-  std::shared_ptr<gda::control::ToolRuntime> tool_runtime_;
+  composition::Executor executor_;
   std::unique_ptr<gda::control::ControlService> gcp_control_;
   std::unique_ptr<gda::control::InvocationSink> gcp_sink_;
   std::unique_ptr<gda::control::GcpDispatcher> gcp_dispatcher_;
@@ -60,7 +60,6 @@ private:
   std::string ipc_token_;
   bool legacy_transport_env_refused_{false};
 
-  void register_tools();
   void rollback_start();
   bool write_instance_record();
   void remove_instance_record();
