@@ -1,11 +1,6 @@
 #include "spec/global_flags.hpp"
 
-#include "spec/flag_types.hpp"
-
-#include "spec/flag_types.hpp"
-
 #include <cstddef>
-#include <string>
 
 namespace gda {
 namespace cli {
@@ -15,12 +10,6 @@ namespace {
 struct FlagTypeEntry {
   std::string_view name;
   FlagType type;
-};
-
-struct ValueAliasEntry {
-  std::string_view name;
-  std::string_view key;
-  std::string_view value;
 };
 
 struct OptionKeyEntry {
@@ -92,19 +81,6 @@ constexpr FlagTypeEntry kGlobalFlagTypes[] = {
     {"--with-csharp-runtime", FlagType::kBoolean},
 };
 
-constexpr std::string_view kRepeatableFlags[] = {
-    "--include",
-    "--tag",
-};
-
-constexpr std::string_view kRetiredFlags[] = {
-    "--port",
-};
-
-constexpr ValueAliasEntry kValueAliases[] = {
-    {"--json", "formatText", "json"},
-};
-
 constexpr OptionKeyEntry kOptionKeys[] = {
     {"--id", "id"},
     {"--project", "project"},
@@ -167,9 +143,6 @@ constexpr OptionKeyEntry kOptionKeys[] = {
     {"--prune", "prune"},
 };
 
-constexpr std::string_view kRetiredPortFlag = "--port";
-constexpr std::string_view kRetiredPortMessage = "--port 不再支持；请使用 --id 或 --project";
-
 template <typename Entry, std::size_t Count, typename Predicate>
 const Entry* find_entry(const Entry (&entries)[Count], Predicate predicate) {
   for (std::size_t index = 0; index < Count; ++index) {
@@ -187,61 +160,6 @@ bool global_flag_type(std::string_view name, FlagType& type) {
   if (entry == nullptr) return false;
   type = entry->type;
   return true;
-}
-
-std::size_t global_flag_count() { return std::size(kGlobalFlagTypes); }
-
-std::string_view global_flag_name_at(std::size_t index) {
-  if (index >= std::size(kGlobalFlagTypes)) return std::string_view();
-  return kGlobalFlagTypes[index].name;
-}
-
-FlagType global_flag_type_at(std::size_t index) { return kGlobalFlagTypes[index].type; }
-
-bool flag_is_repeatable(std::string_view name) {
-  for (const std::string_view entry : kRepeatableFlags) {
-    if (entry == name) return true;
-  }
-  return false;
-}
-
-bool flag_is_retired(std::string_view name) {
-  for (const std::string_view entry : kRetiredFlags) {
-    if (entry == name) return true;
-  }
-  return false;
-}
-
-std::string flag_migration_message(std::string_view name) {
-  if (name == kRetiredPortFlag) return std::string(kRetiredPortMessage);
-  for (std::size_t index = 0; index < kFlagMigrationCount; ++index) {
-    const FlagMigrationSpec& migration = kFlagMigrations[index];
-    if (migration.from != name) continue;
-    std::string message(name);
-    message += " has been renamed to ";
-    message.append(migration.to);
-    message += "; use ";
-    message.append(migration.to);
-    message += " instead.";
-    return message;
-  }
-  return std::string();
-}
-
-std::string_view value_alias_key(std::string_view name) {
-  const ValueAliasEntry* entry = find_entry(kValueAliases, [name](const ValueAliasEntry& item) {
-    return item.name == name;
-  });
-  if (entry == nullptr) return std::string_view();
-  return entry->key;
-}
-
-std::string_view value_alias_value(std::string_view name) {
-  const ValueAliasEntry* entry = find_entry(kValueAliases, [name](const ValueAliasEntry& item) {
-    return item.name == name;
-  });
-  if (entry == nullptr) return std::string_view();
-  return entry->value;
 }
 
 std::string_view flag_option_key(std::string_view name) {
