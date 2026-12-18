@@ -259,7 +259,7 @@ class ComposedExecLiveTest : public ::testing::Test {
     const std::string pid = std::to_string(gda::cli::platform::process_current_pid());
     const std::string body = "{\"instance_id\":\"p1\",\"pid\":" + pid +
         ",\"project_path\":\"" + json_path(project_) +
-        "\",\"started_at\":1,\"version\":\"0.4.1-dev\",\"port\":7001,"
+        "\",\"started_at\":1,\"version\":\"0.4.1\",\"port\":7001,"
         "\"endpoints\":{\"ipc\":{\"kind\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":7001,\"token\":\"tok\"}}}";
     ASSERT_TRUE(gda::cli::platform::fs_write_file(
         gda::cli::platform::path_join(directory, "a.json"), body, error)) << error;

@@ -31,18 +31,18 @@ Requires **Godot 4.7+** and a graphical editor session.
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
-       | bash -s -- --project "$PWD" --skills
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
+       | bash -s -- --version 0.4.1 --project "$PWD"
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1))) `
-       -Project (Get-Location).Path -Skills
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
+       -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   The script installs the `gda` CLI, detects `project.godot`, installs the plugin, and optionally installs skill books.
+   The script installs the `gda` CLI, detects `project.godot`, and installs the plugin. For optional skill books, follow [B3](INSTALL.md#b3--install-skill-books).
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
 3. **Open a scene** and run the following commands. The first three explain how to select a target. The last one reads its name from Godot.
 
@@ -70,12 +70,12 @@ Review each target and its arguments before adding `--confirm`. Only `get`, `lis
 
 ## Documentation
 
-- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.1-dev — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
+- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.1 — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.
 - [Composition checks](docs/wiki/tool_surface_baseline.md) — discovery, confirmation, execution, and read-back.
-- [Skills](docs/wiki/modules/skills.md) — bundled skill books; install them with the one-click script's `--skills` / `--skills-project` flags.
+- [Skills](docs/wiki/modules/skills.md) — [install from the matching source tree](INSTALL.md#b3--install-skill-books).
 
 ## Development
 

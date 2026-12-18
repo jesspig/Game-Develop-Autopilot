@@ -14,12 +14,12 @@ using gda::cli::model::JsonValue;
 TEST(EnvelopeContract, CompactSuccessBytesAreFrozen) {
   EnvelopeMeta meta;
   JsonValue data = JsonValue::object();
-  data.set("version", JsonValue::string("0.3.8-dev"));
+  data.set("version", JsonValue::string("0.4.1"));
   const JsonValue envelope =
       gda::cli::model::success_envelope("--version", std::move(data), meta, JsonValue::array());
   const std::string bytes = gda::cli::model::render_json(envelope, false);
   EXPECT_EQ(bytes,
-            "{\"schema_version\":1,\"ok\":true,\"command\":\"--version\",\"data\":{\"version\":\"0.3.8-dev\"},"
+            "{\"schema_version\":1,\"ok\":true,\"command\":\"--version\",\"data\":{\"version\":\"0.4.1\"},"
             "\"error\":null,\"meta\":{\"request_id\":\"\",\"instance_id\":\"\",\"project\":\"\","
             "\"duration_ms\":0},\"warnings\":[]}");
   EXPECT_EQ(bytes.find('\r'), std::string::npos);
