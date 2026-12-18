@@ -43,9 +43,9 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
        -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   `gda` CLI + `addons/game-develop-autopilot` · [技能书](INSTALL.md#b3--install-skill-books)
+   默认把 `gda` CLI、插件和技能书安装在当前项目内，不修改 `PATH`；全局安装需显式指定 `--scope global`。详见 [INSTALL.md](INSTALL.md)。
 2. **打开项目**——在图形界面编辑器会话中，插件会登记工程并启动本地 IPC 端点（Windows 为环回 TCP，POSIX 为 Unix socket）。无头/命令行编辑器会话不会暴露工程。
-3. 打开场景，运行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 读取根节点名称。
+3. 打开场景，用解析后的 CLI 路径运行命令（项目安装为 macOS/Linux `.gda/bin/gda`、Windows `.gda/bin/gda.exe`；下文 `gda` 指该路径）。先运行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 读取根节点名称。
 4. **提需求**——比如“创建一个能跑能跳的玩家角色，试玩一下并修掉看着不对的地方”。
 
 ## 安全说明

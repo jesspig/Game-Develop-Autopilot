@@ -1,7 +1,7 @@
 # AGENTS.md
 
 GDA 是 Godot 编辑器内 GDExtension 插件 + 本地 `gda` CLI。用户文档见 `README.md`/`INSTALL.md`，项目事实见 `docs/wiki/`。
-技能隔离：`.agents/skills/` 只维护本仓库，`skills/` 只供全局安装；两树互不引用、包含或同步（`agent_text_guard` 强制）。
+技能隔离：`.agents/skills/` 只维护本仓库，`skills/` 是用户技能分发源，可安装到项目或全局；两树互不引用、包含或同步（`agent_text_guard` 强制）。
 
 ## 命令
 

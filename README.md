@@ -42,9 +42,9 @@ Requires **Godot 4.7+** and a graphical editor session.
        -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   The script installs the `gda` CLI, detects `project.godot`, and installs the plugin. For optional skill books, follow [B3](INSTALL.md#b3--install-skill-books).
+   By default the script installs the `gda` CLI and plugin inside the current Godot project, with project-local skill books, without changing `PATH`. Use `--scope global` for an explicit global CLI; see [INSTALL.md](INSTALL.md) for scope details.
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
-3. **Open a scene** and run the following commands. The first three explain how to select a target. The last one reads its name from Godot.
+3. **Open a scene** and run the following commands with the resolved CLI path. For a project install that is `.gda/bin/gda` on macOS/Linux and `.gda/bin/gda.exe` on Windows; examples below write `gda` for that path. The first three explain how to select a target. The last one reads its name from Godot.
 
    ```sh
    gda --help
