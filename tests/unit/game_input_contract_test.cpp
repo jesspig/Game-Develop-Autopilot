@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-using godot_autopilot::game_bridge_input_detail::mouse_button_index_is_valid;
-using godot_autopilot::game_bridge_input_detail::sequence_should_complete;
+using game_develop_autopilot::game_bridge_input_detail::mouse_button_index_is_valid;
+using game_develop_autopilot::game_bridge_input_detail::sequence_should_complete;
 
 TEST(GameInputContractTest, MouseButtonRangeIsOneToThree) {
   EXPECT_FALSE(mouse_button_index_is_valid(0));

@@ -14,8 +14,9 @@ import {
   resolveProjects,
 } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
-import { GDEXTENSION_NAME, generateGdextension, libraries } from "../lib/gdextension";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME, generateGdextension, libraries } from "../lib/gdextension";
 import {
+  lstatOrNull,
   prepareOwnedFile,
   readOwnedFilesManifest,
   removeOwnedFile,
@@ -177,22 +178,6 @@ function validateOwnedFiles(targetAddonDir: string, files: ReadonlySet<string>):
   return false;
 }
 
-function lstatOrNull(target: string): fs.Stats | null {
-  try {
-    return fs.lstatSync(target);
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: unknown }).code === "ENOENT"
-    ) {
-      return null;
-    }
-    throw error;
-  }
-}
-
 function replaceAddonDirectory(
   staging: string,
   target: string,
@@ -290,8 +275,9 @@ export function deployArtifacts(
       const previous = targetStat === null ? null : readPreviousManifest(targetAddonDir);
       if (targetStat !== null) copyExistingDirectory(targetAddonDir, staging);
 
-      const ownedFiles = new Set<string>([GDEXTENSION_NAME]);
+      const ownedFiles = new Set<string>([GDEXTENSION_NAME, EDITOR_PLUGIN_SCRIPT_NAME]);
       prepareOwnedFile(staging, GDEXTENSION_NAME);
+      prepareOwnedFile(staging, EDITOR_PLUGIN_SCRIPT_NAME);
       generateGdextension(staging);
       const libSource = path.join(binaryDir, libName);
       if (!fs.existsSync(libSource)) {
@@ -302,12 +288,15 @@ export function deployArtifacts(
       console.log(`  ${libName}  (${sizeLabel(libSource)} KB)`);
       if (platform === "windows") {
         const pdbSource = path.join(binaryDir, PLATFORM_PDB);
-        if (!fs.existsSync(pdbSource)) {
+        if (fs.existsSync(pdbSource)) {
+          copyArtifact(pdbSource, prepareOwnedFile(staging, PLATFORM_PDB));
+          ownedFiles.add(PLATFORM_PDB);
+          console.log(`  ${PLATFORM_PDB}  (${sizeLabel(pdbSource)} KB)`);
+        } else if (preset === "debug") {
           throw new Error(`missing deployment artifact: ${PLATFORM_PDB}`);
+        } else {
+          console.log(`  ${PLATFORM_PDB}  (skipped, release build has no debug info)`);
         }
-        copyArtifact(pdbSource, prepareOwnedFile(staging, PLATFORM_PDB));
-        ownedFiles.add(PLATFORM_PDB);
-        console.log(`  ${PLATFORM_PDB}  (${sizeLabel(pdbSource)} KB)`);
       }
       const bridgeNames = deployCSharpBridge(staging, bridgeDir, copyArtifact);
       for (const name of bridgeNames) ownedFiles.add(name);
@@ -332,12 +321,16 @@ export function deployArtifacts(
   return 0;
 }
 
-export function missingDeployArtifacts(binaryDir: string, platform: string): string[] {
+export function missingDeployArtifacts(
+  binaryDir: string,
+  platform: string,
+  requirePdb = true,
+): string[] {
   const libName = PLATFORM_LIBS[platform];
   if (libName === undefined) return ["unsupported platform: " + platform];
   const missing: string[] = [];
   if (!fs.existsSync(path.join(binaryDir, libName))) missing.push(libName);
-  if (platform === "windows" && !fs.existsSync(path.join(binaryDir, PLATFORM_PDB))) {
+  if (requirePdb && platform === "windows" && !fs.existsSync(path.join(binaryDir, PLATFORM_PDB))) {
     missing.push(PLATFORM_PDB);
   }
   for (const name of BRIDGE_SOURCES) {
@@ -360,7 +353,7 @@ export async function runDeploy(options: DeployOptions): Promise<number> {
   }
   const preset = options.release ? "release" : "debug";
   const binaryDir = artifactDir(preset);
-  const missing = missingDeployArtifacts(binaryDir, hostPlatform());
+  const missing = missingDeployArtifacts(binaryDir, hostPlatform(), preset !== "release");
   if (missing.length > 0) {
     console.log(`[ERROR] Deployment aborted; missing artifacts: ${missing.join(", ")}`);
     console.log("[ERROR] Existing addons were left untouched.");

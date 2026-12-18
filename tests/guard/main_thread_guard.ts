@@ -23,9 +23,9 @@ type Context = typeof CTX_MAIN | typeof CTX_MANAGED | typeof CTX_FOREIGN;
 
 const THREAD_CONTEXT_RULES: ReadonlyArray<readonly [string, Context, string]> = [
   ["src/core/command_queue.hpp", CTX_FOREIGN, "队列任务体可在 transport 线程构造，只有 drain 后才在主线程执行。"],
-  ["src/core/config.hpp", CTX_FOREIGN, "被 transport 线程的工具层直接包含。"],
-  ["src/core/observability/log_persist.cpp", CTX_FOREIGN, "transport 线程经 SpecTool::execute 入队日志与轨迹并镜像写盘。"],
-  ["src/core/observability/log_persist.hpp", CTX_FOREIGN, "transport 线程经 SpecTool::execute 入队日志与轨迹并镜像写盘。"],
+  ["src/core/config.hpp", CTX_FOREIGN, "由 transport 线程直接包含。"],
+  ["src/core/observability/log_persist.cpp", CTX_FOREIGN, "transport 线程入队日志与轨迹并镜像写盘。"],
+  ["src/core/observability/log_persist.hpp", CTX_FOREIGN, "transport 线程入队日志与轨迹并镜像写盘。"],
   ["src/core/observability/log_system.cpp", CTX_FOREIGN, "transport 线程直接写日志。"],
   ["src/core/observability/log_system.hpp", CTX_FOREIGN, "transport 线程直接写日志。"],
   ["src/core/observability/monitor.cpp", CTX_FOREIGN, "transport 线程直接上报监控事件。"],
@@ -36,18 +36,14 @@ const THREAD_CONTEXT_RULES: ReadonlyArray<readonly [string, Context, string]> = 
   ["src/core/server_context.hpp", CTX_FOREIGN, "native control plane 绑定与端口解析发生在 transport 线程。"],
   ["src/core/observability/trace_recorder.cpp", CTX_FOREIGN, "transport 线程直接记录轨迹事件。"],
   ["src/core/observability/trace_recorder.hpp", CTX_FOREIGN, "transport 线程直接记录轨迹事件。"],
-  ["src/tools/base/dispatch.cpp", CTX_FOREIGN, "工具分发在 transport 线程发起，只有提交到队列后才在主线程执行。"],
-  ["src/tools/base/dispatch.hpp", CTX_FOREIGN, "工具分发在 transport 线程发起，只有提交到队列后才在主线程执行。"],
-  ["src/tools/base/dynamic_spec_store.hpp", CTX_FOREIGN, "动态工具规格由 transport 线程读写。"],
-  ["src/tools/base/ready_policy.hpp", CTX_FOREIGN, "就绪判定在 transport 线程执行。"],
-  ["src/tools/base/register_all.cpp", CTX_MAIN, "注册根在插件主线程安装域钩子并构造 Godot 数据包装；Godot 消息发送发生在主线程回调。"],
-  ["src/tools/base/register_all.hpp", CTX_FOREIGN, "native control plane 工具注册回调在 transport 线程执行。"],
-  ["src/tools/base/tool_base.hpp", CTX_FOREIGN, "工具基类被 transport 线程的元工具路径使用。"],
-  ["src/tools/base/tool_invoke.cpp", CTX_FOREIGN, "工具组合调用在发起线程执行。"],
-  ["src/tools/base/tool_invoke.hpp", CTX_FOREIGN, "工具组合调用在发起线程执行。"],
-  ["src/tools/base/tool_pipeline.cpp", CTX_FOREIGN, "后处理管线随 SpecTool::execute 在发起线程执行。"],
-  ["src/tools/base/tool_pipeline.hpp", CTX_FOREIGN, "后处理管线随 SpecTool::execute 在发起线程执行。"],
-  ["src/tools/base/tool_spec.hpp", CTX_FOREIGN, "SpecTool::execute 在工具派发路径上于 transport 线程执行。"],
+  ["src/composition/engine.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
+  ["src/composition/lifecycle.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
+  ["src/composition/reflection.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
+  ["src/composition/scripting.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
+  ["src/composition/runtime.cpp", CTX_MAIN, "在编辑器主线程向游戏调试会话发起请求。"],
+  ["src/composition/managed.[ch]pp", CTX_MAIN, "编辑器主线程执行组合操作与调试器回调。"],
+  ["src/runtime/runtime_ops.[ch]pp", CTX_MAIN, "编辑器主线程执行组合操作与调试器回调。"],
+  ["src/runtime/debugger_access.[ch]pp", CTX_MAIN, "编辑器主线程执行组合操作与调试器回调。"],
   ["src/runtime/*", CTX_MANAGED, "游戏进程侧：Godot 调用经 SceneTreeTimer 与 awaiter 排到游戏主线程。"],
   ["src/main.cpp", CTX_MAIN, "引擎插件生命周期回调（_enter_tree/_process/_exit_tree）由引擎在主线程驱动。"],
   ["src/core/editor_coords.cpp", CTX_MAIN, "纯几何换算，不触碰引擎状态。"],
@@ -63,37 +59,14 @@ const THREAD_CONTEXT_RULES: ReadonlyArray<readonly [string, Context, string]> = 
   ["src/core/observability/monitor_env.cpp", CTX_MAIN, "环境快照只在 _enter_tree 的主线程调用。"],
   ["src/core/observability/perf_sampler.cpp", CTX_MAIN, "性能采样由 _process 在主线程驱动。"],
   ["src/core/observability/perf_sampler.hpp", CTX_MAIN, "性能采样由 _process 在主线程驱动。"],
-  ["src/core/plugin_config.cpp", CTX_MAIN, "配置读写由主线程触发：配置面板、启动快照与领域工具的授权判定。"],
-  ["src/core/plugin_config.hpp", CTX_MAIN, "配置读写由主线程触发：配置面板、启动快照与领域工具的授权判定。"],
-  ["src/core/resource_registry.cpp", CTX_MAIN, "资源注册表只被主线程上的 code_execute 与 resource 工具使用。"],
-  ["src/core/resource_registry.hpp", CTX_MAIN, "资源注册表只被主线程上的 code_execute 与 resource 工具使用。"],
+  ["src/core/plugin_config.cpp", CTX_MAIN, "配置读写由主线程触发：配置面板、启动快照与组合操作的授权判定。"],
+  ["src/core/plugin_config.hpp", CTX_MAIN, "配置读写由主线程触发：配置面板、启动快照与组合操作的授权判定。"],
+  ["src/core/resource_registry.cpp", CTX_MAIN, "资源注册表只被主线程上的资源操作使用。"],
+  ["src/core/resource_registry.hpp", CTX_MAIN, "资源注册表只被主线程上的资源操作使用。"],
   ["src/core/scene_dirty_tracker.cpp", CTX_MAIN, "脏场景标记由主线程的 _get_unsaved_status 与主线程工具读写。"],
   ["src/core/scene_dirty_tracker.hpp", CTX_MAIN, "脏场景标记由主线程的 _get_unsaved_status 与主线程工具读写。"],
-  ["src/tools/base/autopilot_tools.cpp", CTX_MAIN, "AutopilotTools 引擎单例的方法由引擎在主线程调用。"],
-  ["src/tools/base/autopilot_tools.hpp", CTX_MAIN, "AutopilotTools 引擎单例的方法由引擎在主线程调用。"],
-  ["src/tools/base/debugger_access.cpp", CTX_MAIN, "调试器会话访问由编辑器调试器插件在主线程回调。"],
-  ["src/tools/base/debugger_access.hpp", CTX_MAIN, "调试器会话访问由编辑器调试器插件在主线程回调。"],
-  ["src/tools/domains/debugger/debugger_ops.cpp", CTX_MAIN, "调试器插件由编辑器在主线程回调。"],
-  ["src/tools/domains/debugger/debugger_ops.hpp", CTX_MAIN, "调试器插件由编辑器在主线程回调。"],
-  ["src/tools/domains/editor/editor_ui_actions_ops.cpp", CTX_MAIN, "编辑器 UI 动作在主线程执行。"],
-  ["src/tools/domains/editor/editor_ui_actions_ops.hpp", CTX_MAIN, "编辑器 UI 动作在主线程执行。"],
-  ["src/tools/domains/editor/editor_ui_ops.cpp", CTX_MAIN, "编辑器 UI 工具经 dispatch 提交到主线程队列执行。"],
-  ["src/tools/domains/editor/editor_ui_ops.hpp", CTX_MAIN, "编辑器 UI 工具经 dispatch 提交到主线程队列执行。"],
-  ["src/tools/domains/game/game_ops.cpp", CTX_MAIN, "游戏运行时工具经 dispatch 提交到主线程队列执行。"],
-  ["src/tools/base/runtime_ops.cpp", CTX_MAIN, "游戏通道编排在编辑器主线程执行：调试器回调或 CommandQueue 提交体。"],
-  ["src/tools/base/runtime_ops.hpp", CTX_MAIN, "游戏通道编排在编辑器主线程执行：调试器回调或 CommandQueue 提交体。"],
-  ["src/tools/base/schema_builder.cpp", CTX_MAIN, "schema 构造是纯数据处理。"],
-  ["src/tools/base/schema_builder.hpp", CTX_MAIN, "schema 构造是纯数据处理。"],
-  ["src/tools/base/tool_args.cpp", CTX_MAIN, "参数解析是纯数据处理。"],
-  ["src/tools/base/tool_args.hpp", CTX_MAIN, "参数解析是纯数据处理。"],
-  ["src/tools/base/tool_catalog.cpp", CTX_MAIN, "工具目录是纯数据索引。"],
-  ["src/tools/base/tool_catalog.hpp", CTX_MAIN, "工具目录是纯数据索引。"],
-  ["src/tools/base/tool_registry.hpp", CTX_MAIN, "工具注册表只保存静态描述数据。"],
-  ["src/tools/domains/*/*_ops.cpp", CTX_MAIN, "领域工具 handler 经 dispatch 提交到主线程队列执行。"],
-  ["src/tools/domains/*/*_ops.hpp", CTX_MAIN, "领域工具头文件，实现随同名 _ops.cpp 同线程。"],
-  ["src/tools/base/*_ops.cpp", CTX_MAIN, "基础运行时 handler 经主线程队列或调试器回调执行。"],
-  ["src/tools/base/*_ops.hpp", CTX_MAIN, "基础运行时头文件，实现随同名 _ops.cpp 同线程。"],
-  ["src/tools/*_tools.hpp", CTX_MAIN, "工具描述头文件，只保存静态描述数据。"],
+  ["src/runtime/debugger_ops.cpp", CTX_MAIN, "调试器插件由编辑器在主线程回调。"],
+  ["src/runtime/debugger_ops.hpp", CTX_MAIN, "调试器插件由编辑器在主线程回调。"],
   ["src/prompts/*", CTX_MAIN, "prompt 构造体经 CommandQueue 提交到主线程执行。"],
   ["src/resources/*", CTX_MAIN, "资源读取体经 CommandQueue 主线程预算提交执行。"],
   ["src/ui/*", CTX_MAIN, "编辑器 UI 控件只在主线程构造与回调。"],
@@ -104,12 +77,12 @@ const FOREIGN_MAIN_THREAD_SCOPES: ReadonlyMap<string, ReadonlySet<string>> = new
   [
     "src/core/observability/log_persist.cpp",
     new Set([
-      "godot_autopilot::LogPersist::init_session",
-      "godot_autopilot::LogPersist::flush_on_main_thread",
-      "godot_autopilot::LogPersist::flush_trace_images",
-      "godot_autopilot::LogPersist::rotate_on_init",
-      "godot_autopilot::append_persist_file",
-      "godot_autopilot::prune_persist_dir",
+      "game_develop_autopilot::LogPersist::init_session",
+      "game_develop_autopilot::LogPersist::flush_on_main_thread",
+      "game_develop_autopilot::LogPersist::flush_trace_images",
+      "game_develop_autopilot::LogPersist::rotate_on_init",
+      "game_develop_autopilot::append_persist_file",
+      "game_develop_autopilot::prune_persist_dir",
     ]),
   ],
 ]);
@@ -120,8 +93,7 @@ const GODOT_API_PATTERNS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const CROSS_FILE_EXEMPTIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^(?:godot_autopilot::)?runtime_ops::/, "runtime_ops 经主线程队列或调试器回调进入，跨文件调用只传数据"],
-  [/^(?:godot_autopilot::)?util::/, "util 为纯数据转换，跨文件调用不直接触碰引擎状态"],
+  [/^(?:game_develop_autopilot::)?util::/, "util 为纯数据转换，跨文件调用不直接触碰引擎状态"],
 ];
 
 const CONTROL_KEYWORDS = new Set([
@@ -287,7 +259,7 @@ function definitionName(
   if (text === "") return [null, null];
   const lead = pending.length - pending.trimStart().length;
 
-  const namespaceMatch = /\bnamespace\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(text);
+  const namespaceMatch = /\bnamespace\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)/.exec(text);
   if (namespaceMatch !== null) return ["namespace", namespaceMatch[1]];
 
   const classMatch = /\b(?:class|struct)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(text);
@@ -561,7 +533,9 @@ function crossFileViolations(files: ReadonlyMap<string, string>): Violation[] {
     for (const name of definitions) {
       const exempt = CROSS_FILE_EXEMPTIONS.some(([pattern]) => pattern.test(name));
       if (exempt) continue;
-      const pattern = new RegExp(`\\b${escapeRegExp(name)}\\s*\\(`, "g");
+      const target = name.startsWith("game_develop_autopilot::composition::")
+        ? name.slice("game_develop_autopilot::".length) : name;
+      const pattern = new RegExp(`\\b${escapeRegExp(target)}\\s*\\(`, "g");
       for (const match of masked.matchAll(pattern)) {
         const line = lineOf(starts, match.index ?? 0);
         const snippet = Array.from(sourceLines[line - 1]?.trim() ?? "").slice(0, SNIPPET_MAX).join("");
@@ -581,14 +555,14 @@ function runSelfTests(): number {
     );
     return 1;
   }
-  const badInFunction = "namespace godot_autopilot {\nvoid f() { auto* e = godot::Engine::get_singleton(); }\n}";
+  const badInFunction = "namespace game_develop_autopilot {\nvoid f() { auto* e = godot::Engine::get_singleton(); }\n}";
   const hits = scanFile(fixtureRel, badInFunction);
   if (!hits.some((hit) => hit[4].split("::").at(-1) === "f")) {
     const scopes = JSON.stringify([...new Set(hits.map((hit) => hit[4]))].sort());
     console.error(`self-test FAIL: 违规且函数链含 f/${hits.length} 条, 函数链 ${scopes}`);
     return 1;
   }
-  const bareCall = "namespace godot_autopilot {\nvoid f() { using namespace godot; auto* e = Engine::get_singleton(); }\n}";
+  const bareCall = "namespace game_develop_autopilot {\nvoid f() { using namespace godot; auto* e = Engine::get_singleton(); }\n}";
   if (scanFile(fixtureRel, bareCall).length === 0) {
     console.error("self-test FAIL: using namespace godot bare Engine:: call not detected");
     return 1;
@@ -598,14 +572,20 @@ function runSelfTests(): number {
     console.error("self-test FAIL: >=1 violation/0 hits: 全局作用域 godot::OS 未报违规");
     return 1;
   }
-  const mainRel = "src/tools/self_test_fixture_tools.hpp";
+  for (const name of ["grammar.hpp", "program.hpp", "program.cpp", "executor.hpp"]) {
+    if (!scanFile(`src/composition/${name}`, badInFunction).length) {
+      console.error(`self-test FAIL: ${name} 不应访问引擎`);
+      return 1;
+    }
+  }
+  const mainRel = "src/composition/engine.cpp";
   const mainHits = scanFile(mainRel, "auto* e = godot::Engine::get_singleton();");
   if (mainHits.length > 0) {
     console.error(`self-test FAIL: 0 violations/${mainHits.length} hits: main 分类文件不应报违规`);
     return 1;
   }
   const allowedRel = "src/core/observability/log_persist.cpp";
-  const allowedText = 'void godot_autopilot::append_persist_file() { godot::FileAccess::exists("x"); }';
+  const allowedText = 'void game_develop_autopilot::append_persist_file() { godot::FileAccess::exists("x"); }';
   const allowedHits = scanFile(allowedRel, allowedText);
   if (allowedHits.length > 0) {
     console.error(`self-test FAIL: 0 violations/${allowedHits.length} hits: 豁免作用域内调用不应报违规`);
@@ -616,48 +596,48 @@ function runSelfTests(): number {
     console.error(`self-test FAIL: 0 violations/${literalHits.length} hits: 字符串字面量未被词法剥离`);
     return 1;
   }
-  const nonWhitelisted = "namespace godot_autopilot {\nvoid f() { godot::TCPServer server; }\n}";
+  const nonWhitelisted = "namespace game_develop_autopilot {\nvoid f() { godot::TCPServer server; }\n}";
   if (scanFile(fixtureRel, nonWhitelisted).length === 0) {
     console.error("self-test FAIL: 白名单外 godot::TCPServer 未报违规");
     return 1;
   }
-  const declarationType = "namespace godot_autopilot {\nstruct Entry { godot::String name; };\n}";
+  const declarationType = "namespace game_develop_autopilot {\nstruct Entry { godot::String name; };\n}";
   if (scanFile(fixtureRel, declarationType).length === 0) {
     console.error("self-test FAIL: 声明型 godot::String 未报违规");
     return 1;
   }
-  const nonExemptFn = "namespace godot_autopilot {\nvoid unregistered() { godot::Engine::get_singleton(); }\n}";
+  const nonExemptFn = "namespace game_develop_autopilot {\nvoid unregistered() { godot::Engine::get_singleton(); }\n}";
   if (scanFile(allowedRel, nonExemptFn).length === 0) {
     console.error("self-test FAIL: log_persist 非豁免函数未报违规");
     return 1;
   }
-  const multilineExempt = 'void godot_autopilot::prune_persist_dir() {\n  godot::String a;\n  godot::FileAccess::open("x", godot::FileAccess::READ);\n}';
+  const multilineExempt = 'void game_develop_autopilot::prune_persist_dir() {\n  godot::String a;\n  godot::FileAccess::open("x", godot::FileAccess::READ);\n}';
   if (scanFile(allowedRel, multilineExempt).length > 0) {
     console.error("self-test FAIL: 多行豁免函数体被误报");
     return 1;
   }
-  const qualifiedText = "namespace godot_autopilot {\nvoid godot_autopilot::LogPersist::flush_trace_images() { godot::Engine::get_singleton(); }\n}";
+  const qualifiedText = "namespace game_develop_autopilot {\nvoid game_develop_autopilot::LogPersist::flush_trace_images() { godot::Engine::get_singleton(); }\n}";
   const qualifiedHits = scanFile(allowedRel, qualifiedText);
   if (qualifiedHits.length > 0) {
     console.error(`self-test FAIL: 全限定定义被双前缀误判/${qualifiedHits.length} 条`);
     return 1;
   }
   const crossFiles = new Map<string, string>([
-    ["src/tools/domains/demo/demo_ops.cpp",
-      "namespace godot_autopilot { void godot_probe() { godot::Engine::get_singleton(); } }"],
-    ["src/core/self_test_fixture.cpp", "godot_autopilot::godot_probe();"],
+    ["src/composition/reflection.cpp",
+      "namespace game_develop_autopilot::composition { void godot_probe() { godot::Engine::get_singleton(); } }"],
+    ["src/core/self_test_fixture.cpp", "composition::godot_probe();"],
   ]);
   if (crossFileViolations(crossFiles).length === 0) {
     console.error("self-test FAIL: 跨文件反查未捕获外线程对主线程函数的直接调用");
     return 1;
   }
   const exemptFiles = new Map<string, string>([
-    ["src/tools/base/runtime_ops.cpp",
-      "namespace godot_autopilot { namespace runtime_ops { void probe() { godot::Engine::get_singleton(); } } }"],
-    ["src/core/self_test_fixture.cpp", "godot_autopilot::runtime_ops::probe();"],
+    ["src/util/probe.cpp",
+      "namespace game_develop_autopilot { namespace util { void probe() { godot::Engine::get_singleton(); } } }"],
+    ["src/core/self_test_fixture.cpp", "game_develop_autopilot::util::probe();"],
   ]);
   if (crossFileViolations(exemptFiles).length !== 0) {
-    console.error("self-test FAIL: runtime_ops 显式豁免未生效");
+    console.error("self-test FAIL: util 显式豁免未生效");
     return 1;
   }
   console.log("main-thread-guard self-test OK");

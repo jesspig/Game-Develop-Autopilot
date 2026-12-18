@@ -23,23 +23,6 @@ if(NOT GDA_BUN_EXECUTABLE)
     message(FATAL_ERROR "[gda] 未找到 Bun。源码守卫与 CLI 契约测试均由 Bun 执行；请安装 Bun 并确保 bun 在 PATH。")
 endif()
 
-# 业务子集源码 (从仓库根引用; ops 实现文件经 make_tools() 被 register_all.cpp 引用, 链接必需)
-# resource_registry.cpp 被 code_exec_ops.cpp / resource_ops.cpp 引用 (grep 确认)
-file(GLOB_RECURSE GDA_TOOLS_OPS_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/src/tools/domains/*/*_ops.cpp"
-    "${CMAKE_SOURCE_DIR}/src/tools/base/*_ops.cpp")
-
-# 链接依赖 (grep 确认)：
-#   variant_json.cpp      — ops 大量调用 VariantJson::serialize/deserialize
-#   scene_dirty_tracker.cpp — editor/group/property/scene/tilemap ops 调用
-#   readback_util.cpp     — property/resource ops 调用 util::check_readback
-#   scene_verify.cpp      — editor_ops.cpp 的 save 收据与 verify_scene_saved 调用
-#                           scene_verify::compare_tree_with_text/read_text_file
-#                           (tools/*_ops.cpp 由上方 GLOB 自动纳入，
-#                           含 script_patch_ops.cpp 与 scene_spec_ops.cpp；
-#                           game_bridge_verify.cpp 为游戏侧运行时，
-#                           仅被 game_bridge.cpp 引用，不进 单元与边界测试业务源)
-#
 # 源清单聚合：基础业务源在 cmake/sources/gda_unit_sources.cmake，
 # 各并行分支的测试源在 cmake/sources/api_unit_*.cmake，
 # 两者在此汇入 GDA_UNIT_BUSINESS_SOURCES。
@@ -56,6 +39,25 @@ set(GDA_UNIT_BUSINESS_SOURCES
     ${GDA_UNIT_TRANSPORT_SOURCES}
     ${GDA_UNIT_INSTANCE_GUARD_SOURCES})
 
+set(GDA_TEST_COMMON_SOURCES ${GDA_UNIT_BUSINESS_SOURCES})
+list(FILTER GDA_TEST_COMMON_SOURCES EXCLUDE REGEX "/tests/(unit|boundary)/")
+list(REMOVE_DUPLICATES GDA_TEST_COMMON_SOURCES)
+add_library(gda_test_business OBJECT ${GDA_TEST_COMMON_SOURCES})
+add_dependencies(gda_test_business gda_skill_embed_header)
+target_include_directories(gda_test_business PRIVATE
+    ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests ${CMAKE_BINARY_DIR}/generated)
+target_link_libraries(gda_test_business PRIVATE godot-cpp)
+set_target_properties(gda_test_business PROPERTIES
+    UNITY_BUILD ON
+    UNITY_BUILD_BATCH_SIZE 4)
+set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/src/runtime/runtime_ops.cpp
+    ${CMAKE_SOURCE_DIR}/src/composition/runtime.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_access.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_ops.cpp
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+gda_apply_job_pools(gda_test_business)
+
 # ====================================================================
 # gda_unit_tests — 单元测试层 (不启动引擎, 不触碰 Godot API)
 # ====================================================================
@@ -65,11 +67,11 @@ list(FILTER GDA_UNIT_SOURCES EXCLUDE REGEX "/unit/gcp_envelope_test.cpp")
 
 if(GDA_BUILD_PLUGIN)
 if(GDA_UNIT_SOURCES)
-    set(GDA_UNIT_ALL_SOURCES ${GDA_UNIT_SOURCES} ${GDA_UNIT_BUSINESS_SOURCES})
+    set(GDA_UNIT_ALL_SOURCES ${GDA_UNIT_SOURCES})
     list(REMOVE_DUPLICATES GDA_UNIT_ALL_SOURCES)
     # 边界层用例经 api_unit_*.cmake 登记在业务源里，须从单元目标剔除避免重复注册
     list(FILTER GDA_UNIT_ALL_SOURCES EXCLUDE REGEX "/tests/boundary/")
-    add_executable(gda_unit_tests ${GDA_UNIT_ALL_SOURCES})
+    add_executable(gda_unit_tests ${GDA_UNIT_ALL_SOURCES} $<TARGET_OBJECTS:gda_test_business>)
 
     # skill 内容头 skill_content_embedded.h 由 cmake/skill_gen.cmake 构建期生成
     add_dependencies(gda_unit_tests gda_skill_embed_header)
@@ -105,11 +107,9 @@ file(GLOB GDA_BOUNDARY_TEST_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/boundary/*_test.cpp")
 
 if(GDA_BOUNDARY_TEST_SOURCES)
-    set(GDA_BOUNDARY_BUSINESS_SOURCES ${GDA_UNIT_BUSINESS_SOURCES})
-    list(FILTER GDA_BOUNDARY_BUSINESS_SOURCES EXCLUDE REGEX "/tests/(unit|boundary)/")
     add_executable(gda_boundary_tests
         ${GDA_BOUNDARY_TEST_SOURCES}
-        ${GDA_BOUNDARY_BUSINESS_SOURCES})
+        $<TARGET_OBJECTS:gda_test_business>)
 
     add_dependencies(gda_boundary_tests gda_skill_embed_header)
 
@@ -144,11 +144,9 @@ file(GLOB GDA_INTEGRATION_TEST_SOURCES CONFIGURE_DEPENDS
 list(FILTER GDA_INTEGRATION_TEST_SOURCES EXCLUDE REGEX "/integration/gcp_contract_test.cpp")
 
 if(GDA_INTEGRATION_TEST_SOURCES)
-    set(GDA_INTEGRATION_BUSINESS_SOURCES ${GDA_UNIT_BUSINESS_SOURCES})
-    list(FILTER GDA_INTEGRATION_BUSINESS_SOURCES EXCLUDE REGEX "/tests/(unit|boundary)/")
     add_executable(gda_integration_tests
         ${GDA_INTEGRATION_TEST_SOURCES}
-        ${GDA_INTEGRATION_BUSINESS_SOURCES})
+        $<TARGET_OBJECTS:gda_test_business>)
 
     add_dependencies(gda_integration_tests gda_skill_embed_header)
 
@@ -207,7 +205,6 @@ set(GDA_CONTRACT_SERVER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/control/catalog_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/job_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/event_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/trace_service.cpp
@@ -262,22 +259,14 @@ set_target_properties(gda_cli_contract_tests PROPERTIES
 gda_apply_job_pools(gda_cli_contract_tests)
 gtest_discover_tests(gda_cli_contract_tests PROPERTIES LABELS "cli_contract")
 
-# ── ctest 注册: 迁移守卫（零依赖，读源码断言，无需构建产物） ──
-add_test(NAME migration_guard
-    COMMAND ${CMAKE_COMMAND}
-            -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/guard/migration_guard.cmake)
+add_test(NAME dependency_guard
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/dependency_guard.ts")
+add_test(NAME dependency_guard_self_test
+    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/dependency_guard.ts" --self-test)
 
 # ── ctest 注册: 注释守卫（零依赖，读源码断言，无需构建产物） ──
 add_test(NAME comment_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/comment_guard.ts")
-
-# ── ctest 注册: 无 Python 守卫（Bun 直跑；扫描 Python 文件与旧入口命令）──
-add_test(NAME no_python_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/no_python_guard.ts"
-            --root "${CMAKE_SOURCE_DIR}")
-add_test(NAME no_python_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/no_python_guard.ts" --self-test)
 
 # ── ctest 注册: 主线程契约守卫（零依赖，读源码断言 Godot API 直接调用）──
 # 扫描 src/ 下的 *.cpp/*.hpp：外线程文件里的 Godot API 调用默认违规，
@@ -306,26 +295,6 @@ add_test(NAME source_manifest_guard
 add_test(NAME source_manifest_guard_self_test
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/source_manifest_guard.ts" --self-test)
 
-# ── ctest 注册: 已移除 MCP/旧协议禁用守卫（strict 已启用，禁止回退） ──
-add_test(NAME no_mcp_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/no_mcp_guard.ts"
-            --root "${CMAKE_SOURCE_DIR}" --strict)
-add_test(NAME no_mcp_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/no_mcp_guard.ts" --self-test)
-add_test(NAME no_mcp_json_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/no_mcp_json_guard.ts"
-            --root "${CMAKE_SOURCE_DIR}" --strict)
-add_test(NAME no_mcp_json_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/no_mcp_json_guard.ts" --self-test)
-
-# ── ctest 注册: 工具域守卫（零依赖，读源码断言域规格与实现同名前缀） ──
-# 断言 src/tools/<X>_tools.hpp 存在同前缀 <X>_ops.cpp / <X>_*_ops.cpp，
-# 且规格文件引用的每个 <ns>::handle_* 都有定义；豁免与判据见 guard/tool_domain_guard.ts。
-add_test(NAME tool_domain_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_domain_guard.ts")
-
-add_test(NAME tool_metadata_guard
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_metadata_guard.ts")
 
 add_test(NAME install_docs_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/install_docs_guard.ts")
@@ -413,25 +382,12 @@ add_test(NAME agent_text_guard_self_test
 set_tests_properties(agent_text_guard agent_text_guard_self_test PROPERTIES LABELS "guard")
 
 # --- ctest: guard self-tests (built-in negative samples, --self-test mode) ---
-add_test(NAME migration_guard_self_test
-    COMMAND ${CMAKE_COMMAND}
-            -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
-            -DSELF_TEST=ON
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/guard/migration_guard.cmake)
-set_tests_properties(migration_guard_self_test PROPERTIES
-    RESOURCE_LOCK migration_guard_self_test)
-
 add_test(NAME comment_guard_self_test
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/comment_guard.ts" --self-test)
 
 add_test(NAME main_thread_guard_self_test
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/main_thread_guard.ts" --self-test)
 
-add_test(NAME tool_domain_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_domain_guard.ts" --self-test)
-
-add_test(NAME tool_metadata_guard_self_test
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/tool_metadata_guard.ts" --self-test)
 
 add_test(NAME test_inventory_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/test_inventory_guard.ts")
@@ -447,32 +403,22 @@ set_tests_properties(test_inventory_guard test_inventory_guard_self_test PROPERT
 # 全量默认门仍是裸 ctest；分层执行用 ctest -L <label>。
 # ====================================================================
 set_tests_properties(
-    migration_guard
+    dependency_guard
+    dependency_guard_self_test
     comment_guard
-    no_python_guard
     main_thread_guard
     version_sync_guard
     version_sync_guard_self_test
     source_manifest_guard
     source_manifest_guard_self_test
-    no_mcp_guard
-    no_mcp_guard_self_test
-    no_mcp_json_guard
-    no_mcp_json_guard_self_test
-    tool_domain_guard
-    tool_metadata_guard
     install_docs_guard
     install_docs_guard_self_test
-    tool_metadata_guard_self_test
     zip_layout_guard
     zip_layout_guard_self_test
     wiki_guard
     wiki_guard_self_test
-    migration_guard_self_test
     comment_guard_self_test
-    no_python_guard_self_test
     main_thread_guard_self_test
     layering_guard
     layering_guard_self_test
-    tool_domain_guard_self_test
     PROPERTIES LABELS "guard")

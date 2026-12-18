@@ -117,11 +117,35 @@ bool parse_global_options(const std::vector<std::string>& argv, OptionsView& out
       failure.suggestion = "run gda --help";
       return false;
     }
+    if (out.has(name)) { failure.message = "duplicate option " + name; return false; }
+    if ((name == "--id" || name == "--project" || name == "--socket") &&
+        (out.has("--id") || out.has("--project") || out.has("--socket"))) {
+      failure.message = "choose one of --id, --project or --socket";
+      return false;
+    }
     if (type == FlagType::kBoolean) {
       OptionValue value;
       value.name = name;
       value.type = type;
       value.boolean = true;
+      if (eq != std::string::npos) {
+        const std::string raw = token.substr(eq + 1);
+        std::string lowered = raw;
+        for (char &ch : lowered) {
+          if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        }
+        if (lowered == "false" || lowered == "0" || lowered == "no" ||
+            lowered == "off") {
+          value.boolean = false;
+        } else if (lowered == "true" || lowered == "1" || lowered == "yes" ||
+                   lowered == "on" || lowered.empty()) {
+          value.boolean = true;
+        } else {
+          failure.message =
+              "option " + name + " requires a boolean value (true/false)";
+          return false;
+        }
+      }
       out.add_flag(value);
       const std::string_view key = flag_option_key(name);
       if (!key.empty()) out.add_keyed(key, value);
@@ -129,12 +153,14 @@ bool parse_global_options(const std::vector<std::string>& argv, OptionsView& out
     }
     std::string text;
     if (eq != std::string::npos) text = token.substr(eq + 1);
-    else if (i + 1 < argv.size()) text = argv[++i];
+    else if (i + 1 < argv.size() && argv[i + 1].rfind("-", 0) != 0) text = argv[++i];
+    text = trim(text);
+    if (name == "--format" && text != "json") { failure.message = "expected --format json"; return false; }
     if (text.empty()) { failure.message = "option " + name + " requires a value"; return false; }
     OptionValue value;
     value.name = name;
     value.type = type;
-    value.text = trim(text);
+    value.text = text;
     out.add_flag(value);
     const std::string_view key = flag_option_key(name);
     if (!key.empty()) out.add_keyed(key, value);

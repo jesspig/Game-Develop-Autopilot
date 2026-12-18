@@ -70,6 +70,7 @@ class ApplyTest : public ::testing::Test {
     value.source = source_;
     value.target = target_;
     value.expected_version = expected;
+    value.expected_sha256 = read_hex(source_);
     return value;
   }
 
@@ -79,6 +80,20 @@ class ApplyTest : public ::testing::Test {
   std::string source_;
 };
 
+
+TEST_F(ApplyTest, RejectsSourceShaMismatch) {
+  ApplyFlags bad = flags("4.7");
+  bad.expected_sha256 = read_hex(target_);
+  const std::string before = read_hex(target_);
+  EXPECT_EQ(gda::cli::services::update::apply_update(bad, plugin_root_, target_, 0), 2);
+  EXPECT_EQ(read_hex(target_), before);
+}
+
+TEST_F(ApplyTest, RejectsMissingExpectedSha) {
+  ApplyFlags missing = flags("4.7");
+  missing.expected_sha256.clear();
+  EXPECT_EQ(gda::cli::services::update::apply_update(missing, plugin_root_, target_, 0), 2);
+}
 }  // namespace
 
 TEST_F(ApplyTest, ReplacesTheBinaryAndVerifiesTheVersion) {
@@ -108,6 +123,41 @@ TEST_F(ApplyTest, RollsBackWhenTheVersionDoesNotMatch) {
   const gda::cli::model::JsonValue* performed = rollback->find("performed");
   ASSERT_NE(performed, nullptr);
   EXPECT_TRUE(performed->as_boolean());
+}
+
+TEST_F(ApplyTest, FailedFirstInstallDoesNotReportRestoringAnAbsentBinary) {
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_remove_file(target_, error)) << error;
+  EXPECT_EQ(gda::cli::services::update::apply_update(flags("9.9"), plugin_root_, target_, 0), 1);
+  EXPECT_FALSE(gda::cli::platform::fs_exists(target_));
+  std::string text;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(
+      gda::cli::services::update::update_result_path(plugin_root_), text, error)) << error;
+  gda::cli::model::JsonValue document;
+  ASSERT_TRUE(gda::cli::model::parse_json(text, document, error)) << error;
+  const auto* rollback = document.find("rollback");
+  ASSERT_NE(rollback, nullptr);
+  const auto* performed = rollback->find("performed");
+  ASSERT_NE(performed, nullptr);
+  EXPECT_FALSE(performed->as_boolean());
+}
+
+TEST_F(ApplyTest, ParentTimeoutLeavesProcessAndTargetUntouched) {
+  using namespace gda::cli::platform;
+  ProcessLaunch request;
+  request.executable = helper_path();
+  request.arguments = {"sleep", "1500"};
+  const auto child = process_launch(request);
+  ASSERT_TRUE(child.started) << child.error;
+  const auto before = read_hex(target_);
+  const auto result = gda::cli::services::update::apply_update(flags("4.7"), plugin_root_, target_, child.pid, 50);
+  EXPECT_EQ(result, 1);
+  EXPECT_EQ(before, read_hex(target_));
+  EXPECT_TRUE(process_is_alive(child.pid));
+  int code = -1;
+  EXPECT_TRUE(process_wait_for(child.pid, 10000, code));
+  EXPECT_EQ(code, 0);
+  process_reap(child.pid);
 }
 
 TEST_F(ApplyTest, RejectsSkipVerifyAndMismatchedTargets) {

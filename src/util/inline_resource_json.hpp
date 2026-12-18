@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 namespace inline_resource {
 
@@ -19,17 +19,17 @@ struct Description {
   bool has_properties = false;
 };
 
-inline Description inspect(const godot_autopilot::util::JsonValue &value) {
+inline Description inspect(const game_develop_autopilot::util::JsonValue &value) {
   Description result;
   if (!value.IsObject()) {
     return result;
   }
-  const godot_autopilot::util::JsonValue *type = value.Find("type");
+  const game_develop_autopilot::util::JsonValue *type = value.Find("type");
   if (type == nullptr || !type->IsString() || type->GetString().empty()) {
     return result;
   }
   result.type = type->GetString();
-  const godot_autopilot::util::JsonValue *properties = value.Find("properties");
+  const game_develop_autopilot::util::JsonValue *properties = value.Find("properties");
   if (properties == nullptr) {
     result.shape = Shape::inline_description;
     return result;
@@ -43,10 +43,10 @@ inline Description inspect(const godot_autopilot::util::JsonValue &value) {
   return result;
 }
 
-inline int nested_depth(const godot_autopilot::util::JsonValue &value) {
+inline int nested_depth(const game_develop_autopilot::util::JsonValue &value) {
   if (value.IsArray()) {
     int deepest = 0;
-    for (const godot_autopilot::util::JsonValue &element : value.GetArray()) {
+    for (const game_develop_autopilot::util::JsonValue &element : value.GetArray()) {
       deepest = std::max(deepest, nested_depth(element));
     }
     return deepest;
@@ -70,6 +70,6 @@ inline int nested_depth(const godot_autopilot::util::JsonValue &value) {
 
 } // namespace inline_resource
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

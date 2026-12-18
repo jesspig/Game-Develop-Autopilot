@@ -10,7 +10,7 @@
 #include "core/observability/trace_recorder.hpp"
 #include "util/string_util.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor {
 
 namespace {
@@ -94,10 +94,13 @@ void RequestRegistry::put(const RequestRecord &record) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (records_.find(record.request_id) == records_.end()) {
     order_.push_back(record.request_id);
+    order_index_[record.request_id] = std::prev(order_.end());
   }
   records_[record.request_id] = record;
   while (order_.size() > kMaxEntries) {
-    records_.erase(order_.front());
+    const std::string victim = order_.front();
+    records_.erase(victim);
+    order_index_.erase(victim);
     order_.pop_front();
   }
 }
@@ -124,11 +127,10 @@ bool RequestRegistry::take(const std::string &request_id, RequestRecord *out) {
     *out = it->second;
   }
   records_.erase(it);
-  for (auto order_it = order_.begin(); order_it != order_.end(); ++order_it) {
-    if (*order_it == request_id) {
-      order_.erase(order_it);
-      break;
-    }
+  const auto order_found = order_index_.find(request_id);
+  if (order_found != order_index_.end()) {
+    order_.erase(order_found->second);
+    order_index_.erase(order_found);
   }
   return true;
 }
@@ -137,18 +139,21 @@ std::vector<RequestRecord> RequestRegistry::expire(int64_t now_monotonic_ns,
                                                    int64_t timeout_ns) {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<RequestRecord> expired;
+  std::vector<std::string> expired_ids;
   for (auto it = records_.begin(); it != records_.end();) {
     if (now_monotonic_ns - it->second.begin_monotonic_ns > timeout_ns) {
       expired.push_back(it->second);
-      for (auto order_it = order_.begin(); order_it != order_.end(); ++order_it) {
-        if (*order_it == it->first) {
-          order_.erase(order_it);
-          break;
-        }
-      }
+      expired_ids.push_back(it->first);
       it = records_.erase(it);
     } else {
       ++it;
+    }
+  }
+  for (const std::string &id : expired_ids) {
+    const auto order_found = order_index_.find(id);
+    if (order_found != order_index_.end()) {
+      order_.erase(order_found->second);
+      order_index_.erase(order_found);
     }
   }
   return expired;
@@ -163,6 +168,7 @@ void RequestRegistry::clear() {
   std::lock_guard<std::mutex> lock(mutex_);
   records_.clear();
   order_.clear();
+  order_index_.clear();
 }
 
 RequestRegistry &registry() {
@@ -545,4 +551,4 @@ LockProbe::~LockProbe() {
 }
 
 } // namespace monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

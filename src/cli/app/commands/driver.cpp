@@ -34,6 +34,7 @@ bool write_default_backend(const std::string& cli_home, const std::string& backe
   const platform::LockAttempt lock = platform::lock_acquire(path + ".lock", 2000, 10000);
   if (lock.outcome != platform::LockOutcome::Acquired) {
     error = "cannot acquire config lock: " + path + ".lock";
+    if (!lock.error.empty()) error += " (" + lock.error + ")";
     return false;
   }
   model::JsonValue document = model::JsonValue::object();

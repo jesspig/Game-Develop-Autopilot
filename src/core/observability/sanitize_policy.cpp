@@ -4,7 +4,7 @@
 
 #include "core/plugin_config.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace sanitize_policy {
 
 void initialize() {
@@ -13,4 +13,4 @@ void initialize() {
 }
 
 } // namespace sanitize_policy
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

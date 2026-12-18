@@ -1,323 +1,55 @@
 ---
-type: 模块文档
-title: 核心模块
-description: 命令队列、配置常量、统一埋点门面 monitor、性能采样 perf_sampler、日志与本地持久化、可重放 trace（schema v2）、脱敏策略、模式检测、资源缓存、脏状态跟踪、追踪归因、GCP 原生 IPC、per-instance 登记、导入就绪门控、插件生命周期、原子写入与数据存储布局（集中根与工程目录）
-tags:
-  - 模块
-  - 核心层
-  - 线程模型
-  - 存储布局
-timestamp: "2026-12-03T12:00:00+08:00"
-resource: src/core/
+type: module
+title: "核心层可观察契约"
+description: "核心层的能力握手、任务面、事件面、轨迹面、超时与健康判定等可观察契约。"
+tags: [wiki, modules, core]
+timestamp: 2026-12-15T00:20:20+08:00
+resource: docs/wiki/modules/core.md
 ---
 
-# 核心模块（src/core/）
-
-> 审计日期：2026-12-03（本轮增量同步：GCP 原生 IPC 帧与鉴权契约、per-instance 登记、call.start/call.get 任务生命周期、路径 containment 与引擎 globalize provider、存储原子写入；数值以 [测试体系](../tests.md)「数值核算总表」为准）
-> 目录布局：`src/core/` 分根目录（基座与线程模型）、`transport/`（GCP 原生 IPC）、`protocol/`（帧与鉴权信封）、`observability/`（日志/轨迹/监控/脱敏）、`storage/`（集中根/工程目录/per-instance 登记）；共 31 个业务 `.cpp`（不含 header-only 与版本模板）。
-## 模块简介
-
-`src/core/` 是插件的基础设施层：负责把 GCP 原生 IPC 通道的请求安全地桥接到 Godot 主线程、提供进程内日志与统一埋点门面（`monitor`/`monitor_env`/`perf_sampler`）、配置常量、运行时模式检测、资源缓存、场景脏状态跟踪，以及本机实例的生命周期管理。所有模块位于命名空间 `godot_autopilot`（`ResourceRegistry`/`SceneDirtyTracker` 使用 `godot_autopilot::resource_registry` / `godot_autopilot::scene_dirty_tracker` 子命名空间）。
-
-## 职责表
-
-| 模块 | 文件 | 职责 | 消费方 |
-|---|---|---|---|
-| `CommandQueue` | `command_queue.hpp`（header-only） | 跨线程任务队列：`submit()` 入队返回 future，主线程 `drain()` 批量执行；`submit_tracked()` 支持按 id 取消；预算等待由 `dispatch::submit_with_budget()` 唯一实现，非主线程限时取消、主线程内联并可选检查 inline 预算；`stats()` 暴露 `Stats`；`execute_sync()` 已于 0.3.3 删除，不得引用或复活 | 所有工具 handler、`main.cpp`、`dispatch`、`perf_sampler` |
-| 配置常量 | `config.hpp` | 端口、超时、缓冲区上限等编译期常量（GDA_ 前缀） | `server_context.cpp`、`runtime/game_bridge.cpp` 等 |
-| 路径工具 | `path_util.hpp`（header-only） | 原子写入与唯一临时路径：`atomic_temp_path()` / `write_file_atomically()`（先写 `path.tmp-<n>` 再 rename，失败清理临时文件、保留旧目标） | `InstanceRegistry`、`PluginConfig` |
-| `ExportGuard` | `export_guard.cpp/hpp` | 导出期**实例级**标志（实例注册表聚合），供工具分发拒绝工具调用 | `dispatch::export_blocked_result`、`_enter_tree` 注册 |
-| `LogSystem` | `log_system.cpp/hpp` | 进程内环形日志（内存缓冲，含 `detail` 与 `trace_id`/`span_id`），单例 | 全部模块、`GdaLogDock`、log 类资源、`LogPersist`（增量落盘） |
-| `LogPersist` | `log_persist.cpp/hpp`（09-20 新增） | 日志/trace 双目录持久化（工程级目录）：轮转保留、健康计数、trace 单通道写入；截图在主线程落盘 | `main.cpp`（`_enter_tree` 初始化、`_process`/`_exit_tree` flush）、`SpecTool::execute`（`session_id`/`store_trace_image`）、`tool_invoke`/`dispatch`（`TraceRecorder` 事件记录 + `session_id` 回显；dispatch 超时经 `write_trace_now` 直写）、`GdaLogDock`（Open Traces 打开 `trace_dir()`） |
-| `TraceRecorder` | `trace_recorder.cpp/hpp`（09-20 新增） | 进程内 trace 事件环形缓冲（容量 20000），含 schema v2 字段、脱敏与 JSON 行格式化纯函数 | `monitor`（统一写入）、`SpecTool::execute`、`dispatch`、`tool_invoke`、`LogPersist` |
-| `sanitize_policy` | `sanitize_policy.cpp/hpp`（header 内含原子缓存） | 脱敏开关全局缓存，按 env > config > 默认 true 解析 | `main.cpp`（入口初始化）、`SpecTool::execute`/`tool_invoke`/`LogPersist::store_trace_image` |
-| `monitor`（统一埋点门面） | `monitor.hpp/cpp`（纯 std，可被 SDK worker 线程调用） | 统一埋点门面：写入便捷函数、协议侧钩子（按内部 request key 归因，客户端原 id 另存 `RequestRecord`）、请求关联表、计数与脱敏辅助 | `tool_spec`/`dispatch`/`tool_invoke`、`server_context`、`main.cpp`、`autopilot_tools`、`runtime_ops`、`resource_handlers`/`debugger_resources`、`gda_log_dock` |
-| `monitor_env` | `monitor_env.cpp`（09-21 新增） | `environment_snapshot()`（**仅主线程**）写 `kind=snapshot` 环境快照 | `main.cpp`（`_enter_tree`） |
-| `perf_sampler` | `perf_sampler.hpp/cpp`（09-21 新增） | 主线程周期采样写 `kind=perf` 事件，并做请求超时看门狗 | `main.cpp`（`_enter_tree` 注入队列、`_process` 每帧 tick） |
-| `ModeDetector` | `mode_detector.cpp/hpp` | 运行时模式检测（编辑器/游戏/未知） | `_enter_tree` 启动日志 |
-| 坐标换算（`coords` 命名空间，纯函数） | `editor_coords.cpp/hpp` | 仿射/Rect/图像尺寸纯逻辑 + 画布空间→窗口客户区换算：`viewport_point_to_window` / `viewport_rect_center_to_window`（09-16 新增，`screen_transform×canvas` 复合，恒等原样返回）；画布空间即 `Control::get_global_rect()`/`get_global_transform()` 所在空间，注入的 `InputEventMouseButton.position` 为窗口客户区坐标（引擎侧经 `get_final_transform()` 反变换，`src/core/editor_coords.hpp:12-17`）；逆换算 `window_point_to_viewport`（10-11 新增，行列式绝对值 < 1e-9 回退输入原值，树内暂无游戏侧调用方，单元测试 `coords_inverse_test` 直测） | 游戏侧 `run_ui_click` 注入坐标换算与 `get_game_ui_elements` 窗口字段（见[入口与运行时](entry_runtime.md)） |
-| `ResourceRegistry` | `resource_registry.cpp/hpp` | 内存资源缓存（oid 键 + `name:` 前缀键），全局 mutex 保护；oid 键可含负号，另存为时清理指向旧实例的 `name:` 键 | 资源类工具 |
-| `SceneDirtyTracker` | `scene_dirty_tracker.cpp/hpp` | 记录"当前编辑场景是否被修改"及根节点实例 ID | `GodotAutopilotPlugin::_get_unsaved_status` |
-| `editor_readiness` | `editor_readiness.cpp/hpp` | 编辑器导入/扫描进行中检测与 retryable 软错误构造，reimport 类工具的门控 | `resource_ops`（reimport/save 类 handler） |
-| `ServerContext` | `server_context.cpp/hpp` | GCP 原生控制面：启停 IPC 传输、装载工具面、写 per-instance 登记；`host_` 固定 `127.0.0.1`、`port_ = GDA_DEFAULT_PORT`（9527），实际端点从 IPC 传输读取；拒绝 `GDA_PORT` / `GDA_HOST` | `main.cpp` 入口 |
-| `PluginConfig` | `plugin_config.cpp/hpp` | 全局级 `show_time`/`desensitize`（默认 true）持久化；新路径缺键时**回退读旧 `user://godot_autopilot/config.json`** 并注明来源；写回经 `write_config_value()` 原子落盘，解析失败时拒绝覆盖 | `GdaLogDock`（`load_show_time`/`save_show_time`）、`sanitize_policy::initialize`（无 `GDA_DESENSITIZE` 时读 `load_desensitize`） |
-| `HomeResolver` | `gda_home.cpp/hpp`（10-21 新增） | 家目录**集中根**解析：显式 `GDA_HOME` → 平台家目录（Windows `USERPROFILE` / POSIX `HOME`）→ 派生兜底（Windows 由 `%APPDATA%` 上溯两级；POSIX 由 `XDG_DATA_HOME` 或 `$HOME/.local/share` 上溯两级）→ 覆写值仅形状校验、不合法则回退派生候选（以存在性为探针），首个通过者胜出，全不通过返回空串并记 Warning | `ProjectStore::root_dir`、`ServerContext::write_instance_record`（写 `gda_home` 字段） |
-| `ProjectStore` | `project_store.cpp/hpp`（10-21 新增） | 存储布局解析：集中根目录名 `GDA_HOME_DIR_NAME`（`.game-develop-autopilot`）、工程目录名 `<工程目录名>-<路径 FNV-1a 哈希前 8 位>`（工程名经非法字符替换并截断 40 字符）、全局配置路径、工程级配置路径、工程级实例目录 | `StoragePaths`、`InstanceRegistry` |
-| `StoragePaths` | `storage_paths.cpp/hpp`（10-21 新增） | 语义化存储路径门面：全局配置、工程目录、工程配置、`logs/`、`traces/`、`captures/` 六个目录的绝对路径 | `LogPersist`（日志/轨迹落盘）、`capture_ops`（截图落盘）、`PluginConfig` |
-| `InstanceRegistry` | `instance_registry.cpp/hpp`（10-21 新增） | per-instance 登记：`InstanceRegistry::write` 写 `<gda_home>/projects/<项目>/instances/<实例 ID>.json`，字段 `instance_id`/`port`/`pid`/`project_path`/`endpoints.ipc`/`gda_home`/`started_at`/`version`；写盘走 `write_file_atomically()`，POSIX 下再 chmod 0600 | `ServerContext::write_instance_record` / `remove_instance_record`、CLI 侧发现链 |
-| `LegacyStore` | `legacy_store.cpp/hpp`（10-21 新增） | 遗留数据兼容：旧目录 `user://godot_autopilot` 定位、配置项**回退选取**（新路径缺键时取旧路径并标记来源）、按相对路径分类（全局配置 / 日志 / 轨迹 / 截图） | `PluginConfig`（回退读取） |
-| `InstanceGuard` | `instance_guard.cpp/hpp`（10-21 新增） | 同工程实例守卫：启动前（**绑定端口之前**）判定「同一工程是否已有存活实例」——进程存活（Windows `OpenProcess` + `GetExitCodeProcess`，权限不足时保守判存活；POSIX `kill(pid, 0)`）与端口占用（临时套接字 `bind`，不设 `SO_REUSEADDR`）**两条同时成立**才算冲突；命中即拒绝启动（不监听端口、不写登记）并给出含端口/进程号与豁免开关 `GDA_ALLOW_MULTI_INSTANCE=1` 的提示（`conflict_message`，不含令牌等敏感信息）；工程路径比较忽略分隔符风格与尾斜杠，Windows 下忽略大小写 | `ServerContext` 启动前检查 |
-| `TransportLifecycle` | `transport_lifecycle.hpp`（header-only，10-21 新增） | 线程退出契约的纯逻辑判定：阶段先判完成再执行、停止标志阻断新任务、预算比较为独占、超预算 worker 在优雅关闭时挂起、终态关闭改为 join 而非挂起、只收割已完成的 worker、挂起容器收割后清空 | 纯逻辑判定，不再由 HTTP 传输层调用 |
-| `PortRecovery` | `port_recovery.hpp`（header-only，10-21 新增） | 同工程残留登记的甄别与提示：同工程路径比较（忽略分隔符风格）、区分陈旧与存活记录、跳过当前进程自己的记录、生成不含令牌的残留提示 | `InstanceGuard` 绑定前的残留清理 |
-| 版本宏 | `version.hpp.in`（configure_file 模板，生成 `<build>/generated/version.hpp`） | 定义 `GDA_VERSION` 字符串宏，取自根 `VERSION` 文件单一来源 | `register_all.cpp`（`system_status.version`）、`log_persist.cpp`（trace `session_start` 头的 `gda_version`） |
-
-## 关键接口清单
-
-### CommandQueue（header-only）
-
-- `template <typename Fn> auto submit(Fn&&) -> std::future<std::invoke_result_t<Fn>>` — 入队任务，返回 future；任务异常通过 `promise.set_exception` 传播
-- `bool drain()` — 主线程调用；入口先刷新 `last_drain_ns_` 心跳（drain 活性观测），关闭或线程不匹配时返回 `false`，否则锁定交换批量任务后逐个执行；首次调用固定当前线程为主线程
-- `void open()` / `void close()` / `bool is_closed()` — 管理队列生命周期；默认容量为 1024，关闭时拒绝并完成未执行任务的 future
-- `execute_sync(Fn&&)` 已于 0.3.3 删除（见 [release-notes/0.3.3.md](../../release-notes/0.3.3.md)），不得引用或复活；跨线程进主线程一律走 `submit()` 或带预算的等待入口
-- `bool is_main_thread() const` — 与记录的线程 ID 比较
-- `Stats stats() const`（09-21 新增，09-29 补 `cancelled`）— 返回 `submitted`/`executed`/`rejected_closed`/`rejected_full`/`dropped_on_close`/`cancelled`/`lock_wait_ns`/`pending`/`capacity`；`submit`/`drain`/`close`/`cancel` 计数并累计锁等待纳秒（供 `perf_sampler` 与 `system_status` 读取）
-- `submit_tracked(Fn&&)`（09-29 新增）— 同 `submit` 但返回 `TrackedSubmission{id, future}`，id 供 `cancel` 定位
-- 预算等待由 `dispatch::submit_with_budget()` 唯一实现：非主线程经 `submit_tracked()` 入队后 `wait_for`/`cancel`，主线程内联执行并可选检查 inline 预算；`submit_tracked_bounded()` 已删除，不得复活。
-- `bool cancel(uint64_t id)`（09-29 新增）— 移除尚未执行的排队任务并以 `"CommandQueue task cancelled before execution"` 终止其 future；命中返回 true 并累加 `Stats::cancelled`，任务已被取走或未知 id 返回 false
-- `int64_t last_drain_age_ms() const` / `int64_t oldest_pending_age_ms() const`（09-29 新增）— 距最近一次 drain / 最老待执行任务的毫秒数，无 drain 记录或队列为空返回 -1（供 `dispatch` 超时诊断与 `system_status.main_thread` 读取）
-- 内部结构：`std::deque<std::unique_ptr<TaskBase>>` + `std::mutex` + 关闭状态 + 容量限制 + 主线程 ID；每个任务记录递增 `task_id` 与入队时刻（供 `cancel`/`oldest_pending_age_ms` 使用）
-- 实例：`GodotAutopilotPlugin::s_queue`（静态成员），经静态 `queue()` 访问器暴露；`runtime_ops::set_editor_queue` 也持有同一指针
-
-### config.hpp（全部常量，见文末常量表）
-
-### ExportGuard（`godot::EditorExportPlugin` 子类）
+# 核心层可观察契约
 
-导出标志为**实例级**，每个 `ExportGuard` 实例各持一份 `ExportState`：
+本页只述核心层的可观察契约。插件加载、监听关闭与登记移除等入口侧行为见[入口与游戏桥契约](entry_runtime.md)。
 
-- `static bool is_exporting()`（`export_guard.cpp:56-64`）— 加锁遍历**实例注册表** `g_registry`（`std::mutex` + `std::vector<ExportGuard *>`），**任一实例**的 `ExportState::exporting()` 为真即返回 true；实例在构造时登记、析构时注销。
-- `ExportState`（`export_guard.hpp:10-32`）— 持有 `std::atomic<bool> exporting_{false}`（relaxed 语义），`begin()`/`end()` 置位与复位，`exporting()` 读取。
-- `ExportState::Scope`（`export_guard.hpp:12-24`）— RAII 作用域：构造时调 `owner_.begin()`，析构时 `reset()` 调 `owner_.end()`，实现**异常安全复位**（导出回调中途抛异常也不会把标志永久留在 true）；`release()` 可显式解除武装（此后析构不再复位）。
-- `ExportGuard::_export_begin(...)`（`export_guard.cpp:66-70`）— 构造局部 `ExportState::Scope scope(state_)` 并立即 `scope.release()`，导出开始期间由作用域对象托管，函数返回后析构即复位。
-- `ExportGuard::_export_end()`（`export_guard.cpp:72`）— 显式 `state_.end()` 复位。
-- 在 `_enter_tree` 中 `add_export_plugin(export_guard_)` 注册；导出期间领域工具调用返回 `{"error":"editor is exporting; retry after export completes"}`（`dispatch.cpp:450-451`）。
-
-### LogSystem（单例）
+## 能力握手
 
-- 枚举：`LogLevel { Debug, Info, Warning, Error }`；`LogCategory { System, Transport, Tools, Resources, Prompts }`
-- `void log(LogLevel, LogCategory, const std::string&)` — 环形缓冲，上限 `MAX_ENTRIES = 10000`，超限 `pop_front`；分配递增 `serial`
-- `void log_detailed(LogLevel, LogCategory, summary, detail, trace_id = {}, span_id = {})` — 带诊断 `detail` 的日志（`LogEntry.detail`，上限 `MAX_DETAIL_CHARS = 8192`，超出截断并附 `...[truncated]`），与 `log` 共用同一缓冲与 `serial` 序列；09-21 起扩展为 6 参重载（追加 `trace_id`/`span_id` 关联字段，旧 4 参签名委托至它），`LogEntry` 同步追加 `trace_id`/`span_id`
-- `query(const Query&)` — 支持 `min_level` / `filter_text`（大小写不敏感；`message` 未命中时继续匹配 `detail`，09-21 起再匹配 `trace_id`/`span_id`） / `category` 过滤
-- `query_recent(size_t limit)` — 取最近 N 条
-- `query_from(size_t start_index, size_t* next_index)` + `size_t next_index()` — 增量查询（`GdaLogDock::poll_new_entries` 与 `get_plugin_log` 的 `since_index` 消费，`gda_log_dock.cpp:241`、`debugger_ops.cpp:763`）
-- `static LogSystem& instance()` — 局部静态单例
-- **缓冲本体仅内存**（无回调、无 Godot 控制台直接输出；`GdaLogDock` 经 `poll_new_entries`/`query_from` 轮询消费）；磁盘落盘由 `LogPersist` 增量拉取（游标 `last_log_serial_`，见下节）
-- CLI 侧消费方：`get_plugin_log`（debugger_ops）经 `query`/`query_from` 读取同一缓冲（级别/分类/子串/增量过滤，值拷贝快照），与 `GdaLogDock` 并行消费互不影响；过滤口径有差异——非增量分支走 `LogSystem::query`（`filter_text` 匹配 `message`∪`detail`），`since_index` 分支经 `plugin_log_entry_matches`（`debugger_ops.cpp:660`）只匹配 `message`，且响应条目仅含 `serial`/`timestamp`/`level`/`category`/`message` 五个字段（不含 `detail`）
 
-### LogPersist（单例，09-20 新增）
+- 查询握手信息可核对协议版本与方法。执行组合计划需要 `program.run`，连接方式见[端点登记](ports.md)。
+- 未知方法不在握手声明的方法全集内。
+- 本页不规定特性的协商过程。
 
-可重放的本地日志/事件持久化。常规写盘在主线程 flush 中完成，`write_trace_now` 是唯一旁路，两者共用同一条持锁写盘通道：
+## 任务面与取消语义
 
-- `init_session()` — 生成会话 id（`new_trace_id()`）与 UTC 时间戳 `%Y%m%d_%H%M%S`；递归创建工程级 `logs` 与 `traces` 目录（10-21 起经 `StoragePaths::log_dir()` / `trace_dir()` 定位到集中根下的工程目录，不再是 `user://godot_autopilot/`）；先 `rotate_on_init()` 修剪两目录（含 `traces/images/`，按前缀/后缀匹配文件，保留最近 `kMaxFiles = 20` 个且总量 ≤ `kMaxTotalBytes = 50 MiB`，`should_prune` 判定，按 mtime 从旧到新删），再入队一条 `{"type":"session_start","session_id","gda_version","stamp"}` trace 头；重置日志/轨迹游标（`last_log_serial_`/`last_trace_seq_`），rotate/prune 经 `note_rotation`/`note_pruned` 累加健康计数并发 `kind=persist_health` 事件
-- 增量拉取：`flush_on_main_thread()` 以 `last_log_serial_`（对 `LogSystem::next_index()`/`query_from`）与 `last_trace_seq_`（对 `TraceRecorder::next_seq()`/`query_since`）为游标，把新日志经 `format_human_line` 格式化为 `[wall_ms] [level] [category] summary | detail` 后经 `append_persist_file` 追加到 `gda-<stamp>.log`（Godot `FileAccess` + `seek_end`），把 trace 事件经 `to_json_line` 汇总后经 `append_trace_payload` 追加到 `trace-<stamp>.jsonl`（`std::ofstream` + `std::ios::app`，持 `mutex_`）；两条写入缓冲上限均为 `kBufferCap = 20000`（互斥保护，超限丢最旧）；flush 用 `LockProbe`（阈值 10ms，超阈值才记录）测量互斥锁等待，缓冲溢出丢最旧时累加 `dropped_log_lines`/`dropped_trace_lines`
-- `write_trace_now(const std::string&)`（09-29 新增）— 线程安全的即时追加，与 `flush_on_main_thread` 的批量追加共用 `append_trace_payload()`（`log_persist.cpp:361-375`）：持 `mutex_` 后以 `std::ofstream` + `std::ios::app` 追加到 `trace_os_path_`（`init_session` 主线程经 `ProjectSettings::globalize_path` 求得的 OS 路径）并 flush；成功累加 `bytes_written`，失败累加 `flush_failures` 并仅首次记 System Warning。供 dispatch 超时等关键观测绕过内存缓冲直接落盘
-- 写失败降级：`FileAccess` 以 `READ_WRITE` 打开失败时回退 `WRITE`（前者不创建新文件），仍失败或 `store_string` 失败时 `write_failed_` 置位——仅首次记一条 System 错误日志，本会话后续 flush 丢弃缓冲、不再重试；每次失败累加 `flush_failures` 并发 `kind=persist_health` 事件
-- `store_trace_image(span_id, kind, base64_png)` — **不在 transport 线程落盘**：脱敏开启时直接返回空串（`image_ref` 为空，jsonl 内仍保留 `image_hash`/`image_bytes`/`image_width`/`image_height`）；否则仅 base64 解码、拼出 `traces/images/trace-<session>-<span>-<kind>.png` 的相对与绝对路径并入**主线程图片缓冲**（`enqueue_trace_image`），返回相对路径 `images/...` 作为 `image_ref`。真正写盘发生在主线程的 `flush_trace_images()` 内
-- `enqueue_trace_image(payload)` / `flush_trace_images()` — 图片缓冲（`image_buffer_`，上限 `kTraceImageBufferMaxEntries = 64` 条 / `kTraceImageBufferMaxBytes = 64 MiB`）溢出时**丢最旧**并累加 `dropped_trace_images`、记一条 System Warning；`flush_on_main_thread()` 末尾调 `flush_trace_images()`，经 Godot `FileAccess`（`WRITE`）逐张落盘，成功时累加 `bytes_written`（`bytes_written` 的图片部分在落盘处累加）
-- 健康计数：`dropped_log_lines()`/`dropped_trace_lines()`/`dropped_trace_images()`/`bytes_written()`/`flush_failures()`/`rotations()`/`pruned_files()` 访问器 + `health_summary()`（汇总文本，含 `dropped_trace_images`），随 `kind=persist_health` 事件一并落盘；`trace_dir()` 返回工程级 `traces` 目录绝对路径（供 GdaLogDock「Open Traces」按钮使用）
-- 静态工具函数：`level_name`/`category_name`、`format_human_line`、`session_stamp_from_ticks`、`should_prune`（单元测试 `log_persist_test` 覆盖 8 项）
 
-### TraceRecorder（单例，09-20 新增）
+- 任务状态取值为 `pending`、`running`、`blocked`、`cancelling`、`cancelled`、`succeeded`、`failed`，共 7 类。
+- 取消语义含软硬两级。
+- 终态不可再迁移。
+- 本页不规定任务的调度策略。
 
-工具调用事件的结构化记录（内存环形，`deque` + mutex，容量 `kCapacity = 20000`）：
+## 事件面
 
-- `record(TraceEvent)` — 分配单调递增 `seq`（从 1 起）后入队，超容 `pop_front` 并返回 seq；`query_recent(limit)` 取尾部、`query_by_trace(id)`/`query_by_request(request_id)` 过滤、`query_since(since_seq, next_seq)` 供 `LogPersist` 增量拉取；`next_seq()`/`size()` 查询，`clear_for_test()` 供 单元测试 重置
-- `enum class TraceKind`（09-21 新增，15 值）：`tool_call`/`protocol_request`/`protocol_response`/`protocol_error`/`protocol_notification`/`lifecycle`/`data_flow`/`execution_state`/`concurrency`/`perf`/`snapshot`/`error`/`persist_health`/`ui_action`/`security`，配 `trace_kind_name()` 取名字符串
-- `TraceEvent` 字段：旧字段 `seq/trace_id/span_id/parent_span/session_id/tool/category/flags/side_effect/depth/thread/queue_wait_ms/duration_ms/wall_start_ms/wall_end_ms/auth/ok/error_code/args_digest/args_truncated/result_size/image_ref/image_bytes/image_hash/image_width/image_height`；09-21 追加 `kind/name/request_id/correlation_id/phase/state/monotonic_ns/thread_id/attrs/error_type/stack/bytes`（`to_json_line` 在原键序之后追加这些键，即 jsonl schema v2，旧键与旧序保留）
-- 纯函数：`new_trace_id()`/`new_span_id()`（`tr_*`/`sp_*` 前缀，毫秒时间戳 + 原子计数器）、`monotonic_now_ns()`（单调时钟纳秒）、`current_thread_id()`、`sanitize_args(dump, desensitize)`、`sanitize_text(text, desensitize)`（脱敏时把敏感键字符串值替换为 `<stripped len=N>`，上限 `kDesensitizedMaxChars = 4000` 字符；关闭时上限 `kRawMaxChars = 64000`，超限置 `truncated`；敏感键为大小写不敏感的通用集合——data/base64/script_content/token/secret/password/passwd/key/api_key/apikey/authorization/credential/cookie/session_token 及 `*_token`/`_key`/`_secret`/`_password` 后缀）、`fnv1a_hex`（图片哈希）、`decode_base64`、`to_json_line`（固定字段序 + JSON 转义）、`wall_now_ms`
-- 单元测试 `trace_recorder_test` 覆盖 18 项（id/seq/查询/脱敏/截断/哈希/解码/JSON 行；09-21 增补 schema v2 新字段与 `TraceKind` 用例）
 
-### sanitize_policy（命名空间函数，09-20 新增）
+- 事件可订阅、恢复与取消订阅，恢复须带游标。
+- 未订阅事件不投递。
+- 本页不规定事件保留量。
 
-- `bool enabled()` / `void set_enabled(bool)` — 进程内原子缓存，热路径（`SpecTool::execute`/`tool_invoke`/`LogPersist::store_trace_image`）直接读取
-- `void initialize()` — 解析优先级：`GDA_DESENSITIZE` 环境变量（`0`/`false`/`off` 判为关闭，其余非空值判为开启）> `PluginConfig::load_desensitize()`（`desensitize` 键，缺省 true）> 默认 `true`；仅在 `_enter_tree` 调用一次，运行期无面板开关，改环境变量或配置需重启编辑器生效
+## 轨迹面
 
-### monitor（统一埋点门面，09-21 新增）
 
-纯 std 的埋点门面，可被 GCP 原生 IPC 工作线程安全调用（不含 Godot API）：
+- 按请求标识可取回轨迹，标识格式须通过校验才被接受。
+- 无标识时拒绝。
+- 本页不规定轨迹内部字段。
 
-- 写入便捷函数：`tool_call`/`lifecycle`/`data_flow`/`ui_action`/`security`/`state`/`error_event`/`perf` 与底层 `emit`——统一构造 `TraceEvent` 写入 `TraceRecorder`，同时按需追加 `LogSystem::log_detailed`（人类日志携带 `trace_id`/`span_id`）
-- 协议侧钩子：`begin_request(request_id, method, digest, traceparent, client_request_id = {})` / `end_request`（起止协议请求并回填 `duration_ms`）、`note_protocol_error` / `note_notification` / `note_client` / `note_transport`；`begin_request` 以内部 request key 作为 `RequestRecord::request_id` 与 trace 事件 `request_id`，客户端原 id 另存 `RequestRecord::client_request_id`，跨连接同号请求的内部追踪归因互不覆盖
-- 关联表：`RequestRegistry`（`request_id` → `trace_id`/`span_id` 关联，容量上限 4096、FIFO 淘汰）；`RequestScope`（RAII）与 `push_request`/`pop_request`/`current_request_id` 维护当前线程 request 上下文
-- 辅助：`Counters`/`counters()`（进程内埋点计数）、`sanitize_field`/`json_escape`/`build_attrs`（构造 `attrs` JSON 并做字段脱敏）、`request_id_text(RequestId)`（`RequestId` → 文本，供协议侧与工具处理器两侧一致关联）、`persist_health`（写 `kind=persist_health` 事件）、`LockProbe`（RAII 计时，锁等待超过阈值才记录）
-- 依赖方向：`monitor` 仅依赖纯 std 与 `trace_recorder`/`log_system`；`tool_spec`/`dispatch`/`tool_invoke`/`server_context`/`main.cpp`/`autopilot_tools`/`runtime_ops`/资源与 UI handler 均经它写事件
+## 超时量级
 
-### monitor_env（`environment_snapshot()`，09-21 新增）
 
-- `environment_snapshot()`（**仅主线程**）— 会话开始采集并写一条 `kind=snapshot` 事件：`gda_version`、Godot 版本、OS 名与版本、处理器数、对象数、编辑器模式、场景路径与根节点、`port`、`desensitize`、`show_time`、`session_nonce`；由 `main.cpp` 的 `_enter_tree` 在 `init_session()` 之后调用
+- 默认调用超时为 5000ms，上限为 30000ms，宽限为 2000ms，传输超时为 30000ms。
+- 请求超时不得超过上限。
+- 本页不规定重试次数。
 
-### perf_sampler（`perf_sampler`，09-21 新增）
+## 健康判定
 
-- `set_queue(const CommandQueue*)` — 由 `main.cpp` 注入队列，用于读 `CommandQueue::stats()`（队列深度/拒绝数/锁等待）
-- `tick(delta)` — 主线程每帧调用，按周期（默认 5s，env `GDA_PERF_INTERVAL_MS`）采合并写一条 `kind=perf` 事件：帧时间均值/最大、FPS、近似 `cpu_frame_time_ms`、内存、对象/节点数、队列深度/拒绝数/锁等待、吞吐/错误率/平均延迟
-- 请求超时看门狗：对已 `begin_request` 但超时（默认 60s，env `GDA_REQUEST_TIMEOUT_MS`）未 `end_request` 的请求发 `kind=execution_state, state=timed_out`
 
-### ModeDetector
-
-- `static RuntimeMode detect()` — `Engine::get_singleton()` 为 null → `Unknown`；否则 `is_editor_hint()` 为真 → `Editor`，反之为 `Game`
-- `static bool is_editor()` — `detect() == Editor`
-
-### ResourceRegistry（命名空间函数，非类）
-
-- `register_resource(res, name)` — 以 `instance_id` 为键，另加 `"name:" + name` 键（`name` 为空则只登记 oid 键）
-- `lookup_memory(name)` — 先查 `name:` 键；若参数经 `is_object_id_key()` 判定为可含负号的纯数字再回退查 oid 键；未命中返回空 `Ref`
-- `erase_oid(object_id)` / `erase_oid_and_extract_names(object_id)` — 后者在移除 oid 键的同时删除并返回指向该实例的陈旧 `name:` 键；`resource_ops` 另存为时用它清掉旧别名，再把新资源登记到新名称与保留的别名上（`resource_ops.cpp:1019-1028`）
-- 线程安全：`std::unordered_map<std::string, godot::Ref<godot::Resource>>` + 全局 `std::mutex`
-- **path 加载自动注册（09-13 起）**：`resource_ops::resolve_resource` 经 `path` 加载磁盘文件的实例在返回前调 `register_resource(res, path)`——该实例被注册表持有，跨调用存活，后续可用 `object_id`/`name:`（含原 `res://` 路径字符串）再次定位；这也是"加载后修改、再保存/查询"能在多次工具调用间保持同一实例的原因。
-
-### SceneDirtyTracker（命名空间函数，非类）
-
-- `mark_scene_modified()` — 读取 `EditorInterface::get_edited_scene_root()`，无根节点则不置脏；记录根实例 ID
-- `clear_scene_modified()`、`bool is_current_scene_dirty()` — 脏判定要求"有根节点且实例 ID 与记录一致"
-- 消费方：`_get_unsaved_status`（决定编辑器"未保存"标记）
-
-
-### editor_readiness（命名空间函数，非类，08-24 新增）
-
-导入/扫描就绪门控，避免 reimport 类调用撞上进行中的文件系统扫描：
-
-- `bool is_import_in_progress()` — 经 `EditorInterface::get_resource_filesystem()` 查 `is_scanning()` 与 `is_importing()`（后者以 `has_method` 探测，兼容引擎版本差异）；接口不可用时返回 false
-- `util::JsonValue busy_error()` — 构造软错误 `{"error": "editor is currently importing/scanning resources; retry shortly", "retryable": true, "retry_after_ms": 500}`
-- 消费方：`resource_ops`（reimport 双入口与 uid 重建）和 `text_ops`（write_file 命中已导入文件）的 reimport 路径——导入中且有实际工作量时返回 busy_error，scan 场景幂等跳过
-
-### GCP 原生 IPC 传输
-
-插件的控制面是 GCP 原生 IPC：4 字节大端长度前缀 + UTF-8 JSON 帧（单帧 4 MiB），Windows 走 loopback TCP（绑定 127.0.0.1:0，端口由 OS 分配），POSIX 走 AF_UNIX。CLI 首帧发 `{v:1,kind:"auth",id,params:{gda_token}}`，插件回 `auth_response`；后续请求为 `{v:1,kind:"request",id,instance_id,method,params:[{key,value,typed_value?}],trace,deadline_ms}`。现役方法：`hello`、`capabilities.get`、`catalog.list`、`catalog.search`、`catalog.describe`、`call.start`、`call.get`、`events.subscribe`、`events.resume`。工具调用由 `call.start` 提交（含 `tool`、参数与 `confirm`）、`call.get` 按 `task_id` 取回；内部延迟标记 `__gda_job_task` 只供 dispatch 判定 deferred，不是公开等待协议。实现见 `src/core/transport/ipc_transport.cpp`、`src/core/transport/ipc_framing.cpp` 与 `src/core/protocol/gcp_envelope.hpp`。
-
-### ServerContext
-
-- 构造：持有 `CommandQueue&`，创建 `ToolCatalog` 与 `Bm25Index`；`host_` 固定 `127.0.0.1`、`port_ = GDA_DEFAULT_PORT`（9527），`legacy_transport_env_refusal()` 检测 `GDA_PORT` / `GDA_HOST` 并以 `transport_env_refused` 拒绝；实际 IPC 端点从 `ipc_transport` 读取并写入 per-instance 登记。
-- `bool start()` — 非环回绑定直接拒绝；装配 IPC 帧/鉴权上限，启动 IPC 传输、装载工具面并写实例登记；成功后发 `server_ready` lifecycle 与 trace。
-- `void stop()` — 幂等关闭传输，清空 dispatch handler 与 active registry；析构函数对非空资源兜底调用。
-- `int get_port()` / `bool is_running()` / `const std::string& last_error()`
-- 日志与 trace：请求起止经 `monitor::begin_request` / `end_request` 记录，连接/关闭/协议错误追加 `note_client` / `note_transport` / `error_event`；start/stop/restart/失败均发 lifecycle/error 事件。历史埋点接线见 [2026-09-21 changelog](../changelog/2026-09-21-log.md)。
-
-- `bool load_show_time()` — 读**全局级** `config.json` 的 `show_time`（新路径缺键时同款回退）；文件不存在/解析失败/非布尔时返回 `true`（默认开启，与配置面板 Show timestamps 开关一致）
-- `bool load_desensitize()` — 读全局级 `desensitize` 键（09-20 新增；10-21 起同款回退）；文件不存在/解析失败/非布尔时返回 `true`（脱敏默认开启）
-- `bool save_show_time(bool show)` / `bool save_desensitize(bool value)` — 分别写回全局级 `{"show_time": bool}` / `{"desensitize": bool}`（同经 `save_config_value` 合并写回）
-- 四个 save 经 `write_config_value()` 合并写回：先读现有对象，`ConfigReadStatus::kParseFailed` 时**拒绝覆盖**（`PluginConfig::merge_value()` 返回 false，记 `Plugin config parse failed, refusing to overwrite`），否则合并键并经 `write_file_atomically()` 原子落盘；失败记 `log_detailed`（System 类别，detail 含 `path=`/`reason=`）并返回 false
-- `PluginConfig` 只保留两个全局开关的持久化
-
-## 数据存储布局（集中根与工程目录，10-21 新增）
-
-插件数据从 `user://godot_autopilot/`（Godot 用户数据目录内）迁到**家目录集中根**。根目录名固定为 `.game-develop-autopilot`（常量 `GDA_HOME_DIR_NAME`）。
-
-### 集中根解析（四级来源）
-
-| 级 | 来源 | 平台 | 说明 |
-|---|---|---|---|
-| 1 | 显式覆写环境变量 `GDA_HOME` | 全平台 | 直接采用；形状不合法（非空、非文件系统根）时记 Warning 但仍返回该值 |
-| 2 | 平台环境变量 | Windows `USERPROFILE` / POSIX `HOME` | 首选的平台家目录（实现按 `HOME` → `USERPROFILE` 的顺序入候选，`HOME` 有值时先试它） |
-| 3 | 派生兜底 | Windows：`%APPDATA%` 上溯两级；POSIX：数据目录（`XDG_DATA_HOME`，未设则 `$HOME/.local/share`）上溯两级 | 家目录推不出来时的兜底 |
-| 4 | 结果校验 | 全平台 | 形状校验（非空、不是文件系统根）+ **必须是已存在目录**；按 1→3 顺序取**首个通过校验**的候选，全不通过则返回空串并记一条 Warning（`Unable to resolve the GDA home directory`） |
-
-**校验口径（当前实现）**：
-
-- **覆写值取形状校验通过者，不通过则回退**。`HomeResolver::resolve_override()`（`src/core/storage/gda_home.cpp`）仅在 `GDA_HOME` 非空且 `validate_shape()` 通过时直接采用（不做存在性校验，集中根下的目录由后续落盘按需创建）；形状不合法时不再返回该值，而是按第 2/3 级派生候选经 `validate_exists()` 探针取首个可用者，全不通过才返回空串并记 Warning。
-- **存在性校验只用于派生候选**。第 2/3 级由插件自行推断家目录，推错会把配置、per-instance 登记与日志写到错误位置；「是否为已存在目录」是识别推错的最小手段（`resolve()` 经 `pick_valid_candidate()` 以 `validate_exists()` 为探针）。
-- **CLI 侧只有两级、不做存在性校验**。CLI 解析链为「`GDA_HOME` 覆写 → `os.homedir()`」（C++ CLI 的 `gdaHome()`）；`os.homedir()` 由运行时保证可用，不存在插件侧「自行推断、可能推错」的派生层，该存在性校验没有适用对象。两侧正常环境指向同一目录，差异见 [端口与实例登记](ports.md)「已知限制」。
-
-### 目录布局
-
-```
-<集中根>/                                  # 例：~/.game-develop-autopilot/（Windows: %USERPROFILE%\.game-develop-autopilot\）
-├── config.json                           # 全局配置（show_time / desensitize）
-├── cli/                                  # CLI 自有状态目录（cli-instances.json / instances.lock / logs/）
-│   └── ...
-└── projects/
-    └── <项目名>-<路径哈希前 8 位>/        # 工程级隔离目录
-        ├── config.json                   # 工程级配置
-        ├── logs/                         # 人类可读日志 gda-<stamp>.log
-        ├── traces/                       # 结构化事件 trace-<stamp>.jsonl（+ images/）
-        ├── captures/                     # 截图 PNG
-        └── instances/
-            └── gda-<哈希>-<pid>-<启动毫秒>.json   # 单实例记录
-```
-
-- **工程目录名**：`<工程路径的目录名>-<归一化路径的 FNV-1a 十六进制摘要前 8 位>`；工程名经非法字符替换（`\/:*?"<>|` → `_`）并截断到 40 字符。**同名工程靠哈希区分**，两处同名工程不会互相覆盖。
-- **哈希稳定性**：对归一化路径（分隔符统一为 `/`）取 FNV-1a 摘要，故同一工程在任何平台、任何路径写法下都得到同一目录名。
-- **隔离粒度**：配置、日志、轨迹、截图与 per-instance 登记全部按工程隔离，集中根下只共享全局配置与 CLI 自有的 `cli/` 目录。
-- **鉴权令牌**：`api_token` 模块保留 `generate_token()`（32 字节随机值的十六进制）与 `constant_time_equals()`；令牌只写入 per-instance 登记的 `endpoints.ipc.token`，CLI 在首帧 `{v:1,kind:"auth",id,params:{gda_token}}` 中使用（见 [端口与实例登记](ports.md)）。
-
-### 遗留数据兼容
-
-旧目录 `user://godot_autopilot/` 不自动搬迁——插件不删除、不搬走、不覆盖用户已有数据。新路径缺键时配置项回退读旧路径同键并注明来源（`LegacyStore::select_config_value`）；相对路径按 `LegacyStore::classify_relative_path` 分类：`config.json` → 全局配置目录，`logs/` / `traces/` / `captures/` → 对应工程目录。需要迁移数据文件时手工复制，不覆盖已有目标、不删除旧数据。
-## 线程模型
-
-```mermaid
-flowchart LR
-    Client[CLI 客户端] -->|GCP 原生 IPC 帧| IPC[IPC 传输线程]
-    IPC -->|queue.submit() 返回 future| Q[CommandQueue 互斥队列]
-    Q -->|_process 每帧 drain| Main[Godot 主线程]
-    Main --> API[Godot API / 场景 / 引擎]
-    IPC -.等待 future.| H 调用方阻塞等待结果
-```
-
-- IPC 线程绝不直接触碰 Godot API：领域工具经 `dispatch::call_handler` 判断——非主线程时经 `run_on_main_thread_with_budget`（`submit_tracked` + 按 flags 决策的等待预算 + 超时取消 + 结构化 `main_thread_timeout` 错误）投递主线程并等待。
-- 排空点唯一：`GodotAutopilotPlugin::_process(double)` 先 `perf_sampler::tick(delta)`，再 `LogPersist::instance().flush_on_main_thread()`，再 `s_queue.drain()`，随后轮询 `GdaLogDock`。
-- `drain()` 首次执行时把当前线程记为主线程，此后 `is_main_thread()` 据此判定。
-- 主线程等待预算（`dispatch.cpp`）：`kLongBlocking`（`code_execute`）29000ms（env `GDA_LONG_BLOCKING_TIMEOUT_MS`，钳制 `[1000, 29000]`）；`kHealthProbe`（`system_status` / `ping`）5000ms；其余默认 27000ms。超时先 `cancel(id)` 再返回结构化 `main_thread_timeout`，并直写 trace 与 Transport Warning；队列满/关闭返回 `queue_unavailable`。数值口径见 [测试体系](../tests.md)。
-## 生命周期（插件 ↔ ServerContext）
-
-1. `GDExtensionEntryPoint`（`main.cpp`）：`MODULE_INITIALIZATION_LEVEL_SCENE` 在非编辑器进程调用 `game_bridge::register_listener()`（桥接类注册与消息捕获）；`MODULE_INITIALIZATION_LEVEL_EDITOR` 先 `debugger_ops::register_classes()`（2 个调试器捕获类）、再依次 `ClassDB::register_class` 注册 4 个类（`GdaLogDock`、`AutopilotTools`、`ExportGuard`、`GodotAutopilotPlugin`，`main.cpp:431-434`），最后 `EditorPlugins::add_by_type<GodotAutopilotPlugin>()`
-2. `_enter_tree`：`monitor::lifecycle("plugin_enter_tree")` → `s_queue.open()`（`main.cpp:113`）→ `perf_sampler::set_queue(&queue())` → `sanitize_policy::initialize()` + `LogPersist::init_session()`（09-21 起重置日志/轨迹游标）→ `monitor::environment_snapshot()`（写 `kind=snapshot`）→ `runtime_ops::set_editor_queue(&queue())` 注入队列（`main.cpp:141-142`，**在 `s_queue.open()` 之后**）→ 记 `tools_singleton_registered` lifecycle + Log Dock/输出捕获/调试器插件 → `new ServerContext(queue)` 并 `start()`（成功发 `server_ready` lifecycle）→ `add_export_plugin(ExportGuard)` → 记 `plugin_ready`；`gda_cmdline_mode()` 为真时跳过 UI/服务器（`GDA_FORCE_HEADLESS=1` 反向禁用 cmdline 模式，语义与变量名相反）
-3. `_process`：每帧 `perf_sampler::tick(delta)` + `LogPersist::flush_on_main_thread()` + `s_queue.drain()` + Dock 轮询
-4. `_exit_tree`：`ServerContext::stop()` + delete → 注销各组件，末尾再 `flush_on_main_thread()` 收尾（`main.cpp:315`）
-
-安全与停止/重载的可执行约束见 [T0 安全边界与并发契约](../security_contract.md)。当前队列关闭会拒绝新任务并为未执行任务完成异常 future；运行时 pending 请求在队列清空时统一取消。
-
-## 环境变量与端口
-
-## 环境变量与原生端点
-
-- `GDA_PORT` / `GDA_HOST`：`ServerContext::legacy_transport_env_refusal()` 只检测并拒绝这两个变量（错误码 `transport_env_refused`），CLI 侧 `rejectLegacyTransportEnv` 同样拒绝；它们不是端口覆盖，也不再触发端口分配。
-- IPC Windows 端点绑定 `127.0.0.1:0`，实际端口由 OS 分配；POSIX 使用 AF_UNIX socket。CLI 从 per-instance 登记的 `endpoints.ipc` 读取 `kind` / `path` 或 `host`+`port` / `token` / `protocol="gcp-native"` / `framing="length-prefixed-json"` / `auth="token"` / `version=1` 等字段，或用 `--socket` 显式指定。
-- `GDA_FORCE_HEADLESS`：值为 `1` 时禁用 cmdline 模式（强制建 UI/启服务器，语义与变量名相反）。
-- `GDA_HOME`：家目录集中根的显式覆写；仅形状合法时直接采用，形状不合法时回退派生候选（见「集中根解析」）。
-- `GDA_DESENSITIZE`：脱敏开关的最高优先级来源，`0`/`false`/`off` 关闭、其余非空值开启；未设置时读全局级 `config.json` 的 `desensitize` 键，再默认开启。
-- `GDA_PERF_INTERVAL_MS`（默认 5000）、`GDA_REQUEST_TIMEOUT_MS`（默认 60000）：`perf_sampler` 采样周期与请求超时看门狗阈值。
-- `GDA_DISPATCH_TIMEOUT_MS`（默认 27000）、`GDA_HEALTH_TIMEOUT_MS`（默认 5000）、`GDA_LONG_BLOCKING_TIMEOUT_MS`（回退 29000，钳制 `[1000,29000]`）：dispatch 主线程等待预算；`code_execute` 的 `timeout_ms` 上界取 `min(27000, 生效长阻塞预算)`。
-- 帧与鉴权常量见 `src/core/transport/ipc_framing.hpp` 与 `src/core/protocol/gcp_envelope.hpp`；安全边界见 [T0 安全边界与并发契约](../security_contract.md)。
-
-## config.hpp 常量全表
-
-| 常量 | 值 | 类型 | 主要用途 |
-|---|---|---|---|
-| `GDA_DEFAULT_PORT` | `9527` | `int` | `ServerContext` 的 `port_` 默认常量；实际 IPC 端点从传输层读取，不作为连接端口配置 |
-| `GDA_HOME_DIR_NAME` | `".game-develop-autopilot"` | `const char *` | 家目录集中根的目录名 |
-| `GDA_PROJECT_HASH_LENGTH` | `8` | `int` | 工程目录名中路径哈希的十六进制位数 |
-| `GDA_HEALTHY_ACTIVITY_THRESHOLD_MS` | `3000` | `int64_t` | `get_game_status` 健康判定阈值 |
-| `GDA_DEFAULT_TIMEOUT_MS` | `5000` | `int64_t` | 默认操作超时 |
-| `GDA_MAX_TIMEOUT_MS` | `30000` | `int64_t` | 通用超时上限 |
-| `GDA_RESPONSE_GRACE_MS` | `2000` | `int64_t` | 游戏 op 超时后的响应宽限 |
-| `GDA_MAX_GAME_OP_TIMEOUT_MS` | `25000` | `int64_t` | 游戏工具单次 op 超时上限 |
-| `GDA_MAX_GAME_OP_HOST_WAIT_MS` | `27000` | `int64_t` | 游戏 op host 侧总等待预算 |
-| `GDA_TRANSPORT_TIMEOUT_MS` | `30000` | `int64_t` | 传输硬超时；dispatch 预算与游戏 op 等待都必须低于它 |
-| `GDA_DISPATCH_WAIT_DEFAULT_MS` | `27000` | `int64_t` | dispatch 主线程等待默认预算 |
-| `GDA_DISPATCH_WAIT_HEALTH_MS` | `5000` | `int64_t` | 健康探针主线程等待预算 |
-| `GDA_DISPATCH_WAIT_LONG_BLOCKING_MS` | `29000` | `int64_t` | 长阻塞工具（`code_execute`）主线程等待预算 |
-| `GDA_CODE_EXEC_MAX_TIMEOUT_MS` | `27000` | `int64_t` | `code_execute` 的 `timeout_ms` 静态上限 |
-| `GDA_CODE_EXEC_BUDGET_MARGIN_MS` | `2000` | `int64_t` | 静态上限与派发预算之间的余量 |
-| `GDA_CODE_EXEC_TRANSPORT_MARGIN_MS` | `2000` | `int64_t` | 静态上限与传输硬超时之间的余量 |
-| `GDA_LATE_RESULT_BUFFER_MAX` | `5` | `size_t` | 游戏 op 超时后迟到结果保留条数 |
-| `GDA_LATE_RESULT_SUMMARY_CHARS` | `200` | `size_t` | 迟到结果摘要截断字符数 |
-| `GDA_ERROR_BUFFER_MAX` | `200` | `size_t` | 错误缓冲上限 |
-| `GDA_OUTPUT_BUFFER_MAX` | `500` | `size_t` | 输出缓冲上限 |
-| `GDA_EVAL_TRUNCATE_BYTES` | `8192` | `size_t` | eval 输出截断字节数 |
-| `GDA_CAPTURE_MAX_DIMENSION` | `4096` | `int64_t` | 截图单边像素上限 |
-| `GDA_CAPTURE_MAX_PNG_BYTES` | `8 MiB` | `size_t` | 截图 PNG 大小上限 |
-| `GDA_VARIANT_MAX_STRING_BYTES` | `64 KiB` | `size_t` | Variant 字符串单项上限 |
-| `GDA_VARIANT_MAX_ARRAY_ELEMENTS` | `10000` | `size_t` | Variant 数组元素上限 |
-| `GDA_MAX_JSON_RESPONSE_BYTES` | `4 MiB` | `size_t` | JSON 响应大小上限 |
-| `GDA_SCAN_MAX_FILES` | `10000` | `size_t` | 扫描文件数上限 |
-| `GDA_SCAN_MAX_FILE_BYTES` | `2 MiB` | `size_t` | 扫描单文件大小上限 |
-| `GDA_SCAN_MAX_TOTAL_BYTES` | `32 MiB` | `size_t` | 扫描累计字节上限 |
-| `GDA_SCAN_MAX_DEPTH` | `64` | `size_t` | 扫描目录深度上限 |
-
-## 与现有文档的不一致点
-
-| 文档 | 声称 | 代码事实 | 判定 |
-|---|---|---|---|
-| AGENTS.md（构建段） | 暗示每个模块有成对的 `.cpp/.hpp` 参与 `add_library()` | `command_queue.hpp` 无对应 `.cpp`，header-only，不进 CMake 源列表 | 文档未明说，审计时需注意 |
-| README.md / README.zh-CN.md（前提） | "Godot 4.7+" | `.gdextension` 的 `compatibility_minimum = "4.7"`（`devtools/lib/gdextension.ts`） | 一致 ✓ |
-| README.md / README.zh-CN.md（安装） | "图形界面编辑器打开项目时服务端自动启动" | cmdline/`GDA_FORCE_HEADLESS` 模式下 UI 与服务器被禁用 | 一致（README 已限定图形界面会话）✓ |
-| AGENTS.md（安全段） | 环回监听、脱敏默认开、高风险工具 `confirm=true`、导出期拒绝工具调用 | 与当前代码一致 | 一致 ✓ |
-| AGENTS.md | 日志类别五枚举 | `LogCategory` 枚举为 System / Transport / Tools / Resources / Prompts | 一致 ✓ |
-
-## 相关页面
-
-- 入口：由 [../index.md](../index.md) 链接
-- 模块总览：[../overview.md](../overview.md)
-- 测试覆盖：[../tests.md](../tests.md)
-- 端口与实例登记：[ports.md](ports.md)
-- 工具注册表（工具面与 dispatch 链路）：[tools_registry.md](tools_registry.md)
-- 入口与运行时：[entry_runtime.md](entry_runtime.md)
+- 最近活动在 3000ms 内视为健康。
+- 健康探针使用独立的短预算。
+- 本页不规定活动事件的种类清单。

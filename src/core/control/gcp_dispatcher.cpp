@@ -17,8 +17,8 @@ namespace gda {
 namespace control {
 namespace {
 
-using godot_autopilot::util::DuplicateKeyPolicy;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::DuplicateKeyPolicy;
+using game_develop_autopilot::util::JsonValue;
 
 const char *const kParamResult = "result";
 
@@ -88,35 +88,6 @@ JsonValue capabilities_json(const gcp::CapabilitySet &set) {
       JsonValue(static_cast<std::int64_t>(set.protocol_version));
   out["methods"] = string_array_json(set.methods);
   out["features"] = string_array_json(set.features);
-  return out;
-}
-
-JsonValue catalog_entries_json(const std::vector<CatalogEntry> &entries) {
-  JsonValue out(JsonValue::array_tag);
-  for (const CatalogEntry &entry : entries) {
-    JsonValue item(JsonValue::object_tag);
-    item["name"] = JsonValue(entry.name);
-    item["description"] = JsonValue(entry.description);
-    item["category"] = JsonValue(entry.category);
-    item["tags"] = string_array_json(entry.tags);
-    item["aliases"] = string_array_json(entry.aliases);
-    item["mutating"] = JsonValue(entry.mutating);
-    item["high_risk"] = JsonValue(entry.high_risk);
-    out.PushBack(std::move(item));
-  }
-  return out;
-}
-
-JsonValue catalog_scores_json(const std::vector<CatalogScore> &scores) {
-  JsonValue out(JsonValue::array_tag);
-  for (const CatalogScore &score : scores) {
-    JsonValue item(JsonValue::object_tag);
-    item["name"] = JsonValue(score.entry.name);
-    item["description"] = JsonValue(score.entry.description);
-    item["category"] = JsonValue(score.entry.category);
-    item["score"] = JsonValue(score.score);
-    out.PushBack(std::move(item));
-  }
   return out;
 }
 
@@ -267,13 +238,6 @@ bool GcpDispatcher::encode(const gcp::GcpEnvelope &envelope, std::string &out) {
     JsonValue item(JsonValue::object_tag);
     item["key"] = JsonValue(param.key);
     item["value"] = JsonValue(param.value);
-    if (!param.typed_value.empty()) {
-      try {
-        item["typed_value"] = JsonValue::Parse(param.typed_value, DuplicateKeyPolicy::strict);
-      } catch (...) {
-        item["typed_value"] = JsonValue(param.typed_value);
-      }
-    }
     params.PushBack(std::move(item));
   }
   doc["params"] = std::move(params);
@@ -343,19 +307,14 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
   if (params != nullptr && params->IsArray()) {
     for (std::size_t index = 0; index < params->Size(); ++index) {
       const JsonValue &item = (*params)[index];
-      if (!item.IsObject()) {
-        continue;
+      gcp::Param param;
+      if (!item.IsObject() || item.Size() != 2 ||
+          !read_string(item, "key", param.key) ||
+          !read_string(item, "value", param.value)) {
+        error = "each parameter requires only string key and value";
+        return false;
       }
-      std::string key;
-      std::string value;
-      if (read_string(item, "key", key) && read_string(item, "value", value)) {
-        gcp::Param param{key, value};
-        const JsonValue *typed = item.Find("typed_value");
-        if (typed != nullptr && (typed->IsObject() || typed->IsArray())) {
-          param.typed_value = typed->Dump();
-        }
-        out.params.push_back(std::move(param));
-      }
+      out.params.push_back(std::move(param));
     }
   }
   read_int(doc, "deadline_ms", out.deadline_ms);
@@ -459,18 +418,6 @@ LedgerOwner GcpDispatcher::ledger_owner(
 
 DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                                                const gcp::GcpEnvelope &request) {
-  const LedgerOwner owner = ledger_owner(connection_id, request);
-  if (service_.ledger().was_written_any(request.id, wall_clock_ms())) {
-    return fail(request, gcp::ErrorCode::result_unknown,
-                "request already written; result unknown",
-                DispatchState::duplicate_rejected);
-  }
-  if (!service_.ledger().register_inflight(owner, request.id,
-                                           wall_clock_ms())) {
-    return fail(request, gcp::ErrorCode::backpressure_exceeded,
-                "request ledger capacity reached",
-                DispatchState::validation_failed);
-  }
   if (request.v != gcp::kEnvelopeVersion) {
     return fail(request, gcp::ErrorCode::unsupported_version,
                 "unsupported envelope version",
@@ -531,68 +478,15 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                     capabilities_json(negotiated).Dump());
   }
 
-  if (method == "catalog.list") {
-    const std::string category =
-        string_param(request.params, "category", std::string());
-    const std::size_t limit = static_cast<std::size_t>(
-        param_int(request.params, "limit", 20));
-    const std::size_t offset = static_cast<std::size_t>(
-        param_int(request.params, "offset", 0));
-    return complete(request, gcp::Status::ok,
-                    catalog_entries_json(
-                        service_.catalog().list(category, limit, offset))
-                        .Dump());
-  }
-
-  if (method == "catalog.search") {
-    CatalogQuery query;
-    query.text = string_param(request.params, "text", std::string());
-    query.category = string_param(request.params, "category", std::string());
-    const std::string *tags = gcp::find_param(request.params, "tags");
-    if (tags != nullptr) {
-      query.tags = split_csv(*tags);
-    }
-    query.limit =
-        static_cast<std::size_t>(param_int(request.params, "limit", 20));
-    query.offset =
-        static_cast<std::size_t>(param_int(request.params, "offset", 0));
-    return complete(request, gcp::Status::ok,
-                    catalog_scores_json(service_.catalog().search(query))
-                        .Dump());
-  }
-
-  if (method == "catalog.describe") {
-    const std::optional<CatalogEntry> found = service_.catalog().describe(
-        string_param(request.params, "name", std::string()));
-    JsonValue result(JsonValue::object_tag);
-    result["found"] = JsonValue(found.has_value());
-    if (found.has_value()) {
-      result["name"] = JsonValue(found->name);
-      result["description"] = JsonValue(found->description);
-      result["category"] = JsonValue(found->category);
-      result["tags"] = string_array_json(found->tags);
-      result["aliases"] = string_array_json(found->aliases);
-      result["mutating"] = JsonValue(found->mutating);
-      result["high_risk"] = JsonValue(found->high_risk);
-    }
-    return complete(request, gcp::Status::ok, result.Dump());
-  }
-
-  if (method == "call.start") {
+  if (method == "program.run") {
     InvocationRequest invocation;
     invocation.request_id = request.id;
     invocation.instance_id = request.instance_id;
-    invocation.generation = param_int(request.params, "generation", 0);
-    invocation.tool = string_param(request.params, "tool", std::string());
-    invocation.params = request.params;
+    invocation.program = request.params.front().value;
     invocation.traceparent = request.trace.traceparent;
     invocation.deadline_ms = request.deadline_ms;
     invocation.deferred = false;
     invocation.connection_id = connection_id;
-    if (invocation.tool.empty()) {
-      return fail(request, gcp::ErrorCode::result_unknown, "tool is required",
-                  DispatchState::validation_failed);
-    }
     const InvocationResult outcome = service_.invocation().invoke(invocation);
     if (outcome.status == gcp::Status::error) {
       return complete(request, gcp::Status::error, std::string(), outcome.error,
@@ -606,12 +500,18 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
         service_.jobs().create(invocation.instance_id, invocation.generation,
                                outcome.task_id, 0, now);
       }
-      service_.jobs().advance(key, gcp::TaskState::running, now);
+      auto state = gcp::TaskState::running;
+      if (!service_.jobs().advance(key, state, now)) {
+        const auto current = service_.jobs().get(key);
+        if (current) {
+          state = current->state;
+        }
+      }
       JsonValue pending(JsonValue::object_tag);
       pending["task_id"] = JsonValue(outcome.task_id);
       pending["instance_id"] = JsonValue(invocation.instance_id);
       pending["generation"] = JsonValue(invocation.generation);
-      pending["state"] = JsonValue(gcp::to_string(gcp::TaskState::running));
+      pending["state"] = JsonValue(gcp::to_string(state));
       DispatchResult result =
           complete(request, gcp::Status::pending, pending.Dump(),
                    gcp::ErrorCode::none, std::string(), outcome.task_id);
@@ -622,7 +522,7 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     return complete(request, gcp::Status::ok, invocation_json(outcome).Dump());
   }
 
-  if (method == "call.get" || method == "task.get") {
+  if (method == "task.get") {
     service_.jobs().expire(wall_clock_ms());
     const std::string task_id =
         string_param(request.params, "task_id", std::string());
@@ -654,7 +554,8 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
   if (method == "task.cancel") {
     const InvocationResult outcome = service_.invocation().cancel(
         request.instance_id, param_int(request.params, "generation", 0),
-        string_param(request.params, "task_id", std::string()));
+        string_param(request.params, "task_id", std::string()),
+        ledger_owner(connection_id, request), request.id);
     if (outcome.status == gcp::Status::error) {
       return complete(request, gcp::Status::error, std::string(), outcome.error,
                       outcome.error_message);
@@ -765,8 +666,7 @@ DispatchResult GcpDispatcher::handle_frame(std::uint64_t connection_id,
                                  "malformed JSON text",
                                  DispatchState::decode_failed);
     result.connection_id = connection_id;
-    service_.ledger().mark_written(LedgerOwner{connection_id, std::string(), 0},
-                                   "decode-error", wall_clock_ms());
+
     return result;
   }
   return handle_frame(connection_id, doc);
@@ -789,18 +689,27 @@ DispatchResult GcpDispatcher::handle_frame(
         request, gcp::ErrorCode::result_unknown, error,
         DispatchState::decode_failed);
     result.connection_id = connection_id;
-    service_.ledger().mark_written(
-        ledger_owner(connection_id, request),
-        request.id.empty() ? std::string("decode-error") : request.id,
-        wall_clock_ms());
+
     return result;
   }
-  DispatchResult result = dispatch_request(connection_id, request);
-  result.connection_id = connection_id;
-  if (!result.response_text.empty()) {
-    service_.ledger().complete(ledger_owner(connection_id, request), request.id,
-                               wall_clock_ms());
+  const LedgerOwner owner = ledger_owner(connection_id, request);
+  const auto admission =
+      service_.ledger().reserve(owner, request.id, wall_clock_ms());
+  DispatchResult result;
+  if (admission == RequestLedger::Admission::duplicate) {
+    result = fail(request, gcp::ErrorCode::result_unknown,
+                  "request already registered; result unknown",
+                  DispatchState::duplicate_rejected);
+  } else if (admission == RequestLedger::Admission::full) {
+    result = fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  "request ledger capacity reached",
+                  DispatchState::validation_failed);
+  } else {
+    result = dispatch_request(connection_id, request);
+    service_.ledger().complete(owner, request.id, wall_clock_ms(),
+                               result.state != DispatchState::validation_failed);
   }
+  result.connection_id = connection_id;
   return result;
 }
 

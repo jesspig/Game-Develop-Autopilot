@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::ProjectStore;
+using game_develop_autopilot::ProjectStore;
 
 namespace {
 
@@ -110,7 +110,7 @@ TEST(ProjectStoreTest, InstanceFilePathsEnumerateOnlyJsonFiles) {
   std::filesystem::create_directories(base, ec);
   ASSERT_FALSE(ec);
   set_store_env("GDA_HOME", base.u8string().c_str());
-  const std::filesystem::path store_root = godot_autopilot::to_fs_path(ProjectStore::root_dir());
+  const std::filesystem::path store_root = game_develop_autopilot::to_fs_path(ProjectStore::root_dir());
   const std::filesystem::path first = store_root / "projects" / "alpha" / "instances";
   const std::filesystem::path second = store_root / "projects" / "beta" / "instances";
   std::filesystem::create_directories(first, ec);

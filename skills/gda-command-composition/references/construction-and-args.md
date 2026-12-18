@@ -1,33 +1,33 @@
-# 调用构造与 args-file
+# 同步两个角色的可见性
 
-## 动词与维度选择
+先确认编辑中场景根下已有 `Actor` 和 `Peer`，两者都有布尔属性 `visible`。把 `Peer` 的原值记作恢复依据。
 
-从 `gda commands --format json` 读取动词、定位维度与参数 schema。选择顺序：先用最小只读动词 `get/list/tree` 建立基线，再用写动词 `set/resource/file/call/txn` 实施，最后用只读动词读回。
+## 先读基线
 
-不要把现场契约中的维度名翻译成自定义别名；不要沿用旧工具名、旧命令族或别名映射。
+查 `gda --batch --help`。将以下内容送入 `gda --batch --wait 5` 的标准输入，每行是一个 JSON 字符串数组，省略程序名。工程、实例、后端和等待选项放在外层。
 
-## args-file 适用条件
+```jsonl
+["get","--scene","Actor","--as","actor"]
+["get","--memory","actor","--property","visible"]
+["get","--scene","Peer","--property","visible"]
+```
 
-用 `--args-file <path>` 当：
+按顺序核对 `data.results` 中各步的 `ok` 和 `value`。首步返回带 `object_id` 的对象，第二步用 `--memory` 定位它。两个值已相同就停止。
 
-- 参数是嵌套 JSON 对象或数组；
-- 脚本文本、属性集合、输入事件等值会显著拉长命令行；
-- 需要复用同一参数结构做预览与确认后提交。
+## 再复制值
 
-不用 args-file 当：
+确认允许把 `Actor` 当前值写入 `Peer` 后，另交一批。`--as` 名称只在本批有效，必须唯一且先定义后引用。
 
-- 参数只是单个标量；
-- 文件来源未知或包含密钥/令牌/PII；
-- 临时文件无法放进工作区临时目录并在调用后删除。
+```jsonl
+["get","--scene","Actor","--property","visible","--as","state"]
+["set","--scene","Peer","--property","visible","--value","{\"$ref\":\"state\"}","--confirm"]
+["get","--scene","Peer","--property","visible"]
+```
 
-args-file 只放 JSON 对象。调用前核对文件路径、字段范围与权限；调用后删除临时文件。
+`--value` 或 `--args` 中的单键对象 `{"$ref":"state"}` 取前一步绑定的完整值，保留布尔类型。JSONL 中需转义内部引号。逐行确认，缺确认整批不发，执行失败即停，已生效步骤不自动撤销。另用 `gda get --scene Peer --property visible` 对照本批首步值。此处只核对编辑态。
 
-## 确认门提交形状
+## 复杂参数与大输出
 
-高风险写第一次不要带 `--confirm`。审阅返回中的目标、字段、值、影响面后，再对同一调用补 `--confirm`。如果返回 `confirmation_required`，说明请求未送达；非交互场景停止，不自行补确认。
+查 `gda call --args --help`、`gda tree --args --help`。方法与信号用位置数组，树遍历用对象。`--args` 与 `--args-file` 二选一。`set` 的 `--value` 直接接 JSON 值，字符串保留 JSON 引号。
 
-## 退出检查
-
-- 输出是 `--format json` 结构，且已按需要裁剪；
-- 目标、参数、影响面与确认状态可复核；
-- 临时 args-file 已清理。
+例如把 `{"max_depth":2,"max_nodes":40}` 单独放入工作区允许的临时文件 `limits.json`，执行 `gda tree --scene . --args-file limits.json`。若 `data.value.truncated=true`，改从更小的子树查，不能断言未列出的节点不存在。核对参数文件来源和权限，勿含敏感信息，用后清理自建临时文件。

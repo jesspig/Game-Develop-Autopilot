@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -62,6 +63,7 @@ JobService::JobService(std::int64_t default_ttl_ms)
     : default_ttl_ms_(default_ttl_ms) {}
 
 std::string JobService::make_task_id() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   ++task_counter_;
   return "task-" + std::to_string(task_counter_);
 }
@@ -96,6 +98,7 @@ TaskRecord JobService::create(const std::string &instance_id,
                               std::int64_t generation,
                               const std::string &task_id, std::int64_t ttl_ms,
                               std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord record;
   record.key.instance_id = instance_id;
   record.key.generation = generation;
@@ -128,6 +131,7 @@ TaskRecord JobService::create(
     const std::string &task_id, std::int64_t ttl_ms, std::int64_t now_ms,
     const std::string &kind, std::int64_t request_id,
     const std::string &detail, std::int64_t deadline_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord record = create(instance_id, generation, task_id, ttl_ms, now_ms);
   record.kind = kind;
   record.request_id = request_id;
@@ -140,10 +144,12 @@ TaskRecord JobService::create(
 }
 
 bool JobService::exists(const TaskKey &key) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   return const_find(key) != nullptr;
 }
 
 bool JobService::bind_request(const TaskKey &key, std::int64_t request_id) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr) {
     return false;
@@ -154,6 +160,7 @@ bool JobService::bind_request(const TaskKey &key, std::int64_t request_id) {
 
 std::optional<TaskRecord>
 JobService::find_by_request(std::int64_t request_id) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (request_id == 0) {
     return std::nullopt;
   }
@@ -166,11 +173,13 @@ JobService::find_by_request(std::int64_t request_id) const {
 }
 
 bool JobService::erase(const TaskKey &key) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   return tasks_.erase(key.task_id) != 0;
 }
 
 bool JobService::cancel_by_request(std::int64_t request_id,
                                    std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::optional<TaskRecord> record = find_by_request(request_id);
   if (!record.has_value()) {
     return false;
@@ -180,6 +189,7 @@ bool JobService::cancel_by_request(std::int64_t request_id,
 
 std::optional<TaskRecord> JobService::get(const TaskKey &key,
                                           std::int64_t now_ms) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (now_ms > 0) {
     const_cast<JobService *>(this)->expire(now_ms);
   }
@@ -192,6 +202,7 @@ std::optional<TaskRecord> JobService::get(const TaskKey &key,
 
 bool JobService::advance(const TaskKey &key, gcp::TaskState to,
                          std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || !gcp::can_transition(record->state, to)) {
     return false;
@@ -204,6 +215,7 @@ bool JobService::advance(const TaskKey &key, gcp::TaskState to,
 bool JobService::set_progress(const TaskKey &key, int progress,
                               const std::string &message,
                               std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || gcp::is_terminal_task(record->state)) {
     return false;
@@ -216,6 +228,7 @@ bool JobService::set_progress(const TaskKey &key, int progress,
 
 bool JobService::set_result(const TaskKey &key, const std::string &result,
                             std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || gcp::is_terminal_task(record->state)) {
     return false;
@@ -236,6 +249,7 @@ bool JobService::set_result(const TaskKey &key, const std::string &result,
 
 bool JobService::fail(const TaskKey &key, gcp::ErrorCode code,
                       const std::string &message, std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || !gcp::can_transition(record->state,
                                                 gcp::TaskState::failed)) {
@@ -248,7 +262,39 @@ bool JobService::fail(const TaskKey &key, gcp::ErrorCode code,
   return true;
 }
 
+bool JobService::bind_execution(
+    const TaskKey &key, game_develop_autopilot::CommandQueue &queue,
+    const std::shared_ptr<game_develop_autopilot::CommandQueue::Execution> &execution) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  auto *record = mutable_find(key);
+  if (!record || !execution || record->state != gcp::TaskState::pending ||
+      !record->execution.expired()) {
+    return false;
+  }
+  record->execution = execution;
+  record->queue = &queue;
+  return true;
+}
+
+bool JobService::stop_execution(const TaskKey &key, std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  auto *record = mutable_find(key);
+  if (!record || !record->queue ||
+      !gcp::can_transition(record->state, gcp::TaskState::cancelling)) {
+    return false;
+  }
+  const auto execution = record->execution.lock();
+  if (!execution || !record->queue->cancel(*execution)) {
+    return false;
+  }
+  return request_cancel(key, now_ms) &&
+         advance_cancel(key, gcp::CancelStage::acknowledged, now_ms) &&
+         advance_cancel(key, gcp::CancelStage::draining, now_ms) &&
+         advance_cancel(key, gcp::CancelStage::completed, now_ms);
+}
+
 bool JobService::request_cancel(const TaskKey &key, std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || gcp::is_terminal_task(record->state)) {
     return false;
@@ -267,6 +313,7 @@ bool JobService::request_cancel(const TaskKey &key, std::int64_t now_ms) {
 
 bool JobService::advance_cancel(const TaskKey &key, gcp::CancelStage stage,
                                 std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || record->state != gcp::TaskState::cancelling) {
     return false;
@@ -283,6 +330,7 @@ bool JobService::advance_cancel(const TaskKey &key, gcp::CancelStage stage,
 }
 
 std::size_t JobService::expire(std::int64_t now_ms) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::size_t removed = 0;
   for (std::map<std::string, TaskRecord>::iterator it = tasks_.begin();
        it != tasks_.end();) {
@@ -302,6 +350,7 @@ std::size_t JobService::expire(std::int64_t now_ms) {
 std::vector<TaskRecord> JobService::list(const std::string &instance_id,
                                          std::int64_t generation,
                                          std::int64_t now_ms) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (now_ms > 0) {
     const_cast<JobService *>(this)->expire(now_ms);
   }
@@ -318,18 +367,24 @@ std::vector<TaskRecord> JobService::list(const std::string &instance_id,
 
 void JobService::set_generation(const std::string &instance_id,
                                 std::int64_t generation) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   generations_[instance_id] = generation;
 }
 
 std::int64_t JobService::generation(const std::string &instance_id) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::map<std::string, std::int64_t>::const_iterator found =
       generations_.find(instance_id);
   return found == generations_.end() ? 0 : found->second;
 }
 
-std::size_t JobService::size() const { return tasks_.size(); }
+std::size_t JobService::size() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return tasks_.size();
+}
 
 std::string JobService::snapshot() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::string out;
   for (const std::pair<const std::string, TaskRecord> &item : tasks_) {
     const TaskRecord &record = item.second;
@@ -352,6 +407,7 @@ std::string JobService::snapshot() const {
 }
 
 bool JobService::restore(const std::string &text) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::map<std::string, TaskRecord> restored;
   std::size_t start = 0;
   while (start < text.size()) {
@@ -419,6 +475,7 @@ bool JobService::restore(const std::string &text) {
 }
 
 void JobService::clear() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   tasks_.clear();
   generations_.clear();
 }

@@ -3,7 +3,7 @@
 # 优先级: Clang ThinLTO > MSVC LTCG > GCC IPO
 # ====================================================================
 
-if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT CMAKE_CONFIGURATION_TYPES)
     message(STATUS "[gda] LTO: skipped (non-Release build)")
     return()
 endif()

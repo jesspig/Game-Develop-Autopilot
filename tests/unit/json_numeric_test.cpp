@@ -7,9 +7,9 @@
 
 #include "util/json_value.hpp"
 
-using godot_autopilot::util::JsonErrorCode;
-using godot_autopilot::util::JsonError;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonErrorCode;
+using game_develop_autopilot::util::JsonError;
+using game_develop_autopilot::util::JsonValue;
 
 namespace {
 

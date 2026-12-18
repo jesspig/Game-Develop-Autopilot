@@ -1,221 +1,75 @@
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import baseline from "../data/test_inventory_baseline.json";
 
-import { ROOT } from "./guard_support";
+type Entry = { name: string; command?: string[]; properties?: { name: string; value: unknown }[] };
+const layers = ["guard", "unit", "boundary", "integration", "cli_unit", "cli_contract", "gcp_contract"];
 
-type Counts = { total: number; layers: Map<string, number>; groups: Map<string, number> };
-type Baseline = { total: number; layers: Record<string, number>; groups: Record<string, number> };
-
-const LAYERS: ReadonlyArray<{ name: string; label: string }> = [
-  { name: "guard", label: "guard" },
-  { name: "unit", label: "unit" },
-  { name: "boundary", label: "boundary" },
-  { name: "integration", label: "integration" },
-  { name: "cli_unit", label: "cli_unit" },
-  { name: "cli_contract", label: "cli_contract" },
-  { name: "gcp_contract", label: "gcp_contract" },
-];
-const GROUPS: ReadonlyArray<{ name: string; label: string; parts: string[] }> = [
-  { name: "unit|boundary", label: "unit|boundary", parts: ["unit", "boundary"] },
-];
-const BASELINE_FILE = path.join(ROOT, "tests", "data", "test_inventory_baseline.json");
-
-function parseTotal(stdout: string): number {
-  const match = /Total Tests:\s*(\d+)/.exec(stdout);
-  return match === null ? Number.NaN : Number(match[1]);
-}
-
-function ctestCount(preset: string | null, label: string | null): number {
-  const args: string[] = [];
-  if (preset !== null) args.push("--preset", preset);
-  args.push("-N");
-  if (label !== null) args.push("-L", label);
-  const proc = spawnSync("ctest", args, { encoding: "utf8" });
-  if (proc.error !== undefined) throw proc.error;
-  if (proc.status !== 0) {
-    throw new Error("ctest " + args.join(" ") + " exited " + proc.status + ": " + (proc.stderr ?? ""));
+export function inventory(tests: Entry[]) {
+  const counts = new Map(layers.map(layer => [layer, 0]));
+  const names = new Set<string>();
+  for (const { name, command, properties } of tests) {
+    if (!name || names.has(name)) throw new Error(`empty or duplicate test name: ${name}`);
+    names.add(name);
+    if (!command?.length || name.endsWith("_NOT_BUILT")) throw new Error(`unbuilt test: ${name}`);
+    const labels = properties?.find(p => p.name === "LABELS")?.value;
+    if (!Array.isArray(labels)) throw new Error(`missing labels: ${name}`);
+    const assigned = labels.filter(label => counts.has(label));
+    if (assigned.length !== 1) throw new Error(`expected one test layer: ${name} (${labels})`);
+    const layer = assigned[0];
+    counts.set(layer, counts.get(layer)! + 1);
   }
-  const count = parseTotal(proc.stdout ?? "");
-  if (Number.isNaN(count)) throw new Error("ctest " + args.join(" ") + " emitted no Total Tests line");
-  return count;
+  return counts;
 }
 
-function collect(preset: string | null): Counts {
-  const layers = new Map<string, number>();
-  for (const layer of LAYERS) layers.set(layer.name, ctestCount(preset, "^" + layer.label + "$"));
-  const groups = new Map<string, number>();
-  for (const group of GROUPS) groups.set(group.name, ctestCount(preset, "^(" + group.parts.join("|") + ")$"));
-  return { total: ctestCount(preset, null), layers, groups };
+export function checkComposition(tests: Entry[]) {
+  const names = new Set(tests.map(test => test.name));
+  for (const name of [
+    "CompositionDispatchTest.ExpiredPlanCannotRunOnLaterDrain",
+    "CompositionDispatchTest.ExportStartingAfterSubmissionBlocksExecution",
+    "CompositionProgramTest.ChecksEveryConfirmationBeforeDispatch",
+    "CompositionProgramTest.StopsAtFirstFailureAndKeepsPartialResults",
+    "CompositionProgramTest.ChecksRuntimeIdsAndManagedArgumentsBeforeAndAfterResolution",
+    "CompositionBoundaryTest.RedactionTraversesBatchResultsWithoutChangingPublicUtf8",
+    "ProgramIntegrationTest.BatchResolvesValuesAcrossStepsInOneFrame",
+    "ProgramIntegrationTest.InvalidLaterStepPreventsEarlierExecution",
+    "ComposedExecLiveTest.SingleAndBatchSendOneProgramWithOrderedPlans",
+    "GameSessionDispatchFixture.RuntimeScriptRequiresConfirmationAndCollectsResponseOnce",
+    "cli_entry_e2e",
+  ]) assert(names.has(name), `missing composition regression: ${name}`);
 }
 
-function baselineErrors(baseline: Baseline): string[] {
-  const errors: string[] = [];
-  if (!Number.isFinite(baseline.total) || baseline.total <= 0) {
-    errors.push("baseline total is not a positive number");
+export function checkMinimums(counts: Map<string, number>, windows: boolean, limits = baseline) {
+  const extras: Record<string, number> = limits.non_windows_extra;
+  const floors: Record<string, number> = limits.minimum;
+  assert.deepEqual(Object.keys(floors).sort(), [...layers].sort());
+  assert(Object.keys(extras).length && Object.keys(extras).every(key => layers.includes(key)));
+  for (const layer of layers) {
+    const extra = Object.hasOwn(extras, layer) ? extras[layer] : 0;
+    assert(Number.isSafeInteger(extra) && extra >= 0 && Number.isSafeInteger(floors[layer]) && floors[layer] > 0);
+    const minimum = floors[layer] + (windows ? 0 : extra);
+    const actual = counts.get(layer) ?? 0;
+    assert(actual >= minimum, `${layer}: found ${actual}, require at least ${minimum}`);
   }
-  let sum = 0;
-  for (const layer of LAYERS) {
-    const value = baseline.layers[layer.name];
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-      errors.push("baseline layer " + layer.name + " is not a non-negative number");
-      continue;
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--self-test") {
+    const sample = { name: "sample", command: ["test"], properties: [{ name: "LABELS", value: ["unit"] }] };
+    assert.throws(() => checkComposition([sample]), /missing composition regression/);
+    assert.equal(inventory([sample]).get("unit"), 1);
+    assert.throws(() => inventory([sample, sample]), /duplicate/);
+    assert.throws(() => inventory([{ ...sample, properties: [] }]), /missing labels/);
+  } else {
+    if (args.length && (args.length !== 2 || args[0] !== "--preset" || !args[1])) {
+      throw new Error("usage: test_inventory_guard.ts [--preset name | --self-test]");
     }
-    sum += value;
+    const output = execFileSync("ctest", [...args, "--show-only=json-v1"], { encoding: "utf8", maxBuffer: 64 << 20 });
+    const tests = JSON.parse(output).tests;
+    checkComposition(tests);
+    const counts = inventory(tests);
+    checkMinimums(counts, process.platform === "win32");
+    console.log(Object.fromEntries(counts));
   }
-  if (sum !== baseline.total) errors.push("baseline layer sum " + sum + " != total " + baseline.total);
-  for (const group of GROUPS) {
-    const value = baseline.groups[group.name];
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-      errors.push("baseline group " + group.name + " is not a non-negative number");
-    }
-  }
-  return errors;
 }
-
-function readBaseline(): Baseline {
-  const parsed: unknown = JSON.parse(fs.readFileSync(BASELINE_FILE, "utf8"));
-  if (parsed === null || typeof parsed !== "object") throw new Error("invalid test inventory baseline");
-  const value = parsed as Record<string, unknown>;
-  if (typeof value.total !== "number" || value.layers === null || typeof value.layers !== "object" || value.groups === null || typeof value.groups !== "object") {
-    throw new Error("invalid test inventory baseline shape");
-  }
-  const baseline: Baseline = {
-    total: value.total,
-    layers: value.layers as Record<string, number>,
-    groups: value.groups as Record<string, number>,
-  };
-  const errors = baselineErrors(baseline);
-  if (errors.length !== 0) throw new Error("invalid test inventory baseline: " + errors.join("; "));
-  return baseline;
-}
-
-function writeBaseline(counts: Counts): void {
-  const value: Baseline = {
-    total: counts.total,
-    layers: Object.fromEntries([...counts.layers].sort(([a], [b]) => a.localeCompare(b))),
-    groups: Object.fromEntries([...counts.groups].sort(([a], [b]) => a.localeCompare(b))),
-  };
-  fs.writeFileSync(BASELINE_FILE, JSON.stringify({ schema: 1, source: "ctest --preset debug -N", ...value }, null, 2) + "\n", "utf8");
-}
-
-function evaluate(counts: Counts, baseline: Baseline): string[] {
-  const errors: string[] = [];
-  if (counts.total < baseline.total) {
-    errors.push("total " + counts.total + " dropped below runtime baseline " + baseline.total);
-  }
-  let sum = 0;
-  for (const layer of LAYERS) {
-    const count = counts.layers.get(layer.name);
-    if (count === undefined || Number.isNaN(count)) {
-      errors.push(layer.name + " has no runtime count");
-      continue;
-    }
-    sum += count;
-    const expected = baseline.layers[layer.name];
-    if (expected === undefined) errors.push(layer.name + " has no runtime baseline");
-    else if (count < expected) errors.push(layer.name + " " + count + " dropped below runtime baseline " + expected);
-  }
-  if (sum !== counts.total) errors.push("layer sum " + sum + " != ctest total " + counts.total);
-  for (const group of GROUPS) {
-    const unionCount = counts.groups.get(group.name);
-    const partSum = group.parts.reduce((acc, name) => acc + (counts.layers.get(name) ?? 0), 0);
-    if (unionCount === undefined || Number.isNaN(unionCount)) {
-      errors.push(group.name + " has no runtime count");
-    } else if (unionCount !== partSum) {
-      errors.push(group.name + " union " + unionCount + " != recursive part sum " + partSum);
-    }
-    const expected = baseline.groups[group.name];
-    if (expected === undefined) errors.push(group.name + " has no runtime baseline");
-    else if (unionCount !== undefined && unionCount < expected) {
-      errors.push(group.name + " " + unionCount + " dropped below runtime baseline " + expected);
-    }
-  }
-  return errors;
-}
-
-function report(counts: Counts, baseline: Baseline): void {
-  console.log("layer             count    baseline");
-  for (const layer of LAYERS) {
-    console.log(layer.name.padEnd(17) + String(counts.layers.get(layer.name) ?? 0).padStart(5) + String(baseline.layers[layer.name] ?? 0).padStart(11));
-  }
-  for (const group of GROUPS) {
-    console.log(group.name.padEnd(17) + String(counts.groups.get(group.name) ?? 0).padStart(5) + String(baseline.groups[group.name] ?? 0).padStart(11));
-  }
-  console.log("sum=" + [...counts.layers.values()].reduce((a, b) => a + b, 0) + " total=" + counts.total + " baseline_total=" + baseline.total);
-}
-
-function selfTest(): boolean {
-  const baseline: Baseline = {
-    total: 11,
-    layers: { guard: 1, unit: 2, boundary: 3, integration: 2, cli_unit: 1, cli_contract: 1, gcp_contract: 1 },
-    groups: { "unit|boundary": 5 },
-  };
-  const counts: Counts = {
-    total: baseline.total,
-    layers: new Map(Object.entries(baseline.layers)),
-    groups: new Map(Object.entries(baseline.groups)),
-  };
-  if (evaluate(counts, baseline).length !== 0) {
-    console.error("self-test baseline failed");
-    return false;
-  }
-  const deleted = new Map(counts.layers);
-  deleted.set("unit", 1);
-  const deletionErrors = evaluate({ total: 8, layers: deleted, groups: new Map(counts.groups) }, baseline);
-  if (!deletionErrors.some((error) => error.includes("unit 1 dropped below runtime baseline 2"))) {
-    console.error("self-test deleted-case expectation failed: " + deletionErrors.join("; "));
-    return false;
-  }
-  const conservation = evaluate({ total: 12, layers: new Map(counts.layers), groups: new Map(counts.groups) }, baseline);
-  if (!conservation.some((error) => error.includes("layer sum 11 != ctest total 12"))) {
-    console.error("self-test conservation expectation failed: " + conservation.join("; "));
-    return false;
-  }
-  const partition = evaluate({ total: 11, layers: new Map(counts.layers), groups: new Map([["unit|boundary", 4]]) }, baseline);
-  if (!partition.some((error) => error.includes("union 4 != recursive part sum 5"))) {
-    console.error("self-test recursion expectation failed: " + partition.join("; "));
-    return false;
-  }
-  const corrupt: Baseline = {
-    total: baseline.total + 1,
-    layers: { ...baseline.layers },
-    groups: { ...baseline.groups },
-  };
-  if (!baselineErrors(corrupt).some((error) => error.includes("baseline layer sum 11 != total 12"))) {
-    console.error("self-test corrupted-baseline expectation failed");
-    return false;
-  }
-  console.log("self-test: baseline pass / deleted-case fail / conservation fail / recursion fail / corrupted-baseline fail -> OK");
-  return true;
-}
-
-function main(): number {
-  const argv = process.argv.slice(2);
-  if (argv.includes("--self-test")) return selfTest() ? 0 : 1;
-  let preset: string | null = null;
-  const idx = argv.indexOf("--preset");
-  if (idx >= 0) preset = argv[idx + 1] ?? null;
-  if (idx >= 0 && preset === null) {
-    console.error("--preset requires a value");
-    return 1;
-  }
-  const counts = collect(preset);
-  if (argv.includes("--update-baseline")) {
-    writeBaseline(counts);
-    report(counts, readBaseline());
-    console.log("test inventory baseline updated from runtime ctest output");
-    return 0;
-  }
-  const baseline = readBaseline();
-  report(counts, baseline);
-  const errors = evaluate(counts, baseline);
-  if (errors.length !== 0) {
-    for (const error of errors) console.error("::error::" + error);
-    return 1;
-  }
-  console.log("test inventory OK");
-  return 0;
-}
-
-process.exitCode = main();

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstddef>
-#include <string>
 #include <string_view>
 
 #include "spec/flag_types.hpp"
@@ -10,15 +8,28 @@ namespace gda {
 namespace cli {
 namespace spec {
 
+struct GlobalFlag {
+  std::string_view name;
+  FlagType type;
+  std::string_view key;
+  std::string_view description;
+};
+
+inline constexpr GlobalFlag global_flags[] = {
+    {"--id", FlagType::kString, "id", "Select an editor instance by ID."},
+    {"--project", FlagType::kString, "project", "Select the editor for this project directory."},
+    {"--socket", FlagType::kString, "socketText", "Select an explicit IPC endpoint."},
+    {"--timeout", FlagType::kString, "timeoutText", "Request timeout in seconds."},
+    {"--auth-timeout", FlagType::kString, "authTimeoutText", "Authentication timeout in seconds."},
+    {"--wait", FlagType::kString, "waitText", "Wait for completion in seconds. Defaults to the request timeout. Use 0 to return the task ID immediately."},
+    {"--format", FlagType::kString, "formatText", "Output format: json."},
+    {"--pretty", FlagType::kBoolean, "pretty", "Indent JSON output."},
+    {"--json", FlagType::kBoolean, "json", "Use JSON output."},
+    {"--help", FlagType::kBoolean, "help", "Show command usage."},
+    {"--version", FlagType::kBoolean, "version", "Show the CLI version."},
+};
+
 bool global_flag_type(std::string_view name, FlagType& type);
-std::size_t global_flag_count();
-std::string_view global_flag_name_at(std::size_t index);
-FlagType global_flag_type_at(std::size_t index);
-bool flag_is_repeatable(std::string_view name);
-bool flag_is_retired(std::string_view name);
-std::string flag_migration_message(std::string_view name);
-std::string_view value_alias_key(std::string_view name);
-std::string_view value_alias_value(std::string_view name);
 std::string_view flag_option_key(std::string_view name);
 
 }  // namespace spec

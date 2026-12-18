@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 
@@ -169,10 +169,19 @@ std::vector<LogEntry> LogSystem::query_from(size_t start_index,
   std::lock_guard<std::mutex> lock(mutex_);
 
   std::vector<LogEntry> result;
-  for (const auto &e : entries_) {
-    if (e.serial >= start_index) {
-      result.push_back(e);
+  size_t lo = 0;
+  size_t hi = entries_.size();
+  while (lo < hi) {
+    const size_t mid = lo + (hi - lo) / 2;
+    if (entries_[mid].serial < start_index) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
     }
+  }
+  result.reserve(entries_.size() - lo);
+  for (size_t i = lo; i < entries_.size(); ++i) {
+    result.push_back(entries_[i]);
   }
   if (next_index) {
     *next_index = next_serial_;
@@ -209,4 +218,4 @@ LogSystem &LogSystem::instance() {
   return inst;
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

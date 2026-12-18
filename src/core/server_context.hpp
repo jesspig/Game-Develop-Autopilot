@@ -8,7 +8,7 @@
 
 #include "command_queue.hpp"
 #include "config.hpp"
-#include "core/control/tool_interfaces.hpp"
+#include "composition/executor.hpp"
 #include "core/transport/ipc_waiters.hpp"
 #include "core/storage/project_store.hpp"
 
@@ -22,7 +22,7 @@ class InvocationSink;
 } // namespace control
 } // namespace gda
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 
 class ServerContext {
@@ -32,7 +32,7 @@ public:
 
   static ServerContext *instance();
 
-  void set_tool_runtime(std::shared_ptr<gda::control::ToolRuntime> runtime);
+  void set_executor(composition::Executor executor) { executor_ = std::move(executor); }
 
   bool start();
   void stop();
@@ -45,7 +45,7 @@ public:
 
 private:
   CommandQueue &queue_;
-  std::shared_ptr<gda::control::ToolRuntime> tool_runtime_;
+  composition::Executor executor_;
   std::unique_ptr<gda::control::ControlService> gcp_control_;
   std::unique_ptr<gda::control::InvocationSink> gcp_sink_;
   std::unique_ptr<gda::control::GcpDispatcher> gcp_dispatcher_;
@@ -60,14 +60,13 @@ private:
   std::string ipc_token_;
   bool legacy_transport_env_refused_{false};
 
-  void register_tools();
   void rollback_start();
-  void write_instance_record();
+  bool write_instance_record();
   void remove_instance_record();
   static bool legacy_transport_env_set();
   static std::string legacy_transport_env_refusal();
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

@@ -9,23 +9,17 @@ description: "设计或改写 GDA 技能册；新增 skill、改 SKILL.md/frontm
 
 ## 结构规则
 
-- 目录名等于 frontmatter `name`，入口固定 `SKILL.md`。
-- frontmatter 仅 `name` 与 `description`；`description` 用双引号，写清“做什么 + 何时触发”。
-- 用户侧只放 `SKILL.md` 与 `references/*.md`，不设 recipes 目录，不放脚本或一次性产物。
-- 正文用祈使句；长资料下沉 references，一层引用，不二次跳转。
-- 同一语言写作；不引用其他技能作为依赖。
+- 结构由守卫强制，不在此复述：仓库册见 `agent_text_guard`，用户册见 `skills_guard`（目录名与入口、frontmatter 字段与引号、文件布局、行数预算与引用完整性均以各守卫为准）。
+- 正文用祈使句；长资料下沉 references，一层引用，不二次跳转；同一语言写作，不引用其他技能作为依赖。
 
 ## 内容边界
 
-- 命令示例只用组合式：`gda [--backend name] <verb> --<dimension> value [flags]`、`driver list/describe/status/use`、`commands --format json`。
-- 不写旧版本字面量、旧命令族、额外运行器、固定端口、工具数量或别名映射表。
-- 必须体现 CLI 身份校验、唯一后端、headless-first、确认门与 `request_sent=false`、read-back、docs 发现、args-file、大输出、job/watch、失败分类。
-- 用户入口册路由到其余专用册；专用册不互相假设存在。
+- 命令示例只用现场组合式形态，用 `gda --help`、`gda get --help`、`gda get --scene --help` 逐层查证，以 `gda commands --format json` 的能力与局部参数为准；不写旧版本字面量、旧命令族、额外运行器、固定端口、工具数量或别名映射表。
+- 必须体现 CLI 身份校验、唯一后端、headless-first、确认门与 `request_sent=false`、read-back、渐进帮助与反射发现、args-file、大输出、任务等待与 watch 快照、批量计划及逐步确认、失败分类；用户入口册路由到其余专用册，专用册不互相假设存在。
 
 ## 校验
 
-- 逐册检查行数预算与引用有效性。
-- 扫描禁用字面量与旧命令；命令面与现场 `gda commands --format json` 对齐。
+- 行数预算与引用有效性以 `agent_text_guard`、`skills_guard` 为准；扫描禁用字面量与旧命令，命令面与现场 `gda commands --format json` 对齐。
 - 用真实任务试触发，留出负例；只记录结论，不把输出贴进仓库。
 
-细则见 [skill-evaluation.md](references/skill-evaluation.md)。
+细则见 [description-and-triggers.md](references/description-and-triggers.md)、[reference-layering.md](references/reference-layering.md) 与 [skill-evaluation.md](references/skill-evaluation.md)。

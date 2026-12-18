@@ -1,45 +1,31 @@
 #include <gtest/gtest.h>
 
-#include <string>
-
 #include "backends/backend.hpp"
 
-TEST(CapabilityGuard, GodotSupportsCorePrimitives) {
-  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
+TEST(CapabilityGuard, ReflectsObjectsAndRestrictsClassOperations) {
+  using namespace gda::cli::backends;
+  const auto* backend = find_backend("godot");
   ASSERT_NE(backend, nullptr);
-  EXPECT_TRUE(gda::cli::backends::supports(*backend, "get", "scene"));
-  EXPECT_TRUE(gda::cli::backends::supports(*backend, "call", "singleton"));
-  EXPECT_FALSE(gda::cli::backends::supports(*backend, "get", "unknown-dimension"));
-}
-
-TEST(CapabilityGuard, DescribeIsJsonObject) {
-  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
-  ASSERT_NE(backend, nullptr);
-  EXPECT_TRUE(gda::cli::backends::describe_json(*backend).is_object());
-}
-
-TEST(CapabilityGuard, DeclaredDimensionsHaveResolveBranches) {
-  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
-  ASSERT_NE(backend, nullptr);
-  const char* const resolvable[] = {"scene", "singleton"};
-  for (const char* dimension : resolvable) {
-    EXPECT_TRUE(gda::cli::backends::supports(*backend, "get", dimension));
-    EXPECT_TRUE(gda::cli::backends::supports(*backend, "set", dimension));
-    EXPECT_TRUE(gda::cli::backends::supports(*backend, "list", dimension));
-    EXPECT_TRUE(gda::cli::backends::supports(*backend, "call", dimension));
+  for (auto verb : {"get", "set", "list", "call", "signal"}) {
+    for (auto dimension : {"scene", "singleton", "object-id", "resource", "group", "memory"}) {
+      EXPECT_TRUE(supports(*backend, verb, dimension)) << verb << " " << dimension;
+    }
+    EXPECT_EQ(supports(*backend, verb, "class"), std::string(verb) == "list");
+    EXPECT_EQ(supports(*backend, verb, "managed"), std::string(verb) != "signal");
+    EXPECT_EQ(supports(*backend, verb, "runtime"), std::string(verb) == "get");
+    EXPECT_FALSE(supports(*backend, verb, "process"));
   }
-}
-
-TEST(CapabilityGuard, RejectsDimensionsWithoutResolveBranches) {
-  const gda::cli::backends::BackendSpec* backend = gda::cli::backends::find_backend("godot");
-  ASSERT_NE(backend, nullptr);
-  const char* const unresolvable[] = {
-      "resource", "object-id", "memory", "class", "monitor",
-      "group", "logs", "debugger", "docs", "process"};
-  for (const char* dimension : unresolvable) {
-    EXPECT_FALSE(gda::cli::backends::supports(*backend, "get", dimension));
-    EXPECT_FALSE(gda::cli::backends::supports(*backend, "set", dimension));
-    EXPECT_FALSE(gda::cli::backends::supports(*backend, "list", dimension));
-    EXPECT_FALSE(gda::cli::backends::supports(*backend, "call", dimension));
+  EXPECT_TRUE(supports(*backend, "create", "class"));
+  EXPECT_TRUE(supports(*backend, "exec", "runtime"));
+  EXPECT_FALSE(supports(*backend, "exec", "managed"));
+  EXPECT_FALSE(supports(*backend, "create", "scene"));
+  for (auto verb : {"delete", "save", "exec", "tree", "txn", "watch"}) {
+    EXPECT_TRUE(supports(*backend, verb, "scene"));
+    EXPECT_FALSE(supports(*backend, verb, "singleton"));
   }
+  for (auto verb : {"file", "resource"}) {
+    EXPECT_TRUE(supports(*backend, verb, "resource"));
+    EXPECT_FALSE(supports(*backend, verb, "scene"));
+  }
+  EXPECT_FALSE(supports(*backend, "unknown", "scene"));
 }

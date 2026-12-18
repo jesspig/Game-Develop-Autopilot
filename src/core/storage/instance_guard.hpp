@@ -6,7 +6,7 @@
 
 #include "core/storage/project_store.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct InstanceCandidate {
   std::string instance_id;
@@ -43,6 +43,6 @@ bool port_is_in_use(int port, const std::string &host);
 
 bool ipc_endpoint_is_reachable(const IpcEndpointEntry &endpoint);
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

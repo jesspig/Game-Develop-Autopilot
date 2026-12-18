@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace game_monitor {
 
 struct Status {
@@ -25,6 +25,6 @@ void stop();
 std::string sessions_dir();
 
 } // namespace game_monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

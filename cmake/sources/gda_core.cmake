@@ -10,6 +10,12 @@
 # ====================================================================
 set(GDA_CORE_SOURCES
     src/main.cpp
+    src/composition/program.cpp
+    src/composition/engine.cpp
+    src/composition/managed.cpp
+    src/composition/reflection.cpp
+    src/composition/lifecycle.cpp
+    src/composition/scripting.cpp
     src/core/mode_detector.cpp
     src/core/observability/log_system.cpp
     src/core/observability/log_persist.cpp
@@ -32,66 +38,10 @@ set(GDA_CORE_SOURCES
     src/runtime/game_bridge_input.cpp
     src/runtime/game_bridge_eval.cpp
     src/runtime/game_bridge_verify.cpp
-    src/tools/domains/animation/animation_ops.cpp
-    src/tools/domains/audio/audio_ops.cpp
-    src/tools/base/autopilot_tools.cpp
-    src/tools/domains/capture/capture_ops.cpp
-    src/tools/base/code_exec_ops.cpp
-    src/tools/domains/config/config_ops.cpp
-    src/tools/domains/csharp_bridge/csharp_bridge_ops.cpp
-    src/tools/domains/display/display_ops.cpp
-    src/tools/domains/input_map/input_map_ops.cpp
-    src/tools/domains/log/log_ops.cpp
-    src/tools/domains/os/os_ops.cpp
-    src/tools/domains/scene_tree/scene_tree_ops.cpp
-    src/tools/domains/theme/theme_ops.cpp
-    src/tools/domains/test/test_ops.cpp
-    src/tools/domains/text/text_ops.cpp
-    src/tools/domains/tilemap/tilemap_ops.cpp
-    src/tools/domains/tileset/tileset_ops.cpp
-    src/tools/domains/os/os_file_dir_ops.cpp
-    src/tools/domains/gridmap/gridmap_ops.cpp
-    src/tools/domains/tween/tween_ops.cpp
-    src/tools/domains/debug/debug_ops.cpp
-    src/tools/domains/debugger/debugger_ops.cpp
-    src/tools/base/debugger_access.cpp
-    src/tools/domains/doc/doc_ops.cpp
-    src/tools/domains/display/display_window_ops.cpp
-    src/tools/domains/editor/editor_ops.cpp
-    src/tools/domains/editor/editor_csharp_ops.cpp
-    src/tools/domains/api/api_ops.cpp
-    src/tools/domains/group/group_ops.cpp
-    src/tools/domains/input/input_ops.cpp
-    src/tools/domains/input/input_click_ops.cpp
-    src/tools/domains/editor/editor_ui_ops.cpp
-    src/tools/domains/editor/editor_ui_actions_ops.cpp
-    src/tools/domains/nav/nav_ops.cpp
-    src/tools/domains/physics/physics_ops.cpp
-    src/tools/domains/physics/physics_bundle_ops.cpp
-    src/tools/domains/property/property_ops.cpp
-    src/tools/domains/property/property_transform_ops.cpp
-    src/tools/domains/property/property_signal_ops.cpp
-    src/tools/base/register_all.cpp
-    src/tools/base/dispatch.cpp
-    src/tools/domains/analyze/analyze_ops.cpp
-    src/tools/base/schema_builder.cpp
-    src/tools/domains/render/render_ops.cpp
-    src/tools/domains/render/render_environment_ops.cpp
-    src/tools/domains/resource/resource_ops.cpp
-    src/tools/domains/resource/resource_property_import_ops.cpp
-    src/tools/domains/resource/resource_curve_mesh_ops.cpp
-    src/tools/base/runtime_ops.cpp
-    src/tools/domains/game/game_ops.cpp
-    src/tools/domains/scene/scene_ops.cpp
-    src/tools/domains/scene/scene_camera_ops.cpp
-    src/tools/domains/scene/scene_spec_ops.cpp
-    src/tools/domains/script/script_ops.cpp
-    src/tools/domains/script/script_patch_ops.cpp
-    src/tools/domains/spriteframes/spriteframes_ops.cpp
-    src/tools/base/tool_catalog.cpp
-    src/tools/base/tool_args.cpp
-    src/tools/base/tool_pipeline.cpp
-    src/tools/base/tool_invoke.cpp
+    src/runtime/runtime_ops.cpp
+    src/composition/runtime.cpp
+    src/runtime/debugger_access.cpp
+    src/runtime/debugger_ops.cpp
     src/util/bm25_index.cpp
     src/util/variant_json.cpp
     src/util/skill_gen.cpp
@@ -101,5 +51,4 @@ set(GDA_CORE_SOURCES
     src/util/scene_verify.cpp
     src/ui/gda_log_dock.cpp
     src/core/observability/game_monitor.cpp
-    src/core/observability/monitor_analysis.cpp
-    src/tools/domains/monitor/monitor_ops.cpp)
+    src/core/observability/monitor_analysis.cpp)

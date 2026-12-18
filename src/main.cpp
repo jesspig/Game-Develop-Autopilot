@@ -34,36 +34,30 @@
 #include "core/scene_dirty_tracker.hpp"
 #include "core/server_context.hpp"
 #include "runtime/game_bridge.hpp"
-#include "tools/base/autopilot_tools.hpp"
-#include "tools/domains/debugger/debugger_ops.hpp"
-#include "tools/base/runtime_ops.hpp"
-#include "tools/base/tool_runtime_adapter.hpp"
+#include "runtime/runtime_ops.hpp"
+#include "composition/engine.hpp"
+#include "runtime/debugger_ops.hpp"
 #include "ui/gda_log_dock.hpp"
 
-static godot_autopilot::LogSystem &get_log_system() {
-  return godot_autopilot::LogSystem::instance();
+static game_develop_autopilot::LogSystem &get_log_system() {
+  return game_develop_autopilot::LogSystem::instance();
 }
 
 static void log_setup_failure(const char *step, const std::exception &e) {
   get_log_system().log(
-      godot_autopilot::LogLevel::Error, godot_autopilot::LogCategory::System,
+      game_develop_autopilot::LogLevel::Error, game_develop_autopilot::LogCategory::System,
       std::string("plugin setup step failed (") + step + "): " +
           std::string(e.what()) + " (type=" + typeid(e).name() + ")");
 }
 
 static void log_setup_failure(const char *step) {
-  get_log_system().log(godot_autopilot::LogLevel::Error,
-                       godot_autopilot::LogCategory::System,
+  get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                       game_develop_autopilot::LogCategory::System,
                        std::string("plugin setup step failed (") + step +
                            "): unknown exception");
 }
 
-static godot_autopilot::ServerContext *g_server_ctx = nullptr;
-static std::shared_ptr<godot_autopilot::RegisteredToolRuntime> g_tool_runtime;
-
-namespace godot_autopilot {
-
-} // namespace godot_autopilot
+static game_develop_autopilot::ServerContext *g_server_ctx = nullptr;
 
 static bool gda_cmdline_mode() {
   if (const char *force_headless_env = std::getenv("GDA_FORCE_HEADLESS")) {
@@ -81,24 +75,23 @@ static bool gda_cmdline_mode() {
 #define GDA_EXPORT
 #endif
 
-class GodotAutopilotPlugin : public godot::EditorPlugin {
-  GDCLASS(GodotAutopilotPlugin, godot::EditorPlugin)
+class GameDevelopAutopilotPlugin : public godot::EditorPlugin {
+  GDCLASS(GameDevelopAutopilotPlugin, godot::EditorPlugin)
 
-  godot_autopilot::GdaLogDock *log_dock;
-  godot_autopilot::AutopilotTools *tools_singleton;
-  godot::Ref<godot_autopilot::debugger_ops::OutputCaptureLogger>
+  game_develop_autopilot::GdaLogDock *log_dock;
+  godot::Ref<game_develop_autopilot::debugger_ops::OutputCaptureLogger>
       output_logger_;
-  godot::Ref<godot_autopilot::debugger_ops::DebugCapturePlugin>
+  godot::Ref<game_develop_autopilot::debugger_ops::DebugCapturePlugin>
       debug_plugin_;
-  godot::Ref<godot_autopilot::ExportGuard> export_guard_;
-  static godot_autopilot::CommandQueue s_queue;
+  godot::Ref<game_develop_autopilot::ExportGuard> export_guard_;
+  static game_develop_autopilot::CommandQueue s_queue;
 
 protected:
   static void _bind_methods() {}
 
 public:
-  GodotAutopilotPlugin()
-      : log_dock(nullptr), tools_singleton(nullptr) {}
+  GameDevelopAutopilotPlugin()
+      : log_dock(nullptr) {}
 
   void _enter_tree() override;
   void _exit_tree() override;
@@ -106,74 +99,52 @@ public:
   godot::String
   _get_unsaved_status(const godot::String &p_for_scene) const override;
 
-  static godot_autopilot::CommandQueue &queue() { return s_queue; }
+  static game_develop_autopilot::CommandQueue &queue() { return s_queue; }
 };
 
-godot_autopilot::CommandQueue GodotAutopilotPlugin::s_queue;
+game_develop_autopilot::CommandQueue GameDevelopAutopilotPlugin::s_queue;
 
-godot::String GodotAutopilotPlugin::_get_unsaved_status(
+godot::String GameDevelopAutopilotPlugin::_get_unsaved_status(
     const godot::String &p_for_scene) const {
-  if (godot_autopilot::scene_dirty_tracker::is_current_scene_dirty()) {
+  if (game_develop_autopilot::scene_dirty_tracker::is_current_scene_dirty()) {
     return p_for_scene;
   }
   return godot::String();
 }
 
-void GodotAutopilotPlugin::_enter_tree() {
-  using godot_autopilot::LogCategory;
-  using godot_autopilot::LogLevel;
+void GameDevelopAutopilotPlugin::_enter_tree() {
+  using game_develop_autopilot::LogCategory;
+  using game_develop_autopilot::LogLevel;
 
-  godot_autopilot::monitor::lifecycle("plugin_enter_tree");
-  godot_autopilot::note_editor_startup();
+  game_develop_autopilot::monitor::lifecycle("plugin_enter_tree");
+  game_develop_autopilot::note_editor_startup();
   set_process_mode(godot::Node::PROCESS_MODE_ALWAYS);
   s_queue.open();
-  godot_autopilot::perf_sampler::set_queue(&GodotAutopilotPlugin::queue());
-  godot_autopilot::sanitize_policy::initialize();
-  godot_autopilot::LogPersist::instance().init_session();
-  godot_autopilot::monitor::environment_snapshot();
-  godot_autopilot::HomeResolver::set_data_dir_provider([]() {
+  game_develop_autopilot::runtime_ops::set_editor_queue(&s_queue);
+  game_develop_autopilot::perf_sampler::set_queue(&GameDevelopAutopilotPlugin::queue());
+  game_develop_autopilot::sanitize_policy::initialize();
+  game_develop_autopilot::LogPersist::instance().init_session();
+  game_develop_autopilot::monitor::environment_snapshot();
+  game_develop_autopilot::HomeResolver::set_data_dir_provider([]() {
     auto *os = godot::OS::get_singleton();
     if (!os) {
       return std::string();
     }
     return std::string(os->get_data_dir().utf8().get_data());
   });
-  godot_autopilot::util::set_scheme_globalize_provider([](const std::string &p) {
+  game_develop_autopilot::util::set_scheme_globalize_provider([](const std::string &p) {
     auto *settings = godot::ProjectSettings::get_singleton();
     if (!settings) {
       return std::string();
     }
     return std::string(settings->globalize_path(godot::String(p.c_str())).utf8().get_data());
   });
-  try {
-    auto *engine = godot::Engine::get_singleton();
-    if (!engine) {
-      get_log_system().log(LogLevel::Error, LogCategory::System,
-                           "AutopilotTools singleton not registered: Engine "
-                           "singleton unavailable");
-    } else {
-      if (engine->has_singleton("AutopilotTools")) {
-        engine->unregister_singleton("AutopilotTools");
-      }
-      tools_singleton = memnew(godot_autopilot::AutopilotTools);
-      engine->register_singleton("AutopilotTools", tools_singleton);
-      get_log_system().log(LogLevel::Info, LogCategory::System,
-                           "AutopilotTools singleton registered");
-      godot_autopilot::monitor::lifecycle("tools_singleton_registered");
-    }
-  } catch (const std::exception &e) {
-    log_setup_failure("autopilot tools singleton", e);
-  } catch (...) {
-    log_setup_failure("autopilot tools singleton");
-  }
   get_log_system().log(LogLevel::Info, LogCategory::System,
                        "==== Game Develop Autopilot plugin starting (version " +
                            std::string(GDA_VERSION) + ") ====");
-  godot_autopilot::runtime_ops::set_editor_queue(
-      &GodotAutopilotPlugin::queue());
   get_log_system().log(LogLevel::Info, LogCategory::System,
                        std::string("Runtime mode: ") +
-                           (godot_autopilot::ModeDetector::is_editor()
+                           (game_develop_autopilot::ModeDetector::is_editor()
                                 ? "Editor"
                                 : "Runtime"));
 
@@ -184,7 +155,7 @@ void GodotAutopilotPlugin::_enter_tree() {
   }
 
   try {
-    log_dock = memnew(godot_autopilot::GdaLogDock);
+    log_dock = memnew(game_develop_autopilot::GdaLogDock);
     log_dock->set_title("GDA Log");
     add_dock(log_dock);
     get_log_system().log(LogLevel::Debug, LogCategory::System,
@@ -196,7 +167,7 @@ void GodotAutopilotPlugin::_enter_tree() {
   }
 
   try {
-    output_logger_ = godot_autopilot::debugger_ops::create_output_logger();
+    output_logger_ = game_develop_autopilot::debugger_ops::create_output_logger();
     if (output_logger_.is_valid()) {
       auto *os = godot::OS::get_singleton();
       if (os) {
@@ -212,7 +183,7 @@ void GodotAutopilotPlugin::_enter_tree() {
   }
 
   try {
-    debug_plugin_ = godot_autopilot::debugger_ops::create_debug_plugin();
+    debug_plugin_ = game_develop_autopilot::debugger_ops::create_debug_plugin();
     if (debug_plugin_.is_valid()) {
       add_debugger_plugin(debug_plugin_);
       get_log_system().log(LogLevel::Info, LogCategory::System,
@@ -224,11 +195,10 @@ void GodotAutopilotPlugin::_enter_tree() {
     log_setup_failure("debugger plugin");
   }
 
-  g_tool_runtime = std::make_shared<godot_autopilot::RegisteredToolRuntime>();
   g_server_ctx = new (std::nothrow)
-      godot_autopilot::ServerContext(GodotAutopilotPlugin::queue());
+      game_develop_autopilot::ServerContext(GameDevelopAutopilotPlugin::queue());
   if (g_server_ctx) {
-    g_server_ctx->set_tool_runtime(g_tool_runtime);
+    g_server_ctx->set_executor(game_develop_autopilot::composition::execute);
     bool started = g_server_ctx->start();
     if (started) {
       auto port = g_server_ctx->get_port();
@@ -241,10 +211,10 @@ void GodotAutopilotPlugin::_enter_tree() {
       ready += "\",\"port\":";
       ready += std::to_string(port);
       ready += "}";
-      godot_autopilot::LogPersist::instance().enqueue_trace(ready);
-      godot_autopilot::monitor::lifecycle(
+      game_develop_autopilot::LogPersist::instance().enqueue_trace(ready);
+      game_develop_autopilot::monitor::lifecycle(
           "server_ready",
-          godot_autopilot::monitor::build_attrs(
+          game_develop_autopilot::monitor::build_attrs(
               {{"host", g_server_ctx->get_host()},
                {"port", std::to_string(port)}}));
     } else {
@@ -254,7 +224,7 @@ void GodotAutopilotPlugin::_enter_tree() {
       godot::UtilityFunctions::print(
           godot::String("[Game Develop Autopilot] Native control plane start failed: ") +
           godot::String::utf8(g_server_ctx->last_error().c_str()));
-      godot_autopilot::monitor::error_event("server_start_failed", "server",
+      game_develop_autopilot::monitor::error_event("server_start_failed", "server",
                                             g_server_ctx->last_error());
     }
   }
@@ -264,39 +234,29 @@ void GodotAutopilotPlugin::_enter_tree() {
 
 
   get_log_system().log(LogLevel::Info, LogCategory::System, "Plugin ready");
-  godot_autopilot::monitor::lifecycle("plugin_ready");
+  game_develop_autopilot::monitor::lifecycle("plugin_ready");
 }
 
-void GodotAutopilotPlugin::_process(double delta) {
-  godot_autopilot::perf_sampler::tick(delta);
-  godot_autopilot::LogPersist::instance().flush_on_main_thread();
-  s_queue.drain();
-  godot_autopilot::ipc_transport::ipc_transport_instance().pump();
+void GameDevelopAutopilotPlugin::_process(double delta) {
+  game_develop_autopilot::perf_sampler::tick(delta);
+  game_develop_autopilot::LogPersist::instance().flush_on_main_thread();
+  s_queue.drain(game_develop_autopilot::CommandQueue::kFrameDrainBudgetMs);
+  game_develop_autopilot::runtime_ops::process_pending();
+  game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
   if (log_dock) {
     log_dock->poll_new_entries();
   }
 }
 
-void GodotAutopilotPlugin::_exit_tree() {
+void GameDevelopAutopilotPlugin::_exit_tree() {
   try {
     s_queue.close();
-    godot_autopilot::runtime_ops::set_editor_queue(nullptr);
+    game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
     if (g_server_ctx) {
       g_server_ctx->stop();
       delete g_server_ctx;
       g_server_ctx = nullptr;
     }
-    g_tool_runtime.reset();
-
-    if (tools_singleton) {
-      auto *engine = godot::Engine::get_singleton();
-      if (engine && engine->has_singleton("AutopilotTools")) {
-        engine->unregister_singleton("AutopilotTools");
-      }
-      memdelete(tools_singleton);
-      tools_singleton = nullptr;
-    }
-
     if (export_guard_.is_valid()) {
       remove_export_plugin(export_guard_);
       export_guard_.unref();
@@ -320,21 +280,21 @@ void GodotAutopilotPlugin::_exit_tree() {
       memdelete(log_dock);
       log_dock = nullptr;
     }
-    get_log_system().log(godot_autopilot::LogLevel::Info,
-                         godot_autopilot::LogCategory::System,
+    get_log_system().log(game_develop_autopilot::LogLevel::Info,
+                         game_develop_autopilot::LogCategory::System,
                          "Editor plugin exited");
   } catch (const std::exception &e) {
-    get_log_system().log(godot_autopilot::LogLevel::Error,
-                         godot_autopilot::LogCategory::System,
+    get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                         game_develop_autopilot::LogCategory::System,
                          "exit tree exception: " + std::string(e.what()) +
                              " (type=" + typeid(e).name() + ")");
   } catch (...) {
-    get_log_system().log(godot_autopilot::LogLevel::Error,
-                         godot_autopilot::LogCategory::System,
+    get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                         game_develop_autopilot::LogCategory::System,
                          "exit tree exception: unknown exception");
   }
-  godot_autopilot::LogPersist::instance().flush_on_main_thread();
-  godot_autopilot::monitor::lifecycle("plugin_exit_tree");
+  game_develop_autopilot::LogPersist::instance().flush_on_main_thread();
+  game_develop_autopilot::monitor::lifecycle("plugin_exit_tree");
 }
 
 extern "C" {
@@ -349,34 +309,33 @@ GDExtensionEntryPoint(GDExtensionInterfaceGetProcAddress p_get_proc_address,
     try {
       if (p_level == godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
         if (!godot::Engine::get_singleton()->is_editor_hint()) {
-          godot_autopilot::runtime::game_bridge::register_listener();
+          game_develop_autopilot::runtime::game_bridge::register_listener();
         }
-        get_log_system().log(godot_autopilot::LogLevel::Info,
-                             godot_autopilot::LogCategory::System,
+        get_log_system().log(game_develop_autopilot::LogLevel::Info,
+                             game_develop_autopilot::LogCategory::System,
                              "Scene level initialized");
-        godot_autopilot::monitor::lifecycle("scene_level_initialized");
+        game_develop_autopilot::monitor::lifecycle("scene_level_initialized");
       }
       if (p_level == godot::MODULE_INITIALIZATION_LEVEL_EDITOR) {
-        get_log_system().log(godot_autopilot::LogLevel::Info,
-                             godot_autopilot::LogCategory::System,
+        get_log_system().log(game_develop_autopilot::LogLevel::Info,
+                             game_develop_autopilot::LogCategory::System,
                              "Editor level initialized");
-        godot_autopilot::monitor::lifecycle("editor_level_initialized");
+        game_develop_autopilot::monitor::lifecycle("editor_level_initialized");
 
-        godot_autopilot::debugger_ops::register_classes();
+        game_develop_autopilot::debugger_ops::register_classes();
 
-        godot::ClassDB::register_class<godot_autopilot::GdaLogDock>();
-        godot::ClassDB::register_class<godot_autopilot::AutopilotTools>();
-        godot::ClassDB::register_class<godot_autopilot::ExportGuard>();
-        godot::ClassDB::register_class<GodotAutopilotPlugin>();
-        godot::EditorPlugins::add_by_type<GodotAutopilotPlugin>();
+        godot::ClassDB::register_internal_class<game_develop_autopilot::GdaLogDock>();
+        godot::ClassDB::register_internal_class<game_develop_autopilot::ExportGuard>();
+        godot::ClassDB::register_internal_class<GameDevelopAutopilotPlugin>();
+        godot::EditorPlugins::add_by_type<GameDevelopAutopilotPlugin>();
       }
     } catch (const std::exception &e) {
-      get_log_system().log(godot_autopilot::LogLevel::Error,
-                           godot_autopilot::LogCategory::System,
+      get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                           game_develop_autopilot::LogCategory::System,
                            "initializer exception: " + std::string(e.what()));
     } catch (...) {
-      get_log_system().log(godot_autopilot::LogLevel::Error,
-                           godot_autopilot::LogCategory::System,
+      get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                           game_develop_autopilot::LogCategory::System,
                            "initializer unknown exception");
     }
   });
@@ -384,25 +343,25 @@ GDExtensionEntryPoint(GDExtensionInterfaceGetProcAddress p_get_proc_address,
   init.register_terminator([](godot::ModuleInitializationLevel p_level) {
     try {
       if (p_level == godot::MODULE_INITIALIZATION_LEVEL_EDITOR) {
-        get_log_system().log(godot_autopilot::LogLevel::Info,
-                             godot_autopilot::LogCategory::System,
+        get_log_system().log(game_develop_autopilot::LogLevel::Info,
+                             game_develop_autopilot::LogCategory::System,
                              "Editor level terminated");
-        godot_autopilot::monitor::lifecycle("editor_level_terminated");
+        game_develop_autopilot::monitor::lifecycle("editor_level_terminated");
       }
       if (p_level == godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
-        godot_autopilot::runtime::game_bridge::unregister_listener();
-        get_log_system().log(godot_autopilot::LogLevel::Info,
-                             godot_autopilot::LogCategory::System,
+        game_develop_autopilot::runtime::game_bridge::unregister_listener();
+        get_log_system().log(game_develop_autopilot::LogLevel::Info,
+                             game_develop_autopilot::LogCategory::System,
                              "Scene level terminated");
-        godot_autopilot::monitor::lifecycle("scene_level_terminated");
+        game_develop_autopilot::monitor::lifecycle("scene_level_terminated");
       }
     } catch (const std::exception &e) {
-      get_log_system().log(godot_autopilot::LogLevel::Error,
-                           godot_autopilot::LogCategory::System,
+      get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                           game_develop_autopilot::LogCategory::System,
                            "terminator exception: " + std::string(e.what()));
     } catch (...) {
-      get_log_system().log(godot_autopilot::LogLevel::Error,
-                           godot_autopilot::LogCategory::System,
+      get_log_system().log(game_develop_autopilot::LogLevel::Error,
+                           game_develop_autopilot::LogCategory::System,
                            "terminator unknown exception");
     }
   });

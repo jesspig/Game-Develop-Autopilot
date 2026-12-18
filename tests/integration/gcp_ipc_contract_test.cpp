@@ -1,21 +1,19 @@
 #include <gtest/gtest.h>
 
+#include "support/source_tree.hpp"
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include "core/control/control_service.hpp"
 #include "core/control/gcp_dispatcher.hpp"
-#include "core/control/gcp_tool_arguments.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "core/transport/ipc_framing.hpp"
 #include "core/transport/ipc_transport.hpp"
-#include "tools/base/job_wait.hpp"
 #include "support/gcp_dispatcher_fixture.hpp"
 #include "util/json_value.hpp"
 
@@ -23,25 +21,11 @@ namespace {
 
 using namespace gda;
 using namespace gda::control::fixture;
-namespace ipc_framing = godot_autopilot::ipc_framing;
-namespace ipc_transport = godot_autopilot::ipc_transport;
+namespace ipc_framing = game_develop_autopilot::ipc_framing;
+namespace ipc_transport = game_develop_autopilot::ipc_transport;
 
 std::string read_contract_fixture(const std::string &name) {
-  const std::vector<std::string> roots = {
-      "tests/contract/fixtures/",
-      "../tests/contract/fixtures/",
-      "../../tests/contract/fixtures/",
-      "../../../tests/contract/fixtures/"};
-  for (const std::string &root : roots) {
-    std::ifstream stream(root + name);
-    if (!stream.good()) {
-      continue;
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
-  }
-  return std::string();
+  return gda_test::read_source(std::filesystem::path("tests/contract/fixtures") / name);
 }
 
 } // namespace
@@ -80,10 +64,9 @@ TEST(GcpIpcContractTest, LengthPrefixCarriesGcpEnvelopeRoundTrip) {
 }
 
 TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
-  const std::string call_text = read_contract_fixture("call_start.json");
+  const std::string call_text = read_contract_fixture("program_run.json");
   const std::string ok_text = read_contract_fixture("result_ok.json");
   const std::string error_text = read_contract_fixture("result_error.json");
-  const std::string catalog_text = read_contract_fixture("catalog_entry.json");
   const std::string codes_text = read_contract_fixture("error_codes.json");
   const std::string protocol_text = read_contract_fixture("protocol.json");
   const std::string auth_text = read_contract_fixture("auth_request.json");
@@ -92,37 +75,34 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   ASSERT_FALSE(call_text.empty());
   ASSERT_FALSE(ok_text.empty());
   ASSERT_FALSE(error_text.empty());
-  ASSERT_FALSE(catalog_text.empty());
   ASSERT_FALSE(codes_text.empty());
   ASSERT_FALSE(protocol_text.empty());
   ASSERT_FALSE(auth_text.empty());
   ASSERT_FALSE(auth_ok_text.empty());
   ASSERT_FALSE(auth_reject_text.empty());
 
-  const godot_autopilot::util::JsonValue call = godot_autopilot::util::JsonValue::Parse(call_text);
-  const godot_autopilot::util::JsonValue ok = godot_autopilot::util::JsonValue::Parse(ok_text);
-  const godot_autopilot::util::JsonValue failed = godot_autopilot::util::JsonValue::Parse(error_text);
-  const godot_autopilot::util::JsonValue catalog = godot_autopilot::util::JsonValue::Parse(catalog_text);
-  const godot_autopilot::util::JsonValue codes = godot_autopilot::util::JsonValue::Parse(codes_text);
-  const godot_autopilot::util::JsonValue protocol = godot_autopilot::util::JsonValue::Parse(protocol_text);
-  const godot_autopilot::util::JsonValue auth = godot_autopilot::util::JsonValue::Parse(auth_text);
-  const godot_autopilot::util::JsonValue auth_ok = godot_autopilot::util::JsonValue::Parse(auth_ok_text);
-  const godot_autopilot::util::JsonValue auth_reject = godot_autopilot::util::JsonValue::Parse(auth_reject_text);
+  const game_develop_autopilot::util::JsonValue call = game_develop_autopilot::util::JsonValue::Parse(call_text);
+  const game_develop_autopilot::util::JsonValue ok = game_develop_autopilot::util::JsonValue::Parse(ok_text);
+  const game_develop_autopilot::util::JsonValue failed = game_develop_autopilot::util::JsonValue::Parse(error_text);
+  const game_develop_autopilot::util::JsonValue codes = game_develop_autopilot::util::JsonValue::Parse(codes_text);
+  const game_develop_autopilot::util::JsonValue protocol = game_develop_autopilot::util::JsonValue::Parse(protocol_text);
+  const game_develop_autopilot::util::JsonValue auth = game_develop_autopilot::util::JsonValue::Parse(auth_text);
+  const game_develop_autopilot::util::JsonValue auth_ok = game_develop_autopilot::util::JsonValue::Parse(auth_ok_text);
+  const game_develop_autopilot::util::JsonValue auth_reject = game_develop_autopilot::util::JsonValue::Parse(auth_reject_text);
 
   ASSERT_TRUE(call.IsObject());
   ASSERT_TRUE(ok.IsObject());
   ASSERT_TRUE(failed.IsObject());
-  ASSERT_TRUE(catalog.IsObject());
   ASSERT_TRUE(codes.IsObject());
   ASSERT_TRUE(protocol.IsObject());
   ASSERT_TRUE(auth.IsObject());
   ASSERT_TRUE(auth_ok.IsObject());
   ASSERT_TRUE(auth_reject.IsObject());
 
-  const godot_autopilot::util::JsonValue *call_id = call.Find("id");
-  const godot_autopilot::util::JsonValue *instance = call.Find("instance_id");
-  const godot_autopilot::util::JsonValue *ok_request = ok.Find("request_id");
-  const godot_autopilot::util::JsonValue *ok_instance = ok.Find("instance_id");
+  const game_develop_autopilot::util::JsonValue *call_id = call.Find("id");
+  const game_develop_autopilot::util::JsonValue *instance = call.Find("instance_id");
+  const game_develop_autopilot::util::JsonValue *ok_request = ok.Find("request_id");
+  const game_develop_autopilot::util::JsonValue *ok_instance = ok.Find("instance_id");
   ASSERT_NE(call_id, nullptr);
   ASSERT_NE(instance, nullptr);
   ASSERT_NE(ok_request, nullptr);
@@ -133,35 +113,31 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   ASSERT_TRUE(ok_instance->IsString());
   EXPECT_EQ(ok_request->GetString(), call_id->GetString());
   EXPECT_EQ(ok_instance->GetString(), instance->GetString());
-  const godot_autopilot::util::JsonValue *call_version = call.Find("v");
-  const godot_autopilot::util::JsonValue *ok_version = ok.Find("v");
+  const game_develop_autopilot::util::JsonValue *call_version = call.Find("v");
+  const game_develop_autopilot::util::JsonValue *ok_version = ok.Find("v");
   ASSERT_NE(call_version, nullptr);
   ASSERT_NE(ok_version, nullptr);
   EXPECT_EQ(call_version->GetInt(), ok_version->GetInt());
 
-  const godot_autopilot::util::JsonValue *error_code = failed.Find("error");
+  const game_develop_autopilot::util::JsonValue *error_code = failed.Find("error");
   ASSERT_NE(error_code, nullptr);
   ASSERT_TRUE(error_code->IsInt());
   const std::string code_key = std::to_string(error_code->GetInt());
-  const godot_autopilot::util::JsonValue *exit_code = codes.Find(code_key);
+  const game_develop_autopilot::util::JsonValue *exit_code = codes.Find(code_key);
   ASSERT_NE(exit_code, nullptr);
   EXPECT_TRUE(exit_code->IsInt());
-  const godot_autopilot::util::JsonValue *protocol_errors = protocol.Find("error_codes");
+  const game_develop_autopilot::util::JsonValue *protocol_errors = protocol.Find("error_codes");
   ASSERT_NE(protocol_errors, nullptr);
-  const godot_autopilot::util::JsonValue *confirmation = protocol_errors->Find("confirmation_required");
+  const game_develop_autopilot::util::JsonValue *confirmation = protocol_errors->Find("confirmation_required");
   ASSERT_NE(confirmation, nullptr);
   EXPECT_EQ(confirmation->GetInt(), error_code->GetInt());
 
-  const godot_autopilot::util::JsonValue *catalog_name = catalog.Find("name");
-  ASSERT_NE(catalog_name, nullptr);
-  EXPECT_TRUE(catalog_name->IsString());
-  EXPECT_FALSE(catalog_name->GetString().empty());
-  const godot_autopilot::util::JsonValue *auth_params = auth.Find("params");
+  const game_develop_autopilot::util::JsonValue *auth_params = auth.Find("params");
   ASSERT_NE(auth_params, nullptr);
   EXPECT_TRUE(auth_params->IsObject());
   EXPECT_NE(auth_params->Find("gda_token"), nullptr);
-  const godot_autopilot::util::JsonValue *auth_ok_status = auth_ok.Find("status");
-  const godot_autopilot::util::JsonValue *auth_reject_status = auth_reject.Find("status");
+  const game_develop_autopilot::util::JsonValue *auth_ok_status = auth_ok.Find("status");
+  const game_develop_autopilot::util::JsonValue *auth_reject_status = auth_reject.Find("status");
   ASSERT_NE(auth_ok_status, nullptr);
   ASSERT_NE(auth_reject_status, nullptr);
   EXPECT_EQ(auth_ok_status->GetString(), "ok");
@@ -170,7 +146,8 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   gcp::GcpEnvelope request;
   std::string decode_error;
   ASSERT_TRUE(control::GcpDispatcher::decode(call_text, request, decode_error)) << decode_error;
-  EXPECT_EQ(request.method, "call.start");
+  EXPECT_EQ(request.method, "program.run");
+  ASSERT_TRUE(gcp::validate_envelope(request).empty());
   EXPECT_EQ(request.id, call_id->GetString());
   control::ControlService service;
   control::fixture::RecordingSink sink;
@@ -178,7 +155,8 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   const control::DispatchResult result = dispatcher.handle_frame(1, call_text);
   EXPECT_EQ(result.status, gcp::Status::ok);
   EXPECT_EQ(result.request_id, call_id->GetString());
-  EXPECT_EQ(sink.call_count(), 1u);
+  ASSERT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(sink.requests().front().program, request.params.front().value);
 }
 
 TEST(GcpIpcContractTest, IpcBudgetsAndFrameLimitsArePreserved) {
@@ -216,40 +194,30 @@ TEST(GcpIpcContractTest, AuthFrameIsSeparatedFromGcpEnvelope) {
   EXPECT_NE(auth_response.find("\"kind\":\"auth_response\""), std::string::npos);
 }
 
-TEST(GcpIpcContractTest, UnsubscribeTokenIsIntegerOnGcpPath) {
-  const std::string request_text = control::fixture::make_request_json(
-      "call.start", "9", "inst-1",
-      {{"tool", "csharp_unsubscribe_event"},
-       {"action", "unsubscribe"},
-       {"token", "7"}});
-  const std::string wire = ipc_framing::encode_length_prefixed(request_text);
-  const ipc_framing::ExtractedFrames extracted =
-      ipc_framing::extract_length_prefixed(wire, ipc_framing::kMaxFrameBytes);
+TEST(GcpIpcContractTest, ProgramKeepsNestedJsonAndRejectsExtraFields) {
+  const std::string program = R"({"steps":[{"value":[7,"7",true,null]}]})";
+  const auto frame = control::fixture::make_request_json(
+      "program.run", "9", "inst-1", {{"program", program}});
+  control::ControlService service;
+  control::fixture::RecordingSink sink;
+  control::GcpDispatcher dispatcher(service, "inst-1", &sink);
+  auto invalid = game_develop_autopilot::util::JsonValue::Parse(frame);
+  invalid["params"][std::size_t{0}]["extra"] = true;
+  EXPECT_EQ(dispatcher.handle_frame(1, invalid).state, control::DispatchState::decode_failed);
+  EXPECT_EQ(sink.call_count(), 0u);
+  const auto wire = ipc_framing::encode_length_prefixed(frame);
+  const auto extracted = ipc_framing::extract_length_prefixed(wire, ipc_framing::kMaxFrameBytes);
   ASSERT_EQ(extracted.frames.size(), 1u);
-  gcp::GcpEnvelope request;
-  std::string decode_error;
-  ASSERT_TRUE(control::GcpDispatcher::decode(extracted.frames.front(), request,
-                                         decode_error));
-  const std::string *gcp_token = gcp::find_param(request.params, "token");
-  ASSERT_NE(gcp_token, nullptr);
-  EXPECT_EQ(*gcp_token, "7");
-
-  const godot_autopilot::control::GcpArgumentBuildResult built =
-      godot_autopilot::control::build_gcp_tool_arguments(
-          request.params, {{"token", "integer"}});
-  ASSERT_TRUE(built.ok) << built.error;
-  const godot_autopilot::util::JsonValue *built_token =
-      built.arguments.Find("token");
-  ASSERT_NE(built_token, nullptr);
-  ASSERT_TRUE(built_token->IsInt());
-  EXPECT_EQ(built_token->GetInt(), 7);
+  EXPECT_EQ(dispatcher.handle_frame(1, extracted.frames.front()).status, gcp::Status::ok);
+  ASSERT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(sink.requests().front().program, program);
 }
 
 TEST(GcpIpcContractTest, LegacyToolsCallFrameNeverExecutesATool) {
   const std::string legacy =
       R"({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"csharp_unsubscribe_event","arguments":{"action":"unsubscribe","token":7}}})";
-  const godot_autopilot::util::JsonValue doc =
-      godot_autopilot::util::JsonValue::Parse(legacy);
+  const game_develop_autopilot::util::JsonValue doc =
+      game_develop_autopilot::util::JsonValue::Parse(legacy);
   EXPECT_FALSE(control::GcpDispatcher::looks_like_gcp(doc));
 
   control::ControlService service;
@@ -271,7 +239,7 @@ TEST(GcpIpcContractTest, WrittenRequestIsNotRetriedAndMarksResultUnknown) {
   control::fixture::RecordingSink sink;
   control::GcpDispatcher dispatcher(service, "inst-1", &sink);
   const std::string request_text = control::fixture::make_request_json(
-      "call.start", "ipc-call-1", "inst-1", {{"tool", "scene"}});
+      "program.run", "ipc-call-1", "inst-1", {{"program", "{}"}});
   const std::string wire = ipc_framing::encode_length_prefixed(request_text);
   const ipc_framing::ExtractedFrames first_extracted =
       ipc_framing::extract_length_prefixed(wire, ipc_framing::kMaxFrameBytes);
@@ -299,15 +267,13 @@ TEST(GcpIpcContractTest, WrittenRequestIsNotRetriedAndMarksResultUnknown) {
   EXPECT_EQ(sink.call_count(), 1u);
 }
 
-TEST(GcpIpcContractTest, TaskCancelCancelsToolSideDeferredInSharedJobService) {
+TEST(GcpIpcContractTest, TaskCancelRejectsDeferredWithoutStopHandle) {
   control::ControlService service;
   control::GcpDispatcher dispatcher(service, "inst-1");
-  EXPECT_EQ(&service.jobs(), &godot_autopilot::job_wait::service());
-
-  const std::string task_id =
-      godot_autopilot::job_wait::start("game", 77, 1000, "eval");
-  ASSERT_FALSE(task_id.empty());
-  ASSERT_TRUE(godot_autopilot::job_wait::get(task_id).has_value());
+  const std::string task_id = service.jobs().make_task_id();
+  const control::TaskKey key{"inst-1", 0, task_id};
+  service.jobs().create(key.instance_id, key.generation, task_id, 0, 1000);
+  ASSERT_TRUE(service.jobs().advance(key, gcp::TaskState::running, 1001));
 
   const std::string cancel_text = control::fixture::make_request_json(
       "task.cancel", "cancel-deferred", "inst-1",
@@ -317,13 +283,14 @@ TEST(GcpIpcContractTest, TaskCancelCancelsToolSideDeferredInSharedJobService) {
   const gcp::GcpEnvelope response =
       control::fixture::parse_response(result.response_text, parsed);
   ASSERT_TRUE(parsed);
-  EXPECT_EQ(response.status, gcp::Status::ok);
+  EXPECT_EQ(response.status, gcp::Status::error);
+  EXPECT_EQ(response.error, gcp::ErrorCode::result_unknown);
 
-  const std::optional<control::TaskRecord> record =
-      godot_autopilot::job_wait::get(task_id);
+  const auto record = service.jobs().get(key);
   ASSERT_TRUE(record.has_value());
-  EXPECT_EQ(record->state, gcp::TaskState::cancelling);
-  EXPECT_TRUE(godot_autopilot::job_wait::release(task_id));
+  EXPECT_EQ(record->state, gcp::TaskState::running);
+  EXPECT_TRUE(service.jobs().set_result(key, "{}", 1002));
+  EXPECT_TRUE(service.jobs().erase(key));
 }
 
 TEST(GcpIpcContractTest, EventOutboxFramesAreLengthPrefixedGcpEvents) {
@@ -358,4 +325,3 @@ TEST(GcpIpcContractTest, EventOutboxFramesAreLengthPrefixedGcpEvents) {
   EXPECT_TRUE(gcp::validate_envelope(first).empty());
   EXPECT_TRUE(gcp::validate_envelope(second).empty());
 }
-

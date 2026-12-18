@@ -12,47 +12,47 @@
 #include <string>
 #include <system_error>
 
-using godot_autopilot::ConfigReadStatus;
-using godot_autopilot::PluginConfig;
+using game_develop_autopilot::ConfigReadStatus;
+using game_develop_autopilot::PluginConfig;
 
 TEST(PluginConfigWriteTest, ParseFailureRefusesToMerge) {
-  godot_autopilot::util::JsonValue::Object doc;
-  doc["port"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(9527));
-  doc["desensitize"] = godot_autopilot::util::JsonValue(true);
+  game_develop_autopilot::util::JsonValue::Object doc;
+  doc["port"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(9527));
+  doc["desensitize"] = game_develop_autopilot::util::JsonValue(true);
   std::string text = "SENTINEL";
 
   EXPECT_FALSE(PluginConfig::merge_value(ConfigReadStatus::kParseFailed, doc,
-                                         "show_time", godot_autopilot::util::JsonValue(false),
+                                         "show_time", game_develop_autopilot::util::JsonValue(false),
                                          text));
   EXPECT_EQ(text, "SENTINEL");
 }
 
 TEST(PluginConfigWriteTest, MissingConfigMergesIntoEmptyDocument) {
-  godot_autopilot::util::JsonValue::Object doc;
+  game_develop_autopilot::util::JsonValue::Object doc;
   std::string text;
 
   ASSERT_TRUE(PluginConfig::merge_value(ConfigReadStatus::kMissing, doc,
                                         "port",
-                                        godot_autopilot::util::JsonValue(static_cast<int64_t>(1)),
+                                        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(1)),
                                         text));
-  godot_autopilot::util::JsonValue parsed = godot_autopilot::util::JsonValue::Parse(text);
+  game_develop_autopilot::util::JsonValue parsed = game_develop_autopilot::util::JsonValue::Parse(text);
   ASSERT_TRUE(parsed.IsObject());
   ASSERT_TRUE(parsed.GetObject().find("port") != parsed.GetObject().end());
   EXPECT_EQ(parsed.GetObject().at("port").GetInt(), 1);
 }
 
 TEST(PluginConfigWriteTest, SuccessfulReadPreservesOtherKeys) {
-  godot_autopilot::util::JsonValue::Object doc;
-  doc["show_time"] = godot_autopilot::util::JsonValue(true);
-  doc["desensitize"] = godot_autopilot::util::JsonValue(true);
+  game_develop_autopilot::util::JsonValue::Object doc;
+  doc["show_time"] = game_develop_autopilot::util::JsonValue(true);
+  doc["desensitize"] = game_develop_autopilot::util::JsonValue(true);
   std::string text;
 
   ASSERT_TRUE(PluginConfig::merge_value(ConfigReadStatus::kOk, doc, "port",
-                                        godot_autopilot::util::JsonValue(static_cast<int64_t>(2)),
+                                        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(2)),
                                         text));
-  godot_autopilot::util::JsonValue parsed = godot_autopilot::util::JsonValue::Parse(text);
+  game_develop_autopilot::util::JsonValue parsed = game_develop_autopilot::util::JsonValue::Parse(text);
   ASSERT_TRUE(parsed.IsObject());
-  const godot_autopilot::util::JsonValue::Object &out = parsed.GetObject();
+  const game_develop_autopilot::util::JsonValue::Object &out = parsed.GetObject();
   ASSERT_TRUE(out.find("port") != out.end());
   ASSERT_TRUE(out.find("show_time") != out.end());
   ASSERT_TRUE(out.find("desensitize") != out.end());
@@ -62,15 +62,15 @@ TEST(PluginConfigWriteTest, SuccessfulReadPreservesOtherKeys) {
 }
 
 TEST(PluginConfigWriteTest, ExistingKeyValueIsReplaced) {
-  godot_autopilot::util::JsonValue::Object doc;
-  doc["port"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(1));
-  doc["show_time"] = godot_autopilot::util::JsonValue(false);
+  game_develop_autopilot::util::JsonValue::Object doc;
+  doc["port"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(1));
+  doc["show_time"] = game_develop_autopilot::util::JsonValue(false);
   std::string text;
 
   ASSERT_TRUE(PluginConfig::merge_value(ConfigReadStatus::kOk, doc, "port",
-                                        godot_autopilot::util::JsonValue(static_cast<int64_t>(9)),
+                                        game_develop_autopilot::util::JsonValue(static_cast<int64_t>(9)),
                                         text));
-  godot_autopilot::util::JsonValue parsed = godot_autopilot::util::JsonValue::Parse(text);
+  game_develop_autopilot::util::JsonValue parsed = game_develop_autopilot::util::JsonValue::Parse(text);
   ASSERT_TRUE(parsed.IsObject());
   EXPECT_EQ(parsed.GetObject().at("port").GetInt(), 9);
   EXPECT_FALSE(parsed.GetObject().at("show_time").GetBool());
@@ -90,7 +90,7 @@ TEST(AtomicWriteTest, ReplacesTargetAndLeavesNoTempFile) {
     out << "OLD-CONTENT";
   }
 
-  ASSERT_TRUE(godot_autopilot::write_file_atomically(target.string(),
+  ASSERT_TRUE(game_develop_autopilot::write_file_atomically(target.string(),
                                                      "NEW-CONTENT"));
   std::ifstream in(target, std::ios::binary);
   std::string content((std::istreambuf_iterator<char>(in)),
@@ -110,7 +110,7 @@ TEST(AtomicWriteTest, CreatesNewTargetFile) {
   ASSERT_FALSE(ec);
 
   const std::filesystem::path target = base / "index.json";
-  ASSERT_TRUE(godot_autopilot::write_file_atomically(target.string(), "{}"));
+  ASSERT_TRUE(game_develop_autopilot::write_file_atomically(target.string(), "{}"));
   EXPECT_TRUE(std::filesystem::exists(target));
   EXPECT_FALSE(std::filesystem::exists(base / "index.json.tmp"));
 
@@ -118,7 +118,7 @@ TEST(AtomicWriteTest, CreatesNewTargetFile) {
 }
 
 TEST(AtomicWriteTest, EmptyPathIsRejected) {
-  EXPECT_FALSE(godot_autopilot::write_file_atomically("", "x"));
+  EXPECT_FALSE(game_develop_autopilot::write_file_atomically("", "x"));
 }
 
 TEST(AtomicWriteTest, WritesBinaryContentWithEmbeddedNull) {
@@ -131,7 +131,7 @@ TEST(AtomicWriteTest, WritesBinaryContentWithEmbeddedNull) {
 
   const std::filesystem::path target = base / "blob.bin";
   const std::string content("a\0b", 3);
-  ASSERT_TRUE(godot_autopilot::write_file_atomically(target.string(), content));
+  ASSERT_TRUE(game_develop_autopilot::write_file_atomically(target.string(), content));
   std::ifstream in(target, std::ios::binary);
   std::string read((std::istreambuf_iterator<char>(in)),
                    std::istreambuf_iterator<char>());

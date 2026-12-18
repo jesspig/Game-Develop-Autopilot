@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 
 #include "support/config_loader.hpp"
@@ -10,13 +12,22 @@
 
 namespace {
 
-using godot_autopilot::RuntimeError;
+using game_develop_autopilot::RuntimeError;
+
+std::string unique_probe_name(const char *stem) {
+  static std::atomic<unsigned long long> counter{0};
+  const unsigned long long n = counter.fetch_add(1);
+  std::random_device rd;
+  const unsigned long long stamp =
+      (static_cast<unsigned long long>(rd()) << 32) | static_cast<unsigned long long>(rd());
+  return std::string(stem) + "_" + std::to_string(stamp) + "_" + std::to_string(n) + ".json";
+}
 
 gda_test::TestCase load_case_with_requires(const std::string &requires_json) {
   namespace fs = std::filesystem;
   const fs::path dir = gda_test::test_temp_root() / "gda_config_loader_test";
   fs::create_directories(dir);
-  const fs::path file = dir / "requires_probe.json";
+  const fs::path file = dir / unique_probe_name("requires_probe");
   {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out << R"({"name":"t","requires":)" + requires_json + R"(,"pipeline":{}})";
@@ -32,7 +43,7 @@ gda_test::TestCase load_case_text(const std::string &json) {
   namespace fs = std::filesystem;
   const fs::path dir = gda_test::test_temp_root() / "gda_config_loader_test";
   fs::create_directories(dir);
-  const fs::path file = dir / "strict_probe.json";
+  const fs::path file = dir / unique_probe_name("strict_probe");
   {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out << json;
@@ -66,7 +77,7 @@ TEST(ConfigLoaderStrict, RejectsEmptyExpect) {
 }
 
 TEST(ConfigLoaderStrict, RequireTypeRejectsUnknownExpected) {
-  const godot_autopilot::util::JsonValue value = godot_autopilot::util::JsonValue::Parse(R"({"a":1})");
+  const game_develop_autopilot::util::JsonValue value = game_develop_autopilot::util::JsonValue::Parse(R"({"a":1})");
   EXPECT_THROW(gda_test::RequireType(value, "probe", "integer"), RuntimeError);
   EXPECT_NO_THROW(gda_test::RequireType(value, "probe", "object"));
 }

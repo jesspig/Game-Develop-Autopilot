@@ -25,6 +25,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # clang 编译选项），Debug 由 Embedded CodeView 经链接器 /debug /pdb:<TARGET_PDB>
         # 汇总为外部 game-develop-autopilot.pdb，deploy 再随 DLL 一并复制。
         set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug>:Embedded>" CACHE INTERNAL "")
+        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+            add_compile_options(/arch:AVX2)
+        endif()
         message(STATUS "[gda] clang-cl flags applied")
     else()
         add_compile_options(
@@ -62,6 +65,9 @@ elseif(MSVC)
     # 保持 Embedded（/Z7），不新增发布期符号产物。
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
         "$<IF:$<CONFIG:Debug>,ProgramDatabase,Embedded>" CACHE INTERNAL "")
+    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+        add_compile_options(/arch:AVX2)
+    endif()
     message(STATUS "[gda] MSVC flags applied")
 
 # ── GNU GCC ──

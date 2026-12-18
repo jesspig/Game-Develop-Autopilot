@@ -44,8 +44,8 @@ export function walkFiles(root: string): string[] {
     let entries: Dirent[];
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch {
-      continue;
+    } catch (error) {
+      throw new Error("walkFiles cannot read directory " + current + ": " + (error as Error).message);
     }
     for (const entry of entries) {
       const full = path.join(current, entry.name);

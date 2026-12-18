@@ -45,7 +45,9 @@ std::string join_chain(const std::vector<std::string>& levels) {
 }
 
 bool socket_matches_owner(const PluginInstanceRecord& record) {
-  if (!record.ipc.present || record.ipc.endpoint.path.empty()) return false;
+  if (!record.ipc.present) return false;
+  if (record.ipc.endpoint.kind != session::EndpointKind::kUnix) return true;
+  if (record.ipc.endpoint.path.empty()) return false;
   SocketPathIdentity identity;
   if (!parse_socket_path_identity(record.ipc.endpoint.path, identity)) return true;
   if (record.pid <= 0) return true;
@@ -121,6 +123,27 @@ TargetResult resolve_by_id(const TargetSelector& selector, const TargetContext& 
   return result;
 }
 
+bool tcp_socket_matches(const PluginInstanceRecord& record, const std::string& text) {
+  const session::Endpoint& endpoint = record.ipc.endpoint;
+  if (endpoint.kind != session::EndpointKind::kTcp) return false;
+  std::string wanted = text;
+  if (wanted.rfind("tcp ", 0) == 0) wanted = wanted.substr(4);
+  const std::string label =
+      (endpoint.host.empty() ? std::string("127.0.0.1") : endpoint.host) + ":" +
+      std::to_string(endpoint.port);
+  return wanted == label || wanted == session::endpoint_label(endpoint);
+}
+
+bool looks_like_tcp_selector(const std::string& text) {
+  if (text.rfind("tcp ", 0) == 0) return true;
+  const std::size_t colon = text.rfind(':');
+  if (colon == std::string::npos || colon == 0 || colon + 1 >= text.size()) return false;
+  for (std::size_t index = colon + 1; index < text.size(); ++index) {
+    if (text[index] < '0' || text[index] > '9') return false;
+  }
+  return true;
+}
+
 TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector<PluginInstanceRecord>& records,
                                std::string_view cwd) {
   TargetResult result;
@@ -129,9 +152,15 @@ TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector
                                                                 : gda::cli::platform::path_join(cwd, selector.socket_text));
   std::vector<PluginInstanceRecord> matched;
   for (const PluginInstanceRecord& record : records) {
-    if (!record.ipc.present || record.ipc.endpoint.path.empty()) continue;
-    const std::string record_path = gda::cli::platform::path_absolute(record.ipc.endpoint.path);
-    if (gda::cli::platform::path_key(record_path) != gda::cli::platform::path_key(socket_path)) continue;
+    if (!record.ipc.present) continue;
+    bool matches = false;
+    if (!record.ipc.endpoint.path.empty()) {
+      const std::string record_path = gda::cli::platform::path_absolute(record.ipc.endpoint.path);
+      matches = gda::cli::platform::path_key(record_path) == gda::cli::platform::path_key(socket_path);
+    } else {
+      matches = tcp_socket_matches(record, selector.socket_text);
+    }
+    if (!matches) continue;
     if (!socket_matches_owner(record)) continue;
     matched.push_back(record);
   }
@@ -148,6 +177,14 @@ TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector
     result.failure.source = "socket";
     result.failure.chain = "socket";
     add_candidates(live, result.failure);
+    return result;
+  }
+  if (matched.empty() && looks_like_tcp_selector(selector.socket_text)) {
+    result.failure = transport_failure(
+        "no running Game Develop Autopilot instance matches --socket " + selector.socket_text,
+        "Use --id or --project to select a running instance.");
+    result.failure.source = "socket";
+    result.failure.chain = "socket";
     return result;
   }
   const PluginInstanceRecord* record = live.empty() ? nullptr : &live.front();
@@ -174,7 +211,7 @@ TargetResult resolve_by_project(const TargetSelector& selector, const TargetCont
       scoped ? gda::cli::platform::path_absolute(selector.project) : std::string(cwd);
   const std::string source = scoped ? "project" : "cwd";
   const PluginInstanceRecord* record = find_plugin_record_by_project(records, project_path);
-  if (record != nullptr && record->has_native_endpoint()) {
+  if (record != nullptr && live_record(*record) && record->has_native_endpoint()) {
     result.ok = true;
     result.target = resolved_target(record->native_port(), source, "plugin-index", record);
     return result;

@@ -11,7 +11,7 @@
 
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace sanitize_policy {
 
 constexpr const char *kEnvKey = "GDA_DESENSITIZE";
@@ -98,7 +98,7 @@ inline std::optional<bool> env_declared(const char *raw) {
   if (value == "0" || value == "false" || value == "no" || value == "off") {
     return false;
   }
-  return std::nullopt;
+  return true;
 }
 
 } // namespace detail
@@ -170,23 +170,23 @@ inline bool metadata_marks_sensitive(std::string_view metadata_key,
 }
 
 struct RedactionResult {
-  godot_autopilot::util::JsonValue value;
+  game_develop_autopilot::util::JsonValue value;
   bool redacted = false;
 };
 
 namespace detail {
 
 inline RedactionResult redact_json_impl(
-    const godot_autopilot::util::JsonValue &value, const std::vector<std::string> &allowed_keys) {
+    const game_develop_autopilot::util::JsonValue &value, const std::vector<std::string> &allowed_keys) {
   if (value.IsObject()) {
-    RedactionResult result{godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::object_tag), false};
+    RedactionResult result{game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag), false};
     for (const auto &entry : value.GetObject()) {
       if (sensitive_key_is_allowed(entry.first, allowed_keys)) {
         result.value[entry.first] = entry.second;
         continue;
       }
       if (is_sensitive_key(entry.first)) {
-        result.value[entry.first] = godot_autopilot::util::JsonValue(kRedactedValue);
+        result.value[entry.first] = game_develop_autopilot::util::JsonValue(kRedactedValue);
         result.redacted = true;
         continue;
       }
@@ -197,8 +197,8 @@ inline RedactionResult redact_json_impl(
     return result;
   }
   if (value.IsArray()) {
-    RedactionResult result{godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::array_tag), false};
-    for (const godot_autopilot::util::JsonValue &item : value.GetArray()) {
+    RedactionResult result{game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag), false};
+    for (const game_develop_autopilot::util::JsonValue &item : value.GetArray()) {
       RedactionResult child = redact_json_impl(item, allowed_keys);
       result.value.PushBack(std::move(child.value));
       result.redacted = result.redacted || child.redacted;
@@ -211,7 +211,7 @@ inline RedactionResult redact_json_impl(
 } // namespace detail
 
 inline RedactionResult redact_sensitive_values(
-    const godot_autopilot::util::JsonValue &value,
+    const game_develop_autopilot::util::JsonValue &value,
     const std::vector<std::string> &allowed_keys = {}) {
   return detail::redact_json_impl(value, allowed_keys);
 }
@@ -229,6 +229,6 @@ inline void set_enabled(bool value) {
 void initialize();
 
 } // namespace sanitize_policy
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

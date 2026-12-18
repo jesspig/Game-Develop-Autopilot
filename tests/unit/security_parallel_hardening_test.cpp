@@ -1,61 +1,23 @@
 #include "core/command_queue.hpp"
 #include "core/config.hpp"
 #include "core/observability/log_system.hpp"
-#include "tools/base/tool_base.hpp"
+
 #include "util/project_path.hpp"
 #include "util/variant_json.hpp"
 
 #include <gtest/gtest.h>
 #include "support/project_path_provider.hpp"
-#include <cstdlib>
+#include <algorithm>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
 
-using godot_autopilot::CommandQueue;
-using godot_autopilot::LogCategory;
-using godot_autopilot::LogEntry;
-using godot_autopilot::LogLevel;
-using godot_autopilot::LogSystem;
-
-struct EnvGuard {
-  std::string key;
-  std::string old;
-  bool had = false;
-  EnvGuard(const char* k, const char* v) : key(k) {
-    const char* cur = std::getenv(k);
-    if (cur) { old = cur; had = true; }
-    if (v) {
-#ifdef _WIN32
-      _putenv_s(k, v);
-#else
-      setenv(k, v, 1);
-#endif
-    } else {
-#ifdef _WIN32
-      _putenv_s(k, "");
-#else
-      unsetenv(k);
-#endif
-    }
-  }
-  ~EnvGuard() {
-    if (had) {
-#ifdef _WIN32
-      _putenv_s(key.c_str(), old.c_str());
-#else
-      setenv(key.c_str(), old.c_str(), 1);
-#endif
-    } else {
-#ifdef _WIN32
-      _putenv_s(key.c_str(), "");
-#else
-      unsetenv(key.c_str());
-#endif
-    }
-  }
-};
-
+using game_develop_autopilot::CommandQueue;
+using game_develop_autopilot::LogCategory;
+using game_develop_autopilot::LogEntry;
+using game_develop_autopilot::LogLevel;
+using game_develop_autopilot::LogSystem;
 
 TEST(SecurityHardening, QueueCloseRejectsPending) {
   CommandQueue q(4);
@@ -112,63 +74,63 @@ TEST(SecurityHardening, QueueOpenWithPendingThrows) {
 }
 
 TEST(SecurityHardening, ProjectPathRejectsUnsupportedScheme) {
-  godot_autopilot_test::ProjectPathProviderGuard provider;
-  auto r = godot_autopilot::util::normalize_project_path("http://evil.com/file", true, false);
+  game_develop_autopilot_test::ProjectPathProviderGuard provider;
+  auto r = game_develop_autopilot::util::normalize_project_path("http://evil.com/file", true, false);
   EXPECT_FALSE(r.valid());
 }
 TEST(SecurityHardening, ProjectPathRejectsParentTraversal) {
-  godot_autopilot_test::ProjectPathProviderGuard provider;
-  auto r = godot_autopilot::util::normalize_project_path("res://../outside", false, false);
-  auto r2 = godot_autopilot::util::normalize_project_path("res://a/../b", false, false);
+  game_develop_autopilot_test::ProjectPathProviderGuard provider;
+  auto r = game_develop_autopilot::util::normalize_project_path("res://../outside", false, false);
+  auto r2 = game_develop_autopilot::util::normalize_project_path("res://a/../b", false, false);
   EXPECT_FALSE(r.valid());
   EXPECT_TRUE(r2.valid());
   EXPECT_EQ(r2.value, "res://b");
 }
 TEST(SecurityHardening, ProjectPathAcceptsResAndUser) {
-  godot_autopilot_test::ProjectPathProviderGuard provider;
-  auto r = godot_autopilot::util::normalize_project_path("res://folder/file.tscn", true, false);
+  game_develop_autopilot_test::ProjectPathProviderGuard provider;
+  auto r = game_develop_autopilot::util::normalize_project_path("res://folder/file.tscn", true, false);
   EXPECT_TRUE(r.valid());
   EXPECT_EQ(r.value, "res://folder/file.tscn");
-  auto r2 = godot_autopilot::util::normalize_project_path("user://save.dat", true, false);
+  auto r2 = game_develop_autopilot::util::normalize_project_path("user://save.dat", true, false);
   EXPECT_TRUE(r2.valid());
-  auto r3 = godot_autopilot::util::normalize_project_path("user://save.dat", false, false);
+  auto r3 = game_develop_autopilot::util::normalize_project_path("user://save.dat", false, false);
   EXPECT_FALSE(r3.valid());
 }
 TEST(SecurityHardening, ProjectPathRejectsAbsoluteOutsideRoot) {
-  godot_autopilot_test::ProjectPathProviderGuard provider;
-  auto r = godot_autopilot::util::normalize_project_path("res://a/../b", false, false);
+  game_develop_autopilot_test::ProjectPathProviderGuard provider;
+  auto r = game_develop_autopilot::util::normalize_project_path("res://a/../b", false, false);
   EXPECT_TRUE(r.valid());
   EXPECT_EQ(r.value, "res://b");
-  auto r2 = godot_autopilot::util::normalize_project_path("http://evil.com/file", true, false);
+  auto r2 = game_develop_autopilot::util::normalize_project_path("http://evil.com/file", true, false);
   EXPECT_FALSE(r2.valid());
 }
 
 TEST(SecurityHardening, ConfigConstantsSane) {
-  EXPECT_EQ(godot_autopilot::GDA_DEFAULT_PORT, 9527);
-  EXPECT_GT(godot_autopilot::GDA_MAX_TIMEOUT_MS, godot_autopilot::GDA_DEFAULT_TIMEOUT_MS);
-  EXPECT_GT(godot_autopilot::GDA_CAPTURE_MAX_PNG_BYTES, 0u);
-  EXPECT_GT(godot_autopilot::GDA_VARIANT_MAX_STRING_BYTES, 0u);
-  EXPECT_GT(godot_autopilot::GDA_SCAN_MAX_FILES, 0u);
-  EXPECT_GT(godot_autopilot::GDA_SCAN_MAX_DEPTH, 0u);
+  EXPECT_EQ(game_develop_autopilot::GDA_DEFAULT_PORT, 9527);
+  EXPECT_GT(game_develop_autopilot::GDA_MAX_TIMEOUT_MS, game_develop_autopilot::GDA_DEFAULT_TIMEOUT_MS);
+  EXPECT_GT(game_develop_autopilot::GDA_CAPTURE_MAX_PNG_BYTES, 0u);
+  EXPECT_GT(game_develop_autopilot::GDA_VARIANT_MAX_STRING_BYTES, 0u);
+  EXPECT_GT(game_develop_autopilot::GDA_SCAN_MAX_FILES, 0u);
+  EXPECT_GT(game_develop_autopilot::GDA_SCAN_MAX_DEPTH, 0u);
 }
 
 TEST(SecurityHardening, VariantStringTruncates) {
-  EXPECT_GT(godot_autopilot::GDA_VARIANT_MAX_STRING_BYTES, 0u);
-  std::string big(godot_autopilot::GDA_VARIANT_MAX_STRING_BYTES + 100, 'x');
+  EXPECT_GT(game_develop_autopilot::GDA_VARIANT_MAX_STRING_BYTES, 0u);
+  std::string big(game_develop_autopilot::GDA_VARIANT_MAX_STRING_BYTES + 100, 'x');
   std::string truncated = big;
-  if (truncated.size() > godot_autopilot::GDA_VARIANT_MAX_STRING_BYTES) {
-    truncated.resize(godot_autopilot::GDA_VARIANT_MAX_STRING_BYTES - std::string("...(truncated)").size());
+  if (truncated.size() > game_develop_autopilot::GDA_VARIANT_MAX_STRING_BYTES) {
+    truncated.resize(game_develop_autopilot::GDA_VARIANT_MAX_STRING_BYTES - std::string("...(truncated)").size());
     truncated += "...(truncated)";
   }
-  EXPECT_LE(truncated.size(), godot_autopilot::GDA_VARIANT_MAX_STRING_BYTES);
+  EXPECT_LE(truncated.size(), game_develop_autopilot::GDA_VARIANT_MAX_STRING_BYTES);
   EXPECT_NE(truncated.find("...(truncated)"), std::string::npos);
 }
 
 TEST(SecurityHardening, VariantArrayTruncates) {
-  EXPECT_GT(godot_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS, 0u);
-  size_t simulated = godot_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS + 10;
-  size_t capped = std::min(simulated, godot_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS);
-  EXPECT_EQ(capped, godot_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS);
+  EXPECT_GT(game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS, 0u);
+  size_t simulated = game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS + 10;
+  size_t capped = std::min(simulated, game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS);
+  EXPECT_EQ(capped, game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS);
 }
 
 TEST(SecurityHardening, LogConcurrentQueryStable) {

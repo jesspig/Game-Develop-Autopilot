@@ -78,7 +78,8 @@ public partial class GdaCSharpBridge : RefCounted
                 Variant[] callArgs = new Variant[eventArgs.Length];
                 for (int i = 0; i < eventArgs.Length; i++)
                 {
-                    callArgs[i] = WrapResult(eventArgs[i], 1);
+                    string conversionError = string.Empty;
+                    callArgs[i] = WrapResult(eventArgs[i], 1, ref conversionError);
                 }
                 _target.Call(_method, callArgs);
             }

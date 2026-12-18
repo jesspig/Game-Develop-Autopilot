@@ -4,9 +4,9 @@
 
 #include "util/json_value.hpp"
 
-using godot_autopilot::util::JsonErrorCode;
-using godot_autopilot::util::JsonError;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonErrorCode;
+using game_develop_autopilot::util::JsonError;
+using game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -80,8 +80,8 @@ TEST(JsonDepthTest, DeepObjectNestingAtLimit) {
 
 namespace {
 
-godot_autopilot::util::ParseLimits SmallLimits() {
-  godot_autopilot::util::ParseLimits limits;
+game_develop_autopilot::util::ParseLimits SmallLimits() {
+  game_develop_autopilot::util::ParseLimits limits;
   limits.max_nodes = 3;
   limits.max_bytes = 64;
   limits.max_depth = 4;
@@ -92,30 +92,36 @@ godot_autopilot::util::ParseLimits SmallLimits() {
 
 TEST(JsonDepthTest, ParseLimitsNodeQuotaRejected) {
   EXPECT_THROW(
-      JsonValue::Parse("[1,2,3,4]", godot_autopilot::util::DuplicateKeyPolicy::compat,
+      JsonValue::Parse("[1,2,3,4]", game_develop_autopilot::util::DuplicateKeyPolicy::compat,
                        SmallLimits()),
       JsonError);
   EXPECT_NO_THROW(
-      JsonValue::Parse("[1,2,3]", godot_autopilot::util::DuplicateKeyPolicy::compat,
+      JsonValue::Parse("[1,2]", game_develop_autopilot::util::DuplicateKeyPolicy::compat,
                        SmallLimits()));
+  EXPECT_THROW(
+      JsonValue::Parse("[[],[],[]]", game_develop_autopilot::util::DuplicateKeyPolicy::compat,
+                       SmallLimits()),
+      JsonError);
 }
 
 TEST(JsonDepthTest, ParseLimitsByteQuotaRejected) {
   const std::string json = "\"" + std::string(100, 'q') + "\"";
   EXPECT_THROW(
-      JsonValue::Parse(json, godot_autopilot::util::DuplicateKeyPolicy::compat,
+      JsonValue::Parse(json, game_develop_autopilot::util::DuplicateKeyPolicy::compat,
                        SmallLimits()),
       JsonError);
 }
 
 TEST(JsonDepthTest, ParseLimitsDepthRejected) {
+  game_develop_autopilot::util::ParseLimits depth_limits = SmallLimits();
+  depth_limits.max_nodes = 100;
   EXPECT_THROW(
       JsonValue::Parse(MakeNestedArray(5),
-                       godot_autopilot::util::DuplicateKeyPolicy::compat,
-                       SmallLimits()),
+                       game_develop_autopilot::util::DuplicateKeyPolicy::compat,
+                       depth_limits),
       JsonError);
   EXPECT_NO_THROW(
       JsonValue::Parse(MakeNestedArray(4),
-                       godot_autopilot::util::DuplicateKeyPolicy::compat,
-                       SmallLimits()));
+                       game_develop_autopilot::util::DuplicateKeyPolicy::compat,
+                       depth_limits));
 }

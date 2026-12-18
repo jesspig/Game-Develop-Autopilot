@@ -23,8 +23,8 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
 - **引擎層控制，不依賴脆弱的 UI 自動化。** 透過原生 API 編輯場景與節點、修改屬性、管理資源與指令碼、檢查編輯器狀態。
 - **試玩並除錯執行中的遊戲。** 傳送輸入、截圖、執行 GDScript 評估、讀取遊戲程序日誌。
 - **零客戶端設定。** 外掛在本機登錄專案，單一本機 `gda` CLI 自動發現；無需設定連接埠、協定、端點或伺服器。
-- **預設安全。** 僅迴環/Unix socket、實例權杖認證、高風險工具 `--confirm`、日誌去識別化、匯出期攔截。
-- **為代理而設計。** 用 `gda commands` 讀取現場命令面、用 `gda driver status` 確認目標，並以 `gda get --scene Level/Player --property position` 這類組合指令操作；每條指令輸出 JSON 信封；內建技能書；支援 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能執行 CLI 的代理。
+- **預設安全。** 僅迴環/Unix socket、實例權杖認證、逐步確認 `--confirm`、日誌去識別化、匯出期攔截。
+- **為代理而設計。** 用 `gda commands --format json` 讀取現場命令面、用 `gda driver status` 查看預設後端，並以 `gda get --scene . --property name` 這類組合指令操作；每條指令輸出 JSON 信封；內建技能書；支援 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能執行 CLI 的代理。
 
 ## 快速開始
 
@@ -34,33 +34,33 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
    - macOS/Linux：
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
-       | bash -s -- --project "$PWD" --skills
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
+       | bash -s -- --version 0.4.1 --project "$PWD"
      ```
 
    - Windows PowerShell：
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
-       -Project (Get-Location).Path -Skills
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
+       -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   腳本會安裝 `gda` CLI、偵測 `project.godot`、安裝外掛，並可選擇安裝技能書。
+   `gda` CLI + `addons/game-develop-autopilot` · [技能書](INSTALL.md#b3--install-skill-books)
 2. **開啟你的專案**——在圖形化編輯器工作階段中，外掛會登錄專案並啟動本機 IPC 端點（Windows 為迴環 TCP，POSIX 為 Unix socket）。無頭/命令列編輯器工作階段不會提供專案。
-3. **透過 CLI 連接**——執行 `gda commands` 查看現場命令面、`gda driver status` 確認目前後端，再以 `gda get --scene Level/Player --property position` 試一次唯讀呼叫。無需連接埠或客戶端設定；每條指令都輸出 JSON 信封。見 [CLI 參考](docs/wiki/modules/cli.md)。
+3. 開啟場景，執行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 讀取根節點名稱。
 4. **提出需求**——例如「建立一個能跑能跳的玩家角色，接著試玩並修正看起來不對的地方」。
 
 ## 安全性說明
 
-外掛只監聽迴環位址或本機 Unix socket；每個連線都以實例權杖認證，非本機位址一律拒絕。沒有 HTTP 服務。高風險工具（`destructive`、`process`、`code_execute`、`game_runtime`）需要 `--confirm`，且沒有全域允許清單。日誌與 trace 預設去識別化，編輯器匯出期間拒絕工具呼叫。詳見 [安全契約](docs/wiki/security_contract.md)。
+組合操作中，通常只有 `get`、`list`、`tree` 可以免確認。指定 `--resource` 或 `--managed` 時，讀取也要加 `--confirm`。使用 `--batch` 時逐步確認。 [安全契約](docs/wiki/security_contract.md)。
 
 ## 文件
 
 - [INSTALL.md](INSTALL.md)——安裝、手動 Release 安裝與原始碼建置。
 - [docs/wiki/](docs/wiki/index.md)——架構、模組、測試與慣例。
 - [CLI 參考](docs/wiki/modules/cli.md)——指令、信封與結束碼。
-- [工具面](docs/wiki/tool_surface_baseline.md)——工具、別名與 schema。
-- [技能](docs/wiki/modules/skills.md)——內建技能書，透過一鍵腳本的 `--skills` / `--skills-project` 安裝。
+- [組合指令驗證](docs/wiki/tool_surface_baseline.md)
+- [技能書](docs/wiki/modules/skills.md) · [安裝](INSTALL.md#b3--install-skill-books)
 
 ## 開發
 

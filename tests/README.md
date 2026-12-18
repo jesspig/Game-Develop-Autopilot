@@ -1,20 +1,17 @@
 # 测试体系说明
 
-> **本文件的定位**：程序化测试体系的**使用说明**（怎么构建、怎么跑、每层覆盖什么）。**全套数值的权威落点是 [docs/wiki/tests.md](../docs/wiki/tests.md) 的「数值核算总表」**——本文件不另立数值口径，出现不一致时以该页为准。
+> 构建、运行和分层查询方法见下文。注册数量由当前构建的 [CTest 清单](../docs/wiki/tests.md)给出。
 
 ## 1. 概述
 
-程序化测试按**测试性质**分三层 + 守卫与脚本项，全部**零引擎、零项目绑定**——`ctest --preset debug` 全绿不产生任何 Godot 进程。三层各带 ctest 标签，可用 `ctest --preset debug -L <label>` 单独执行：
+CLI 在 `src/cli/spec/` 将动词、目标和参数解析为 `InvocationPlan`。单步与批量计划都通过本地 IPC 的 `program.run` 提交给插件。插件独立预检所有步骤，再依次解析引用和执行。
 
-- **单元层**（`gda_unit_tests`，标签 `unit`）：合法输入下的模块行为——纯逻辑、编解码、注册与查询，不触碰 Godot API；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。
-- **边界层**（`gda_boundary_tests`，标签 `boundary`）：非法与极端输入下的确定性行为——参数校验、错误映射、预算与超时、门控与守卫；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。
-- **集成层**（`gda_integration_tests`，标签 `integration`）：进程内契约测试——注入 `CommandQueue`（owner 为测试线程）与处理器表，经 `dispatch::call_handler` inline 路径驱动 `call.start`→`call.get` 任务与域工具，断言错误全串与响应形状；文件数/用例数见 [docs/wiki/tests.md](../docs/wiki/tests.md)「数值核算总表」。夹具与覆盖清单见 [docs/wiki/tests.md](../docs/wiki/tests.md) 的「集成层」章节。
-- **回归属性**（跨载体）：各层基线断言承载——schema 基线、工具面动态枚举契约、错误全串契约、CLI wire 形状、skill 白名单；清单与更新 SOP 见 wiki「回归属性清单」小节。
-- **守卫与脚本项**（ctest 常驻）：源码守卫（注释 / 主线程契约 / 版本同步 / 迁移 / 源清单 / 工具域）+ 4 个守卫自测 + 2 个 CLI 脚本项（标签 `guard` / `cli`），全部零构建依赖（读源码断言）。
+- **单元层**（`unit`）检查解析、编解码和纯逻辑。
+- **边界层**（`boundary`）检查非法参数、预算、超时和安全条件。
+- **集成层**（`integration`）检查进程内协议、任务状态和错误响应。
+- **守卫与脚本**检查工程约束、CLI 契约和文档示例。
 
-真实引擎行为的端到端验证**不在仓库基建内**：由 `e2e-loop` Agent 闭环在固定沙盒或任意 Godot 工程场地自然发生（工具调用随真实开发操作驱动），串起测试—分析—授权修复，以覆盖全部 251 个 canonical 工具为硬验收；语义蒸馏落点见 [docs/wiki/engine-behavior-checklist.md](../docs/wiki/engine-behavior-checklist.md)，历史见 [changelog/](../docs/wiki/changelog/)。
-
-架构一句话：进程内 GDExtension（EditorPlugin），CLI 把组合动词解析为 `InvocationPlan`（`src/cli/spec/`），经 GCP 原生 IPC（令牌认证 + 长度前缀 JSON 帧）以 `api_call` 调用 `locator` / `method` / `args` / `confirm`，每条命令输出 JSON 信封；插件侧由 `src/tools/base/register_all.cpp` 的 registry（`build_registry`，经 `refresh_derived` 派生 dispatch 映射）分发。
+上述测试可独立于 Godot 工程运行。实际场景写入、对象生命期、部分失败后的状态和持久化需要在隔离工程中另行验证。见[组合行为验收](../docs/wiki/tool_surface_baseline.md)和[计划执行](../docs/wiki/tool_base_design.md)。
 
 ## 2. 前置条件
 
@@ -61,23 +58,8 @@ ctest --preset debug -L "cli_unit|cli_contract"
 
 `bun run gda-dev-tools test` 等价于全量默认门，`bun run gda-dev-tools test --single <用例名>` 单跑；测试编排已收敛为无过滤 ctest（历史 `--l2`/`--all` 旗标随引擎轨删除）。
 
-## 5. 迁移守卫（migration_guard）
+守卫脚本自带说明。注册与标签见 `tests/CMakeLists.txt`，运行时分层统计及最低数量检查见 [测试体系](../docs/wiki/tests.md)。
 
-- 位置：`tests/guard/migration_guard.cmake` + 清单 `tests/guard/migrated_domains.txt`（30 个域 + `strict` 行）。
-- 内容：零依赖读源码断言，`strict` 模式下禁止旧机制回退——已迁移域与全部 `src/tools/domains/*/*_tools.hpp` 不得含旧宏 `GDA_TOOL_CLASS`/`GDA_TOOL_CLASS_SIDE`；不得残留 `src/tools/schema_*_ops.cpp`；`src/tools/**/*.hpp|*.cpp` 不得引用 `tool_input_schema` 或 `tools/tool_decl.hpp`。
-- 运行：`ctest --preset debug -R migration_guard`（configure 后即可运行，不依赖构建产物），或直接 `cmake -DSOURCE_DIR=<仓库根> -P tests/guard/migration_guard.cmake`；实测输出 `OK (domains: 30, strict: on)`。
+## 5. 引擎行为验收
 
-## 6. 其它源码守卫与脚本项
-
-ctest 上除单元/集成层外的守卫与脚本项（源码守卫含 `no_python_guard` + 5 个守卫自测项 + `cli_contract` / `cli_unit` 两个脚本项）（注册见 `tests/CMakeLists.txt`；逐项说明见 [docs/wiki/tests.md](../docs/wiki/tests.md) 的「守卫与脚本项」）：
-
-- `comment_guard`（`tests/guard/comment_guard.ts`）：扫描 `src/` 与 `tests/` 下的 C++ 文件，除 `// namespace` 结尾标记外禁止任何 `//`/`/*…*/` 注释；无违规退出 0，违规退出 1，文件无法解码退出 2。
-- `main_thread_guard`（`tests/guard/main_thread_guard.ts`）：主线程契约守卫，静态扫描 `src/` 下 `*.cpp/*.hpp` 里的 Godot API 直接调用。判定依据是「线程上下文分类」——每个源文件被显式归入主线程（`main`）/受管（`managed`）/外线程（`foreign`）三类，外线程文件里的 Godot API 调用默认违规，只有落在该文件显式登记的主线程作用域里才放行。退出码：0 = 无违规、1 = 有违规、2 = 文件读或解码失败。
-- `version_sync_guard`（`tests/guard/version_sync_guard.ts`）：版本号一致性——扫描 `skills/` 下全部文本文件与根 `README*.md` 的每一处版本钉，均须与根 `VERSION` 同值，另含 `VERSION` 与 `CLI_VERSION` 两个值源；非版本引用（如 `#develop`）只登记、不参与比对。退出码：0 = 全部一致、1 = 存在版本漂移（逐条打印 `文件:行号 = 值 (标签)`）、2 = `VERSION`/`CLI_VERSION` 读取失败、扫描文件读取失败或未知引用形态。覆盖范围以守卫脚本为准。
-- `cli_contract`（C++ 契约层，`gda_cli_contract_tests`）：信封字节、退出码与协议版本断言，零外部进程；由 `gtest_discover_tests` 注册，标签 `cli_contract`。
-- `cli_unit`（C++ 单元层，`gda_cli_tests`）：命令表、JSON 模型、平台层、服务层与命令级用例；由 `gtest_discover_tests` 注册，标签 `cli_unit`。黄金对比由 `bun tests/cli/golden_compare.ts` 单独执行。
-- `no_python_guard`（`tests/guard/no_python_guard.ts`）：扫描 `*.py`、`uv run`、`python main.py`、CMake Python 查找与 CI Python 步骤；历史文档按白名单豁免。`--self-test` 注入违规样本验证守卫自身。
-
-## 7. 引擎行为验收
-
-真实编辑器行为的验收清单（原 48 份 L2 用例的语义蒸馏，按工具域组织、附 e2e 抽查建议）见 [docs/wiki/engine-behavior-checklist.md](../docs/wiki/engine-behavior-checklist.md)；迁移对照（源 JSON 步骤 ↔ 集成层 gtest 断言 ↔ 等价结论 ↔ 划回 e2e 项）见同页「A 类迁移对照表」。验收以 `e2e-loop` 闭环在 example 场地执行，本仓库测试基建不承载引擎内断言。
+真实编辑器行为的验收清单与迁移对照见 [docs/wiki/index.md](../docs/wiki/index.md) 索引页所列页面；验收以 `e2e-loop` 闭环在 example 场地执行，本仓库测试基建不承载引擎内断言。

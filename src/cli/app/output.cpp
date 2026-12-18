@@ -43,14 +43,15 @@ void write_payload(const CommandContext& context, model::JsonValue payload, std:
 }
 
 int report_failure(const CommandContext& context, std::string_view command, const std::string& message,
-                   const std::string& suggestion, int exit_code, bool request_sent, bool) {
+                   const std::string& suggestion, int exit_code, bool request_sent, bool,
+                   const model::JsonValue* details) {
   const model::ExitCode code =
       exit_code == 3
           ? model::ExitCode::kUsage
           : (exit_code == 4 ? model::ExitCode::kConfirmationRequired
                             : (exit_code == 1 ? model::ExitCode::kToolFailure : model::ExitCode::kTransport));
   const model::JsonValue envelope = model::failure_envelope(command, code, message, request_sent, suggestion,
-                                                            nullptr, envelope_meta(context));
+                                                            details, envelope_meta(context));
   std::string text = model::render_json(envelope, context.pretty);
   text.push_back('\n');
   gda::cli::platform::write_stdout(text);

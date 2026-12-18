@@ -4,7 +4,9 @@
 
 每次写前记录旧值。能回滚的改动保留回滚入口；覆盖、重命名、移动、删除前确认可回收性。
 
-`txn` 失败停在当前步，不继续后续写。`--force` 只在明确知晓后果且已确认时使用。
+批量计划失败即停，已执行步骤不会自动撤销。例如隐藏两个调试节点时第二步失败，查 `error.results` 和 `error.message`，再独立读回两个节点，失败步也可能产生影响。
+
+若 `DebugMarker` 原为可见、现已隐藏，先核实同一对象且无他人改动。只有恢复旧值获准后才用 `gda set --scene DebugMarker --property visible --value true --confirm`，再用 `gda get --scene DebugMarker --property visible` 核对。若基线缺失或现场已变，保留证据并报告冲突。
 
 ## 外部内容
 

@@ -5,7 +5,7 @@
 
 #include "core/observability/trace_recorder.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 namespace {
 std::mutex g_registry_mutex;
@@ -105,6 +105,7 @@ bool ExportGuard::is_exporting() {
 
 void ExportGuard::_export_begin(const godot::PackedStringArray &, bool,
                                  const godot::String &, uint32_t) {
+  export_scopes_.clear();
   export_scopes_.push_back(std::make_unique<ExportState::Scope>(state_));
 }
 
@@ -114,4 +115,4 @@ void ExportGuard::_export_end() {
   }
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace coords {
 
 namespace {
@@ -66,6 +66,18 @@ ImageSize scale_size(ImageSize src, int scale) {
   return ImageSize{static_cast<int>(width), static_cast<int>(height)};
 }
 
+ImageSize plan_capture_size(ImageSize src, int scale, int max_dimension) {
+  ImageSize planned = src;
+  if (scale > 1) {
+    planned = scale_size(src, scale);
+    if (planned.width <= 0 || planned.height <= 0)
+      return planned;
+  }
+  if (max_dimension > 0)
+    planned = fit_within(planned, max_dimension);
+  return planned;
+}
+
 DiffResult diff_sample(const uint8_t *a, const uint8_t *b, int width, int height, int channels,
                        int sample_step, int channel_threshold) {
   DiffResult result;
@@ -118,4 +130,4 @@ DiffResult diff_sample(const uint8_t *a, const uint8_t *b, int width, int height
 }
 
 } // namespace coords
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

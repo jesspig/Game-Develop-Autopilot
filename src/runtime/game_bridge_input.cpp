@@ -5,7 +5,7 @@
 #include "core/editor_coords.hpp"
 #include "gda_protocol.hpp"
 #include "runtime/runtime_budget.hpp"
-#include "tools/domains/input_map/input_map_ops.hpp"
+#include "runtime/key_name.hpp"
 #include "util/error_util.hpp"
 #include <cctype>
 #include <functional>
@@ -33,7 +33,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
@@ -50,7 +50,7 @@ void unregister_cancel_handler(int64_t request_id) {
 
 namespace {
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 bool allowed_field(const std::string &name,
                   std::initializer_list<const char *> fields) {
@@ -70,7 +70,7 @@ std::string unknown_field(const JV &value,
   return {};
 }
 
-std::string inject_step(const JV &step);
+std::string inject_step(const JV &step, int64_t request_id = 0);
 
 class GameBridgeInputWatcher : public godot::Node {
   GDCLASS(GameBridgeInputWatcher, godot::Node)
@@ -152,7 +152,8 @@ void dispatch_input_event(godot::Input *input, int type_code,
                           const godot::Key &key, int64_t button_index,
                           const godot::Vector2 &position, bool has_position,
                           bool pressed, const godot::StringName &action,
-                          bool mode_api, bool flush, float factor = 1.0f) {
+                          bool mode_api, bool flush, float factor = 1.0f,
+                          bool double_click = false) {
   if (type_code == 0) {
     godot::Ref<godot::InputEventKey> ev;
     ev.instantiate();
@@ -166,6 +167,7 @@ void dispatch_input_event(godot::Input *input, int type_code,
     ev->set_pressed(pressed);
     ev->set_button_index(static_cast<godot::MouseButton>(button_index));
     ev->set_factor(factor);
+    ev->set_double_click(double_click);
     if (has_position) {
       ev->set_position(position);
       ev->set_global_position(position);
@@ -200,6 +202,7 @@ class GameBridgeDelayedRelease : public godot::Node {
   bool keep_pressed_ = false;
   uint64_t start_physics_frame_ = 0;
   int64_t duration_frames_ = 0;
+  int64_t cancel_request_id_ = 0;
 
 protected:
   static void _bind_methods() {}
@@ -230,11 +233,26 @@ public:
     set_physics_process(true);
   }
 
+  void set_cancel_request_id(int64_t request_id) {
+    cancel_request_id_ = request_id;
+  }
+
+  void force_release() {
+    if (cancel_request_id_ > 0) {
+      unregister_cancel_handler(cancel_request_id_);
+    }
+    do_release();
+    queue_free();
+  }
+
   void _physics_process(double delta) override {
     (void)delta;
     if (godot::Engine::get_singleton()->get_physics_frames() -
             start_physics_frame_ >=
         static_cast<uint64_t>(duration_frames_)) {
+      if (cancel_request_id_ > 0) {
+        unregister_cancel_handler(cancel_request_id_);
+      }
       do_release();
       queue_free();
     } else if (keep_pressed_) {
@@ -263,11 +281,32 @@ private:
 void schedule_release(const std::string &type, const godot::Key &key,
                       int64_t button_index, const godot::Vector2 &position,
                       bool has_position, const godot::StringName &action,
-                      bool mode_api, int64_t duration_ms, bool keep_pressed) {
+                      bool mode_api, int64_t duration_ms, bool keep_pressed,
+                      int64_t request_id = 0) {
   GameBridgeDelayedRelease *release = memnew(GameBridgeDelayedRelease);
   int type_code = (type == "key") ? 0 : (type == "mouse_button") ? 1 : 2;
+  std::string node_name;
+  if (request_id > 0) {
+    node_name = "GDA_HeldRelease_" + std::to_string(request_id);
+    release->set_name(godot::StringName(node_name.c_str()));
+    release->set_cancel_request_id(request_id);
+  }
   release->setup(type_code, key, button_index, position, has_position, action,
                  mode_api, duration_ms / 1000.0, keep_pressed);
+  if (request_id > 0) {
+    register_cancel_handler(request_id, [node_name]() {
+      godot::SceneTree *tree = godot::SceneTree::get_singleton();
+      if (tree == nullptr || tree->get_root() == nullptr) {
+        return;
+      }
+      godot::Node *found = tree->get_root()->get_node_or_null(
+          godot::NodePath(godot::String(node_name.c_str())));
+      auto *held = godot::Object::cast_to<GameBridgeDelayedRelease>(found);
+      if (held != nullptr) {
+        held->force_release();
+      }
+    });
+  }
 }
 
 class GameBridgeClickPair : public godot::Node {
@@ -327,7 +366,7 @@ public:
       pressed_twice_ = true;
       dispatch_input_event(input, 1, godot::KEY_NONE, button_index_, position_,
                            has_position_, true, godot::StringName(), false,
-                           true);
+                           true, 1.0f, true);
     }
     if (pressed_twice_ && elapsed >= 6) {
       dispatch_input_event(input, 1, godot::KEY_NONE, button_index_, position_,
@@ -435,7 +474,7 @@ godot::Key parse_keycode(const JV &keycode) {
     return godot::KEY_NONE;
 
   std::string s = keycode.GetString();
-  return parse_int_key(input_map_ops::resolve_key_name_code(s));
+  return parse_int_key(resolve_key_name_code(s));
 }
 
 std::string invalid_keycode_error(const JV &keycode) {
@@ -501,7 +540,7 @@ std::string step_type(const JV &step) {
   return "";
 }
 
-std::string inject_step(const JV &step) {
+std::string inject_step(const JV &step, int64_t request_id) {
   std::string type = step_type(step);
   if (type.empty()) {
     return "input requires kind "
@@ -582,8 +621,6 @@ std::string inject_step(const JV &step) {
         double_click = double_p->GetBool();
     }
     if (click || double_click) {
-      dispatch_input_event(input, 1, key, button_index, pos, has_pos, false,
-                           godot::StringName(), false, true);
       dispatch_input_event(input, 1, key, button_index, pos, has_pos, true,
                            godot::StringName(), false, true);
       schedule_click(button_index, pos, has_pos, double_click ? 2 : 1);
@@ -682,7 +719,7 @@ std::string inject_step(const JV &step) {
 
   if (pressed && duration_ms > 0 && !release_type.empty()) {
     schedule_release(release_type, key, button_index, pos, has_pos, action,
-                     mode_api, duration_ms, keep_pressed);
+                     mode_api, duration_ms, keep_pressed, request_id);
   }
   return "";
 }
@@ -836,6 +873,20 @@ private:
 
 } // namespace
 
+JV dispatch_ui_click(int64_t button_index, const godot::Vector2 &position,
+                     bool double_click) {
+  auto *input = godot::Input::get_singleton();
+  if (!input)
+    return error_result("Input singleton unavailable");
+  for (int round = 0; round < (double_click ? 2 : 1); ++round) {
+    dispatch_input_event(input, 1, godot::KEY_NONE, button_index, position,
+                         true, true, godot::StringName(), false, true, 1.0f, round == 1);
+    dispatch_input_event(input, 1, godot::KEY_NONE, button_index, position,
+                         true, false, godot::StringName(), false, true);
+  }
+  return JV(JV::object_tag);
+}
+
 JV op_input(const JV &params, int64_t request_id) {
   (void)request_id;
   if (auto *seq_p = params.Find("sequence")) {
@@ -874,8 +925,8 @@ JV op_input(const JV &params, int64_t request_id) {
       double_click && !double_click->IsBool())
     return error_result("input double_click must be a boolean");
   if (auto *duration = params.Find("duration_ms"); duration &&
-      (!duration->IsInt() || duration->GetInt() < 0))
-    return error_result("input duration_ms must be a non-negative integer");
+      (!duration->IsInt() || duration->GetInt() < 0 || duration->GetInt() > GDA_SEQUENCE_MAX_STEP_MS))
+    return error_result("input duration_ms must be an integer between 0 and 1000");
   if (auto *mode = params.Find("mode"); mode &&
       (!mode->IsString() || (mode->GetString() != "event" &&
                              mode->GetString() != "api" && mode->GetString() != "hold")))
@@ -901,7 +952,7 @@ JV op_input(const JV &params, int64_t request_id) {
     if (!extract_vec2(*relative, relative_value))
       return error_result("input relative must contain numeric x and y");
   }
-  std::string step_err = inject_step(params);
+  std::string step_err = inject_step(params, request_id);
   if (!step_err.empty())
     return error_result(step_err);
 
@@ -1142,4 +1193,4 @@ void register_input_bridge_classes() {
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

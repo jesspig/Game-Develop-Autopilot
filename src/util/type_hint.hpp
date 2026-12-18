@@ -10,7 +10,7 @@
 #include <optional>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace util {
 
 inline bool parse_type_hint_int(const std::string &text, int &out_value) {
@@ -99,6 +99,6 @@ inline std::string infer_type_hint(const godot::Dictionary &dict,
 }
 
 } // namespace util
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

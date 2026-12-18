@@ -14,6 +14,16 @@ const REQUIRED_AGENT_POINTER = "agent_text_guard";
 const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "version-literal", pattern: /(?<![\d.])\d+\.\d+\.\d+(?![\d.])/g, message: "agent-facing text must not pin a literal version; read VERSION or the CLI instead" },
   { rule: "git-ref-pin", pattern: /github:jesspig\/Game-Develop-Autopilot#[^\s"')]+/g, message: "agent-facing text must not pin a Git ref" },
+  { rule: "port-9527", pattern: /\b9527\b/g, message: "the retired fixed port must not appear in agent-facing text; connection targets are discovered at runtime" },
+  { rule: "drift-count", pattern: /\b252\b|\b253\b|\b325\b/g, message: "tool and alias counts drift; discover them at runtime instead of writing numbers" },
+  { rule: "drift-version", pattern: /0\.[46]\.\d/g, message: "version windows drift; describe current behaviour instead of a version window" },
+  { rule: "retired-command", pattern: /\bgda\s+(serve|api)\b/gi, message: "the retired serve/api command faces were removed; use the composed CLI surface" },
+  { rule: "retired-env-var", pattern: /\bGDA_PORT\b|\bGDA_HOST\b/g, message: "the retired endpoint environment variables must not appear; connection discovery is runtime-driven" },
+];
+
+const TEMPLATE_HEADINGS: Array<{ rel: string; headings: string[] }> = [
+  { rel: ".agents/skills/gda-composed-e2e/assets/coverage-report.template.md", headings: ["通过", "失败", "未覆盖", "缺口"] },
+  { rel: ".agents/skills/gda-jam-maintenance/assets/task-brief.template.md", headings: ["目标", "验收", "非目标", "已知风险与恢复"] },
 ];
 
 function readText(root: string, file: string): string | null {
@@ -96,6 +106,8 @@ function checkAgentsMd(root: string, violations: Violation[]): void {
 
 function checkLinks(root: string, bookDir: string, file: string, content: string, violations: Violation[]): void {
   const label = rel(root, file);
+  const sourceRel = toPosix(path.relative(bookDir, file));
+  const sourceIsReference = sourceRel.startsWith("references/") && sourceRel.endsWith(".md");
   for (const match of content.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
     const target = match[1];
     if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
@@ -108,7 +120,12 @@ function checkLinks(root: string, bookDir: string, file: string, content: string
       continue;
     }
     if (!fs.existsSync(resolved)) {
-      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "broken-link", message: `link target does not exist: ${target}` });
+      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "broken-link", message: "link target does not exist: " + target });
+      continue;
+    }
+    const targetRel = toPosix(path.relative(bookDir, resolved));
+    if (sourceIsReference && targetRel.startsWith("references/") && targetRel.endsWith(".md")) {
+      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "reference-to-reference", message: "references must not link to other references: " + target });
     }
   }
 }
@@ -131,6 +148,8 @@ function checkAgentsSkills(root: string, violations: Violation[]): void {
       violations.push({ file: rel(root, bookDir), line: 1, rule: "missing-skill", message: `missing ${book}/SKILL.md` });
       continue;
     }
+    const referenceFiles: string[] = [];
+    let skillContent: string | null = null;
     for (const file of walkFiles(bookDir)) {
       const relative = toPosix(path.relative(bookDir, file));
       const parts = relative.split("/");
@@ -153,7 +172,14 @@ function checkAgentsSkills(root: string, violations: Violation[]): void {
       }
       checkBanned(rel(root, file), content, violations);
       checkLinks(root, bookDir, file, content, violations);
+      if (parts[0] === "references" && relative.endsWith(".md")) {
+        referenceFiles.push(relative);
+        if (/^[0-9]/.test(parts[parts.length - 1])) {
+          violations.push({ file: rel(root, file), line: 1, rule: "reference-numeric-name", message: "reference file names must not start with a digit: " + relative });
+        }
+      }
       if (relative === "SKILL.md") {
+        skillContent = content;
         let frontmatter: { name: string; description: string } | null = null;
         try {
           frontmatter = parseFrontmatter(content, rel(root, file));
@@ -165,9 +191,50 @@ function checkAgentsSkills(root: string, violations: Violation[]): void {
         }
       }
     }
+    if (skillContent !== null) {
+      const linked = new Set<string>();
+      for (const match of skillContent.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
+        const target = match[1];
+        if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
+        const clean = target.replace(/#.*$/, "");
+        if (clean === "") continue;
+        const resolved = path.resolve(bookDir, clean);
+        const targetRel = toPosix(path.relative(bookDir, resolved));
+        if (targetRel.startsWith("references/") && targetRel.endsWith(".md")) linked.add(targetRel);
+      }
+      for (const reference of referenceFiles) {
+        if (!linked.has(reference)) {
+          violations.push({ file: rel(root, path.join(bookDir, reference)), line: 1, rule: "reference-orphan", message: "SKILL.md must link every references file: " + reference });
+        }
+      }
+    }
   }
   if (totalTokens > MAX_TREE_TOKENS) {
     violations.push({ file: ".agents/skills", line: 1, rule: "budget-total", message: `${totalTokens} load tokens exceed the total limit of ${MAX_TREE_TOKENS}` });
+  }
+}
+
+function checkTemplateHeadings(root: string, violations: Violation[]): void {
+  for (const req of TEMPLATE_HEADINGS) {
+    const file = path.join(root, ...req.rel.split("/"));
+    const bookDir = path.dirname(path.dirname(file));
+    if (!isDirectory(bookDir)) continue;
+    if (!fs.existsSync(file)) {
+      violations.push({ file: req.rel, line: 1, rule: "template-headings", message: "missing template: " + req.rel });
+      continue;
+    }
+    const content = readText(root, file);
+    if (content === null) continue;
+    const headings = new Set<string>();
+    for (const line of content.split(/\r?\n/)) {
+      const headingMatch = line.match(/^#{1,6}\s+(.*?)\s*$/);
+      if (headingMatch !== null) headings.add(headingMatch[1]);
+    }
+    for (const heading of req.headings) {
+      if (!headings.has(heading)) {
+        violations.push({ file: req.rel, line: 1, rule: "template-headings", message: "template must contain heading: " + heading });
+      }
+    }
   }
 }
 
@@ -205,6 +272,7 @@ function scan(root: string): Violation[] {
   const violations: Violation[] = [];
   checkAgentsMd(root, violations);
   checkAgentsSkills(root, violations);
+  checkTemplateHeadings(root, violations);
   checkUserSkillsIsolation(root, violations);
   checkExecuteSync(root, violations);
   return violations.sort((a, b) => `${a.file}:${a.line}:${a.rule}`.localeCompare(`${b.file}:${b.line}:${b.rule}`));
@@ -274,6 +342,69 @@ function selfTest(): number {
       name: "user skill references maintenance tree",
       mutate: (f) => { f["skills/gda-user/SKILL.md"] += "\n[x](../../.agents/skills/gda-demo/SKILL.md)\n"; },
       expected: ["cross-tree-reference"],
+    },
+    {
+      name: "retired port literal",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] += "\nport 9527\n"; },
+      expected: ["port-9527"],
+    },
+    {
+      name: "drift count",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] += "\ncount 253\n"; },
+      expected: ["drift-count"],
+    },
+    {
+      name: "drift version window",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] += "\nsince 0.4.1\n"; },
+      expected: ["drift-version", "version-literal"],
+    },
+    {
+      name: "retired command",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] += "\ngda serve\ngda api\n"; },
+      expected: ["retired-command"],
+    },
+    {
+      name: "retired env var",
+      mutate: (f) => { f[".agents/skills/gda-demo/references/ref.md"] += "\nGDA_PORT=1\n"; },
+      expected: ["retired-env-var"],
+    },
+    {
+      name: "reference orphan",
+      mutate: (f) => { f[".agents/skills/gda-demo/SKILL.md"] = f[".agents/skills/gda-demo/SKILL.md"].replace("See [ref.md](references/ref.md).\n", "See nothing.\n"); },
+      expected: ["reference-orphan"],
+    },
+    {
+      name: "reference to reference",
+      mutate: (f) => {
+        f[".agents/skills/gda-demo/references/other.md"] = "# Other\n";
+        f[".agents/skills/gda-demo/SKILL.md"] += "\n[other](references/other.md)\n";
+        f[".agents/skills/gda-demo/references/ref.md"] = "# Ref\n\nSee [other](other.md).\n";
+      },
+      expected: ["reference-to-reference"],
+    },
+    {
+      name: "reference numeric name",
+      mutate: (f) => {
+        f[".agents/skills/gda-demo/references/01-numeric.md"] = "# Numeric\n";
+        f[".agents/skills/gda-demo/SKILL.md"] += "\n[num](references/01-numeric.md)\n";
+      },
+      expected: ["reference-numeric-name"],
+    },
+    {
+      name: "coverage template missing heading",
+      mutate: (f) => {
+        f[".agents/skills/gda-composed-e2e/SKILL.md"] = "---\nname: gda-composed-e2e\ndescription: \"demo\"\n---\n\n# Demo\n";
+        f[".agents/skills/gda-composed-e2e/assets/coverage-report.template.md"] = "# T\n\n## 通过\n\n## 失败\n\n## 未覆盖\n";
+      },
+      expected: ["template-headings"],
+    },
+    {
+      name: "task brief template missing heading",
+      mutate: (f) => {
+        f[".agents/skills/gda-jam-maintenance/SKILL.md"] = "---\nname: gda-jam-maintenance\ndescription: \"demo\"\n---\n\n# Demo\n";
+        f[".agents/skills/gda-jam-maintenance/assets/task-brief.template.md"] = "# T\n\n## 目标\n\n## 验收\n\n## 已知风险与恢复\n";
+      },
+      expected: ["template-headings"],
     },
   ];
   for (const testCase of cases) {

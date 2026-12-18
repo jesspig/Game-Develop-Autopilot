@@ -1,30 +1,21 @@
-# 失败信封与结果恢复
+# 分清任务号、快照和完成结果
 
-## 读信封
+## 例：取回一次延迟返回的查询
 
-成功看 `ok=true`、`data`、`meta`、`warnings`。失败看 `error.code`、`message`、`retryable`、`request_sent`。
+1. `--wait` 以秒计。用 `gda get --scene . --property name --wait 0` 请求立即返回任务号。若已得到最终值，直接核对。
+2. 收到 `data.task_id` 时，保持同一实例，将 `gda task get ID --wait 5` 的 `ID` 替换为原任务号。若仍在运行，保留标识继续查原任务。超时不代表取消。
+3. 完成后查 `ok`、`data.ok` 和 `warnings`。单步从 `data.value` 取根名，多步逐项检查 `data.results`。将返回内容与目标场景基线对照。
 
-五类处理：
+`gda watch --scene . --confirm` 经审阅后只取一次编辑器快照，可查 `path`、`child_count` 和 `processing`，不能证明任务完成或游戏进程状态。`gda get --runtime REQUEST_ID` 使用游戏请求的正整数 ID，完成响应只能领取一次，勿填 CLI 任务号。
 
-| 类别 | 判据 | 动作 |
-| --- | --- | --- |
-| usage | 参数/维度/后端/action 不合法 | 修命令，不重发原样调用 |
-| environment | 目标不可达、后端不可用 | 查 `gda driver status`，恢复环境 |
-| confirmation | `confirmation_required` 且 `request_sent=false` | 审阅后补 `--confirm`；非交互停止 |
-| business | `ok=false` 且 `request_sent=true` | 按业务错误处理，不重复提交 |
-| unknown | `request_sent` 缺失或不明确 | 查只读状态与 read-back，不重发 |
+## 按失败证据行动
 
-## 大输出
+先看 `error.code`、`error.message`、`error.request_sent` 和 `error.retryable`。结果不明优先按 unknown 处理。
 
-先用字段过滤、`--limit` 或 `--tail` 缩小。需要续读时用 `--cursor`。只把结论字段带进上下文，不贴完整日志。
-
-## 计时与结果确认
-
-1. `watch` 动词映射为 `create_timer`，只创建一个 SceneTreeTimer；它不返回 job id，也没有任务终态可跟随。
-2. 用 `gda commands --format json` 确认 `watch` 仍在命令面，再按现场维度与参数构造调用；维度与参数含义以命令契约和反射发现为准。
-3. 需要确认某段延时后的状态时，用只读动词读回实际结果与产物；计时器到期不等于任务成功。
-4. 连接中断或超时只重读状态；不启动第二份相同工作。
-
-## 取消与不确定结果
-
-请求取消后读回实际阶段，不把“已请求取消”写成“已取消”。连接中断、超时、`request_sent` 缺失都按 unknown 处理，先查只读状态与 read-back。
+| 分类 | 判据与动作 |
+| --- | --- |
+| usage | 参数或维度不合法，给原命令末尾加 `--help` 校对必填项。 |
+| environment | 实例不可达，检查工程、实例和插件。后端名异常再查 `gda driver status`。 |
+| confirmation | `CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发出。逐步审阅并获准再加 `--confirm`，非交互时停止。 |
+| business | 已发送且返回明确执行错误，查 `error.results`（如有）定位失败步，读回受影响对象。 |
+| unknown | 发送状态不明、断连或读回矛盾时查原任务与目标状态，不因可重试标志重复提交。 |

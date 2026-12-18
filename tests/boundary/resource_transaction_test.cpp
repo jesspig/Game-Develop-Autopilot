@@ -1,5 +1,3 @@
-#include "tools/domains/os/os_tools.hpp"
-#include "tools/domains/resource/resource_tools.hpp"
 #include "util/resource_fs.hpp"
 
 #include <gtest/gtest.h>
@@ -19,17 +17,17 @@
 namespace {
 
 namespace fs = std::filesystem;
-using godot_autopilot::resource_fs::CopyOverwriteFailure;
-using godot_autopilot::resource_fs::FileTransactionFs;
-using godot_autopilot::resource_fs::FileTransactionJournal;
-using godot_autopilot::resource_fs::FileTransactionJournalKind;
-using godot_autopilot::resource_fs::FileTransactionKind;
-using godot_autopilot::resource_fs::FileTransactionOp;
-using godot_autopilot::resource_fs::FileTransactionPlan;
-using godot_autopilot::resource_fs::FileTransactionResult;
-using godot_autopilot::resource_fs::FileTransactionSnapshot;
-using godot_autopilot::resource_fs::check_copy_overwrite;
-using godot_autopilot::resource_fs::commit_file_transaction;
+using game_develop_autopilot::resource_fs::CopyOverwriteFailure;
+using game_develop_autopilot::resource_fs::FileTransactionFs;
+using game_develop_autopilot::resource_fs::FileTransactionJournal;
+using game_develop_autopilot::resource_fs::FileTransactionJournalKind;
+using game_develop_autopilot::resource_fs::FileTransactionKind;
+using game_develop_autopilot::resource_fs::FileTransactionOp;
+using game_develop_autopilot::resource_fs::FileTransactionPlan;
+using game_develop_autopilot::resource_fs::FileTransactionResult;
+using game_develop_autopilot::resource_fs::FileTransactionSnapshot;
+using game_develop_autopilot::resource_fs::check_copy_overwrite;
+using game_develop_autopilot::resource_fs::commit_file_transaction;
 
 class TempTree {
   public:
@@ -88,7 +86,7 @@ std::string read_bytes(const std::string &path) {
 }
 
 std::string hash_file(const fs::path &path) {
-  return godot_autopilot::resource_fs::sha256_hex(read_bytes(path.string()));
+  return game_develop_autopilot::resource_fs::sha256_hex(read_bytes(path.string()));
 }
 
 class StdFileTransactionFs : public FileTransactionFs {
@@ -157,7 +155,7 @@ class StdFileTransactionFs : public FileTransactionFs {
     }
     const fs::path target = fs::u8path(staged);
     if (fs::file_size(target, ec) != content.size() || ec ||
-        hash_file(target) != godot_autopilot::resource_fs::sha256_hex(content)) {
+        hash_file(target) != game_develop_autopilot::resource_fs::sha256_hex(content)) {
       error = "staged write readback mismatch";
       return false;
     }
@@ -300,26 +298,6 @@ bool has_transaction_residue(const TempTree &tree) {
   return false;
 }
 
-const godot_autopilot::util::JsonValue *schema_properties(const std::string &tool_name) {
-  std::vector<std::unique_ptr<godot_autopilot::ToolBase>> tools;
-  if (tool_name == "os_file_write") {
-    tools = godot_autopilot::os_tools::make_tools();
-  } else {
-    tools = godot_autopilot::resource_tools::make_tools();
-  }
-  for (const auto &tool : tools) {
-    if (tool->meta().name != tool_name) {
-      continue;
-    }
-    const godot_autopilot::util::JsonValue schema = tool->input_schema();
-    const godot_autopilot::util::JsonValue *properties = schema.Find("properties");
-    if (properties != nullptr && properties->IsObject()) {
-      return new godot_autopilot::util::JsonValue(*properties);
-    }
-  }
-  return nullptr;
-}
-
 TEST(ResourceTransactionTest, CopyOverwriteRequiresBothFlags) {
   EXPECT_EQ(check_copy_overwrite(false, false, false),
             CopyOverwriteFailure::kNone);
@@ -365,7 +343,7 @@ TEST(ResourceTransactionTest, CopyHashVerifiesBeforeAtomicReplacement) {
   EXPECT_EQ(read_bytes(source), content);
   EXPECT_EQ(read_bytes(destination), content);
   EXPECT_EQ(hash_file(fs::u8path(destination)),
-            godot_autopilot::resource_fs::sha256_hex(content));
+            game_develop_autopilot::resource_fs::sha256_hex(content));
   ASSERT_EQ(journal.entries.size(), 2u);
   EXPECT_EQ(journal.entries[0].kind,
             FileTransactionJournalKind::kTargetBackedUp);
@@ -695,22 +673,6 @@ TEST(ResourceTransactionTest, CompensationRefusesConcurrentTargetOverwrite) {
   EXPECT_FALSE(result.compensation_errors.empty());
   EXPECT_EQ(read_bytes(dependency), "concurrent-user-edit");
   EXPECT_EQ(read_bytes(source), "resource");
-}
-
-TEST(ResourceTransactionSchemaTest, CopyFlagsAreOptionalBooleans) {
-  for (const std::string &name : {"os_file_write", "resource_file"}) {
-    std::unique_ptr<const godot_autopilot::util::JsonValue> properties(
-        schema_properties(name));
-    ASSERT_NE(properties, nullptr) << name;
-    for (const std::string &flag : {"overwrite", "confirm"}) {
-      const godot_autopilot::util::JsonValue *parameter = properties->Find(flag.c_str());
-      ASSERT_NE(parameter, nullptr) << name << ":" << flag;
-      ASSERT_TRUE(parameter->IsObject());
-      const godot_autopilot::util::JsonValue *type = parameter->Find("type");
-      ASSERT_NE(type, nullptr);
-      EXPECT_EQ(type->GetString(), "boolean");
-    }
-  }
 }
 
 } // namespace

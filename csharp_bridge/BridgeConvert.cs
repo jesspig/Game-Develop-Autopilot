@@ -39,13 +39,13 @@ public partial class GdaCSharpBridge : RefCounted
         };
     }
 
-    private static bool TryConvertArg(Variant v, Type t, out object result)
+    private bool TryConvertArg(Variant v, Type t, out object result)
     {
         int cost;
         return TryConvertScored(v, t, out result, out cost);
     }
 
-    private static bool TryConvertScored(Variant v, Type t, out object result, out int cost)
+    private bool TryConvertScored(Variant v, Type t, out object result, out int cost)
     {
         result = null;
         cost = 0;
@@ -350,7 +350,7 @@ public partial class GdaCSharpBridge : RefCounted
         return false;
     }
 
-    private static bool TryGetVariantItems(Variant v, out Variant[] items)
+    private bool TryGetVariantItems(Variant v, out Variant[] items)
     {
         items = null;
         if (v.VariantType == Variant.Type.Array)
@@ -467,7 +467,7 @@ public partial class GdaCSharpBridge : RefCounted
         return false;
     }
 
-    private static bool TryConvertSequence(Variant v, Type t, Type element, out object result, out int cost)
+    private bool TryConvertSequence(Variant v, Type t, Type element, out object result, out int cost)
     {
         result = null;
         cost = 0;
@@ -568,7 +568,7 @@ public partial class GdaCSharpBridge : RefCounted
         return true;
     }
 
-    private static bool TryConvertMapping(Variant v, Type key, Type value, out object result, out int cost)
+    private bool TryConvertMapping(Variant v, Type key, Type value, out object result, out int cost)
     {
         result = null;
         cost = 0;
@@ -621,7 +621,7 @@ public partial class GdaCSharpBridge : RefCounted
         return true;
     }
 
-    private static bool TryConvertGodotSequence(Variant v, Type element, out object result, out int cost)
+    private bool TryConvertGodotSequence(Variant v, Type element, out object result, out int cost)
     {
         result = null;
         cost = 0;
@@ -680,7 +680,7 @@ public partial class GdaCSharpBridge : RefCounted
         return true;
     }
 
-    private static bool TryConvertGodotMapping(Variant v, Type key, Type value, out object result, out int cost)
+    private bool TryConvertGodotMapping(Variant v, Type key, Type value, out object result, out int cost)
     {
         result = null;
         cost = 0;
@@ -862,7 +862,7 @@ public partial class GdaCSharpBridge : RefCounted
         }
     }
 
-    private static Variant WrapResult(object raw, int depth)
+    private static Variant WrapResult(object raw, int depth, ref string error)
     {
         if (raw == null)
         {
@@ -879,27 +879,27 @@ public partial class GdaCSharpBridge : RefCounted
         }
         if (t.IsPrimitive || t == typeof(string) || t == typeof(decimal))
         {
-            return ToVariant(raw);
+            return ToVariant(raw, ref error);
         }
         if (raw is GodotObject || raw is Godot.Collections.Array || raw is Godot.Collections.Dictionary)
         {
-            return ToVariant(raw);
+            return ToVariant(raw, ref error);
         }
         if (raw is System.Array && IsPackedResultArray(t))
         {
-            return ToVariant(raw);
+            return ToVariant(raw, ref error);
         }
         if (IsDictionaryLike(t))
         {
-            return DictionaryFromEntries(raw, t, depth);
+            return DictionaryFromEntries(raw, t, depth, ref error);
         }
         if (raw is System.Collections.IEnumerable && !(raw is string))
         {
-            return ArrayFromSequence(raw, t, depth);
+            return ArrayFromSequence(raw, t, depth, ref error);
         }
         if (t.Namespace == "Godot")
         {
-            return ToVariant(raw);
+            return ToVariant(raw, ref error);
         }
         if (t.IsValueType)
         {
@@ -907,9 +907,9 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 return Truncated(t, depth);
             }
-            return StructDict(raw, t, depth);
+            return StructDict(raw, t, depth, ref error);
         }
-        return ToVariant(raw);
+        return ToVariant(raw, ref error);
     }
 
     private static bool IsPackedResultArray(Type t)
@@ -978,7 +978,7 @@ public partial class GdaCSharpBridge : RefCounted
         return true;
     }
 
-    private static Variant DictionaryFromEntries(object raw, Type t, int depth)
+    private static Variant DictionaryFromEntries(object raw, Type t, int depth, ref string error)
     {
         if (depth > 4)
         {
@@ -990,7 +990,7 @@ public partial class GdaCSharpBridge : RefCounted
             System.Collections.IDictionary plain = (System.Collections.IDictionary)raw;
             foreach (System.Collections.DictionaryEntry entry in plain)
             {
-                table[WrapResult(entry.Key, depth + 1)] = WrapResult(entry.Value, depth + 1);
+                table[WrapResult(entry.Key, depth + 1, ref error)] = WrapResult(entry.Value, depth + 1, ref error);
             }
             return table;
         }
@@ -1002,12 +1002,12 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 return raw.ToString();
             }
-            table[WrapResult(entryKey, depth + 1)] = WrapResult(entryValue, depth + 1);
+            table[WrapResult(entryKey, depth + 1, ref error)] = WrapResult(entryValue, depth + 1, ref error);
         }
         return table;
     }
 
-    private static Variant ArrayFromSequence(object raw, Type t, int depth)
+    private static Variant ArrayFromSequence(object raw, Type t, int depth, ref string error)
     {
         if (depth > 4)
         {
@@ -1016,12 +1016,12 @@ public partial class GdaCSharpBridge : RefCounted
         Godot.Collections.Array seq = new Godot.Collections.Array();
         foreach (object item in (System.Collections.IEnumerable)raw)
         {
-            seq.Add(WrapResult(item, depth + 1));
+            seq.Add(WrapResult(item, depth + 1, ref error));
         }
         return seq;
     }
 
-    private static Variant ToVariant(object raw)
+    private static Variant ToVariant(object raw, ref string error)
     {
         if (raw is GodotObject)
         {
@@ -1208,11 +1208,11 @@ public partial class GdaCSharpBridge : RefCounted
             }
             return flat;
         }
-        _lastConversionError = "unsupported return value type: " + t.FullName;
+        error = "unsupported return value type: " + raw.GetType().FullName;
         return raw.ToString();
     }
 
-    private static Godot.Collections.Dictionary StructDict(object raw, Type t, int depth)
+    private static Godot.Collections.Dictionary StructDict(object raw, Type t, int depth, ref string error)
     {
         Godot.Collections.Dictionary fields = new Godot.Collections.Dictionary();
         FieldInfo[] fis = t.GetFields(BindingFlags.Public | BindingFlags.Instance);
@@ -1227,7 +1227,7 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 val = e.Message;
             }
-            fields[fis[i].Name] = WrapResult(val, depth + 1);
+            fields[fis[i].Name] = WrapResult(val, depth + 1, ref error);
         }
         PropertyInfo[] pis = t.GetProperties(BindingFlags.Public | BindingFlags.Instance);
         for (int i = 0; i < pis.Length; i++)
@@ -1245,7 +1245,7 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 val = e.Message;
             }
-            fields[pis[i].Name] = WrapResult(val, depth + 1);
+            fields[pis[i].Name] = WrapResult(val, depth + 1, ref error);
         }
         return new Godot.Collections.Dictionary
         {

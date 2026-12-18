@@ -26,7 +26,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 static const char *LEVEL_ICON_NAMES[4] = {"Debug", "Popup", "StatusWarning",
                                           "StatusError"};
@@ -612,4 +612,4 @@ void GdaLogDock::_rebuild_trace_view() {
   _update_filter_counts();
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

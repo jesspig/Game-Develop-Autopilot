@@ -8,7 +8,7 @@
 #include <string>
 
 TEST(DupHelpersTest, DecimalDigits) {
-  using godot_autopilot::util::is_decimal_digits;
+  using game_develop_autopilot::util::is_decimal_digits;
   EXPECT_FALSE(is_decimal_digits(""));
   EXPECT_TRUE(is_decimal_digits("0"));
   EXPECT_TRUE(is_decimal_digits("123456789"));
@@ -18,7 +18,7 @@ TEST(DupHelpersTest, DecimalDigits) {
 }
 
 TEST(DupHelpersTest, SignedDecimalParsing) {
-  using godot_autopilot::util::parse_signed_decimal_int64;
+  using game_develop_autopilot::util::parse_signed_decimal_int64;
   int64_t out = 0;
   EXPECT_TRUE(parse_signed_decimal_int64("123", out));
   EXPECT_EQ(out, 123);
@@ -31,55 +31,55 @@ TEST(DupHelpersTest, SignedDecimalParsing) {
 }
 
 TEST(DupHelpersTest, StringArgStatus) {
-  using godot_autopilot::util::StringArgStatus;
-  using godot_autopilot::util::string_arg_status;
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
+  using game_develop_autopilot::util::StringArgStatus;
+  using game_develop_autopilot::util::string_arg_status;
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
   std::string out = "sentinel";
   EXPECT_EQ(string_arg_status(args, "k", out, true), StringArgStatus::Missing);
-  args["k"] = godot_autopilot::util::JsonValue(123);
+  args["k"] = game_develop_autopilot::util::JsonValue(123);
   EXPECT_EQ(string_arg_status(args, "k", out, true), StringArgStatus::WrongType);
-  args["k"] = godot_autopilot::util::JsonValue("");
+  args["k"] = game_develop_autopilot::util::JsonValue("");
   EXPECT_EQ(string_arg_status(args, "k", out, true), StringArgStatus::Empty);
   EXPECT_EQ(string_arg_status(args, "k", out, false), StringArgStatus::Ok);
-  args["k"] = godot_autopilot::util::JsonValue("value");
+  args["k"] = game_develop_autopilot::util::JsonValue("value");
   EXPECT_EQ(string_arg_status(args, "k", out, true), StringArgStatus::Ok);
   EXPECT_EQ(out, "value");
 }
 
 TEST(DupHelpersTest, RequireNonemptyStringArg) {
-  using godot_autopilot::util::require_nonempty_string_arg;
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
+  using game_develop_autopilot::util::require_nonempty_string_arg;
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
   std::string out;
   EXPECT_FALSE(require_nonempty_string_arg(args, "k", out));
-  args["k"] = godot_autopilot::util::JsonValue("");
+  args["k"] = game_develop_autopilot::util::JsonValue("");
   EXPECT_FALSE(require_nonempty_string_arg(args, "k", out));
-  args["k"] = godot_autopilot::util::JsonValue("x");
+  args["k"] = game_develop_autopilot::util::JsonValue("x");
   EXPECT_TRUE(require_nonempty_string_arg(args, "k", out));
   EXPECT_EQ(out, "x");
 }
 
 TEST(DupHelpersTest, ResUri) {
-  using godot_autopilot::util::res_uri;
+  using game_develop_autopilot::util::res_uri;
   EXPECT_EQ(res_uri("scene.tscn"), "res://scene.tscn");
   EXPECT_EQ(res_uri("res://scene.tscn"), "res://scene.tscn");
   EXPECT_EQ(res_uri("/scene.tscn"), "res:///scene.tscn");
 }
 
 TEST(DupHelpersTest, ReceivedKeys) {
-  using godot_autopilot::util::received_keys_suffix;
-  using godot_autopilot::util::received_keys_text;
-  godot_autopilot::util::JsonValue args(godot_autopilot::util::JsonValue::object_tag);
+  using game_develop_autopilot::util::received_keys_suffix;
+  using game_develop_autopilot::util::received_keys_text;
+  game_develop_autopilot::util::JsonValue args(game_develop_autopilot::util::JsonValue::object_tag);
   EXPECT_EQ(received_keys_suffix(args), " (received no parameters)");
   EXPECT_EQ(received_keys_text(args, false), "(received no parameters)");
-  args["name"] = godot_autopilot::util::JsonValue("x");
+  args["name"] = game_develop_autopilot::util::JsonValue("x");
   EXPECT_EQ(received_keys_suffix(args), " (received keys: name)");
   EXPECT_EQ(received_keys_text(args, false), "(received keys: name)");
 }
 
 TEST(DupHelpersTest, Fnv1a) {
-  using godot_autopilot::util::fnv1a64;
-  using godot_autopilot::util::fnv1a64_chars;
-  using godot_autopilot::util::fnv1a64_hex;
+  using game_develop_autopilot::util::fnv1a64;
+  using game_develop_autopilot::util::fnv1a64_chars;
+  using game_develop_autopilot::util::fnv1a64_hex;
   EXPECT_EQ(fnv1a64(""), 14695981039346656037ULL);
   EXPECT_EQ(fnv1a64_hex(""), "cbf29ce484222325");
   EXPECT_EQ(fnv1a64_hex("hello").size(), 16u);
@@ -88,10 +88,10 @@ TEST(DupHelpersTest, Fnv1a) {
 }
 
 TEST(DupHelpersTest, ObjectLocatorFields) {
-  using godot_autopilot::util::LocatorFieldStatus;
-  using godot_autopilot::util::ObjectLocatorFields;
-  using godot_autopilot::util::parse_locator_string;
-  using godot_autopilot::util::parse_object_locator;
+  using game_develop_autopilot::util::LocatorFieldStatus;
+  using game_develop_autopilot::util::ObjectLocatorFields;
+  using game_develop_autopilot::util::parse_locator_string;
+  using game_develop_autopilot::util::parse_object_locator;
   ObjectLocatorFields fields;
 
   bool out_of_range = false;
@@ -111,22 +111,22 @@ TEST(DupHelpersTest, ObjectLocatorFields) {
   EXPECT_EQ(fields.name, "-1");
   EXPECT_FALSE(fields.has_object_id);
 
-  godot_autopilot::util::JsonValue obj(godot_autopilot::util::JsonValue::object_tag);
-  obj["path"] = godot_autopilot::util::JsonValue("res://a.tres");
-  obj["object_id_str"] = godot_autopilot::util::JsonValue("456");
+  game_develop_autopilot::util::JsonValue obj(game_develop_autopilot::util::JsonValue::object_tag);
+  obj["path"] = game_develop_autopilot::util::JsonValue("res://a.tres");
+  obj["object_id_str"] = game_develop_autopilot::util::JsonValue("456");
   fields = ObjectLocatorFields();
   EXPECT_EQ(parse_object_locator(obj, true, fields), LocatorFieldStatus::Ok);
   EXPECT_EQ(fields.path, "res://a.tres");
   EXPECT_TRUE(fields.has_object_id);
   EXPECT_EQ(fields.object_id, 456);
-  obj["bogus"] = godot_autopilot::util::JsonValue(1);
+  obj["bogus"] = game_develop_autopilot::util::JsonValue(1);
   EXPECT_EQ(parse_object_locator(obj, true, fields),
             LocatorFieldStatus::UnknownField);
 }
 
 TEST(DupHelpersTest, JsonEscape) {
-  using godot_autopilot::util::append_json_escaped;
-  using godot_autopilot::util::json_escape;
+  using game_develop_autopilot::util::append_json_escaped;
+  using game_develop_autopilot::util::json_escape;
   EXPECT_EQ(json_escape("plain"), "plain");
   EXPECT_EQ(json_escape("q\"q"), "q\\\"q");
   EXPECT_EQ(json_escape("back\\slash"), "back\\\\slash");

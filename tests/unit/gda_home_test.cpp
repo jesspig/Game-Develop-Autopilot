@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using godot_autopilot::HomeResolver;
+using game_develop_autopilot::HomeResolver;
 
 namespace {
 
@@ -121,16 +121,16 @@ TEST(HomeResolverTest, ValidateRequiresExistingDirectory) {
 }
 
 TEST(HomeResolverTest, ParentDirWalksUpRequestedLevels) {
-  EXPECT_EQ(godot_autopilot::parent_dir("C:/Users/dev/AppData/Roaming", 2),
+  EXPECT_EQ(game_develop_autopilot::parent_dir("C:/Users/dev/AppData/Roaming", 2),
             "C:/Users/dev");
-  EXPECT_EQ(godot_autopilot::parent_dir("/home/dev/.local/share", 2),
+  EXPECT_EQ(game_develop_autopilot::parent_dir("/home/dev/.local/share", 2),
             "/home/dev");
-  EXPECT_EQ(godot_autopilot::parent_dir("/home/dev/.local/share", 1),
+  EXPECT_EQ(game_develop_autopilot::parent_dir("/home/dev/.local/share", 1),
             "/home/dev/.local");
-  EXPECT_EQ(godot_autopilot::parent_dir("relative/path", 1), "relative");
-  EXPECT_TRUE(godot_autopilot::parent_dir("relative", 1).empty());
-  EXPECT_EQ(godot_autopilot::parent_dir("/home/dev", 1), "/home");
-  EXPECT_EQ(godot_autopilot::parent_dir("/home", 1), "/");
+  EXPECT_EQ(game_develop_autopilot::parent_dir("relative/path", 1), "relative");
+  EXPECT_TRUE(game_develop_autopilot::parent_dir("relative", 1).empty());
+  EXPECT_EQ(game_develop_autopilot::parent_dir("/home/dev", 1), "/home");
+  EXPECT_EQ(game_develop_autopilot::parent_dir("/home", 1), "/");
 }
 
 TEST(HomeResolverTest, EnvironmentOverrideWins) {
@@ -171,7 +171,7 @@ TEST(HomeResolverTest, ShapeInvalidOverrideSkipsBadFallback) {
 }
 
 TEST(HomeResolverTest, InvalidOverrideEnvFallsBackToEnvironmentHome) {
-  const std::string existing_home = godot_autopilot::normalize_path_separators(
+  const std::string existing_home = game_develop_autopilot::normalize_path_separators(
       gda_test::test_temp_root().u8string());
   set_home_env("GDA_HOME", "C:/");
   set_home_env("HOME", existing_home.c_str());

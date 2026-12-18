@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/commands/context.hpp"
@@ -12,14 +15,44 @@ namespace gda {
 namespace cli {
 namespace app {
 
-struct ApiInvocation {
-  std::string tool;
-  model::JsonValue args;
+struct Program {
+  std::string steps;
+  std::size_t count = 0;
+  std::string command;
+
+  int append(const CommandContext& context, const spec::InvocationPlan& plan);
 };
 
-ApiInvocation plan_to_api_invocation(const spec::InvocationPlan& plan);
+struct PendingTask {
+  std::string task_id;
+  std::int64_t generation = 0;
+};
 
-int execute_composed(const CommandContext& context, const spec::InvocationPlan& plan,
+struct TaskWaitResult {
+  bool terminal = false;
+  bool succeeded = false;
+  std::string state;
+  model::JsonValue payload;
+  std::string error_message;
+  int error_code = 0;
+};
+
+using TaskPollFetch = std::function<NativeCall()>;
+
+bool pending_task_from_result(const model::JsonValue& result, PendingTask& out, bool pending_envelope = false);
+
+bool task_state_is_terminal(std::string_view state);
+
+bool task_poll_outcome(const model::JsonValue& poll_result, std::string& state,
+                       model::JsonValue& payload, std::string& error_message,
+                       int* error_code = nullptr);
+
+TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budget_millis,
+                                  std::int64_t interval_millis);
+
+int query_task(const CommandContext& context, const std::string& id);
+
+int execute_composed(const CommandContext& context, Program program,
                       const ChannelFactory& factory = ChannelFactory());
 
 }  // namespace app

@@ -1,15 +1,14 @@
 #include "core/command_queue.hpp"
 #include "support/test_temp.hpp"
 #include "core/server_context.hpp"
-#include "tools/base/dispatch.hpp"
 #include "core/storage/instance_registry.hpp"
 #include "core/transport/ipc_endpoint.hpp"
+#include "core/transport/api_token.hpp"
 #include "core/transport/ipc_transport.hpp"
 #include "core/transport/ipc_waiters.hpp"
 #include "core/transport/port_recovery.hpp"
 #include "core/transport/transport_lifecycle.hpp"
 #include "util/json_value.hpp"
-#include "tools/base/register_all.hpp"
 
 #include <gtest/gtest.h>
 
@@ -31,25 +30,25 @@
 #include <sys/stat.h>
 #endif
 
-using godot_autopilot::InstanceRecord;
-using godot_autopilot::port_recovery::RecoveryPlan;
-using godot_autopilot::port_recovery::ResidualInstance;
-using godot_autopilot::port_recovery::build_hint;
-using godot_autopilot::port_recovery::describe;
-using godot_autopilot::transport_lifecycle::FinalWorkerOutcome;
-using godot_autopilot::transport_lifecycle::ShutdownMode;
-using godot_autopilot::transport_lifecycle::StopOutcome;
-using godot_autopilot::transport_lifecycle::WorkerPhase;
-using godot_autopilot::transport_lifecycle::count_reapable;
-using godot_autopilot::transport_lifecycle::remaining_after_reap;
-using godot_autopilot::transport_lifecycle::should_reap;
-using godot_autopilot::transport_lifecycle::worker_accepts_job;
-using godot_autopilot::transport_lifecycle::worker_budget_left;
-using godot_autopilot::transport_lifecycle::worker_final_outcome;
-using godot_autopilot::transport_lifecycle::worker_owns_inflight_release;
-using godot_autopilot::transport_lifecycle::worker_phase;
-using godot_autopilot::transport_lifecycle::worker_stop_outcome;
-using godot_autopilot::transport_lifecycle::worker_stop_requested;
+using game_develop_autopilot::InstanceRecord;
+using game_develop_autopilot::port_recovery::RecoveryPlan;
+using game_develop_autopilot::port_recovery::ResidualInstance;
+using game_develop_autopilot::port_recovery::build_hint;
+using game_develop_autopilot::port_recovery::describe;
+using game_develop_autopilot::transport_lifecycle::FinalWorkerOutcome;
+using game_develop_autopilot::transport_lifecycle::ShutdownMode;
+using game_develop_autopilot::transport_lifecycle::StopOutcome;
+using game_develop_autopilot::transport_lifecycle::WorkerPhase;
+using game_develop_autopilot::transport_lifecycle::count_reapable;
+using game_develop_autopilot::transport_lifecycle::remaining_after_reap;
+using game_develop_autopilot::transport_lifecycle::should_reap;
+using game_develop_autopilot::transport_lifecycle::worker_accepts_job;
+using game_develop_autopilot::transport_lifecycle::worker_budget_left;
+using game_develop_autopilot::transport_lifecycle::worker_final_outcome;
+using game_develop_autopilot::transport_lifecycle::worker_owns_inflight_release;
+using game_develop_autopilot::transport_lifecycle::worker_phase;
+using game_develop_autopilot::transport_lifecycle::worker_stop_outcome;
+using game_develop_autopilot::transport_lifecycle::worker_stop_requested;
 
 namespace {
 
@@ -197,7 +196,7 @@ TEST(TransportLifecycleTest, EmptyParkedContainerReapsToZero) {
 }
 
 TEST(IpcWaiterSetTest, CancelRejectsNewWaitersAndJoinWaitsForCompletion) {
-  godot_autopilot::IpcWaiterSet waiters;
+  game_develop_autopilot::IpcWaiterSet waiters;
   waiters.open();
   std::promise<void> release;
   auto release_future = release.get_future().share();
@@ -206,7 +205,7 @@ TEST(IpcWaiterSetTest, CancelRejectsNewWaitersAndJoinWaitsForCompletion) {
   std::shared_ptr<std::atomic<bool>> cancellation;
 
   ASSERT_TRUE(waiters.spawn(
-      [&](const godot_autopilot::IpcWaiterSet::CancellationToken &cancelled) {
+      [&](const game_develop_autopilot::IpcWaiterSet::CancellationToken &cancelled) {
         cancellation = cancelled;
         started.store(true, std::memory_order_release);
         release_future.wait();
@@ -246,52 +245,77 @@ TEST(ServerContextRefusalTest, LegacyTransportEnvIsRejectedWithStructuredError) 
   ScopedEnv host_env("GDA_HOST", "127.0.0.1");
   ScopedEnv port_env("GDA_PORT", "9527");
 
-  godot_autopilot::ipc_transport::ipc_transport_instance().stop();
-  godot_autopilot::dispatch::clear_handlers();
-  godot_autopilot::clear_active_registry();
+  game_develop_autopilot::ipc_transport::ipc_transport_instance().stop();
 
-  godot_autopilot::CommandQueue queue;
-  godot_autopilot::ServerContext context(queue);
+  game_develop_autopilot::CommandQueue queue;
+  game_develop_autopilot::ServerContext context(queue);
   EXPECT_FALSE(context.start());
   EXPECT_FALSE(context.is_running());
-  godot_autopilot::util::JsonValue error_doc;
-  ASSERT_NO_THROW(error_doc = godot_autopilot::util::JsonValue::Parse(
+  game_develop_autopilot::util::JsonValue error_doc;
+  ASSERT_NO_THROW(error_doc = game_develop_autopilot::util::JsonValue::Parse(
                       context.last_error()));
-  const godot_autopilot::util::JsonValue *code = error_doc.Find("code");
+  const game_develop_autopilot::util::JsonValue *code = error_doc.Find("code");
   ASSERT_NE(code, nullptr);
   EXPECT_EQ(code->GetString(), "transport_env_refused");
   EXPECT_NE(context.last_error().find("GDA_PORT"), std::string::npos);
   EXPECT_NE(context.last_error().find("GDA_HOST"), std::string::npos);
   EXPECT_FALSE(
-      godot_autopilot::ipc_transport::ipc_transport_instance().is_listening());
-  EXPECT_TRUE(godot_autopilot::get_active_registry()->all_any().empty());
+      game_develop_autopilot::ipc_transport::ipc_transport_instance().is_listening());
 
   EXPECT_FALSE(context.start());
   EXPECT_FALSE(context.is_running());
   EXPECT_FALSE(
-      godot_autopilot::ipc_transport::ipc_transport_instance().is_listening());
-  EXPECT_TRUE(godot_autopilot::get_active_registry()->all_any().empty());
+      game_develop_autopilot::ipc_transport::ipc_transport_instance().is_listening());
   context.stop();
   std::filesystem::remove_all(home);
 }
 
+TEST(ServerContextRefusalTest, TokenGenerationFailureRefusesStart) {
+  const std::filesystem::path home =
+      std::filesystem::temp_directory_path() /
+      ("gda-token-fail-" +
+       std::to_string(std::chrono::steady_clock::now()
+                          .time_since_epoch()
+                          .count()));
+  std::filesystem::remove_all(home);
+  ScopedEnv home_env("GDA_HOME", home.string());
+  ScopedEnv multi_env("GDA_ALLOW_MULTI_INSTANCE", "1");
+  game_develop_autopilot::ipc_transport::ipc_transport_instance().stop();
+  game_develop_autopilot::api_token::register_random_bytes(
+      [](uint8_t *, size_t) { return false; });
+  game_develop_autopilot::CommandQueue queue;
+  game_develop_autopilot::ServerContext context(queue);
+  const bool started = context.start();
+  game_develop_autopilot::api_token::register_random_bytes(
+      game_develop_autopilot::api_token::RandomBytesFn{});
+  EXPECT_FALSE(started);
+  EXPECT_FALSE(context.is_running());
+  EXPECT_FALSE(
+      game_develop_autopilot::ipc_transport::ipc_transport_instance().is_listening());
+  context.stop();
+  std::filesystem::remove_all(home);
+}
+static const std::string kProject = "fixtures/proj";
+static const std::string kWorkProject = "fixtures/work/proj";
+static constexpr char kTestCredential[] = "token";
+
 TEST(PortRecoveryTest, SameProjectPathIgnoresSeparatorStyle) {
-  EXPECT_TRUE(godot_autopilot::port_recovery::same_project_path(
-      "C:/proj/app", "C:\\proj\\app"));
-  EXPECT_TRUE(godot_autopilot::port_recovery::same_project_path(
-      "C:/proj/app/", "C:/proj/app"));
-  EXPECT_FALSE(godot_autopilot::port_recovery::same_project_path(
-      "C:/proj/app", "C:/proj/other"));
-  EXPECT_FALSE(godot_autopilot::port_recovery::same_project_path("", "C:/proj"));
+  EXPECT_TRUE(game_develop_autopilot::port_recovery::same_project_path(
+      kProject + "/app", "fixtures\\proj\\app"));
+  EXPECT_TRUE(game_develop_autopilot::port_recovery::same_project_path(
+      kProject + "/app/", kProject + "/app"));
+  EXPECT_FALSE(game_develop_autopilot::port_recovery::same_project_path(
+      kProject + "/app", kProject + "/other"));
+  EXPECT_FALSE(game_develop_autopilot::port_recovery::same_project_path("", kProject));
 }
 
 TEST(PortRecoveryTest, KeepsOnlyRecordsOfTheSameProject) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-a", 9527, 111, "C:/proj"),
-      make_record("gda-b", 9528, 222, "C:/other"),
+      make_record("gda-a", 9527, 111, kProject),
+      make_record("gda-b", 9528, 222, "fixtures/other"),
   };
-  const RecoveryPlan plan = godot_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int) { return false; });
+  const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
+      records, kProject, 999, [](int) { return false; });
   ASSERT_EQ(plan.stale.size(), 1u);
   EXPECT_EQ(plan.stale.front().instance_id, "gda-a");
   EXPECT_TRUE(plan.live.empty());
@@ -299,11 +323,11 @@ TEST(PortRecoveryTest, KeepsOnlyRecordsOfTheSameProject) {
 
 TEST(PortRecoveryTest, SplitsStaleAndLiveRegistrations) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-dead", 9527, 111, "C:/proj"),
-      make_record("gda-live", 9528, 222, "C:/proj"),
+      make_record("gda-dead", 9527, 111, kProject),
+      make_record("gda-live", 9528, 222, kProject),
   };
-  const RecoveryPlan plan = godot_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int pid) { return pid == 222; });
+  const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
+      records, kProject, 999, [](int pid) { return pid == 222; });
   ASSERT_EQ(plan.stale.size(), 1u);
   EXPECT_EQ(plan.stale.front().instance_id, "gda-dead");
   ASSERT_EQ(plan.live.size(), 1u);
@@ -313,10 +337,10 @@ TEST(PortRecoveryTest, SplitsStaleAndLiveRegistrations) {
 
 TEST(PortRecoveryTest, SkipsTheCurrentProcessRecord) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-self", 9527, 999, "C:/proj"),
+      make_record("gda-self", 9527, 999, kProject),
   };
-  const RecoveryPlan plan = godot_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int) { return true; });
+  const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
+      records, kProject, 999, [](int) { return true; });
   EXPECT_TRUE(plan.stale.empty());
   EXPECT_TRUE(plan.live.empty());
 }
@@ -328,11 +352,11 @@ TEST(PortRecoveryTest, HintStaysEmptyWithoutResidualRecords) {
 
 TEST(PortRecoveryTest, HintNamesResidualRecordsWithoutLeakingTokens) {
   const std::vector<InstanceRecord> records = {
-      make_record("gda-dead", 9527, 111, "C:/proj"),
-      make_record("gda-live", 9528, 222, "C:/proj"),
+      make_record("gda-dead", 9527, 111, kProject),
+      make_record("gda-live", 9528, 222, kProject),
   };
-  const RecoveryPlan plan = godot_autopilot::port_recovery::analyze(
-      records, "C:/proj", 999, [](int pid) { return pid == 222; });
+  const RecoveryPlan plan = game_develop_autopilot::port_recovery::analyze(
+      records, kProject, 999, [](int pid) { return pid == 222; });
   const std::string hint = build_hint(plan);
   EXPECT_NE(hint.find("gda-dead"), std::string::npos);
   EXPECT_NE(hint.find("gda-live"), std::string::npos);
@@ -382,7 +406,7 @@ TEST(TransportLifecycleTest, InflightReleaseIsExactlyOnce) {
   EXPECT_EQ(releases, 1u);
 }
 TEST(IpcWaiterSetTest, ExceptionHandlerReturnsInflightAndReportsFailure) {
-  godot_autopilot::IpcWaiterSet waiters;
+  game_develop_autopilot::IpcWaiterSet waiters;
   waiters.open();
   std::atomic<int> reports{0};
   std::promise<void> release;
@@ -412,8 +436,8 @@ namespace {
 
 std::string owned_socket_path(const std::filesystem::path &dir, int pid,
                               const std::string &suffix) {
-  return godot_autopilot::ipc_endpoint::derive_socket_path(
-      "proj", "C:/work/proj", dir.string(), dir.string(), pid, suffix);
+  return game_develop_autopilot::ipc_endpoint::derive_socket_path(
+      "proj", kWorkProject, dir.string(), dir.string(), pid, suffix);
 }
 
 #ifndef _WIN32
@@ -445,8 +469,8 @@ TEST(IpcOwnershipTest, TwoInstancesListenOnDistinctOwnedSockets) {
   const std::string second = owned_socket_path(dir, 2222, "bbbbbbbb");
   ASSERT_NE(first, second);
 
-  godot_autopilot::ipc_transport::IpcTransport transport_a;
-  godot_autopilot::ipc_transport::IpcTransport transport_b;
+  game_develop_autopilot::ipc_transport::IpcTransport transport_a;
+  game_develop_autopilot::ipc_transport::IpcTransport transport_b;
   std::string error;
   ASSERT_TRUE(transport_a.listen_unix(first, "token-a", error)) << error;
   ASSERT_TRUE(transport_b.listen_unix(second, "token-b", error)) << error;
@@ -475,9 +499,9 @@ TEST(IpcOwnershipTest, StopDoesNotRemoveReplacedInode) {
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   const std::string path = owned_socket_path(dir, 3333, "cccccccc");
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
-  ASSERT_TRUE(transport.listen_unix(path, "token", error)) << error;
+  ASSERT_TRUE(transport.listen_unix(path, kTestCredential, error)) << error;
   const auto original = socket_identity(path);
   std::filesystem::remove(path, ec);
   std::ofstream replacement(path, std::ios::binary);
@@ -502,54 +526,54 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
   ScopedEnv home_env("GDA_HOME", home.string());
 
   const std::string path = owned_socket_path(dir, 999999, "dddddddd");
-  godot_autopilot::ipc_transport::IpcTransport transport;
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
-  ASSERT_TRUE(transport.listen_unix(path, "token", error)) << error;
+  ASSERT_TRUE(transport.listen_unix(path, kTestCredential, error)) << error;
   const auto identity = socket_identity(path);
 
-  godot_autopilot::InstanceRecord dead;
+  game_develop_autopilot::InstanceRecord dead;
   dead.instance_id = "gda-dead-owner";
   dead.port = 9527;
   dead.pid = 999999;
-  dead.project_path = "C:/work/proj";
+  dead.project_path = kWorkProject;
   dead.endpoints.ipc.kind = "unix";
   dead.endpoints.ipc.path = path;
-  dead.endpoints.ipc.token = "token";
+  dead.endpoints.ipc.token = kTestCredential;
   dead.endpoints.ipc.dev = identity.first;
   dead.endpoints.ipc.ino = identity.second;
   dead.endpoints.ipc.pid = dead.pid;
   dead.endpoints.ipc.created_at = 1000;
   dead.endpoints.ipc.present = true;
-  ASSERT_TRUE(godot_autopilot::InstanceRegistry::write(dead));
+  ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(dead));
 
-  EXPECT_EQ(godot_autopilot::port_recovery::cleanup_stale_for_start(
+  EXPECT_EQ(game_develop_autopilot::port_recovery::cleanup_stale_for_start(
                 dead.project_path, 123456),
             1u);
   EXPECT_FALSE(std::filesystem::exists(path));
-  EXPECT_TRUE(godot_autopilot::InstanceRegistry::list_all().empty());
+  EXPECT_TRUE(game_develop_autopilot::InstanceRegistry::list_all().empty());
   transport.stop();
 
   const std::string live_path = owned_socket_path(dir, 123456, "eeeeeeee");
-  godot_autopilot::ipc_transport::IpcTransport live;
-  ASSERT_TRUE(live.listen_unix(live_path, "token", error)) << error;
-  godot_autopilot::InstanceRecord live_record;
+  game_develop_autopilot::ipc_transport::IpcTransport live;
+  ASSERT_TRUE(live.listen_unix(live_path, kTestCredential, error)) << error;
+  game_develop_autopilot::InstanceRecord live_record;
   live_record.instance_id = "gda-live-owner";
   live_record.port = 9528;
   live_record.pid = 123456;
   live_record.project_path = dead.project_path;
   live_record.endpoints.ipc.kind = "unix";
   live_record.endpoints.ipc.path = live_path;
-  live_record.endpoints.ipc.token = "token";
+  live_record.endpoints.ipc.token = kTestCredential;
   live_record.endpoints.ipc.dev = live.bound_dev();
   live_record.endpoints.ipc.ino = live.bound_ino();
   live_record.endpoints.ipc.pid = live_record.pid;
   live_record.endpoints.ipc.present = true;
-  ASSERT_TRUE(godot_autopilot::InstanceRegistry::write(live_record));
-  EXPECT_EQ(godot_autopilot::port_recovery::cleanup_stale_for_start(
+  ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(live_record));
+  EXPECT_EQ(game_develop_autopilot::port_recovery::cleanup_stale_for_start(
                 dead.project_path, 123456),
             0u);
   EXPECT_TRUE(std::filesystem::exists(live_path));
-  godot_autopilot::InstanceRegistry::remove(live_record.instance_id);
+  game_develop_autopilot::InstanceRegistry::remove(live_record.instance_id);
   live.stop();
   std::filesystem::remove_all(home, ec);
 }
@@ -566,8 +590,8 @@ TEST(IpcOwnershipTest, RegistryRoundTripsOwnershipFields) {
   std::error_code ec;
   std::filesystem::create_directories(home, ec);
   ScopedEnv home_env("GDA_HOME", home.string());
-  godot_autopilot::InstanceRecord record = make_record(
-      "gda-owner", 9527, 4242, "C:/work/proj");
+  game_develop_autopilot::InstanceRecord record = make_record(
+      "gda-owner", 9527, 4242, kWorkProject);
   record.endpoints.ipc.kind = "tcp";
   record.endpoints.ipc.host = "127.0.0.1";
   record.endpoints.ipc.port = 12345;
@@ -576,14 +600,14 @@ TEST(IpcOwnershipTest, RegistryRoundTripsOwnershipFields) {
   record.endpoints.ipc.pid = 4242;
   record.endpoints.ipc.created_at = 987654;
   record.endpoints.ipc.present = true;
-  ASSERT_TRUE(godot_autopilot::InstanceRegistry::write(record));
-  const std::vector<godot_autopilot::InstanceRecord> records =
-      godot_autopilot::InstanceRegistry::list_all();
+  ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(record));
+  const std::vector<game_develop_autopilot::InstanceRecord> records =
+      game_develop_autopilot::InstanceRegistry::list_all();
   ASSERT_EQ(records.size(), 1u);
   EXPECT_EQ(records.front().endpoints.ipc.dev, 12u);
   EXPECT_EQ(records.front().endpoints.ipc.ino, 34u);
   EXPECT_EQ(records.front().endpoints.ipc.pid, 4242);
   EXPECT_EQ(records.front().endpoints.ipc.created_at, 987654);
-  godot_autopilot::InstanceRegistry::remove(record.instance_id);
+  game_develop_autopilot::InstanceRegistry::remove(record.instance_id);
   std::filesystem::remove_all(home, ec);
 }

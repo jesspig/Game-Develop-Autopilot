@@ -1,39 +1,13 @@
 ---
 name: gda-project-authoring
-description: "用 GDA 搭 Godot 场景、节点、资源、脚本与项目设置；涉及建工程、资源装配、脚本生成或保存失败时使用；不处理运行时取证。"
+description: "用 GDA 改 Godot 工程内容。搭场景、加节点、改资源、挂脚本或调项目设置时使用。运行效果另行验证。"
 ---
 
-# 工程与内容构建
+# 修改工程内容
 
-先校验 CLI 身份与后端，再用组合动词做事。本册负责“改什么”；命令语法以现场契约为准。
+1. 用 `gda --version`、`gda commands --format json` 核实 `surface=composed`、`aliases=[]`。用 `gda driver list`、`gda driver status` 查后端。用 `gda --backend godot --project DIR get --scene . --property name` 核对工程与场景，多实例改用 `--id` 指定唯一实例。无场景根时先核对实例与工程信息。后续沿用同一目标。
+2. 先按 [写前基线](references/read-before-write.md) 定位节点、旧值与引用方。用 `gda get --scene . --property --help` 查语法，用 `gda list --scene . --property name` 查现场成员。
+3. 按 [改动类型](references/change-patterns.md) 写入并逐项读回。按契约逐步审阅后加 `--confirm`，包括资源与托管读取。`CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发送，勿自动补确认。
+4. 新建父子节点、批量引用、撤销或保存时读 [计分栏示例](references/transaction-and-save.md)。失败先核实已生效步骤。
 
-## 工作流
-
-1. 确认目标工程与后端：`gda driver status`；必要时 `gda driver use --backend godot`。
-2. 读现状：`gda tree --scene <path>`、`gda get --scene <path> --property <name>` 或 `gda list --resource <path>`。
-3. 查能力：`gda list --docs`，用 `gda list --class <class> --what methods` 反射成员。
-4. 改：用 `set/resource/file/call/txn` 组合；多步关联改动用 `txn`，不要拆成无核对的连续写。
-5. 保存：写资源或场景后确认保存入口与路径，再用只读入口读回。
-6. 报告：写明目标、改动、read-back 结果与未决风险。
-
-## 约束
-
-- `--backend` 唯一选择 `godot`；不接受隐式目标切换。
-- 复杂脚本或属性参数用 `--args-file`；调用前确认文件在工程允许范围内。
-- `--confirm` 只用于审阅过的高风险写；`confirmation_required` 返回时未执行写。
-- 覆盖、重命名、移动、删除前核对旧值、范围、引用方与可回收性；高风险写后逐项 read-back。
-- 不臆造类名、方法名、资源类型；先发现再写。
-- headless-first：构建与保存不需要 GUI；只有需要视觉检查时才引入运行时验证。
-
-## 退出条件
-
-- 目标路径存在且内容正确；关联引用仍可解析；
-- 写操作逐项 read-back 成功；
-- 大输出经裁剪后只保留证据字段；
-- 临时参数文件已清理。
-
-## 详细资料
-
-- 写入前不确定基线与引用方时读 [read-before-write.md](references/read-before-write.md)。
-- 场景、节点、资源、脚本各有不同读回动作时读 [change-patterns.md](references/change-patterns.md)。
-- 多步关联改动、保存、失败停步时读 [transaction-and-save.md](references/transaction-and-save.md)。
+默认 headless-first。报告目标、改动前后值、引用和落盘证据。清理本轮临时参数文件，标明未验证的运行效果。

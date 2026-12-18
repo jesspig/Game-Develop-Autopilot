@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class LogLevel { Debug, Info, Warning, Error };
 enum class LogCategory { System, Transport, Tools, Resources, Prompts };
@@ -72,6 +72,6 @@ private:
   size_t level_counts_[4] = {0, 0, 0, 0};
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

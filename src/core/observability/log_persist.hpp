@@ -5,11 +5,12 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <deque>
 #include <vector>
 
 #include "core/observability/log_system.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 struct TraceImagePayload {
   std::string relative_path;
@@ -79,9 +80,9 @@ private:
   void flush_trace_images();
 
   std::mutex mutex_;
-  std::vector<std::string> log_buffer_;
-  std::vector<std::string> trace_buffer_;
-  std::vector<TraceImagePayload> image_buffer_;
+  std::deque<std::string> log_buffer_;
+  std::deque<std::string> trace_buffer_;
+  std::deque<TraceImagePayload> image_buffer_;
   uint64_t image_buffer_bytes_ = 0;
   std::string session_id_;
   std::string log_dir_;
@@ -103,6 +104,6 @@ private:
   std::atomic<uint64_t> reported_dropped_traces_{0};
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

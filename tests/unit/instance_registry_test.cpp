@@ -6,10 +6,13 @@
 
 #include "util/json_value.hpp"
 
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <thread>
 #include <system_error>
@@ -20,8 +23,8 @@
 #include <sys/stat.h>
 #endif
 
-using godot_autopilot::InstanceRecord;
-using godot_autopilot::InstanceRegistry;
+using game_develop_autopilot::InstanceRecord;
+using game_develop_autopilot::InstanceRegistry;
 
 namespace {
 
@@ -56,7 +59,7 @@ InstanceRecord sample_record() {
   record.endpoints.ipc.version = 1;
   record.gda_home = "C:/gda/home/.game-develop-autopilot";
   record.started_at = 1700000000;
-  record.version = "0.1.0";
+  record.version = "0.4.1";
   return record;
 }
 
@@ -64,10 +67,10 @@ InstanceRecord sample_record() {
 
 TEST(InstanceRegistryTest, RecordRoundTripsThroughJson) {
   const InstanceRecord original = sample_record();
-  const godot_autopilot::util::JsonValue doc = godot_autopilot::record_to_json(original);
+  const game_develop_autopilot::util::JsonValue doc = game_develop_autopilot::record_to_json(original);
 
   InstanceRecord parsed;
-  ASSERT_TRUE(godot_autopilot::record_from_json(doc, parsed));
+  ASSERT_TRUE(game_develop_autopilot::record_from_json(doc, parsed));
   EXPECT_EQ(parsed.instance_id, original.instance_id);
   EXPECT_EQ(parsed.port, 0);
   EXPECT_EQ(parsed.pid, original.pid);
@@ -78,15 +81,15 @@ TEST(InstanceRegistryTest, RecordRoundTripsThroughJson) {
 }
 
 TEST(InstanceRegistryTest, SerializedRecordHasNoTopLevelPortFields) {
-  const godot_autopilot::util::JsonValue doc =
-      godot_autopilot::record_to_json(sample_record());
+  const game_develop_autopilot::util::JsonValue doc =
+      game_develop_autopilot::record_to_json(sample_record());
   EXPECT_EQ(doc.Find("port"), nullptr);
   EXPECT_EQ(doc.Find("port_source"), nullptr);
-  const godot_autopilot::util::JsonValue *endpoints = doc.Find("endpoints");
+  const game_develop_autopilot::util::JsonValue *endpoints = doc.Find("endpoints");
   ASSERT_NE(endpoints, nullptr);
   EXPECT_EQ(endpoints->Find("mcp"), nullptr);
   EXPECT_EQ(endpoints->Find("api"), nullptr);
-  const godot_autopilot::util::JsonValue *ipc = endpoints->Find("ipc");
+  const game_develop_autopilot::util::JsonValue *ipc = endpoints->Find("ipc");
   ASSERT_NE(ipc, nullptr);
   EXPECT_NE(ipc->Find("host"), nullptr);
   EXPECT_NE(ipc->Find("port"), nullptr);
@@ -109,16 +112,16 @@ TEST(InstanceRegistryTest, LegacyRecordWithPortAndMcpFieldsIsReadable) {
     "version": "0.1.0"
   })json";
   InstanceRecord parsed;
-  ASSERT_TRUE(godot_autopilot::record_from_json_text(legacy_text, parsed));
+  ASSERT_TRUE(game_develop_autopilot::record_from_json_text(legacy_text, parsed));
   EXPECT_EQ(parsed.port, 9527);
   EXPECT_EQ(parsed.pid, 4242);
   EXPECT_TRUE(parsed.endpoints.ipc.present);
   EXPECT_EQ(parsed.endpoints.ipc.path, "C:/gda/run/legacy.sock");
 
-  const godot_autopilot::util::JsonValue rewritten = godot_autopilot::record_to_json(parsed);
+  const game_develop_autopilot::util::JsonValue rewritten = game_develop_autopilot::record_to_json(parsed);
   EXPECT_EQ(rewritten.Find("port"), nullptr);
   EXPECT_EQ(rewritten.Find("port_source"), nullptr);
-  const godot_autopilot::util::JsonValue *endpoints = rewritten.Find("endpoints");
+  const game_develop_autopilot::util::JsonValue *endpoints = rewritten.Find("endpoints");
   ASSERT_NE(endpoints, nullptr);
   EXPECT_EQ(endpoints->Find("mcp"), nullptr);
   EXPECT_EQ(endpoints->Find("api"), nullptr);
@@ -126,33 +129,33 @@ TEST(InstanceRegistryTest, LegacyRecordWithPortAndMcpFieldsIsReadable) {
 
 TEST(InstanceRegistryTest, RecordRoundTripsThroughJsonText) {
   const InstanceRecord original = sample_record();
-  const std::string text = godot_autopilot::record_to_json(original).Dump(2);
+  const std::string text = game_develop_autopilot::record_to_json(original).Dump(2);
 
   InstanceRecord parsed;
-  ASSERT_TRUE(godot_autopilot::record_from_json_text(text, parsed));
+  ASSERT_TRUE(game_develop_autopilot::record_from_json_text(text, parsed));
   EXPECT_EQ(parsed.instance_id, original.instance_id);
   EXPECT_EQ(parsed.pid, original.pid);
 }
 
 TEST(InstanceRegistryTest, MalformedJsonTextFailsWithoutThrowing) {
   InstanceRecord parsed;
-  EXPECT_FALSE(godot_autopilot::record_from_json_text("{not-json", parsed));
-  EXPECT_FALSE(godot_autopilot::record_from_json_text("", parsed));
+  EXPECT_FALSE(game_develop_autopilot::record_from_json_text("{not-json", parsed));
+  EXPECT_FALSE(game_develop_autopilot::record_from_json_text("", parsed));
 }
 
 TEST(InstanceRegistryTest, MissingFieldFailsValidation) {
-  godot_autopilot::util::JsonValue::Object partial;
+  game_develop_autopilot::util::JsonValue::Object partial;
   partial["instance_id"] = "instance-0001";
   InstanceRecord parsed;
   EXPECT_FALSE(
-      godot_autopilot::record_from_json(godot_autopilot::util::JsonValue(std::move(partial)),
+      game_develop_autopilot::record_from_json(game_develop_autopilot::util::JsonValue(std::move(partial)),
                                         parsed));
 }
 
 TEST(InstanceRegistryTest, NonObjectDocumentFailsValidation) {
   InstanceRecord parsed;
-  EXPECT_FALSE(godot_autopilot::record_from_json(
-      godot_autopilot::util::JsonValue(godot_autopilot::util::JsonValue::Array()), parsed));
+  EXPECT_FALSE(game_develop_autopilot::record_from_json(
+      game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::Array()), parsed));
 }
 
 TEST(InstanceRegistryTest, RecordWithIpcEndpointRoundTrips) {
@@ -165,9 +168,9 @@ TEST(InstanceRegistryTest, RecordWithIpcEndpointRoundTrips) {
   original.endpoints.ipc.auth = "token";
   original.endpoints.ipc.version = 1;
   original.endpoints.ipc.present = true;
-  const godot_autopilot::util::JsonValue doc = godot_autopilot::record_to_json(original);
+  const game_develop_autopilot::util::JsonValue doc = game_develop_autopilot::record_to_json(original);
   InstanceRecord parsed;
-  ASSERT_TRUE(godot_autopilot::record_from_json(doc, parsed));
+  ASSERT_TRUE(game_develop_autopilot::record_from_json(doc, parsed));
   EXPECT_TRUE(parsed.endpoints.ipc.present);
   EXPECT_EQ(parsed.endpoints.ipc.kind, "unix");
   EXPECT_EQ(parsed.endpoints.ipc.path, "C:/gda/run/sample-1234abcd.sock");
@@ -185,9 +188,9 @@ TEST(InstanceRegistryTest, TcpIpcEndpointRoundTrips) {
   original.endpoints.ipc.port = 21437;
   original.endpoints.ipc.token = "tcp-token";
   original.endpoints.ipc.present = true;
-  const godot_autopilot::util::JsonValue doc = godot_autopilot::record_to_json(original);
+  const game_develop_autopilot::util::JsonValue doc = game_develop_autopilot::record_to_json(original);
   InstanceRecord parsed;
-  ASSERT_TRUE(godot_autopilot::record_from_json(doc, parsed));
+  ASSERT_TRUE(game_develop_autopilot::record_from_json(doc, parsed));
   EXPECT_TRUE(parsed.endpoints.ipc.present);
   EXPECT_EQ(parsed.endpoints.ipc.kind, "tcp");
   EXPECT_EQ(parsed.endpoints.ipc.host, "127.0.0.1");
@@ -196,22 +199,22 @@ TEST(InstanceRegistryTest, TcpIpcEndpointRoundTrips) {
 }
 
 TEST(InstanceRegistryTest, MissingIpcEndpointIsRejected) {
-  godot_autopilot::util::JsonValue doc =
-      godot_autopilot::record_to_json(sample_record());
-  godot_autopilot::util::JsonValue::Object endpoints;
-  doc["endpoints"] = godot_autopilot::util::JsonValue(std::move(endpoints));
+  game_develop_autopilot::util::JsonValue doc =
+      game_develop_autopilot::record_to_json(sample_record());
+  game_develop_autopilot::util::JsonValue::Object endpoints;
+  doc["endpoints"] = game_develop_autopilot::util::JsonValue(std::move(endpoints));
   InstanceRecord parsed;
-  EXPECT_FALSE(godot_autopilot::record_from_json(doc, parsed));
+  EXPECT_FALSE(game_develop_autopilot::record_from_json(doc, parsed));
 }
 
 TEST(InstanceRegistryTest, InvalidIpcEndpointFailsValidation) {
   const InstanceRecord original = sample_record();
-  godot_autopilot::util::JsonValue doc = godot_autopilot::record_to_json(original);
-  godot_autopilot::util::JsonValue::Object bad;
+  game_develop_autopilot::util::JsonValue doc = game_develop_autopilot::record_to_json(original);
+  game_develop_autopilot::util::JsonValue::Object bad;
   bad["path"] = 5;
-  doc["endpoints"]["ipc"] = godot_autopilot::util::JsonValue(std::move(bad));
+  doc["endpoints"]["ipc"] = game_develop_autopilot::util::JsonValue(std::move(bad));
   InstanceRecord parsed;
-  EXPECT_FALSE(godot_autopilot::record_from_json(doc, parsed));
+  EXPECT_FALSE(game_develop_autopilot::record_from_json(doc, parsed));
 }
 
 TEST(InstanceRegistryTest, WriteListRemoveRoundTrip) {
@@ -327,7 +330,7 @@ TEST(InstanceRegistryTest, InstanceFilesAreTheOnlyTruth) {
   const std::filesystem::path index =
       base / ".game-develop-autopilot" / "instances.json";
   EXPECT_FALSE(std::filesystem::exists(index));
-  EXPECT_EQ(godot_autopilot::ProjectStore::instance_file_paths().size(), 2u);
+  EXPECT_EQ(game_develop_autopilot::ProjectStore::instance_file_paths().size(), 2u);
 
   unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
@@ -358,16 +361,14 @@ TEST(InstanceRegistryTest, RemoveDeletesInstanceFileOnly) {
 }
 
 TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
-  const std::filesystem::path base =
-      gda_test::test_temp_root() / "gda_instance_registry_concurrent_test";
   std::error_code ec;
-  std::filesystem::remove_all(base, ec);
-  ASSERT_TRUE(std::filesystem::create_directories(base, ec));
-  ASSERT_FALSE(ec);
+  const auto base = gda_test::test_temp_root() /
+      ("registry-concurrent-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  ASSERT_TRUE(std::filesystem::create_directory(base, ec)) << ec.message();
   set_registry_env("GDA_HOME", base.u8string().c_str());
 
   constexpr int kWriters = 8;
-  std::vector<bool> results(kWriters, false);
+  std::array<bool, kWriters> results{};
   std::vector<std::thread> writers;
   for (int index = 0; index < kWriters; ++index) {
     writers.emplace_back([index, &results]() {
@@ -379,13 +380,16 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
   for (std::thread &writer : writers) {
     writer.join();
   }
-  for (bool result : results) {
-    EXPECT_TRUE(result);
+  std::set<std::string> ids;
+  const auto records = InstanceRegistry::list_all();
+  EXPECT_EQ(records.size(), static_cast<std::size_t>(kWriters));
+  for (const auto &record : records) ids.insert(record.instance_id);
+  for (int index = 0; index < kWriters; ++index) {
+    EXPECT_TRUE(results[index]) << index;
+    EXPECT_EQ(ids.count("concurrent-" + std::to_string(index)), 1u) << index;
   }
-
-  EXPECT_EQ(InstanceRegistry::list_all().size(), static_cast<std::size_t>(kWriters));
   EXPECT_FALSE(std::filesystem::exists(base / ".game-develop-autopilot" / "instances.json"));
-  EXPECT_EQ(godot_autopilot::ProjectStore::instance_file_paths().size(),
+  EXPECT_EQ(game_develop_autopilot::ProjectStore::instance_file_paths().size(),
             static_cast<std::size_t>(kWriters));
 
   unset_registry_env("GDA_HOME");

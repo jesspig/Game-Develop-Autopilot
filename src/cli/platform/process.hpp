@@ -10,6 +10,12 @@ namespace gda {
 namespace cli {
 namespace platform {
 
+#ifdef _WIN32
+inline constexpr std::int64_t kMaxProcessId = UINT32_MAX;
+#else
+inline constexpr std::int64_t kMaxProcessId = INT32_MAX;
+#endif
+
 enum class TerminationOutcome { AlreadyExited, Terminated, Failed };
 
 struct ProcessLaunch {

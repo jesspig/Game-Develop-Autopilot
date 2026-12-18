@@ -2,7 +2,7 @@
 
 #include <version.hpp>
 
-namespace godot_autopilot::skill_gen {
+namespace game_develop_autopilot::skill_gen {
 
 namespace {
 
@@ -78,4 +78,4 @@ std::string render_skill_md(const SkillSpec &spec) {
   return md;
 }
 
-} // namespace godot_autopilot::skill_gen
+} // namespace game_develop_autopilot::skill_gen

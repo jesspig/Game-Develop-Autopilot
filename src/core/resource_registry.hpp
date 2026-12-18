@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace resource_registry {
 
 std::string oid_key(int64_t object_id);
@@ -26,6 +26,6 @@ void erase_oid(int64_t object_id);
 std::vector<std::string> erase_oid_and_extract_names(int64_t object_id);
 
 } // namespace resource_registry
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

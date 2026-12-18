@@ -3,7 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
+#include <list>
 #include <initializer_list>
 #include <mutex>
 #include <string>
@@ -14,7 +14,7 @@
 #include "core/observability/log_system.hpp"
 #include "core/observability/trace_recorder.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor {
 
 struct RequestRecord {
@@ -42,7 +42,8 @@ public:
 private:
   mutable std::mutex mutex_;
   std::unordered_map<std::string, RequestRecord> records_;
-  std::deque<std::string> order_;
+  std::list<std::string> order_;
+  std::unordered_map<std::string, std::list<std::string>::iterator> order_index_;
 };
 
 RequestRegistry &registry();
@@ -129,6 +130,6 @@ private:
 };
 
 } // namespace monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

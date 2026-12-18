@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace game_bridge_input_detail {
 
 constexpr int64_t kMinMouseButton = 1;
@@ -20,6 +20,6 @@ inline bool sequence_should_complete(bool any_failed, std::size_t executed,
 }
 
 } // namespace game_bridge_input_detail
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

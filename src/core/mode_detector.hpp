@@ -3,7 +3,7 @@
 
 #include <godot_cpp/godot.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class RuntimeMode { Editor, Game, Unknown };
 
@@ -13,6 +13,6 @@ public:
   static bool is_editor();
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

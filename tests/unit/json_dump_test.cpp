@@ -3,9 +3,10 @@
 #include <limits>
 #include <string>
 
+#include "util/hash_util.hpp"
 #include "util/json_value.hpp"
 
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::util::JsonValue;
 
 TEST(JsonDumpTest, CompactDumpOfMixedDocument) {
   JsonValue value = JsonValue::Parse(R"({"a":[1,2.5,true,null,"x"]})");
@@ -70,4 +71,25 @@ TEST(JsonDumpTest, RoundTripIsIdempotent) {
   std::string dump_first = first.Dump();
   JsonValue second = JsonValue::Parse(dump_first);
   EXPECT_EQ(second.Dump(), dump_first);
+}
+
+TEST(JsonDumpTest, MeasureDumpMatchesDumpSizeAndHash) {
+  JsonValue docs[] = {
+      JsonValue::Parse(R"({"a":[1,2.5,true,null,"x"]})"),
+      JsonValue::Parse(R"({"esc":"q\"\\\b\f\n\r\t\u0001z","empty_obj":{},"empty_arr":[]})"),
+      JsonValue(std::string("tab\tnl\nctrl\x01\x1f end")),
+      JsonValue(2.0),
+      JsonValue(-0.5),
+      JsonValue(std::numeric_limits<double>::quiet_NaN()),
+      JsonValue::Parse(R"({"nested":{"deep":[1,[2,[3,{"leaf":"v"}]]]},"s":"héllo"})"),
+  };
+  for (const JsonValue &doc : docs) {
+    for (int indent : {-1, 0, 2, 4}) {
+      const std::string dumped = doc.Dump(indent);
+      const JsonValue::DumpStats stats = doc.MeasureDump(indent);
+      EXPECT_EQ(stats.size, dumped.size());
+      EXPECT_EQ(game_develop_autopilot::util::fnv1a64_hex_from_hash(stats.fnv1a),
+                game_develop_autopilot::util::fnv1a64_hex(dumped));
+    }
+  }
 }

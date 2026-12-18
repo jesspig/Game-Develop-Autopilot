@@ -26,7 +26,7 @@ add_custom_command(
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/embed_skills.ts"
             --skills "${GDA_SKILLS_DIR}"
             --output "${GDA_SKILL_EMBED_HEADER}"
-    DEPENDS ${GDA_SKILL_FILES}
+    DEPENDS "${CMAKE_SOURCE_DIR}/tools/embed_skills.ts" ${GDA_SKILL_FILES}
     COMMENT "[gda] Embedding skills"
     VERBATIM)
 

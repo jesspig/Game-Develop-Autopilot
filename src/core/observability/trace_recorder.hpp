@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 enum class TraceKind {
   ToolCall,
@@ -118,6 +118,7 @@ public:
   static SanitizeResult sanitize_args(const std::string &args_dump, bool desensitize);
   static std::string sanitize_text(const std::string &text, std::size_t max_chars);
   static std::string fnv1a_hex(const std::string &text);
+  static std::string fnv1a_hex(uint64_t hash);
   static std::string decode_base64(const std::string &input);
   static std::string to_json_line(const TraceEvent &event);
   static int64_t wall_now_ms();
@@ -132,6 +133,6 @@ private:
   uint64_t next_seq_ = 1;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

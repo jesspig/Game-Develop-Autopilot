@@ -8,6 +8,7 @@
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
 #include "platform/platform.hpp"
+#include "platform/process.hpp"
 #include "services/target/probe.hpp"
 
 namespace gda {
@@ -46,6 +47,15 @@ std::int64_t integer_field(const JsonValue& value, std::string_view key, std::in
 }
 
 bool valid_port(std::int64_t value) { return value >= 1 && value <= 65535; }
+
+bool is_loopback_host(const std::string &host) {
+  std::string lowered = host;
+  for (char &ch : lowered) {
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+  }
+  return lowered == "127.0.0.1" || lowered == "::1" ||
+         lowered == "[::1]" || lowered == "localhost";
+}
 
 }  // namespace
 
@@ -98,7 +108,8 @@ bool parse_plugin_instance_document(std::string_view text, PluginInstanceRecord&
   }
 
   if (kind == session::EndpointKind::kUnix && path.empty()) return true;
-  if (kind == session::EndpointKind::kTcp && (host.empty() || !valid_port(endpoint_port))) return true;
+  if (kind == session::EndpointKind::kTcp &&
+      (host.empty() || !valid_port(endpoint_port) || !is_loopback_host(host))) return true;
   if (kind == session::EndpointKind::kPipe && name.empty()) return true;
 
   PluginEndpointRecord& record = out.ipc;
@@ -161,6 +172,13 @@ const PluginInstanceRecord* find_plugin_record_by_project(const std::vector<Plug
   }
   if (preferred != nullptr) return preferred;
   for (const PluginInstanceRecord* record : matched) {
+    if (record->pid > 0 &&
+        gda::cli::platform::process_is_alive(record->pid)) {
+      if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
+    }
+  }
+  if (preferred != nullptr) return preferred;
+  for (const PluginInstanceRecord* record : matched) {
     if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
   }
   return preferred;
@@ -177,6 +195,13 @@ const PluginInstanceRecord* find_plugin_record_by_port(const std::vector<PluginI
   const PluginInstanceRecord* preferred = nullptr;
   for (const PluginInstanceRecord* record : matched) {
     if (cached_endpoint_alive(port) == true) {
+      if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
+    }
+  }
+  if (preferred != nullptr) return preferred;
+  for (const PluginInstanceRecord* record : matched) {
+    if (record->pid > 0 &&
+        gda::cli::platform::process_is_alive(record->pid)) {
       if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
     }
   }

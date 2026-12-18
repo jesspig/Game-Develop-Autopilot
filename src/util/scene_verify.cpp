@@ -14,7 +14,7 @@
 #include <godot_cpp/variant/variant.hpp>
 #include <unordered_set>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace scene_verify {
 
 uint64_t hash_sorted_paths(const std::vector<std::string> &sorted_paths) {
@@ -36,23 +36,38 @@ bool node_is_persisted(godot::Node *node, godot::Node *root) {
   return node == root || (node != nullptr && node->get_owner() == root);
 }
 
+enum class PathKind { Expected, Inherited, Temporary };
+
+PathKind path_kind(godot::Node *node, godot::Node *root) {
+  if (node_is_persisted(node, root))
+    return PathKind::Expected;
+  auto *owner = node->get_owner();
+  if (owner && !owner->get_scene_file_path().is_empty())
+    return PathKind::Inherited;
+  if (!owner && node->is_in_group("_gda_temporary"))
+    return PathKind::Temporary;
+  return PathKind::Expected;
+}
+
 void collect_paths_recursive(godot::Node *node, godot::Node *root,
-                             const std::string &parent_path, bool node_persisted,
-                             bool collect_persisted,
+                             const std::string &parent_path, PathKind kind,
+                             PathKind collect_kind,
                              std::vector<std::string> &out_paths) {
   if (!node)
     return;
   const std::string name = util::to_std(node->get_name());
   const std::string path = parent_path.empty() ? name : parent_path + "/" + name;
-  if (node_persisted == collect_persisted)
+  if (kind == collect_kind)
     out_paths.push_back(path);
   const int child_count = node->get_child_count();
   for (int i = 0; i < child_count; i++) {
     godot::Node *child = node->get_child(i);
     if (!child)
       continue;
-    collect_paths_recursive(child, root, path, node_is_persisted(child, root),
-                            collect_persisted, out_paths);
+    PathKind child_kind = path_kind(child, root);
+    if (kind == PathKind::Temporary && child_kind == PathKind::Inherited)
+      child_kind = PathKind::Temporary;
+    collect_paths_recursive(child, root, path, child_kind, collect_kind, out_paths);
   }
 }
 
@@ -99,14 +114,14 @@ void count_connections_recursive(godot::Node *node, godot::Node *root,
 void collect_memory_paths(godot::Node *root, std::vector<std::string> &out_paths) {
   if (!root)
     return;
-  collect_paths_recursive(root, root, "", true, true, out_paths);
+  collect_paths_recursive(root, root, "", PathKind::Expected, PathKind::Expected, out_paths);
 }
 
 void collect_inherited_paths(godot::Node *root,
                              std::vector<std::string> &out_paths) {
   if (!root)
     return;
-  collect_paths_recursive(root, root, "", true, false, out_paths);
+  collect_paths_recursive(root, root, "", PathKind::Expected, PathKind::Inherited, out_paths);
 }
 
 int64_t count_memory_connections(godot::Node *root, int64_t &out_filtered) {
@@ -247,4 +262,4 @@ std::string read_text_file(const std::string &res_path, bool &ok) {
 }
 
 } // namespace scene_verify
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

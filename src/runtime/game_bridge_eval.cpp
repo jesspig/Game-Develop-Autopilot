@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
@@ -49,7 +49,7 @@ constexpr const char *EVAL_BUSY_NOTE =
     "the eval script, but a running GDScript call cannot be interrupted — "
     "the game main thread resumes only after the script returns";
 
-using JV = godot_autopilot::util::JsonValue;
+using JV = game_develop_autopilot::util::JsonValue;
 
 class GameBridgeEvalAwaiter : public godot::Node {
   GDCLASS(GameBridgeEvalAwaiter, godot::Node)
@@ -1008,7 +1008,7 @@ JV make_native_bind_diagnosis(const std::string &method_name,
 std::string make_native_bind_probe_hint(const std::string &method_name) {
   return "native MethodBind lookup/call failed for '" + method_name +
          "'; verify inside the game process with a GDScript probe "
-         "(execute_game_script action=script), e.g. func _run() returning "
+         "(exec --runtime with code), e.g. func _run() returning "
          "has_method/call results for '" +
          method_name +
          "'; the bind hash comes from the live method list and may disagree "
@@ -1301,4 +1301,4 @@ void register_eval_bridge_classes() {
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

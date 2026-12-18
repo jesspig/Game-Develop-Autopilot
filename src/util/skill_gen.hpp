@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot::skill_gen {
+namespace game_develop_autopilot::skill_gen {
 
 struct SkillFile {
   std::string relative_path;
@@ -26,6 +26,6 @@ std::string skill_file_path(const std::string &name,
 
 std::string render_skill_md(const SkillSpec &spec);
 
-} // namespace godot_autopilot::skill_gen
+} // namespace game_develop_autopilot::skill_gen
 
 #endif

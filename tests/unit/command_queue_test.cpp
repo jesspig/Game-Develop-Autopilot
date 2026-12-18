@@ -1,58 +1,94 @@
 #include "core/command_queue.hpp"
-#include "tools/base/dispatch.hpp"
 
 #include <gtest/gtest.h>
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <thread>
 
-using godot_autopilot::CommandQueue;
-using godot_autopilot::dispatch::SubmitOutcome;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::CommandQueue;
 
-namespace {
-
-JsonValue value_result(int64_t value) {
-  JsonValue result(JsonValue::object_tag);
-  result["value"] = JsonValue(value);
-  return result;
+TEST(CommandQueueTest, WaitingBatchStaysCancellableAndCountsAgainstCapacity) {
+  CommandQueue queue(2);
+  std::promise<void> entered, release;
+  auto first = queue.submit_tracked([&] {
+    entered.set_value();
+    release.get_future().wait();
+  });
+  int calls = 0;
+  auto second = queue.submit_tracked([&] { ++calls; });
+  std::thread worker([&] {
+    entered.get_future().wait();
+    EXPECT_FALSE(queue.cancel(first.id));
+    EXPECT_EQ(queue.stats().pending, 1u);
+    auto third = queue.submit([] { return 3; });
+    auto overflow = queue.submit([] {});
+    EXPECT_EQ(queue.stats().pending, 2u);
+    EXPECT_EQ(queue.stats().rejected_full, 1u);
+    EXPECT_TRUE(queue.cancel(second.id));
+    EXPECT_EQ(second.future.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+    EXPECT_EQ(queue.stats().pending, 1u);
+    release.set_value();
+  });
+  EXPECT_TRUE(queue.drain());
+  worker.join();
+  EXPECT_FALSE(queue.cancel(second.id));
+  EXPECT_NO_THROW(first.future.get());
+  ASSERT_EQ(second.future.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+  EXPECT_THROW(second.future.get(), std::runtime_error);
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(queue.stats().cancelled, 1u);
+  EXPECT_EQ(queue.stats().executed, 1u);
+  EXPECT_TRUE(queue.drain());
+  EXPECT_EQ(queue.stats().executed, 2u);
 }
 
-} // namespace
+TEST(CommandQueueTest, CloseRejectsUnclaimedWorkBeforeRunningTaskReturns) {
+  CommandQueue queue(2);
+  std::promise<void> entered, release;
+  auto first = queue.submit([&] {
+    entered.set_value();
+    release.get_future().wait();
+  });
+  int calls = 0;
+  auto other = queue.submit([&] { ++calls; });
+  std::thread closer([&] {
+    entered.get_future().wait();
+    queue.close();
+    EXPECT_EQ(other.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+    release.set_value();
+  });
+  EXPECT_TRUE(queue.drain());
+  closer.join();
+  EXPECT_NO_THROW(first.get());
+  ASSERT_EQ(other.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+  EXPECT_THROW(other.get(), CommandQueue::Rejected);
+  EXPECT_EQ(calls, 0);
+  EXPECT_EQ(queue.stats().dropped_on_close, 1u);
+}
 
-namespace {
-
-class QueueDrainer {
- public:
-  explicit QueueDrainer(CommandQueue &queue) : queue_(queue) {
-    worker_ = std::thread([this] {
-      while (!stop_.load(std::memory_order_acquire)) {
-        queue_.drain();
-        std::this_thread::sleep_for(kPollInterval);
-      }
-    });
-  }
-
-  ~QueueDrainer() {
-    stop_.store(true, std::memory_order_release);
-    worker_.join();
-  }
-
-  QueueDrainer(const QueueDrainer &) = delete;
-  QueueDrainer &operator=(const QueueDrainer &) = delete;
-
- private:
-  static constexpr std::chrono::milliseconds kPollInterval{1};
-  CommandQueue &queue_;
-  std::atomic<bool> stop_{false};
-  std::thread worker_;
-};
-
-} // namespace
+TEST(CommandQueueTest, BudgetKeepsOlderWorkAheadOfNewArrivalsWithinCapacity) {
+  CommandQueue queue(2);
+  std::string order;
+  std::future<void> third, overflow;
+  auto first = queue.submit([&] {
+    third = queue.submit([&] { order += "C"; });
+    overflow = queue.submit([&] { order += "D"; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+  });
+  auto second = queue.submit([&] { order += "B"; });
+  EXPECT_TRUE(queue.drain(1));
+  EXPECT_EQ(queue.stats().pending, 2u);
+  EXPECT_TRUE(order.empty());
+  EXPECT_TRUE(queue.drain());
+  EXPECT_EQ(order, "BC");
+  EXPECT_NO_THROW(first.get());
+  EXPECT_NO_THROW(second.get());
+  EXPECT_NO_THROW(third.get());
+  EXPECT_THROW(overflow.get(), CommandQueue::Rejected);
+}
 
 TEST(CommandQueueTest, SubmitDrainReturnsValuesInOrder) {
     CommandQueue q;
@@ -159,126 +195,6 @@ TEST(CommandQueueTest, LastDrainAgeAdvancesAfterDrain) {
     EXPECT_GE(q.last_drain_age_ms(), 1);
 }
 
-TEST(CommandQueueTest, ProductionBudgetSubmitCompletesWithinBudget) {
-    constexpr int64_t kBudgetMs = 1000;
-    CommandQueue q;
-    QueueDrainer drainer(q);
-    std::thread::id executed_on;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_ok", kBudgetMs),
-        [&executed_on] {
-          executed_on = std::this_thread::get_id();
-          return value_result(42);
-        });
-    EXPECT_TRUE(outcome.ok);
-    EXPECT_FALSE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_GE(outcome.waited_ms, 0);
-    EXPECT_LE(outcome.waited_ms, kBudgetMs);
-    ASSERT_NE(outcome.result.Find("value"), nullptr);
-    EXPECT_EQ(outcome.result["value"].GetInt(), 42);
-    EXPECT_NE(executed_on, std::thread::id());
-    EXPECT_NE(executed_on, std::this_thread::get_id());
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitRunsInlineOnOwnerThread) {
-    constexpr int64_t kBudgetMs = 1000;
-    CommandQueue q;
-    q.drain();
-    ASSERT_TRUE(q.is_main_thread());
-    bool ran = false;
-    const CommandQueue::Stats before = q.stats();
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_inline", kBudgetMs),
-        [&ran] {
-          ran = true;
-          return value_result(7);
-        });
-    EXPECT_TRUE(outcome.ok);
-    EXPECT_FALSE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_TRUE(ran);
-    EXPECT_GE(outcome.waited_ms, 0);
-    EXPECT_EQ(q.stats().pending, 0u);
-    EXPECT_EQ(q.stats().submitted, before.submitted);
-    EXPECT_EQ(q.stats().executed, before.executed);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitChecksInlineBudgetOnOwnerThread) {
-    CommandQueue q;
-    q.drain();
-    ASSERT_TRUE(q.is_main_thread());
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_inline_slow", 1),
-        [] {
-          std::this_thread::sleep_for(std::chrono::milliseconds(5));
-          return value_result(9);
-        });
-    EXPECT_FALSE(outcome.ok);
-    EXPECT_TRUE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_GE(outcome.waited_ms, 1);
-    const JsonValue *code = outcome.result.Find("code");
-    ASSERT_NE(code, nullptr);
-    EXPECT_EQ(code->GetString(), "main_thread_timeout");
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitNonPositiveBudgetTimesOutOffThread) {
-    CommandQueue q;
-    const uint64_t cancelled_before = q.stats().cancelled;
-    bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_zero", 0),
-        [&ran] {
-          ran = true;
-          return value_result(5);
-        });
-    EXPECT_FALSE(outcome.ok);
-    EXPECT_TRUE(outcome.timed_out);
-    EXPECT_TRUE(outcome.cancelled);
-    EXPECT_GE(outcome.waited_ms, 0);
-    EXPECT_EQ(q.stats().cancelled, cancelled_before + 1);
-    q.drain();
-    EXPECT_FALSE(ran);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitNegativeBudgetTimesOutOffThread) {
-    CommandQueue q;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_negative", -5),
-        [] { return value_result(5); });
-    EXPECT_FALSE(outcome.ok);
-    EXPECT_TRUE(outcome.timed_out);
-    EXPECT_TRUE(outcome.cancelled);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitTimeoutCancelsPendingTask) {
-    CommandQueue q;
-    bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_timeout", 50),
-        [&ran] {
-          ran = true;
-          return value_result(1);
-        });
-    EXPECT_FALSE(outcome.ok);
-    EXPECT_TRUE(outcome.timed_out);
-    EXPECT_TRUE(outcome.cancelled);
-    EXPECT_GE(outcome.waited_ms, 0);
-    q.drain();
-    EXPECT_FALSE(ran);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitTimeoutIncrementsCancelledCounter) {
-    CommandQueue q;
-    const uint64_t cancelled_before = q.stats().cancelled;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_cancel", 30),
-        [] { return value_result(7); });
-    EXPECT_TRUE(outcome.timed_out);
-    EXPECT_EQ(q.stats().cancelled, cancelled_before + 1);
-}
-
 TEST(CommandQueueTest, CloseClearsMainThreadBinding) {
     CommandQueue q;
     q.drain();
@@ -299,83 +215,6 @@ TEST(CommandQueueTest, ClosedQueueRejectsSubmitOnFormerMainThread) {
     EXPECT_FALSE(ran);
     EXPECT_THROW(future.get(), CommandQueue::Rejected);
     EXPECT_EQ(q.stats().rejected_closed, 1u);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitRejectsClosedQueueBeforeSubmitting) {
-    CommandQueue q;
-    q.drain();
-    q.close();
-    bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_closed", 1000),
-        [&ran] {
-          ran = true;
-          return value_result(1);
-        });
-    EXPECT_FALSE(outcome.ok);
-    EXPECT_FALSE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_FALSE(ran);
-    ASSERT_NE(outcome.result.Find("error"), nullptr);
-    EXPECT_NE(outcome.result.Find("error")->GetString().find("closed"),
-              std::string::npos);
-    EXPECT_EQ(q.stats().rejected_closed, 0u);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitRunsInlineOnOwnerThreadWithZeroBudget) {
-    CommandQueue q;
-    q.drain();
-    bool ran = false;
-    const uint64_t cancelled_before = q.stats().cancelled;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_owner_zero", 0),
-        [&ran] {
-          ran = true;
-          return value_result(3);
-        });
-    EXPECT_TRUE(outcome.ok);
-    EXPECT_FALSE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_TRUE(ran);
-    EXPECT_EQ(q.stats().cancelled, cancelled_before);
-}
-
-TEST(CommandQueueTest, ProductionBudgetSubmitRunsInlineOnOwnerThreadWithNegativeBudget) {
-    CommandQueue q;
-    q.drain();
-    bool ran = false;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_owner_negative", -1),
-        [&ran] {
-          ran = true;
-          return value_result(4);
-        });
-    EXPECT_TRUE(outcome.ok);
-    EXPECT_FALSE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_TRUE(ran);
-}
-
-TEST(CommandQueueTest, FullQueueDoesNotBlockOwnerThreadBudgetSubmit) {
-    CommandQueue q(1);
-    q.drain();
-    auto pending = q.submit([] { return 11; });
-    bool ran = false;
-    const uint64_t rejected_before = q.stats().rejected_full;
-    const SubmitOutcome outcome = godot_autopilot::dispatch::submit_with_budget(
-        q, godot_autopilot::dispatch::make_submit_request("budget_full_owner", 1000),
-        [&ran] {
-          ran = true;
-          return value_result(11);
-        });
-    EXPECT_TRUE(outcome.ok);
-    EXPECT_FALSE(outcome.timed_out);
-    EXPECT_FALSE(outcome.cancelled);
-    EXPECT_TRUE(ran);
-    EXPECT_EQ(q.stats().rejected_full, rejected_before);
-    EXPECT_EQ(q.stats().pending, 1u);
-    q.drain();
-    EXPECT_EQ(pending.get(), 11);
 }
 
 TEST(CommandQueueTest, CloseRejectsPendingTasksAndClearsBinding) {

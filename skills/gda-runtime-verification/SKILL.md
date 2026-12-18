@@ -1,36 +1,13 @@
 ---
 name: gda-runtime-verification
-description: "用 GDA 跑起 Godot 工程并验证运行、调试、输入、截图录像或导出；“playtest”“看日志”“画面不对”时使用；不负责写场景。"
+description: "用 GDA 验证 Godot 游戏运行行为和导出产物。排查启动报错、按键松开还在走、画面异常或核实修复效果时使用。"
 ---
 
-# 运行时验证
+# 验证游戏行为
 
-先 headless-first：只有视觉取证或必须观察窗口行为时才启动 GUI。所有运行验证都要留下可复核证据。
+1. 用 `gda --version`、`gda commands --format json` 核对 `surface=composed`、`aliases=[]`。用 `gda driver list`、`gda driver status` 查后端。用 `gda --backend godot --project DIR get --scene . --property name` 核对工程与场景，多实例改用 `--id` 指定唯一实例。后续沿用同一目标。
+2. 写下复现操作、预期变化和恢复条件。默认 headless-first，按 [检查输入释放](references/headless-runtime.md) 区分编辑器快照、游戏会话和请求结果。
+3. 启停、注入输入、发信号或执行代码前，审阅目标、参数与副作用。按契约逐步加 `--confirm`。遇 `CONFIRMATION_REQUIRED` 且 `request_sent=false`，请求未发出，勿自动补确认。
+4. 仅在验收依赖画面、布局或窗口行为时按 [视觉取证](references/visual-evidence.md) 打开窗口。异常、超时或导出验收读 [失败判读](references/runtime-failures.md)。
 
-## 验证循环
-
-1. 校验身份：`gda --version`、`gda commands --format json`；`gda driver status`，必要时 `gda driver use --backend godot`。
-2. 发现能力：`gda list --docs`，按需要反射 `--class`/`--singleton`/`--monitor`/`--debugger` 的成员。
-3. 启动或驱动：用 `exec`/`call`/`signal`/`watch` 组合；参数复杂时用 `--args-file`。
-4. 观察：读日志、监控值、调试状态；需要视觉证据时取证截图或录像到临时目录。
-5. 读回：停止、输入释放、状态切换后都要再读一次，确认没有残留瞬时态。
-6. 归档结论：只保留失败点、证据路径、修复前后差异。
-
-## 安全边界
-
-- 启动/停止游戏、代码执行、进程操作、运行期高风险信号属于高风险：审阅目标、参数与副作用后，再加 `--confirm`。
-- 返回 `confirmation_required` 且 `request_sent=false` 时未送达目标；非交互场景不自动补确认。
-- `watch` 仅创建一次性计时器，没有任务终态；运行状态用只读动词读回，超时不重启第二份。
-- 输出大时按字段裁剪、`--tail`/`--cursor` 分段。
-
-## 失败判读
-
-- usage/environment：修参数或恢复目标，不重跑原调用。
-- business/unknown：先读状态、日志、job，不重发。
-- 视觉取证失败：说明是 GUI 未启动、取证权限还是目标不可见，不把空图当证据。
-
-## 详细资料
-
-- 无 GUI 的日志、监控、调试与进程观察读 [headless-runtime.md](references/headless-runtime.md)。
-- 确需证明画面、布局、动画或 UI 状态时读 [visual-evidence.md](references/visual-evidence.md)。
-- 启动失败、场景未就绪、运行错误、结果未知、取证失败时读 [runtime-failures.md](references/runtime-failures.md)。
+报告复现步骤、预期与实测差异、证据位置和未测项。停止后读回状态，避免重复启动。

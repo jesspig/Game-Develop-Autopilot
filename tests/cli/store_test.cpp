@@ -10,9 +10,7 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "services/crypto/sha256.hpp"
-#include "services/store/cache.hpp"
 #include "services/store/registry.hpp"
-#include "services/store/tasks.hpp"
 
 namespace {
 
@@ -101,50 +99,6 @@ TEST_F(StoreTest, RegistryReportsABusyLock) {
   gda::cli::platform::lock_release(registry_lock_path(root_));
   EXPECT_EQ(status, RegistryStatus::kBusy);
   EXPECT_EQ(error, "registry lock busy");
-}
-
-TEST_F(StoreTest, TasksRecordListAndRemove) {
-  gda::cli::model::JsonValue args = gda::cli::model::JsonValue::object();
-  args.set("path", gda::cli::model::JsonValue::string("res://x.tscn"));
-  TaskRecord record;
-  record.task_id = "task-1";
-  record.tool = "scene_save";
-  record.args_hash = args_hash(args);
-  record.started_at = "2026-12-08T00:00:00.000Z";
-  record.port = 7001;
-  record.instance_id = "p1";
-  record.status = "completed";
-  std::string error;
-  ASSERT_TRUE(record_task(root_, record, error)) << error;
-  EXPECT_EQ(record.args_hash.size(), 16u);
-  const std::vector<TaskEntry> tasks = list_tasks(root_);
-  ASSERT_EQ(tasks.size(), 1u);
-  EXPECT_EQ(tasks[0].record.task_id, "task-1");
-  EXPECT_EQ(tasks[0].record.args_hash, record.args_hash);
-  EXPECT_TRUE(is_terminal_status(tasks[0].record.status));
-  EXPECT_TRUE(remove_task(root_, "task-1"));
-  EXPECT_TRUE(list_tasks(root_).empty());
-}
-
-TEST_F(StoreTest, CacheWritesListsAndCleans) {
-  CacheManifest manifest;
-  manifest.artifact = "plugin";
-  manifest.version = "0.3.8-dev";
-  manifest.source = "builtin";
-  manifest.asset = "addons.zip";
-  manifest.sha256 = std::string(64, 'a');
-  manifest.size = 128.0;
-  manifest.fetched_at = "2026-12-08T00:00:00.000Z";
-  manifest.builtin = true;
-  std::string error;
-  ASSERT_TRUE(write_cache_manifest(root_, manifest, error)) << error;
-  const std::vector<CacheManifest> manifests = list_cache_manifests(root_);
-  ASSERT_EQ(manifests.size(), 1u);
-  EXPECT_EQ(manifests[0].artifact, "plugin");
-  EXPECT_TRUE(manifests[0].builtin);
-  const CacheCleanResult cleaned = clean_cache(root_);
-  EXPECT_GE(cleaned.removed, 1);
-  EXPECT_TRUE(list_cache_manifests(root_).empty());
 }
 
 TEST_F(StoreTest, WritesTheBidirectionalRegistryFixture) {

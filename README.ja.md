@@ -23,8 +23,8 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
 - **エンジンレベル制御。脆い UI 自動化に依存しません。** ネイティブ API でシーンとノードの編集、プロパティ変更、リソースとスクリプトの管理、エディター状態の検査を行います。
 - **実行中のゲームをプレイテストしてデバッグ。** 入力送信、スクリーンショット、GDScript 評価、ゲームプロセスのログ読み取りが可能です。
 - **クライアント設定はゼロ。** プラグインがプロジェクトをローカルに登録し、単一のローカル `gda` CLI が検出します。ポート、プロトコル、エンドポイント、サーバーの設定は不要です。
-- **既定で安全。** ループバック/Unix ソケットのみ、インスタンスごとのトークン認証、高リスクツールの `--confirm`、ログのマスク、エクスポート中のガード。
-- **エージェント向け。** `gda commands` で現在のコマンド面を読み、`gda driver status` で対象を確認し、`gda get --scene Level/Player --property position` のような組合せコマンドで操作します。結果は JSON エンベロープです。同梱のスキルブックがあり、Claude Code、Cursor、Codex、OpenCode、Copilot など CLI を実行できるエージェントに対応します。
+- **既定で安全。** ループバック/Unix ソケットのみ、インスタンスごとのトークン認証、ステップごとの `--confirm`、ログのマスク、エクスポート中のガード。
+- **エージェント向け。** `gda commands --format json` で現在のコマンド面を読み、`gda driver status` で既定のバックエンドを確認し、`gda get --scene . --property name` のような組合せコマンドで操作します。結果は JSON エンベロープです。同梱のスキルブックがあり、Claude Code、Cursor、Codex、OpenCode、Copilot など CLI を実行できるエージェントに対応します。
 
 ## クイックスタート
 
@@ -34,33 +34,33 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.sh \
-       | bash -s -- --project "$PWD" --skills
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
+       | bash -s -- --version 0.4.1 --project "$PWD"
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/scripts/install.ps1))) `
-       -Project (Get-Location).Path -Skills
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
+       -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   スクリプトは `gda` CLI をインストールし、`project.godot` を検出してプラグインをインストールし、必要に応じてスキルブックもインストールします。
+   `gda` CLI + `addons/game-develop-autopilot` · [スキルブック](INSTALL.md#b3--install-skill-books)
 2. **プロジェクトを開く** — グラフィカルなエディターセッションでは、プラグインがプロジェクトを登録し、ローカル IPC エンドポイント（Windows はループバック TCP、POSIX は Unix ソケット）を起動します。ヘッドレス／コマンドラインのエディターセッションではプロジェクトは公開されません。
-3. **CLI で接続する** — `gda commands` でコマンド面を読み、`gda driver status` で選択中のバックエンドを確認し、`gda get --scene Level/Player --property position` で読み取りを試します。ポートやクライアントの設定は不要で、すべてのコマンドは JSON エンベロープを出力します。[CLI リファレンス](docs/wiki/modules/cli.md)を参照してください。
+3. シーンを開き、`gda get --scene --help` で使い方を確認してから、`gda get --scene . --property name` でルート名を読み取ります。
 4. **何かを作ってもらう** — 例：「走ってジャンプできるプレイヤーキャラクターを作って、プレイテストして、おかしいところを直して」。
 
 ## 安全上の注意
 
-プラグインはループバックまたはローカルの Unix ソケットでのみ待ち受け、各接続はインスタンスごとのトークンで認証されます。ローカル以外のアドレスは拒否され、HTTP サービスはありません。高リスクツール（`destructive`、`process`、`code_execute`、`game_runtime`）には `--confirm` が必要で、グローバルな許可リストはありません。ログと trace は既定でマスクされ、エディターのエクスポート中はツール呼び出しが拒否されます。[セキュリティ契約](docs/wiki/security_contract.md)を参照してください。
+通常、確認を省略できるのは `get`、`list`、`tree` のみです。`--resource` と `--managed` では読み取りにも `--confirm` が必要です。`--batch` では各ステップを個別に確認します。 [セキュリティ契約](docs/wiki/security_contract.md)を参照してください。
 
 ## ドキュメント
 
 - [INSTALL.md](INSTALL.md) — インストール、手動リリースインストール、ソースビルド。
 - [docs/wiki/](docs/wiki/index.md) — アーキテクチャ、モジュール、テスト、規約。
 - [CLI リファレンス](docs/wiki/modules/cli.md) — コマンド、エンベロープ、終了コード。
-- [ツール面](docs/wiki/tool_surface_baseline.md) — ツール、エイリアス、schema。
-- [スキル](docs/wiki/modules/skills.md) — 同梱スキルブック。ワンクリック スクリプトの `--skills` / `--skills-project` でインストールします。
+- [コマンドの組み立てと検証](docs/wiki/tool_surface_baseline.md)
+- [スキルブック](docs/wiki/modules/skills.md) · [インストール](INSTALL.md#b3--install-skill-books)
 
 ## 開発
 

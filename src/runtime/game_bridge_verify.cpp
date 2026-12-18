@@ -41,7 +41,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
@@ -299,26 +299,23 @@ const char *validate_mouse_filter_name(int filter) {
   return "STOP";
 }
 
-int32_t effective_z_index(godot::CanvasItem *item) {
-  int32_t total = item->get_z_index();
-  godot::CanvasItem *child = item;
-  godot::Node *parent = item->get_parent();
-  while (parent && child->is_z_relative()) {
-    auto *parent_item = godot::Object::cast_to<godot::CanvasItem>(parent);
-    if (!parent_item)
-      break;
-    total += parent_item->get_z_index();
-    child = parent_item;
-    parent = parent->get_parent();
-  }
-  return total;
-}
 
 void walk_validate_elements(godot::Node *node, int depth, int64_t max_elements,
                             std::vector<ValidateElement> &elements,
-                            bool &truncated, int &order) {
+                            bool &truncated, int &order,
+                            int32_t parent_effective_z = 0,
+                            bool parent_is_canvas_item = false) {
   if (truncated || depth > kValidateMaxDepth)
     return;
+  int32_t effective_z = 0;
+  bool is_canvas_item = false;
+  if (auto *item = godot::Object::cast_to<godot::CanvasItem>(node)) {
+    is_canvas_item = true;
+    effective_z = item->get_z_index();
+    if (parent_is_canvas_item && item->is_z_relative()) {
+      effective_z += parent_effective_z;
+    }
+  }
   if (auto *ctrl = godot::Object::cast_to<godot::Control>(node)) {
     if (static_cast<int64_t>(elements.size()) >= max_elements) {
       truncated = true;
@@ -328,7 +325,7 @@ void walk_validate_elements(godot::Node *node, int depth, int64_t max_elements,
     element.path = util::to_std(godot::String(node->get_path()));
     element.type = util::to_std(godot::String(node->get_class()));
     element.mouse_filter = static_cast<int>(ctrl->get_mouse_filter());
-    element.draw_z = effective_z_index(ctrl);
+    element.draw_z = effective_z;
     godot::Rect2 rect = ctrl->get_global_rect();
     element.x = rect.position.x;
     element.y = rect.position.y;
@@ -340,7 +337,8 @@ void walk_validate_elements(godot::Node *node, int depth, int64_t max_elements,
   const int64_t child_count = node->get_child_count();
   for (int64_t i = 0; i < child_count; i++)
     walk_validate_elements(node->get_child(i), depth + 1, max_elements,
-                           elements, truncated, order);
+                           elements, truncated, order, effective_z,
+                           is_canvas_item);
 }
 
 bool matches_ignore_path(const std::string &path,
@@ -459,9 +457,8 @@ JV op_eval_with_assert(const JV &params, int64_t request_id) {
     release_armed_eval_awaiter(request_id);
     return error_result(
         "eval_assert requires a synchronous eval result, but the script/method "
-        "returned a coroutine (GDScriptFunctionState) — omit assert for "
-        "awaitable calls, or observe the coroutine with "
-        "start_game_job/get_game_job");
+        "returned a coroutine (GDScriptFunctionState). Use eval without "
+        "assert and poll the request with get --runtime.");
   }
   if (body.Find("error"))
     return body;
@@ -610,7 +607,7 @@ JV op_collect_evidence(const JV &params, int64_t request_id) {
   }
   out["note"] = JV("read-only evidence bundle without verdict; sections fail "
                    "in isolation and mirror the stepwise calls "
-                   "(get_game_status/get_debugger_errors/capture_game_viewport)");
+                   "(status, get_errors, capture)");
   return bridge_ok_result(std::move(out));
 }
 
@@ -852,4 +849,4 @@ void register_verify_bridge_classes() {
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

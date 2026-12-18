@@ -1,25 +1,17 @@
-# 发现与反射
+# 渐进帮助与对象反射
 
-## 先看现场契约
+先用 `gda --help` 选动词，再用 `gda list --help` 查看可用定位维度。跨动词查 `gda --property --help`，聚焦某个组合查 `gda list --property --help`。自动化读取 `gda commands --format json` 中的 `data.capabilities`，用 `ref_dimensions` 选定位方式，用 `members` 选成员，再查 `locator_overrides` 的特殊要求。对照 `args`、`confirm`、`confirm_refs` 和 `data.contract.local_flags` 补齐参数。
 
-`gda commands --format json` 是当前命令面的唯一契约来源；命令动词、维度、flag、action 以它为准。`gda list --docs` 用于诊断与文档入口，不用于替代命令契约。
+## 从类到实例
 
-## 反射路径
+1. 要统计根的直接子节点，先用 `gda list --class Node --method get_child_count` 查方法。只有名称未知时才用 `gda list --class Node --what methods` 展开。
+2. 用 `gda list --scene . --method get_child_count` 检查实例成员是否存在、接受哪些参数。
+3. 确认对象与副作用后，用 `gda call --scene . --method get_child_count --confirm` 调用，再与 `gda tree --scene .` 的直接子节点数比较，先排除截断。反射可见不保证允许调用。
 
-- `gda list --class <class> --what methods` 查类方法。
-- `gda list --class <class> --what properties` 查属性。
-- `gda list --singleton <name> ...` 查单例能力。
-- `gda list --group <name> ...` 查分组能力。
-- `gda list --monitor ...`、`gda list --logs ...` 查运行期诊断数据。
+## 托管成员
 
-反射结果只用来构造调用，不写死到技能正文；类名、方法名、成员名必须来自当前工程与引擎版本。
+访问 C# 节点前先查 `gda list --managed --help`，核对编辑中场景的节点路径。发现成员也须确认。审阅后用 `gda list --managed . --what properties --confirm` 查属性。若查到 `Health`，用 `gda get --managed . --property Health --confirm` 读取。托管读取必须指定 `--property`，以 `locator_overrides` 中该维度的限制为准。
 
-## call 逃生口
+## 目标选择
 
-`gda call ...` 用于组合动词无法表达、但已通过反射确认存在的引擎能力。它不是默认入口。使用前记录：发现来源、目标实例、参数结构、副作用、读回方式。
-
-## 不要做
-
-- 不猜测成员名或维度名；
-- 不把一次反射结果当成所有工程都适用；
-- 不用通用 `call` 绕过只读发现与确认门。
+在工程目录外用 `--project` 指定工程。多个实例时改用 `--id`，已知端点时才用 `--socket`。一次只选一个目标。场景路径相对编辑中的场景根，不能据此判断独立游戏进程的状态。

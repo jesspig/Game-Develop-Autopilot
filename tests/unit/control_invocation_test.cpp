@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string>
 
-#include "core/control/catalog_service.hpp"
 #include "core/control/control_types.hpp"
 #include "core/control/invocation_service.hpp"
 #include "core/control/job_service.hpp"
@@ -27,30 +26,21 @@ TEST(ControlInvocationTest, ResponseSanitizeCoversCaseAndValueShapes) {
   EXPECT_EQ(sanitize_text("name=visible&count=2"), "name=visible&count=2");
 }
 
-TEST(ControlInvocationTest, NormalizeParamsAndAliasResolution) {
+TEST(ControlInvocationTest, ForwardsProgramVerbatim) {
   FixedClock clock(1000);
   StaticExportProbe probe;
-  CatalogService catalog = fixture::sample_catalog();
   FakeSink sink;
   sink.result.status = gcp::Status::ok;
   sink.result.payload = "value";
   InvocationService service(
-      InvocationDeps{&clock, &probe, nullptr, &sink, &catalog, nullptr, true});
-  InvocationRequest request = fixture::make_request("r1", "inspect_scene");
-  request.params = gcp::Params{{"z", "1"},
-                               {"a", "2"},
-                               {"a", "1"},
-                               {"confirm", "1"}};
+      InvocationDeps{&clock, &probe, &sink});
+  const std::string program = R"( {"steps":[{"verb":"get","key":"中文"}]} )";
+  InvocationRequest request = fixture::make_request("r1", program);
   const InvocationResult result = service.invoke(request);
   EXPECT_EQ(result.status, gcp::Status::ok);
   EXPECT_EQ(sink.calls, 1);
-  EXPECT_EQ(sink.last.tool, "scene.inspect");
-  ASSERT_EQ(sink.last.params.size(), 3u);
-  EXPECT_EQ(sink.last.params[0].key, "a");
-  EXPECT_EQ(sink.last.params[0].value, "2");
-  EXPECT_EQ(sink.last.params[1].key, "confirm");
-  EXPECT_EQ(sink.last.params[1].value, "true");
-  EXPECT_EQ(sink.last.params[2].key, "z");
+  EXPECT_EQ(sink.last.program, program);
+  EXPECT_EQ(sink.last.traceparent, request.traceparent);
   EXPECT_EQ(result.artifact.digest, fnv1a_hex("value"));
 }
 
@@ -60,9 +50,9 @@ TEST(ControlInvocationTest, ExportTimeRejectsBeforeDispatch) {
   probe.set(true);
   FakeSink sink;
   InvocationService service(
-      InvocationDeps{&clock, &probe, nullptr, &sink, nullptr, nullptr, true});
+      InvocationDeps{&clock, &probe, &sink, nullptr, true});
   const InvocationResult result =
-      service.invoke(fixture::make_request("r", "scene.inspect"));
+      service.invoke(fixture::make_request("r", "{}"));
   EXPECT_EQ(result.status, gcp::Status::error);
   EXPECT_EQ(result.error, gcp::ErrorCode::export_in_progress);
   EXPECT_EQ(sink.calls, 0);
@@ -70,50 +60,77 @@ TEST(ControlInvocationTest, ExportTimeRejectsBeforeDispatch) {
   EXPECT_EQ(service.consume_new_errors("r"), 0);
 }
 
-TEST(ControlInvocationTest, HighRiskToolsDispatchWithConfirmArgument) {
+TEST(ControlInvocationTest, DeferredDispatchCreatesJobOnce) {
+  FixedClock clock(1000);
+  JobService jobs;
+  FakeSink sink;
+  sink.result.status = gcp::Status::pending;
+  sink.result.task_id = "task-1";
+  InvocationService service({&clock, nullptr, &sink, &jobs});
+  auto request = fixture::make_request("r2", "{}");
+  request.deferred = true;
+  const TaskKey key{request.instance_id, request.generation, sink.result.task_id};
+  EXPECT_EQ(service.invoke(request).status, gcp::Status::pending);
+  ASSERT_TRUE(jobs.advance(key, gcp::TaskState::running, 1001));
+  EXPECT_EQ(service.invoke(request).status, gcp::Status::pending);
+  const auto record = jobs.get(key);
+  ASSERT_TRUE(record.has_value());
+  EXPECT_EQ(record->state, gcp::TaskState::running);
+}
+
+TEST(ControlInvocationTest, ErrorsFollowOwnerAcrossRejectionAndSinkFailure) {
   FixedClock clock(1000);
   StaticExportProbe probe;
-  StaticRiskProbe risk;
-  risk.add("project.open");
-  CatalogService catalog = fixture::sample_catalog();
   FakeSink sink;
-  sink.result.status = gcp::Status::ok;
-  sink.result.payload = "ok";
-  InvocationService service(
-      InvocationDeps{&clock, &probe, &risk, &sink, &catalog, nullptr, true});
-  InvocationRequest request = fixture::make_request("r2", "project.open");
-  request.params.push_back(gcp::Param{"confirm", "true"});
-  const InvocationResult result = service.invoke(request);
-  EXPECT_EQ(result.status, gcp::Status::ok);
-  EXPECT_EQ(sink.calls, 1);
-  EXPECT_EQ(sink.last.tool, "project.open");
-  const std::string *confirm = gcp::find_param(sink.last.params, "confirm");
-  ASSERT_NE(confirm, nullptr);
-  EXPECT_EQ(*confirm, "true");
+  sink.result.status = gcp::Status::error;
+  InvocationService service({&clock, &probe, &sink});
+  auto request = fixture::make_request("same", "{}");
+  request.connection_id = 31;
+  service.invoke(request);
+  probe.set(true);
+  request.connection_id = 32;
+  service.invoke(request);
+  auto &ledger = service.ledger();
+  EXPECT_EQ(ledger.partition_count(), 2u);
+  EXPECT_EQ(ledger.consume_new_errors({31, "inst-1", 2}, "same"), 0);
+  EXPECT_EQ(ledger.consume_new_errors({31, "other", 1}, "same"), 0);
+  EXPECT_EQ(ledger.consume_new_errors({31, "inst-1", 1}, "same"), 1);
+  EXPECT_EQ(ledger.consume_new_errors({31, "inst-1", 1}, "same"), 0);
+  ledger.close_connection(32);
+  EXPECT_EQ(ledger.consume_new_errors({32, "inst-1", 1}, "same"), 0);
+  EXPECT_EQ(service.consume_new_errors("same"), 0);
+  EXPECT_EQ(ledger.partition_count(), 0u);
 }
-TEST(ControlInvocationTest, HighRiskToolDispatchesWithoutSecondGate) {
+
+TEST(ControlInvocationTest, ErrorWindowExpiresAndBoundsDistinctIds) {
   FixedClock clock(1000);
-  StaticExportProbe probe;
-  StaticRiskProbe risk;
-  risk.add("project.open");
-  CatalogService catalog = fixture::sample_catalog();
-  FakeSink sink;
-  sink.result.status = gcp::Status::ok;
-  InvocationService service(
-      InvocationDeps{&clock, &probe, &risk, &sink, &catalog, nullptr, true});
-  InvocationRequest request = fixture::make_request("r4", "project.open");
-  request.params.push_back(gcp::Param{"confirm", "true"});
-  const InvocationResult result = service.invoke(request);
-  EXPECT_EQ(result.status, gcp::Status::ok);
-  EXPECT_EQ(sink.calls, 1);
+  InvocationService service(InvocationDeps{&clock});
+  service.record_error("");
+  service.record_error("first");
+  service.record_error("second");
+  clock.set(1000 + RequestLedger::kTtlMs - 1);
+  EXPECT_EQ(service.consume_new_errors("first"), 2);
+  EXPECT_EQ(service.consume_new_errors("first"), 0);
+  clock.set(1000 + RequestLedger::kTtlMs);
+  EXPECT_EQ(service.consume_new_errors("second"), 0);
+  for (std::size_t i = 0; i < RequestLedger::kRequestLimit + 8; ++i) {
+    service.record_error(std::to_string(i));
+  }
+  std::size_t retained = 0;
+  for (std::size_t i = 0; i < RequestLedger::kRequestLimit + 8; ++i) {
+    retained += service.consume_new_errors(std::to_string(i));
+  }
+  EXPECT_EQ(retained, RequestLedger::kRequestLimit);
+  EXPECT_EQ(service.ledger().partition_count(), 0u);
 }
+
 TEST(ControlInvocationTest, CancelAndErrorWatermark) {
   FixedClock clock(1000);
   StaticExportProbe probe;
   JobService jobs;
   FakeSink sink;
   InvocationService service(
-      InvocationDeps{&clock, &probe, nullptr, &sink, nullptr, &jobs, true});
+      InvocationDeps{&clock, &probe, &sink, &jobs, true});
   const InvocationResult missing =
       service.cancel("inst-1", 1, "task-9");
   EXPECT_EQ(missing.status, gcp::Status::error);
@@ -122,12 +139,13 @@ TEST(ControlInvocationTest, CancelAndErrorWatermark) {
   jobs.create("inst-1", 1, "task-9", 0, 1000);
   const InvocationResult cancelled =
       service.cancel("inst-1", 1, "task-9");
-  EXPECT_EQ(cancelled.status, gcp::Status::ok);
+  EXPECT_EQ(cancelled.status, gcp::Status::error);
+  EXPECT_EQ(cancelled.error, gcp::ErrorCode::result_unknown);
   const std::optional<TaskRecord> record =
       jobs.get(TaskKey{"inst-1", 1, "task-9"});
   ASSERT_TRUE(record.has_value());
-  EXPECT_EQ(record->state, gcp::TaskState::cancelling);
-  EXPECT_EQ(record->cancel_stage, gcp::CancelStage::requested);
+  EXPECT_EQ(record->state, gcp::TaskState::pending);
+  EXPECT_TRUE(jobs.set_result(record->key, "done", 1001));
 }
 TEST(ControlInvocationTest, ErrorCountsLiveInLedgerAndClearOnDisconnect) {
   RequestLedger ledger;
@@ -135,7 +153,7 @@ TEST(ControlInvocationTest, ErrorCountsLiveInLedgerAndClearOnDisconnect) {
   StaticExportProbe probe;
   FakeSink sink;
   InvocationService service(
-      InvocationDeps{&clock, &probe, nullptr, &sink, nullptr, nullptr, true, &ledger});
+      InvocationDeps{&clock, &probe, &sink, nullptr, true, &ledger});
   const InvocationResult missing = service.cancel("inst-1", 1, "missing");
   EXPECT_EQ(missing.status, gcp::Status::error);
   EXPECT_EQ(service.consume_new_errors("missing"), 1);

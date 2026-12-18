@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <string>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_endpoint {
 
 constexpr std::size_t kMaxSocketPathChars = 99;
@@ -20,6 +20,6 @@ std::string derive_socket_path(const std::string &project_name,
                                const std::string &random_suffix);
 
 } // namespace ipc_endpoint
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

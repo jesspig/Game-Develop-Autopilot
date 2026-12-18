@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace game_monitor_analysis {
 
 struct MonitorDef {
@@ -69,6 +69,6 @@ std::string report_to_json(const Report &report);
 std::string session_list_to_json(const std::vector<std::string> &ids);
 
 } // namespace game_monitor_analysis
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

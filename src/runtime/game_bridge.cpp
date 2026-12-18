@@ -8,14 +8,12 @@
 #include "runtime/error_cursor.hpp"
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
-#include "tools/domains/capture/capture_ops.hpp"
-#include "tools/domains/editor/editor_ui_ops.hpp"
-#include "tools/base/tool_base.hpp"
 #include "util/error_util.hpp"
 #include "util/input_guards.hpp"
 #include "util/json_godot.hpp"
 #include "util/variant_json.hpp"
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -60,7 +58,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime {
 namespace game_bridge {
 
@@ -167,8 +165,8 @@ struct GameOutputEntry {
 };
 
 std::mutex g_buffer_mtx;
-std::vector<GameErrorEntry> g_error_buffer;
-std::vector<GameOutputEntry> g_output_buffer;
+std::deque<GameErrorEntry> g_error_buffer;
+std::deque<GameOutputEntry> g_output_buffer;
 
 uint64_t g_error_seq = 0;
 
@@ -176,7 +174,7 @@ void push_game_output(const std::string &text, int type) {
   std::lock_guard<std::mutex> lock(g_buffer_mtx);
   g_output_buffer.push_back({text, type});
   if (g_output_buffer.size() > GDA_OUTPUT_BUFFER_MAX) {
-    g_output_buffer.erase(g_output_buffer.begin());
+    g_output_buffer.pop_front();
   }
 }
 
@@ -195,7 +193,7 @@ void push_game_error(const std::string &file, const std::string &func, int line,
        file, func, line, error, descr, is_warning, std::move(stack),
        ++g_error_seq});
   if (g_error_buffer.size() > GDA_ERROR_BUFFER_MAX) {
-    g_error_buffer.erase(g_error_buffer.begin());
+    g_error_buffer.pop_front();
   }
 }
 
@@ -651,7 +649,17 @@ namespace {
 
 constexpr size_t kNodeMarkBudget = 200;
 
-void fill_rect_clamped_blue(const godot::Ref<godot::Image> &image, int image_w,
+struct MarkRect {
+  int id = 0;
+  double x = 0.0;
+  double y = 0.0;
+  double w = 0.0;
+  double h = 0.0;
+};
+
+enum class Annotation { Control, Node };
+
+void fill_rect_clamped(const godot::Ref<godot::Image> &image, int image_w,
                                 int image_h, int x, int y, int w, int h,
                                 const godot::Color &color) {
   const int x0 = std::max(0, std::min(x, image_w));
@@ -663,8 +671,8 @@ void fill_rect_clamped_blue(const godot::Ref<godot::Image> &image, int image_w,
   image->fill_rect(godot::Rect2i(x0, y0, x1 - x0, y1 - y0), color);
 }
 
-void draw_blue_annotations(const godot::Ref<godot::Image> &image,
-                           const std::vector<editor_ui_ops::MarkRect> &marks) {
+void draw_annotations(const godot::Ref<godot::Image> &image,
+                      const std::vector<MarkRect> &marks, Annotation kind) {
   if (image.is_null() || marks.empty())
     return;
   const godot::Image::Format format = image->get_format();
@@ -682,8 +690,11 @@ void draw_blue_annotations(const godot::Ref<godot::Image> &image,
       {0x7, 0x4, 0x7, 0x5, 0x7}, {0x7, 0x1, 0x2, 0x2, 0x2},
       {0x7, 0x5, 0x7, 0x5, 0x7}, {0x7, 0x5, 0x7, 0x1, 0x7},
   };
-  const godot::Color box_color(0.25f, 0.55f, 1.0f, 1.0f);
-  const godot::Color label_bg(0.05f, 0.1f, 0.25f, 1.0f);
+  const bool node = kind == Annotation::Node;
+  const godot::Color box_color = node ? godot::Color(0.25f, 0.55f, 1.0f, 1.0f)
+                                      : godot::Color(1.0f, 0.0f, 0.0f, 1.0f);
+  const godot::Color label_bg = node ? godot::Color(0.05f, 0.1f, 0.25f, 1.0f)
+                                     : godot::Color(0.1f, 0.1f, 0.1f, 1.0f);
   const godot::Color digit_color(1.0f, 1.0f, 1.0f, 1.0f);
   constexpr int kScale = 2;
   for (const auto &mark : marks) {
@@ -694,11 +705,11 @@ void draw_blue_annotations(const godot::Ref<godot::Image> &image,
     if (rw <= 0 || rh <= 0) {
       continue;
     }
-    fill_rect_clamped_blue(image, image_w, image_h, rx, ry, rw, 1, box_color);
-    fill_rect_clamped_blue(image, image_w, image_h, rx, ry + rh - 1, rw, 1,
+    fill_rect_clamped(image, image_w, image_h, rx, ry, rw, 1, box_color);
+    fill_rect_clamped(image, image_w, image_h, rx, ry + rh - 1, rw, 1,
                            box_color);
-    fill_rect_clamped_blue(image, image_w, image_h, rx, ry, 1, rh, box_color);
-    fill_rect_clamped_blue(image, image_w, image_h, rx + rw - 1, ry, 1, rh,
+    fill_rect_clamped(image, image_w, image_h, rx, ry, 1, rh, box_color);
+    fill_rect_clamped(image, image_w, image_h, rx + rw - 1, ry, 1, rh,
                            box_color);
     const std::string label = std::to_string(mark.id);
     const int digits = static_cast<int>(label.size());
@@ -706,7 +717,7 @@ void draw_blue_annotations(const godot::Ref<godot::Image> &image,
       continue;
     const int label_x = rx + 2;
     const int label_y = ry + 2;
-    fill_rect_clamped_blue(image, image_w, image_h, label_x, label_y,
+    fill_rect_clamped(image, image_w, image_h, label_x, label_y,
                            digits * 4 * kScale + 2, 5 * kScale + 2, label_bg);
     for (int d = 0; d < digits; ++d) {
       const char ch = label[static_cast<size_t>(d)];
@@ -933,39 +944,30 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
   int final_height = image->get_height();
   const int cropped_width = final_width;
   const int cropped_height = final_height;
-  if (request.scale > 1) {
-    const coords::ImageSize scaled = coords::scale_size(
-        coords::ImageSize{final_width, final_height},
-        static_cast<int>(request.scale));
-    if (scaled.width <= 0 || scaled.height <= 0) {
-      return capture_error(
-          "capture_dimensions_exceeded",
-          "scaled capture exceeds the image pixel limit (" +
-              std::to_string(final_width) + "x" + std::to_string(final_height) +
-              " x" + std::to_string(request.scale) + ")");
-    }
-    image->resize(scaled.width, scaled.height,
-                  godot::Image::INTERPOLATE_NEAREST);
-    final_width = scaled.width;
-    final_height = scaled.height;
+  coords::ImageSize planned_size = coords::plan_capture_size(
+      coords::ImageSize{final_width, final_height}, request.scale > 1 ? static_cast<int>(request.scale) : 1, static_cast<int>(request.max_dimension));
+  if (request.scale > 1 &&
+      (planned_size.width <= 0 || planned_size.height <= 0)) {
+    return capture_error(
+        "capture_dimensions_exceeded",
+        "scaled capture exceeds the image pixel limit (" +
+            std::to_string(final_width) + "x" + std::to_string(final_height) +
+            " x" + std::to_string(request.scale > 1 ? static_cast<int>(request.scale) : 1) + ")");
   }
-  if (request.max_dimension > 0) {
-    const coords::ImageSize fitted = coords::fit_within(
-        coords::ImageSize{final_width, final_height},
-        static_cast<int>(request.max_dimension));
-    if (fitted.width != final_width || fitted.height != final_height) {
-      image->resize(fitted.width, fitted.height,
-                    godot::Image::INTERPOLATE_BILINEAR);
-      final_width = fitted.width;
-      final_height = fitted.height;
-    }
-  }
-  if (final_width > GDA_CAPTURE_MAX_DIMENSION ||
-      final_height > GDA_CAPTURE_MAX_DIMENSION) {
+  if (planned_size.width > GDA_CAPTURE_MAX_DIMENSION ||
+      planned_size.height > GDA_CAPTURE_MAX_DIMENSION) {
     return capture_error(
         "capture_dimensions_exceeded",
         "viewport dimensions exceed the capture limit of " +
             std::to_string(GDA_CAPTURE_MAX_DIMENSION) + " pixels per side");
+  }
+  if (planned_size.width != final_width ||
+      planned_size.height != final_height) {
+    image->resize(planned_size.width, planned_size.height,
+                  (request.scale > 1) ? godot::Image::INTERPOLATE_NEAREST
+                                : godot::Image::INTERPOLATE_BILINEAR);
+    final_width = planned_size.width;
+    final_height = planned_size.height;
   }
 
   JV annotated_elements(JV::array_tag);
@@ -981,7 +983,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
                            : 1.0;
     const double offset_x = static_cast<double>(applied_region_x);
     const double offset_y = static_cast<double>(applied_region_y);
-    std::vector<editor_ui_ops::MarkRect> marks;
+    std::vector<MarkRect> marks;
     marks.reserve(elements.size());
     int64_t id = 1;
     for (const UiElement &element : elements) {
@@ -989,7 +991,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       const double py = (element.y - offset_y) * scale_y;
       const double pw = element.w * scale_x;
       const double ph = element.h * scale_y;
-      editor_ui_ops::MarkRect mark;
+      MarkRect mark;
       mark.id = static_cast<int>(id);
       mark.x = px;
       mark.y = py;
@@ -1013,7 +1015,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       annotated_elements.PushBack(std::move(item));
       id++;
     }
-    editor_ui_ops::draw_annotations(image, marks);
+    draw_annotations(image, marks, Annotation::Control);
   }
 
   JV node_elements(JV::array_tag);
@@ -1036,7 +1038,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       node_budget = kNodeMarkBudget - ui_mark_count;
     else
       node_budget = 0;
-    std::vector<editor_ui_ops::MarkRect> node_marks;
+    std::vector<MarkRect> node_marks;
     node_marks.reserve(request.annotate_nodes.size());
     int64_t node_id = 1;
     for (const std::string &node_path : request.annotate_nodes) {
@@ -1087,7 +1089,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       item["size"] = std::move(size);
       node_elements.PushBack(std::move(item));
       if (rect.drawable && node_marks.size() < node_budget) {
-        editor_ui_ops::MarkRect mark;
+        MarkRect mark;
         mark.id = static_cast<int>(node_id);
         mark.x = px;
         mark.y = py;
@@ -1099,7 +1101,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       }
       ++node_id;
     }
-    draw_blue_annotations(image, node_marks);
+    draw_annotations(image, node_marks, Annotation::Node);
   }
 
   auto *os = godot::OS::get_singleton();
@@ -1120,9 +1122,6 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
                         std::to_string(static_cast<int>(save_err)) + ") at " +
                         path);
   }
-  capture_ops::prune_capture_files(
-      godot::OS::get_singleton()->get_cache_dir(),
-      capture_ops::kCaptureKeepFiles);
   JV r(JV::object_tag);
   r["path"] = JV(path);
   r["width"] = JV(static_cast<int64_t>(final_width));
@@ -1331,8 +1330,8 @@ JV build_ui_click_result(const std::string &target_path,
     body["hit_mismatch"] = JV(true);
     body["hint"] = JV(
         "another visible Control is covering the target: run "
-        "validate_game_ui_layout to list possibly_occluded controls, inspect "
-        "get_game_ui_elements mouse_filter/z_index, or click the reported "
+        "validate_ui_layout to list possibly_occluded controls, inspect "
+        "ui_elements mouse_filter/z_index, or click the reported "
         "hit_path instead; omit strict_hit to keep the click as a warning");
     return body;
   }
@@ -1639,23 +1638,9 @@ JV run_ui_click(const JV &click, const std::vector<UiElement> &elements,
       return injected;
   }
   const int rounds = double_click ? 2 : 1;
-  const bool states[2] = {true, false};
-  for (int round = 0; round < rounds; round++) {
-    for (bool pressed : states) {
-      JV press(JV::object_tag);
-      press["type"] = JV("mouse_button");
-      press["button_index"] = JV(button_index);
-      JV position(JV::object_tag);
-      position["x"] = JV(static_cast<double>(window_center.x));
-      position["y"] = JV(static_cast<double>(window_center.y));
-      press["position"] = std::move(position);
-      press["mode"] = JV("event");
-      press["pressed"] = JV(pressed);
-      JV injected = op_input(press, 0);
-      if (injected.Contains("error"))
-        return injected;
-    }
-  }
+  JV injected = dispatch_ui_click(button_index, window_center, double_click);
+  if (injected.Contains("error"))
+    return injected;
   godot::SceneTree *tree = get_scene_tree();
   if (!tree || !tree->get_root()) {
     return build_ui_click_result(match->path, match->mouse_filter, center_x,
@@ -2005,6 +1990,16 @@ JV op_tween_create(const JV &params) {
       tween->kill();
     return error_result(message);
   };
+  if (auto *trans_v = params.Find("trans"); trans_v &&
+      (!trans_v->IsInt() || trans_v->GetInt() < 0 || trans_v->GetInt() > 10))
+    return error_result("tween trans must be an integer between 0 and 10");
+  if (auto *ease_v = params.Find("ease"); ease_v &&
+      (!ease_v->IsInt() || ease_v->GetInt() < 0 || ease_v->GetInt() > 3))
+    return error_result("tween ease must be an integer between 0 and 3");
+  if (auto *loops_v = params.Find("loops"); loops_v &&
+      (!loops_v->IsInt() || loops_v->GetInt() < 0 ||
+       loops_v->GetInt() > 2147483647))
+    return error_result("tween loops must be a non-negative integer");
   if (const JV *trans = params.Find("trans"))
     tween->set_trans(
         static_cast<godot::Tween::TransitionType>(trans->GetInt()));
@@ -2128,7 +2123,7 @@ public:
   bool scene_ready_sent_ = false;
 
   void on_process_frame() {
-    godot_autopilot::game_monitor::ensure_connected();
+    game_develop_autopilot::game_monitor::ensure_connected();
     if (scene_ready_sent_ || g_ready_tree == nullptr) {
       return;
     }
@@ -2146,7 +2141,7 @@ public:
   bool on_gda_message(const godot::String &p_message,
                       const godot::Array &p_data) {
     if (p_message == gda_string(GDA_MSG_HELLO)) {
-      godot_autopilot::game_monitor::ensure_connected();
+      game_develop_autopilot::game_monitor::ensure_connected();
       bool scene_ready = false;
       godot::SceneTree *tree = nullptr;
       if (auto *engine = godot::Engine::get_singleton()) {
@@ -2165,7 +2160,7 @@ public:
       send_ready_message(scene_ready);
       return true;
     }
-    godot_autopilot::game_monitor::ensure_connected();
+    game_develop_autopilot::game_monitor::ensure_connected();
     g_last_activity_ms = godot::Time::get_singleton()
                              ? godot::Time::get_singleton()->get_ticks_msec()
                              : 0;
@@ -2205,6 +2200,7 @@ public:
     }
 
     JV body;
+    try {
     if (op == GDA_OP_STATUS) {
       body = op_status();
     } else if (op == GDA_OP_PING) {
@@ -2252,6 +2248,11 @@ public:
       body = op_tween_list(params);
     } else {
       body = error_result("unknown op: " + op);
+    }
+    } catch (const std::exception &error) {
+      body = error_result(std::string("game bridge internal error: ") + error.what());
+    } catch (...) {
+      body = error_result("game bridge internal error");
     }
 
     if (body.Contains("error")) {
@@ -2493,7 +2494,7 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
   };
   std::unordered_map<std::string, size_t> index_by_key;
   std::vector<Group> groups;
-  std::vector<GameErrorEntry> snapshot;
+  std::deque<GameErrorEntry> snapshot;
   int64_t current = 0;
   {
     std::lock_guard<std::mutex> lock(g_buffer_mtx);
@@ -2715,7 +2716,7 @@ void register_listener() {
       os->add_logger(g_logger);
     }
     g_registered = true;
-    godot_autopilot::game_monitor::ensure_connected();
+    game_develop_autopilot::game_monitor::ensure_connected();
 
     bool scene_ready_now = false;
     godot::SceneTree *tree = nullptr;
@@ -2748,7 +2749,7 @@ void register_listener() {
 void unregister_listener() {
   if (!g_registered)
     return;
-  godot_autopilot::game_monitor::stop();
+  game_develop_autopilot::game_monitor::stop();
   if (auto *dbg = godot::EngineDebugger::get_singleton()) {
     dbg->unregister_message_capture(godot::StringName(gda_string(GDA_PREFIX)));
   }
@@ -2771,4 +2772,4 @@ void unregister_listener() {
 
 } // namespace game_bridge
 } // namespace runtime
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

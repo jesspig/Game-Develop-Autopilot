@@ -6,45 +6,28 @@ namespace gda {
 namespace cli {
 namespace spec {
 
-const char* const kVerbNames[] = {
-  "get", "set", "list", "call", "signal", "tree",
-  "resource", "file", "exec", "txn", "watch"
-};
-const std::size_t kVerbCount = 11;
-
-const char* const kRefDimensions[] = {
-  "scene", "resource", "object-id", "memory", "class",
-  "singleton", "monitor", "group", "logs", "debugger",
-  "docs", "process"
-};
-const std::size_t kRefDimensionCount = 12;
-
 std::string verb_name(Verb verb) {
-  const int index = static_cast<int>(verb);
-  if (index < 0 || index >= static_cast<int>(kVerbCount)) return std::string();
-  return kVerbNames[index];
+  for (const auto& rule : composition::rules) if (rule.verb == verb) return std::string(rule.name);
+  return {};
 }
 
 bool parse_verb(const std::string& text, Verb& out) {
-  for (std::size_t i = 0; i < kVerbCount; ++i) {
-    if (text != kVerbNames[i]) continue;
-    out = static_cast<Verb>(static_cast<int>(i));
-    return true;
-  }
-  return false;
+  const auto* rule = composition::find_rule(text);
+  if (!rule) return false;
+  out = rule->verb;
+  return true;
 }
 
 bool is_high_risk_verb(Verb verb) {
-  switch (verb) {
-    case Verb::kSet:
-    case Verb::kCall:
-    case Verb::kSignal:
-    case Verb::kExec:
-    case Verb::kTxn:
-      return true;
-    default:
-      return false;
+  for (const auto& rule : composition::rules) if (rule.verb == verb) return rule.confirm;
+  return true;
+}
+
+bool requires_confirmation(const InvocationPlan& plan) {
+  for (const auto& rule : composition::rules) {
+    if (rule.verb == plan.verb) return rule.requires_confirmation(plan.ref.dimension);
   }
+  return true;
 }
 
 bool plan_to_json(const InvocationPlan& plan, std::string& out, std::string& error) {
@@ -65,6 +48,7 @@ bool plan_to_json(const InvocationPlan& plan, std::string& out, std::string& err
   value.set("call_args", plan.call_args);
   value.set("type_hint", model::JsonValue::string(plan.type_hint));
   value.set("confirm", model::JsonValue::boolean(plan.confirm));
+  if (!plan.as.empty()) value.set("as", model::JsonValue::string(plan.as));
   model::JsonValue flags = model::JsonValue::array();
   for (const std::string& flag : plan.flags) flags.push(model::JsonValue::string(flag));
   value.set("flags", flags);
@@ -108,7 +92,17 @@ bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& e
   const model::JsonValue* payload = value.find("value");
   if (payload != nullptr) parsed.value = *payload;
   const model::JsonValue* call_args = value.find("call_args");
-  if (call_args != nullptr && call_args->is_array()) parsed.call_args = *call_args;
+  if (call_args && !call_args->is_null()) {
+    if (!call_args->is_array() && !call_args->is_object()) { error = "invalid call_args"; return false; }
+    parsed.call_args = *call_args;
+  }
+  if (const auto* alias = value.find("as")) {
+    if (!alias->is_string() || (!alias->as_string().empty() && !composition::valid_alias(alias->as_string()))) {
+      error = "invalid result alias";
+      return false;
+    }
+    parsed.as = alias->as_string();
+  }
   const model::JsonValue* hint = value.find("type_hint");
   if (hint != nullptr && hint->is_string()) parsed.type_hint = hint->as_string();
   const model::JsonValue* confirm = value.find("confirm");

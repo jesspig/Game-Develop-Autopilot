@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const SKILL_COUNT = 6;
+const SKILL_COUNT = 7;
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_NAME_LEN = 64;
 const MAX_DESCRIPTION_LEN = 1024;
@@ -468,7 +468,7 @@ function renderHeader(entries: EmbeddedSkill[], delimiter: string): string {
     "#include <string>",
     "#include <vector>",
     "",
-    "namespace godot_autopilot::skill_gen::embedded {",
+    "namespace game_develop_autopilot::skill_gen::embedded {",
     "",
     "struct EmbeddedFile {",
     "  const char *path; // 相对路径：SKILL.md 或 references/、scripts/ 下的文件",
@@ -496,7 +496,7 @@ function renderHeader(entries: EmbeddedSkill[], delimiter: string): string {
     "  return skills;",
     "}",
     "",
-    "} // namespace godot_autopilot::skill_gen::embedded",
+    "} // namespace game_develop_autopilot::skill_gen::embedded",
   );
   return lines.join("\n") + "\n";
 }

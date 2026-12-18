@@ -15,10 +15,16 @@
 #include <type_traits>
 #include <utility>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class CommandQueue {
  public:
+  class Execution {
+    friend class CommandQueue;
+    uint64_t id_ = 0;
+    bool stopped_ = false;
+  };
+
   class Rejected : public std::runtime_error {
   public:
     explicit Rejected(const char *message) : std::runtime_error(message) {}
@@ -64,7 +70,7 @@ class CommandQueue {
   std::thread::id main_thread_id_;
   size_t capacity_;
   bool closed_ = false;
-  std::atomic<uint64_t> next_task_id_{1};
+  uint64_t next_task_id_ = 1;
   std::atomic<uint64_t> submitted_{0};
   std::atomic<uint64_t> executed_{0};
   std::atomic<uint64_t> rejected_closed_{0};
@@ -96,16 +102,23 @@ class CommandQueue {
             .count());
   }
 
-  bool enqueue(std::unique_ptr<TaskBase> task, uint64_t *assigned_id = nullptr) {
-    const uint64_t id = next_task_id_.fetch_add(1, std::memory_order_relaxed);
-    if (assigned_id != nullptr) {
-      *assigned_id = id;
-    }
-    task->task_id = id;
-    task->enqueued_ns = now_ns();
+  bool enqueue(std::unique_ptr<TaskBase> task, uint64_t *assigned_id = nullptr,
+               Execution *execution = nullptr) {
     const auto lock_start = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_);
     lock_wait_ns_.fetch_add(elapsed_ns(lock_start), std::memory_order_relaxed);
+    task->task_id = next_task_id_++;
+    if (assigned_id != nullptr) {
+      *assigned_id = task->task_id;
+    }
+    if (execution != nullptr) {
+      if (execution->stopped_) {
+        task->reject(std::make_exception_ptr(std::runtime_error(kTaskCancelledMessage)));
+        return false;
+      }
+      execution->id_ = task->task_id;
+    }
+    task->enqueued_ns = now_ns();
     if (closed_) {
       rejected_closed_.fetch_add(1, std::memory_order_relaxed);
       task->reject(std::make_exception_ptr(
@@ -238,12 +251,29 @@ class CommandQueue {
   }
 
   template <typename Fn>
-  auto submit_tracked(Fn &&fn) -> TrackedSubmission<std::invoke_result_t<Fn>> {
+  auto submit_tracked(Fn &&fn, Execution *execution = nullptr)
+      -> TrackedSubmission<std::invoke_result_t<Fn>> {
     auto task = std::make_unique<Task<Fn>>(std::forward<Fn>(fn));
     TrackedSubmission<std::invoke_result_t<Fn>> out;
     out.future = task->promise.get_future();
-    enqueue(std::move(task), &out.id);
+    enqueue(std::move(task), &out.id, execution);
     return out;
+  }
+
+  bool cancel(Execution &execution) {
+    uint64_t id;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (execution.stopped_) {
+        return false;
+      }
+      id = execution.id_;
+      if (!id) {
+        execution.stopped_ = true;
+        return true;
+      }
+    }
+    return cancel(id);
   }
 
   bool cancel(uint64_t id) {
@@ -269,9 +299,11 @@ class CommandQueue {
     return true;
   }
 
-  bool drain() {
+  static constexpr int64_t kFrameDrainBudgetMs = 8;
+
+  bool drain(int64_t budget_ms = 0) {
     last_drain_ns_.store(now_ns(), std::memory_order_relaxed);
-    std::deque<std::unique_ptr<TaskBase>> batch;
+    uint64_t frame_end;
     {
       const auto lock_start = std::chrono::steady_clock::now();
       std::lock_guard<std::mutex> lock(mutex_);
@@ -284,17 +316,29 @@ class CommandQueue {
       } else if (main_thread_id_ != std::this_thread::get_id()) {
         return false;
       }
-      batch.swap(tasks_);
+      frame_end = next_task_id_;
     }
-    executed_.fetch_add(static_cast<uint64_t>(batch.size()), std::memory_order_relaxed);
-    while (!batch.empty()) {
-      batch.front()->execute();
-      batch.pop_front();
+    const auto execute_start = std::chrono::steady_clock::now();
+    for (;;) {
+      std::unique_ptr<TaskBase> task;
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (closed_ || tasks_.empty() || tasks_.front()->task_id >= frame_end) {
+          break;
+        }
+        task = std::move(tasks_.front());
+        tasks_.pop_front();
+      }
+      task->execute();
+      executed_.fetch_add(1, std::memory_order_relaxed);
+      if (budget_ms > 0 && elapsed_ms_since(execute_start) >= budget_ms) {
+        break;
+      }
     }
     return true;
   }
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

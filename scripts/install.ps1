@@ -12,15 +12,19 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$GithubBase = if ($env:GDA_GITHUB_BASE) { $env:GDA_GITHUB_BASE.TrimEnd("/") } else { "https://github.com/jesspig/Godot-Autopilot/releases" }
+$GithubBase = if ($env:GDA_GITHUB_BASE) { $env:GDA_GITHUB_BASE.TrimEnd("/") } else { "https://github.com/jesspig/Game-Develop-Autopilot/releases" }
 
 if ($Skills -and $SkillsProject) {
   throw "--skills and --skills-project are mutually exclusive"
 }
 
+if ($SkipChecksum) {
+  Write-Warning "-SkipChecksum is deprecated and has no effect; checksum verification is mandatory"
+}
+
 function Resolve-Latest {
   try {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/jesspig/Godot-Autopilot/releases/latest" `
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/jesspig/Game-Develop-Autopilot/releases/latest" `
       -Headers @{ "User-Agent" = "gda-install" } -TimeoutSec 30
     if ([string]::IsNullOrEmpty($release.tag_name)) { throw "empty tag_name" }
     return $release.tag_name
@@ -47,19 +51,8 @@ function Get-Platform {
   throw "unsupported Windows architecture: $arch"
 }
 
-function Invoke-Process([string]$Executable, [string[]]$Arguments) {
-  if ($DryRun) {
-    Write-Output "[dry-run] $Executable $($Arguments -join ' ')"
-    return
-  }
-  & $Executable @Arguments
-  if ($LASTEXITCODE -ne 0) {
-    throw "command failed ($LASTEXITCODE): $Executable $($Arguments -join ' ')"
-  }
-}
-
 function Write-UpdateManifest([string]$File) {
-  $manifestDir = Join-Path $HOME ".godot-autopilot\cache\manifests"
+  $manifestDir = Join-Path $HOME ".game-develop-autopilot\cache\manifests"
   New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
   $digest = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
   $size = (Get-Item $File).Length
@@ -81,22 +74,23 @@ function Write-UpdateManifest([string]$File) {
   Move-Item -Force $tmp (Join-Path $manifestDir "cli-$Version.json")
 }
 
-function Assert-Checksum([string]$File, [string]$Sums) {
+function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
+  if ([string]::IsNullOrEmpty($Name)) { $Name = $asset }
   if (-not (Test-Path $Sums)) {
     throw "checksum file missing: $Sums"
   }
   $line = Get-Content $Sums | Where-Object {
     $parts = $_ -split '\s+'
-    $parts.Count -ge 2 -and ($parts[0] -eq $asset -or $parts[-1] -eq $asset)
+    $parts.Count -ge 2 -and ($parts[0] -eq $Name -or $parts[-1] -eq $Name)
   } | Select-Object -First 1
   if (-not $line) {
-    if ($SkipChecksum) { Write-Warning "$asset is not listed in checksums; skipping"; return }
-    throw "$asset is not listed in $Sums"
+    if ($SkipChecksum) { throw "$Name is not listed in $Sums; -SkipChecksum cannot install an unverified archive" }
+    throw "$Name is not listed in $Sums"
   }
   $parts = $line -split '\s+'
-  $expected = if ($parts[0] -eq $asset) { $parts[1] } else { $parts[0] }
+  $expected = if ($parts[0] -eq $Name) { $parts[1] } else { $parts[0] }
   $actual = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
-  if ($expected.ToLower() -ne $actual) { throw "checksum mismatch for $asset" }
+  if ($expected.ToLower() -ne $actual) { throw "checksum mismatch for $Name" }
 }
 
 $projectInput = $Project
@@ -140,33 +134,43 @@ $Version = $Version -replace '^v', ''
 $platformInfo = Get-Platform
 $platform = $platformInfo.Platform
 $ext = $platformInfo.Ext
-if ($Prefix -eq "") { $Prefix = Join-Path $HOME ".godot-autopilot\bin" }
+if ($Prefix -eq "") { $Prefix = Join-Path $HOME ".game-develop-autopilot\bin" }
 $asset = "gda-$Version-$platform.$ext"
-$cacheDir = Join-Path $HOME ".godot-autopilot\cache\cli\$Version\$platform"
+$cacheDir = Join-Path $HOME ".game-develop-autopilot\cache\cli\$Version\$platform"
 $sumsPath = Join-Path $cacheDir "sha256sums.txt"
 $assetPath = Join-Path $cacheDir $asset
-
-New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+$pluginSums = $sumsPath
+$assetTag = ""
 
 if ($Archive -ne "") {
   $source = if (Test-Path $Archive -PathType Container) { Join-Path $Archive $asset } else { $Archive }
-  if (-not (Test-Path $source)) { throw "archive not found: $source" }
-  Copy-Item -Force $source $assetPath
   $archiveSums = if (Test-Path $Archive -PathType Container) {
     Join-Path $Archive "sha256sums.txt"
   } else {
     Join-Path (Split-Path $Archive -Parent) "sha256sums.txt"
   }
-  if (-not $DryRun) {
+  if (-not (Test-Path $source)) { throw "archive not found: $source" }
+  $pluginSums = $archiveSums
+  if ($DryRun) {
+    Write-Output "[dry-run] New-Item -ItemType Directory -Force -Path $cacheDir"
+    Write-Output "[dry-run] Copy-Item $source -> $assetPath"
+  } else {
+    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+    Copy-Item -Force $source $assetPath
     Assert-Checksum $assetPath $archiveSums
-    if (-not $SkipChecksum) { Write-UpdateManifest $assetPath }
+    Write-UpdateManifest $assetPath
   }
 } else {
-  $assetTag = ""
   foreach ($tag in @("v$Version", "$Version")) {
     $url = "$GithubBase/download/$tag/$asset"
+    if ($DryRun) {
+      Write-Output "[dry-run] New-Item -ItemType Directory -Force -Path $cacheDir"
+      Write-Output "[dry-run] Invoke-WebRequest $url -> $assetPath"
+      $assetTag = $tag
+      break
+    }
     try {
-      if ($DryRun) { Write-Output "[dry-run] Invoke-WebRequest $url"; $assetTag = $tag; break }
+      New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
       Invoke-WebRequest -Uri $url -OutFile $assetPath -UseBasicParsing -TimeoutSec 60
       $assetTag = $tag
       break
@@ -177,42 +181,40 @@ if ($Archive -ne "") {
   if ($assetTag -eq "") {
     throw "download failed for gda $Version ($platform); use -Archive with a local release asset"
   }
+  $pluginSums = $sumsPath
   $sumsUrl = "$GithubBase/download/$assetTag/sha256sums.txt"
   if ($DryRun) {
-    Write-Output "[dry-run] Invoke-WebRequest $sumsUrl"
+    Write-Output "[dry-run] Invoke-WebRequest $sumsUrl -> $sumsPath"
   } else {
-    $sumsReady = $false
     try {
       Invoke-WebRequest -Uri $sumsUrl -OutFile $sumsPath -UseBasicParsing -TimeoutSec 30
-      $sumsReady = $true
     } catch {
       throw "cannot download $sumsUrl; checksum manifest is required"
     }
-    if ($sumsReady) {
-      Assert-Checksum $assetPath $sumsPath
-      if (-not $SkipChecksum) { Write-UpdateManifest $assetPath }
-    }
+    Assert-Checksum $assetPath $sumsPath
+    Write-UpdateManifest $assetPath
   }
 }
 
-$unpack = Join-Path $cacheDir "unpacked"
 if ($DryRun) {
-  Write-Output "[dry-run] Expand-Archive $assetPath -> $unpack"
-  Write-Output "[dry-run] install $asset to $Prefix"
+  $targetLabel = Join-Path $Prefix "gda.exe"
+  Write-Output "[dry-run] install gda $Version to $targetLabel"
   if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
-    Write-Output "[dry-run] $Prefix\gda.exe install plugin --project $Project"
+    Write-Output "[dry-run] verify addons.zip and extract to $(Join-Path $Project 'addons\game-develop-autopilot') (plugin)"
   } else {
     Write-Output "[dry-run] plugin skipped"
   }
   if ($Skills) {
-    Write-Output "[dry-run] $Prefix\gda.exe install skills --force"
+    Write-Output "[dry-run] copy skills/ to $(Join-Path $HOME '.agents\skills')"
   } elseif ($SkillsProject) {
-    Write-Output "[dry-run] $Prefix\gda.exe install skills --path $Project\.agents\skills --force"
+    Write-Output "[dry-run] copy skills/ to $(Join-Path $Project '.agents\skills')"
   } else {
     Write-Output "[dry-run] skills skipped"
   }
   exit 0
 }
+
+$unpack = Join-Path $cacheDir "unpacked"
 
 if (Test-Path $unpack) { Remove-Item -Recurse -Force $unpack }
 New-Item -ItemType Directory -Force -Path $unpack | Out-Null
@@ -226,16 +228,17 @@ $tmp = "$target.new-$PID"
 $old = ""
 Copy-Item -Force $bin.FullName $tmp
 if (Test-Path $target) {
-  $old = "$target.old-$(Get-Date -UFormat %s)"
-  Move-Item -Force $target $old
+  $old = "$target.old-$([guid]::NewGuid().ToString('N'))"
+  Move-Item -LiteralPath $target -Destination $old
 }
 try {
-  Move-Item -Force $tmp $target -ErrorAction Stop
+  Move-Item -LiteralPath $tmp -Destination $target -ErrorAction Stop
 } catch {
-  if ($old -ne "" -and (Test-Path $old)) {
-    Move-Item -Force $old $target -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+  if (-not $old) { throw "failed to install new binary; no previous installation" }
+  try { Move-Item -LiteralPath $old -Destination $target -ErrorAction Stop } catch {
+    throw "failed to install new binary; restore failed, backup retained at $old"
   }
-  Remove-Item -Force $tmp -ErrorAction SilentlyContinue
   throw "failed to install new binary; previous version was restored"
 }
 
@@ -259,31 +262,87 @@ if (-not [string]::IsNullOrEmpty($Project)) {
 }
 
 if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
-  Invoke-Process $target @("install", "plugin", "--project", $Project)
-  if (-not (Test-Path (Join-Path $Project "addons\godot-autopilot\godot-autopilot.gdextension"))) {
-    throw "plugin install did not produce addons/godot-autopilot/godot-autopilot.gdextension"
+  $pluginZip = Join-Path $cacheDir "addons.zip"
+  if ((Test-Path $Archive -PathType Container) -and (Test-Path (Join-Path $Archive "addons.zip") -PathType Leaf)) {
+    Copy-Item -Force (Join-Path $Archive "addons.zip") $pluginZip
+  } elseif ($Archive -ne "") {
+    throw "addons.zip not found in -Archive: $Archive"
+  } else {
+    $pluginUrl = "$GithubBase/download/$assetTag/addons.zip"
+    try {
+      Invoke-WebRequest -Uri $pluginUrl -OutFile $pluginZip -UseBasicParsing -TimeoutSec 60
+    } catch {
+      throw "cannot download $pluginUrl; addons.zip is required"
+    }
   }
-  Write-Output "installed plugin to $(Join-Path $Project 'addons\godot-autopilot')"
+  Assert-Checksum $pluginZip $pluginSums "addons.zip"
+  $pluginUnpack = Join-Path $cacheDir "addons-unpacked"
+  if (Test-Path $pluginUnpack) { Remove-Item -Recurse -Force $pluginUnpack }
+  New-Item -ItemType Directory -Force -Path $pluginUnpack | Out-Null
+  Expand-Archive -Path $pluginZip -DestinationPath $pluginUnpack -Force
+  $addonSource = Join-Path $pluginUnpack "addons\game-develop-autopilot"
+  if (-not (Test-Path (Join-Path $addonSource "game-develop-autopilot.gdextension") -PathType Leaf)) {
+    throw "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
+  }
+  $addonTarget = Join-Path $Project "addons\game-develop-autopilot"
+  $id = [guid]::NewGuid().ToString("N")
+  $stage = Join-Path (Split-Path $addonTarget -Parent) ".gda-install-$id"
+  New-Item -ItemType Directory -Path $stage -Force | Out-Null
+  $candidate = Join-Path $stage "plugin"
+  try {
+    try {
+      Copy-Item -Recurse -Force $addonSource $candidate -ErrorAction Stop
+      if (-not (Test-Path -LiteralPath (Join-Path $candidate "game-develop-autopilot.gdextension") -PathType Leaf)) {
+        throw "missing extension"
+      }
+    } catch {
+      throw "failed to stage plugin; target unchanged: $_"
+    }
+    $addonBackup = ""
+    if (Test-Path -LiteralPath $addonTarget -PathType Container) {
+    $addonBackup = Join-Path (Split-Path $addonTarget -Parent) ".game-develop-autopilot.old-$(Get-Date -Format yyyyMMddHHmmss)-$id"
+      [IO.Directory]::Move($addonTarget, $addonBackup)
+    }
+    try {
+      [IO.Directory]::Move($candidate, $addonTarget)
+    } catch {
+      if (-not $addonBackup) { throw "failed to install plugin; no previous installation: $_" }
+      try { [IO.Directory]::Move($addonBackup, $addonTarget) } catch {
+        throw "failed to install plugin; restore failed, backup retained at $addonBackup"
+      }
+      throw "failed to install plugin; previous version was restored"
+    }
+  } finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  Write-Output "installed plugin to $addonTarget"
 } elseif (-not [string]::IsNullOrEmpty($Project)) {
   Write-Output "plugin: skipped (-NoPlugin)"
 } else {
   Write-Output "plugin: skipped (no project.godot found; pass -Project <dir>)"
 }
 
-if ($Skills) {
-  $skillsDir = Join-Path $HOME ".agents\skills"
-  $skillArgs = @("install", "skills", "--force")
-  Invoke-Process $target $skillArgs
-  if (-not (Test-Path (Join-Path $skillsDir "godot-autopilot\SKILL.md"))) {
-    throw "skills install did not produce $(Join-Path $skillsDir 'godot-autopilot\SKILL.md')"
+if ($Skills -or $SkillsProject) {
+  if ($SkillsProject) {
+    $skillsDir = Join-Path $Project ".agents\skills"
+  } else {
+    $skillsDir = Join-Path $HOME ".agents\skills"
   }
-  Write-Output "installed skills to $skillsDir"
-} elseif ($SkillsProject) {
-  $skillsDir = Join-Path $Project ".agents\skills"
-  $skillArgs = @("install", "skills", "--force", "--path", $skillsDir)
-  Invoke-Process $target $skillArgs
-  if (-not (Test-Path (Join-Path $skillsDir "godot-autopilot\SKILL.md"))) {
-    throw "skills install did not produce $(Join-Path $skillsDir 'godot-autopilot\SKILL.md')"
+  $scriptDir = Split-Path $PSCommandPath -Parent
+  $skillsSource = Join-Path (Split-Path $scriptDir -Parent) "skills"
+  $unpackedSkills = Join-Path $unpack "skills"
+  if ((Test-Path $unpackedSkills -PathType Container) -and (Test-Path (Join-Path $unpackedSkills "gda-bootstrap\SKILL.md") -PathType Leaf)) {
+    $skillsSource = $unpackedSkills
+  }
+  if (-not (Test-Path (Join-Path $skillsSource "gda-bootstrap\SKILL.md") -PathType Leaf)) {
+    throw "skill books are not available at $skillsSource; run the installer from a source checkout that contains skills/"
+  }
+  New-Item -ItemType Directory -Force -Path $skillsDir | Out-Null
+  Get-ChildItem -LiteralPath $skillsSource -Directory | ForEach-Object {
+    Copy-Item -Recurse -Force $_.FullName $skillsDir
+  }
+  if (-not (Test-Path (Join-Path $skillsDir "gda-bootstrap\SKILL.md") -PathType Leaf)) {
+    throw "skills install did not produce $(Join-Path $skillsDir 'gda-bootstrap\SKILL.md')"
   }
   Write-Output "installed skills to $skillsDir"
 } else {
@@ -291,5 +350,5 @@ if ($Skills) {
 }
 
 Write-Output "next: $target --version"
-Write-Output "next: $target start --project <project>"
-Write-Output "next: $target status --json"
+Write-Output "next: $target commands --format json"
+Write-Output "next: $target driver status"

@@ -6,11 +6,11 @@
 #include <cstdint>
 #include <vector>
 
-using godot_autopilot::coords::DiffResult;
-using godot_autopilot::coords::ImageSize;
-using godot_autopilot::coords::diff_sample;
-using godot_autopilot::coords::fit_within;
-using godot_autopilot::coords::scale_size;
+using game_develop_autopilot::coords::DiffResult;
+using game_develop_autopilot::coords::ImageSize;
+using game_develop_autopilot::coords::diff_sample;
+using game_develop_autopilot::coords::fit_within;
+using game_develop_autopilot::coords::scale_size;
 
 namespace {
 
@@ -95,6 +95,22 @@ TEST(EditorCoordsTest, ScaleSizeThenFitWithinCapsLongestSide) {
   const ImageSize small = fit_within(scale_size(ImageSize{80, 60}, 8), 4096);
   EXPECT_EQ(640, small.width);
   EXPECT_EQ(480, small.height);
+}
+
+TEST(EditorCoordsTest, PlanCaptureSizeScalesThenFitsWithinCap) {
+  const ImageSize planned = plan_capture_size(ImageSize{1920, 1080}, 8, 4096);
+  EXPECT_EQ(4096, planned.width);
+  EXPECT_EQ(2304, planned.height);
+}
+
+TEST(EditorCoordsTest, PlanCaptureSizeExceedsCapWithoutFit) {
+  const ImageSize planned = plan_capture_size(ImageSize{1920, 1080}, 8, 0);
+  EXPECT_EQ(15360, planned.width);
+  EXPECT_GT(planned.width, 4096);
+}
+
+TEST(EditorCoordsTest, PlanCaptureSizeInvalidScaleReturnsZero) {
+  EXPECT_EQ(0, plan_capture_size(ImageSize{640, 480}, 9, 0).width);
 }
 
 TEST(EditorCoordsTest, DiffSampleIdenticalImages) {

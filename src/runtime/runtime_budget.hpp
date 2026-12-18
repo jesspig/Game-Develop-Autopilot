@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace runtime_budget {
 
 inline int64_t remaining_timeout_ms(int64_t budget_ms, int64_t elapsed_ms) {
@@ -54,6 +54,6 @@ inline bool tween_capacity_available(size_t current, size_t limit) {
 }
 
 } // namespace runtime_budget
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

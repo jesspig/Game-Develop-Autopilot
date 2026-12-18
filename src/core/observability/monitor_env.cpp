@@ -17,7 +17,7 @@
 #include "core/plugin_config.hpp"
 #include "core/observability/sanitize_policy.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace monitor {
 
 std::string version_field(const godot::Dictionary &info, const char *key) {
@@ -84,4 +84,4 @@ void environment_snapshot() {
 }
 
 } // namespace monitor
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

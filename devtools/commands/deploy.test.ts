@@ -2,46 +2,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { addonFixture, captureLogs, writeManifest, writeText } from "../lib/addon-fixture";
 
 import { deployArtifacts, missingDeployArtifacts } from "./deploy";
 import {
   ADDON_VERSION,
   OWNED_FILES_MANIFEST,
   PLATFORM_LIBS,
-  addonDir,
 } from "../lib/config";
-import { GDEXTENSION_NAME } from "../lib/gdextension";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME } from "../lib/gdextension";
 import { readOwnedFilesManifest } from "../lib/owned-files";
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function writeText(file: string, content: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content, "utf8");
-}
-
-function writeManifest(addon: string, files: string[], version = "0.0.0"): void {
-  writeText(path.join(addon, OWNED_FILES_MANIFEST), JSON.stringify({ schema: 1, version, files }));
-}
-
-function createProject(): { project: string; addon: string } {
-  const project = path.join(makeTempDir("gda-deploy-project-"), "project");
-  writeText(path.join(project, "project.godot"), "[application]\n");
-  return { project, addon: addonDir(project) };
-}
+const { createProject, makeTempDir } = addonFixture();
 
 function createArtifacts(): {
   binaryDir: string;
@@ -82,14 +55,6 @@ function snapshotDirectory(dir: string): Record<string, string> {
   }
   visit(dir, "");
   return snapshot;
-}
-
-function captureLogs(): { logs: string[]; restore: () => void } {
-  const logs: string[] = [];
-  const spy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
-    logs.push(args.map(String).join(" "));
-  });
-  return { logs, restore: () => spy.mockRestore() };
 }
 
 describe("missingDeployArtifacts", () => {
@@ -155,7 +120,7 @@ describe("deployArtifacts ownership", () => {
       expect(readOwnedFilesManifest(addon)).toEqual({
         schema: 1,
         version: "9.9.9",
-        files: ["BridgeCall.cs", GDEXTENSION_NAME, artifacts.library].sort(),
+        files: ["BridgeCall.cs", GDEXTENSION_NAME, EDITOR_PLUGIN_SCRIPT_NAME, artifacts.library].sort(),
       });
       expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("User.cs"))).toBe(true);
       expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("~editor.tmp"))).toBe(true);

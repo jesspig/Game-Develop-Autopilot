@@ -14,20 +14,18 @@ import { runJam, type JamOptions } from "./commands/jam";
 import { runPackage } from "./commands/package";
 import { runPackageCheck } from "./commands/package-check";
 import { runTests, type TestOptions } from "./commands/test";
-import { runToolAudit, type ToolAuditOptions } from "./commands/tool-audit";
 import { runTui } from "./tui";
 
 const USAGE = [
   "Usage: bun run gda-dev-tools <command> [options]",
   "",
   "Commands:",
-  "  build                    [--release|--debug]",
+  "  build                    [--release|--debug] [--all|--target <name>]...",
   "  deploy                   [--release|--debug] [--project <dir>]...",
   "  clean                    [--project <dir>]...",
   "  package                  [--libs-dir <dir> | --preset debug|release]",
   "  package-check <zip>",
   "  test                     [--preset debug|release] [--single <用例名>]",
-  "  audit-tools              [--json|--baseline|--target] [--report [--json] [--out <file>]]",
   "  jam                      [--theme <id|theme>] [--json]",
   "  jam create               --theme <id|theme> --name <name> [--slug <slug>] [--out <dir>] [--json]",
   "  jam e2e                  [--reset] [--theme <id|theme>] [--json]",
@@ -47,10 +45,19 @@ function expectNoArgs(command: string, args: string[]): void {
 
 function parseBuild(args: string[]): BuildOptions {
   const options: BuildOptions = { release: false, debug: false };
-  for (const arg of args) {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
     if (arg === "--release") options.release = true;
     else if (arg === "--debug") options.debug = true;
-    else throw new UsageError(`build: unrecognized argument: ${arg}`);
+    else if (arg === "--all") options.all = true;
+    else if (arg === "--target") {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("-")) {
+        throw new UsageError("build: --target requires a target name");
+      }
+      (options.targets ??= []).push(value);
+      index += 1;
+    } else throw new UsageError(`build: unrecognized argument: ${arg}`);
   }
   return options;
 }
@@ -107,45 +114,6 @@ function parsePackage(args: string[]): { libsDir: string | null; preset: "debug"
     throw new UsageError("package: --preset cannot be combined with --libs-dir");
   }
   return { libsDir, preset };
-}
-
-function parseToolAudit(args: string[]): ToolAuditOptions {
-  const options: ToolAuditOptions = {
-    json: false,
-    baseline: false,
-    target: false,
-    report: false,
-    out: null,
-  };
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (arg === "--json") options.json = true;
-    else if (arg === "--baseline") options.baseline = true;
-    else if (arg === "--target") options.target = true;
-    else if (arg === "--report") options.report = true;
-    else if (arg === "--out") {
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("-")) {
-        throw new UsageError("audit-tools: argument --out: expected one argument");
-      }
-      options.out = value;
-      index += 1;
-    } else throw new UsageError(`audit-tools: unrecognized argument: ${arg}`);
-  }
-  if (options.report) {
-    if (options.baseline || options.target) {
-      throw new UsageError("audit-tools: --report cannot be combined with --baseline or --target");
-    }
-  } else {
-    const selected = [options.json, options.baseline, options.target].filter(Boolean).length;
-    if (selected > 1) {
-      throw new UsageError("audit-tools: choose only one of --json, --baseline, --target");
-    }
-    if (options.out !== null) {
-      throw new UsageError("audit-tools: --out requires --report");
-    }
-  }
-  return options;
 }
 
 function parseTest(args: string[]): TestOptions {
@@ -342,8 +310,6 @@ export async function main(argv: string[]): Promise<number> {
         return runPackageCheck(rest[0]);
       case "test":
         return runTests(parseTest(rest));
-      case "audit-tools":
-        return runToolAudit(parseToolAudit(rest));
       case "jam":
         return runJam(parseJam(rest));
       case "harness": {

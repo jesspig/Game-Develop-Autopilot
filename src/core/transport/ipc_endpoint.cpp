@@ -4,7 +4,7 @@
 
 #include "core/storage/project_store.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_endpoint {
 
 namespace {
@@ -91,4 +91,4 @@ std::string derive_socket_path(const std::string &project_name,
 }
 
 } // namespace ipc_endpoint
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

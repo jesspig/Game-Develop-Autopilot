@@ -14,7 +14,7 @@
 #include "core/transport/ipc_framing.hpp"
 #include "util/json_value.hpp"
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 namespace ipc_transport {
 
 constexpr std::size_t kMaxIpcConnections = 8;
@@ -50,7 +50,7 @@ std::chrono::milliseconds auth_failure_backoff();
 inline util::ParseLimits ipc_parse_limits() {
   util::ParseLimits limits;
   limits.max_nodes = 10000;
-  limits.max_bytes = ipc_framing::kMaxFrameBytes;
+  limits.max_bytes = ipc_framing::max_frame_bytes(true);
   limits.max_depth = 128;
   return limits;
 }
@@ -114,7 +114,9 @@ private:
     socket_handle handle{kInvalidSocket};
     std::uint64_t id{0};
     std::string buffer;
+    std::size_t read_offset{0};
     std::string write_buffer;
+    std::size_t write_offset{0};
     ConnectionState state{ConnectionState::kAccepted};
     std::size_t auth_failures{0};
     std::chrono::steady_clock::time_point handshake_start{};
@@ -148,12 +150,13 @@ private:
   ConnectionCloseHandler close_handler_;
   std::mutex outbox_mutex_;
   std::vector<std::pair<std::uint64_t, std::string>> outbox_;
+  std::size_t outbox_bytes_{0};
   std::atomic<std::size_t> in_flight_{0};
 };
 
 IpcTransport &ipc_transport_instance();
 
 } // namespace ipc_transport
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

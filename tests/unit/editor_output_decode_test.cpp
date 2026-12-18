@@ -7,8 +7,8 @@
 
 namespace {
 
-using godot_autopilot::util::decode_console_output;
-using godot_autopilot::util::is_valid_utf8;
+using game_develop_autopilot::util::decode_console_output;
+using game_develop_autopilot::util::is_valid_utf8;
 
 #ifdef _WIN32
 

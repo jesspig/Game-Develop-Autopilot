@@ -1,7 +1,7 @@
 #include "runtime/game_response_envelope.hpp"
 
-#include "tools/base/debugger_access.hpp"
-#include "tools/base/runtime_ops.hpp"
+#include "runtime/debugger_access.hpp"
+#include "runtime/runtime_ops.hpp"
 
 #include <gtest/gtest.h>
 #include "util/json_value.hpp"
@@ -10,11 +10,11 @@
 
 namespace {
 
-using godot_autopilot::build_cancel_request_body;
-using godot_autopilot::runtime::response_envelope::carry_transport_fields;
-using godot_autopilot::runtime_ops::build_game_timeout_receipt;
-using godot_autopilot::runtime_ops::GameTimeoutReceiptInput;
-using godot_autopilot::util::JsonValue;
+using game_develop_autopilot::build_cancel_request_body;
+using game_develop_autopilot::runtime::response_envelope::carry_transport_fields;
+using game_develop_autopilot::runtime_ops::build_game_timeout_receipt;
+using game_develop_autopilot::runtime_ops::GameTimeoutReceiptInput;
+using game_develop_autopilot::util::JsonValue;
 
 GameTimeoutReceiptInput eval_timeout_input() {
   GameTimeoutReceiptInput input;

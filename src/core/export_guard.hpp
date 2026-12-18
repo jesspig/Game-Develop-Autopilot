@@ -9,7 +9,7 @@
 
 #include <godot_cpp/classes/editor_export_plugin.hpp>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 class ExportState {
 public:
@@ -76,6 +76,6 @@ private:
   std::vector<std::unique_ptr<ExportState::Scope>> export_scopes_;
 };
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot
 
 #endif

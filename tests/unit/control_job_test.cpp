@@ -2,10 +2,8 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "core/control/job_service.hpp"
-#include "tools/base/job_wait.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
 namespace {
@@ -125,58 +123,34 @@ TEST(ControlJobTest, RestoreCorruptSnapshotKeepsPreviousTasks) {
   ASSERT_TRUE(service.get(key).has_value());
 }
 
-TEST(ControlJobTest, WaitJobBindsRequestAndCollectsResult) {
-  godot_autopilot::job_wait::clear();
-  const std::string id = godot_autopilot::job_wait::start(
-      "pending", 77, 100, "{\"kind\":\"pending\"}");
-  ASSERT_FALSE(id.empty());
-  const std::optional<TaskRecord> record = godot_autopilot::job_wait::get(id);
-  ASSERT_TRUE(record.has_value());
-  EXPECT_EQ(record->kind, "pending");
-  EXPECT_EQ(record->request_id, 77);
-  EXPECT_TRUE(godot_autopilot::job_wait::bind(id, 88));
-  ASSERT_TRUE(godot_autopilot::job_wait::by_request(88).has_value());
-  EXPECT_EQ(godot_autopilot::job_wait::by_request(88)->key.task_id, id);
-  EXPECT_TRUE(godot_autopilot::job_wait::finish(
-      id, godot_autopilot::util::JsonValue::Parse(R"({"ok":true})")));
-  EXPECT_EQ(godot_autopilot::job_wait::get(id)->state,
-            gcp::TaskState::succeeded);
-  EXPECT_TRUE(godot_autopilot::job_wait::release(id));
-  EXPECT_FALSE(godot_autopilot::job_wait::get(id).has_value());
+TEST(ControlJobTest, RebindingAndReleaseUpdateRequestLookup) {
+  JobService service;
+  const auto task = service.create("inst-1", 1, "task", 100, 1000, "program", 77);
+  ASSERT_TRUE(service.bind_request(task.key, 88));
+  EXPECT_FALSE(service.find_by_request(77).has_value());
+  const auto rebound = service.find_by_request(88);
+  ASSERT_TRUE(rebound.has_value());
+  EXPECT_EQ(rebound->key.task_id, task.key.task_id);
+  ASSERT_TRUE(service.advance(task.key, gcp::TaskState::running, 1001));
+  ASSERT_TRUE(service.set_result(task.key, R"({"ok":true})", 1002));
+  EXPECT_TRUE(service.erase(task.key));
+  EXPECT_FALSE(service.find_by_request(88).has_value());
 }
 
-TEST(ControlJobTest, WaitJobTimeoutAndCancel) {
-  godot_autopilot::job_wait::clear();
-  const std::string timed = godot_autopilot::job_wait::start("game", 11, 5, "eval");
-  ASSERT_FALSE(timed.empty());
-  godot_autopilot::job_wait::service().expire(
-      godot_autopilot::job_wait::now_ms() + 20);
-  EXPECT_FALSE(godot_autopilot::job_wait::get(timed).has_value());
-
-  const std::string cancelled =
-      godot_autopilot::job_wait::start("os_process", 12, 1000, "{}");
-  ASSERT_FALSE(cancelled.empty());
-  EXPECT_TRUE(godot_autopilot::job_wait::cancel(cancelled));
-  EXPECT_EQ(godot_autopilot::job_wait::get(cancelled)->state,
-            gcp::TaskState::cancelling);
-  const TaskKey cancel_key{godot_autopilot::job_wait::kOwner, 0, cancelled};
-  EXPECT_TRUE(godot_autopilot::job_wait::service().advance_cancel(
-      cancel_key, gcp::CancelStage::acknowledged, 10));
-  EXPECT_TRUE(godot_autopilot::job_wait::service().advance_cancel(
-      cancel_key, gcp::CancelStage::draining, 11));
-  EXPECT_TRUE(godot_autopilot::job_wait::service().advance_cancel(
-      cancel_key, gcp::CancelStage::completed, 12));
-  EXPECT_EQ(godot_autopilot::job_wait::get(cancelled)->state,
-            gcp::TaskState::cancelled);
-  godot_autopilot::job_wait::clear();
+TEST(ControlJobTest, DeadlineExpiresRunningJob) {
+  JobService service;
+  const auto task = service.create("inst-1", 1, "task", 100, 1000, "program", 11, "", 5);
+  ASSERT_TRUE(service.advance(task.key, gcp::TaskState::running, 1001));
+  EXPECT_EQ(service.expire(1004), 0u);
+  EXPECT_EQ(service.expire(1006), 1u);
+  EXPECT_FALSE(service.get(task.key).has_value());
 }
 
-TEST(ControlJobTest, WaitJobOwnerAndConcurrencyLimit) {
-  godot_autopilot::job_wait::clear();
+TEST(ControlJobTest, CancelByRequestRespectsTaskOwner) {
   JobService service;
   const TaskRecord record =
-      service.create("inst-1", 3, "owned", 0, 0, "game", 42, "eval");
-  EXPECT_EQ(record.kind, "game");
+      service.create("inst-1", 3, "owned", 0, 0, "program", 42);
+  EXPECT_EQ(record.kind, "program");
   EXPECT_EQ(record.request_id, 42);
   EXPECT_TRUE(service.bind_request(TaskKey{"inst-1", 3, "owned"}, 43));
   ASSERT_TRUE(service.find_by_request(43).has_value());
@@ -184,18 +158,6 @@ TEST(ControlJobTest, WaitJobOwnerAndConcurrencyLimit) {
   EXPECT_FALSE(service.get(TaskKey{"inst-2", 3, "owned"}).has_value());
   EXPECT_FALSE(service.get(TaskKey{"inst-1", 2, "owned"}).has_value());
 
-  std::vector<std::string> ids;
-  for (std::size_t i = 0; i < godot_autopilot::job_wait::kMaxConcurrent; ++i) {
-    const std::string id =
-        godot_autopilot::job_wait::start("game", static_cast<int64_t>(i) + 1,
-                                         30000, "eval");
-    ASSERT_FALSE(id.empty());
-    ids.push_back(id);
-  }
-  EXPECT_TRUE(godot_autopilot::job_wait::start("game", 999, 30000, "eval").empty());
-  for (const std::string &id : ids) {
-    EXPECT_TRUE(godot_autopilot::job_wait::release(id));
-  }
 }
 
 } // namespace

@@ -3,6 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
+
+#include "core/command_queue.hpp"
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,6 +38,8 @@ struct TaskRecord {
   std::int64_t request_id = 0;
   std::string kind;
   std::string detail;
+  std::weak_ptr<game_develop_autopilot::CommandQueue::Execution> execution;
+  game_develop_autopilot::CommandQueue *queue = nullptr;
 };
 
 class JobService {
@@ -69,6 +75,9 @@ public:
                   std::int64_t now_ms);
   bool fail(const TaskKey &key, gcp::ErrorCode code,
             const std::string &message, std::int64_t now_ms);
+  bool bind_execution(const TaskKey &key, game_develop_autopilot::CommandQueue &queue,
+                      const std::shared_ptr<game_develop_autopilot::CommandQueue::Execution> &execution);
+  bool stop_execution(const TaskKey &key, std::int64_t now_ms);
   bool request_cancel(const TaskKey &key, std::int64_t now_ms);
   bool advance_cancel(const TaskKey &key, gcp::CancelStage stage,
                       std::int64_t now_ms);
@@ -90,6 +99,7 @@ private:
   TaskRecord *mutable_find(const TaskKey &key);
   const TaskRecord *const_find(const TaskKey &key) const;
 
+  mutable std::recursive_mutex mutex_;
   std::int64_t default_ttl_ms_ = 300000;
   std::size_t task_counter_ = 0;
   std::map<std::string, TaskRecord> tasks_;

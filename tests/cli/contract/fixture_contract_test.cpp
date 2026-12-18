@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "../../support/source_tree.hpp"
+
 #include <fstream>
 #include <string>
 #include <vector>
@@ -15,16 +17,8 @@ namespace {
 using gda::cli::model::JsonValue;
 
 std::string fixture_root() {
-  std::string directory = gda::cli::platform::path_absolute(".");
-  for (int level = 0; level < 5; ++level) {
-    const std::string candidate =
-        gda::cli::platform::path_join(gda::cli::platform::path_join(directory, "tests"), "contract/fixtures");
-    if (gda::cli::platform::fs_exists(gda::cli::platform::path_join(candidate, "protocol.json"))) {
-      return candidate;
-    }
-    directory = gda::cli::platform::path_parent(directory);
-  }
-  return std::string();
+  const auto root = gda_test::source_root() / "tests/contract/fixtures";
+  return std::filesystem::is_directory(root) ? root.u8string() : std::string();
 }
 
 bool load_fixture(const std::string& name, JsonValue& out, std::string& error) {
@@ -85,24 +79,33 @@ TEST_F(FixtureContractTest, ErrorCodeFixtureMatchesTheGcpExitMappings) {
 }
 
 TEST_F(FixtureContractTest, EnvelopeFixturesCarryTheSharedVersionAndIds) {
-  JsonValue call_start;
+  JsonValue program_run;
   JsonValue result_ok;
   JsonValue result_error;
   JsonValue auth_request;
   JsonValue auth_response;
   JsonValue auth_reject;
-  JsonValue catalog_entry;
   std::string error;
-  ASSERT_TRUE(load_fixture("call_start.json", call_start, error)) << error;
+  ASSERT_TRUE(load_fixture("program_run.json", program_run, error)) << error;
   ASSERT_TRUE(load_fixture("result_ok.json", result_ok, error)) << error;
   ASSERT_TRUE(load_fixture("result_error.json", result_error, error)) << error;
   ASSERT_TRUE(load_fixture("auth_request.json", auth_request, error)) << error;
   ASSERT_TRUE(load_fixture("auth_response.json", auth_response, error)) << error;
   ASSERT_TRUE(load_fixture("auth_reject.json", auth_reject, error)) << error;
-  ASSERT_TRUE(load_fixture("catalog_entry.json", catalog_entry, error)) << error;
-  EXPECT_EQ(string_field(result_ok, "request_id"), string_field(call_start, "id"));
-  EXPECT_EQ(string_field(result_ok, "instance_id"), string_field(call_start, "instance_id"));
-  EXPECT_EQ(string_field(result_error, "request_id"), string_field(call_start, "id"));
+  EXPECT_EQ(string_field(result_ok, "request_id"), string_field(program_run, "id"));
+  EXPECT_EQ(string_field(result_ok, "instance_id"), string_field(program_run, "instance_id"));
+  EXPECT_EQ(string_field(result_error, "request_id"), string_field(program_run, "id"));
+  EXPECT_EQ(string_field(program_run, "method"), "program.run");
+  const JsonValue* params = program_run.find("params");
+  ASSERT_NE(params, nullptr);
+  ASSERT_TRUE(params->is_array());
+  ASSERT_EQ(params->items().size(), 1u);
+  const auto& param = params->items().front();
+  ASSERT_EQ(string_field(param, "key"), "program");
+  JsonValue program;
+  ASSERT_TRUE(gda::cli::model::parse_json(string_field(param, "value"), program, error)) << error;
+  ASSERT_NE(program.find("steps"), nullptr);
+  EXPECT_TRUE(program.find("steps")->is_array());
   const JsonValue* auth_params = auth_request.find("params");
   ASSERT_NE(auth_params, nullptr);
   EXPECT_EQ(string_field(*auth_params, "gda_token"), "test-token");
@@ -110,6 +113,4 @@ TEST_F(FixtureContractTest, EnvelopeFixturesCarryTheSharedVersionAndIds) {
   EXPECT_EQ(string_field(auth_response, "status"), "ok");
   EXPECT_EQ(string_field(auth_reject, "status"), "error");
   EXPECT_FALSE(string_field(auth_reject, "error_message").empty());
-  EXPECT_EQ(string_field(catalog_entry, "name"), "mock_tool");
-  EXPECT_FALSE(string_field(catalog_entry, "category").empty());
 }

@@ -7,10 +7,8 @@ import {
   decodeUtf8Strict,
   escapeRegExp,
   readBytes,
-  relOf,
   walkFiles,
 } from "./guard_support";
-
 type Violation = {
   file: string;
   line: number;
@@ -18,20 +16,10 @@ type Violation = {
   message: string;
 };
 
-type Baseline = {
-  aliasCount: number;
-  catalogTotal: number;
-  metaTotal: number;
-  catalogRowCount: number;
-  matrixRowCount: number;
-  rowsLength: number;
-};
-
 type ScanResult = {
   violations: Violation[];
   references: number;
   releaseLinks: number;
-  baseline: Baseline;
   srcCppCount: number;
 };
 
@@ -41,14 +29,6 @@ const PATH_ROOTS = [
   ".agents", ".handoff", ".github", "bin",
 ];
 
-const EXPECTED = {
-  aliasCount: 317,
-  catalogRowCount: 566,
-  matrixRowCount: 562,
-  srcCppCount: 170,
-  catalogTotal: 251,
-  metaTotal: 3,
-} as const;
 const HISTORICAL_REFERENCES: Array<{ path: string; reason: string }> = [
   { path: ".handoff/evidence/T-01/callpath-finding.md", reason: "历史证据页引用" },
   { path: ".handoff/evidence/T-02/mapping.md", reason: "历史证据页引用" },
@@ -107,37 +87,6 @@ function readUtf8(file: string): string {
   return decodeUtf8Strict(readBytes(file));
 }
 
-function readJson(file: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(readUtf8(file));
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`${relOf(file)} must contain a JSON object`);
-  }
-  return parsed as Record<string, unknown>;
-}
-
-function numberField(record: Record<string, unknown>, key: string, file: string): number {
-  const value = record[key];
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error(`${relOf(file)}: ${key} must be a non-negative integer`);
-  }
-  return value;
-}
-
-function collectBaseline(root: string): Baseline {
-  const catalogFile = path.join(root, "tests", "data", "tool_catalog_baseline.json");
-  const matrixFile = path.join(root, "tests", "data", "capability_matrix.json");
-  const catalog = readJson(catalogFile);
-  const matrix = readJson(matrixFile);
-  const rows = matrix.rows;
-  return {
-    aliasCount: numberField(catalog, "alias_count", catalogFile),
-    catalogTotal: numberField(catalog, "catalog_total", catalogFile),
-    metaTotal: numberField(catalog, "meta_total", catalogFile),
-    catalogRowCount: numberField(matrix, "catalog_row_count", matrixFile),
-    matrixRowCount: numberField(matrix, "row_count", matrixFile),
-    rowsLength: Array.isArray(rows) ? rows.length : -1,
-  };
-}
 function candidatePaths(content: string): Array<{ token: string; line: number }> {
   const found: Array<{ token: string; line: number }> = [];
   const patterns = [
@@ -163,25 +112,50 @@ function candidatePaths(content: string): Array<{ token: string; line: number }>
 function checkReferences(root: string, violations: Violation[]): number {
   const directories = [path.join(root, "docs", "wiki"), path.join(root, ".agents", "skills")];
   let count = 0;
+  const files: string[] = [];
   for (const dir of directories) {
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) continue;
     for (const file of walkFiles(dir)) {
-      if (!file.endsWith(".md")) continue;
-      const relative = path.relative(root, file).split(path.sep).join("/");
-      if (EXCLUDED_PREFIXES.some((prefix) => relative.startsWith(prefix)) || relative === "docs/wiki/log.md") continue;
-      const content = readUtf8(file);
-      for (const candidate of candidatePaths(content)) {
-        count += 1;
-        if (HISTORICAL_SET.has(candidate.token)) continue;
-        if (candidate.token.startsWith("cli/")) continue;
-        if (fs.existsSync(path.join(root, candidate.token))) continue;
-        violations.push({
-          file: relative,
-          line: candidate.line,
-          rule: "missing-path",
-          message: `引用了不存在的仓库路径 ${candidate.token}`,
-        });
+      if (file.endsWith(".md")) files.push(file);
+    }
+  }
+  try {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      if (/^README.*\.md$/.test(entry.name) || entry.name === "INSTALL.md" || entry.name === "AGENTS.md") {
+        files.push(path.join(root, entry.name));
       }
+    }
+  } catch {
+    // 根目录不可读时仅跳过扩面文件，wiki/skills 扫描结果不变
+  }
+  for (const relative of ["tests/README.md", "tests/cli/README.md"]) {
+    const file = path.join(root, ...relative.split("/"));
+    if (fs.existsSync(file)) files.push(file);
+  }
+  for (const file of files) {
+    const relative = path.relative(root, file).split(path.sep).join("/");
+    if (EXCLUDED_PREFIXES.some((prefix) => relative.startsWith(prefix)) || relative === "docs/wiki/log.md") continue;
+    const content = readUtf8(file);
+    content.split("\n").forEach((text, index) => {
+      if (FIXED_TOTAL.test(text.replace(/[*`]/g, ""))) {
+        violations.push({ file: relative, line: index + 1, rule: "fixed-catalog-count", message: "请按组合行为说明能力，移除固定工具或动词总数" });
+      }
+      if (/\bgda\s+call\s+[^`]*?--process\b/.test(text)) {
+        violations.push({ file: relative, line: index + 1, rule: "legacy-dispatch", message: "请改用原生组合调用" });
+      }
+    });
+    for (const candidate of candidatePaths(content)) {
+      count += 1;
+      if (HISTORICAL_SET.has(candidate.token)) continue;
+      if (candidate.token.startsWith("cli/")) continue;
+      if (fs.existsSync(path.join(root, candidate.token))) continue;
+      violations.push({
+        file: relative,
+        line: candidate.line,
+        rule: "missing-path",
+        message: `引用了不存在的仓库路径 ${candidate.token}`,
+      });
     }
   }
   return count;
@@ -217,211 +191,132 @@ function checkReleaseNoteLinks(root: string, violations: Violation[]): number {
   return count;
 }
 
-type ToolRecord = { name: string; domain: string; side_effect: string };
-type ToolPageRow = { domain: string; declared: number; tools: Array<{ name: string; effect?: string; aliases: string[] }> };
+const CLI_PAGE = "docs/wiki/modules/cli.md";
+const FIXED_TOTAL = /(?:目录总数|工具总数|工具数量|域工具|元工具|系统工具|域数|动词(?:总数|共)|catalog_total|domain_total|meta_total|system_total|domain_count)\s*[为共:=：]?\s*\d+|\d+\s*(?:个(?:域工具|元工具|系统工具|工具|动词)|(?:域工具|元工具|系统工具|工具|动词)(?=$|[\s，。、；）]))|\b\d+\s+(?:registered\s+)?tools\b/i;
 
-function parseToolPage(text: string): { rows: ToolPageRow[]; headingTotal?: { domains: number; tools: number } } {
-  const lines = text.split("\n");
-  const rows: ToolPageRow[] = [];
-  let current: ToolPageRow | null = null;
-  let cols: string[] | null = null;
-  let headingTotal: { domains: number; tools: number } | undefined;
-  for (const line of lines) {
-    if (headingTotal === undefined && /^# /.test(line)) {
-      const match = line.match(/(\d+) 域 (\d+) 工具/);
-      if (match !== null) headingTotal = { domains: Number(match[1]), tools: Number(match[2]) };
-      continue;
-    }
-    const heading = line.match(/^## (.+?)（(\d+)[^）]*）\s*$/);
-    if (heading !== null) {
-      current = { domain: heading[1].trim(), declared: Number(heading[2]), tools: [] };
-      rows.push(current);
-      cols = null;
-      continue;
-    }
-    if (/^## /.test(line)) {
-      current = null;
-      cols = null;
-      continue;
-    }
-    if (current === null) continue;
-    if (/^\|\s*工具\s*\|/.test(line)) {
-      cols = line.split("|").map((cell) => cell.trim());
-      continue;
-    }
-    if (cols === null || !/^\|/.test(line) || /^\|\s*[-: ]+\|/.test(line)) continue;
-    const cells = line.split("|").map((cell) => cell.trim());
-    const toolCell = cells[cols.indexOf("工具")] ?? "";
-    const names = [...toolCell.matchAll(/`([a-z0-9_]+)`/g)].map((match) => match[1]);
-    if (names.length === 0) continue;
-    const effectIndex = cols.indexOf("副作用");
-    const effectCell = effectIndex >= 0 ? (cells[effectIndex] ?? "").trim() : "";
-    const parts = effectCell.split("/").map((part) => part.trim()).filter((part) => part !== "");
-    const aliasIndex = cols.findIndex((cell) => cell.includes("旧名") || cell.includes("别名"));
-    const aliasCell = aliasIndex > 0 ? (cells[aliasIndex] ?? "") : "";
-    const aliases = [...aliasCell.matchAll(/`([a-z0-9_]+)`/g)].map((match) => match[1]);
-    names.forEach((name, index) => {
-      const effect = effectIndex < 0 ? undefined : parts.length === names.length ? parts[index] : parts.length === 1 ? parts[0] : undefined;
-      current!.tools.push({ name, effect, aliases });
-    });
-  }
-  return { rows, headingTotal };
-}
-
-function checkToolPages(root: string, violations: Violation[]): void {
-  const baselineFile = path.join(root, "tests", "data", "tool_catalog_baseline.json");
-  const matrixFile = path.join(root, "tests", "data", "capability_matrix.json");
-  if (!fs.existsSync(baselineFile) || !fs.existsSync(matrixFile)) return;
-  const baseline = readJson(baselineFile);
-  const toolList = baseline.tools;
-  const rawByDomain = baseline.by_domain;
-  if (!Array.isArray(toolList) || rawByDomain === null || typeof rawByDomain !== "object") return;
-  const tools = toolList as ToolRecord[];
-  const byDomain = rawByDomain as Record<string, number>;
-  const aliasMappings = Array.isArray(baseline.alias_mappings) ? (baseline.alias_mappings as Array<{ name: string; canonical: string }>) : [];
-  const aliasToCanon = new Map(aliasMappings.map((mapping) => [mapping.name, mapping.canonical]));
-  const baselineNames = new Set(tools.map((tool) => tool.name));
-  const domainTotal = typeof baseline.domain_total === "number" ? baseline.domain_total : tools.length;
-  const expectedDomains = Object.keys(byDomain).sort();
-  for (const page of ["docs/wiki/modules/tools_ops_a.md", "docs/wiki/modules/tools_ops_b.md"]) {
-    const file = path.join(root, page);
-    if (!fs.existsSync(file)) continue;
-    const parsed = parseToolPage(readUtf8(file));
-    const covered: string[] = [];
-    let listedTotal = 0;
-    const declaredTotal = parsed.rows.reduce((sum, row) => sum + row.declared, 0);
-    for (const row of parsed.rows) {
-      covered.push(row.domain);
-      const expected = byDomain[row.domain];
-      if (expected === undefined) {
-        violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `未知域 ${row.domain}（不在基线 by_domain 内）` });
-        continue;
-      }
-      if (row.declared !== expected) {
-        violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${row.domain}: 标题声明 ${row.declared}，基线 ${expected}` });
-      }
-      const expectedTools = new Map(tools.filter((tool) => tool.domain === row.domain).map((tool) => [tool.name, tool]));
-      const listed = new Set(row.tools.map((tool) => tool.name));
-      listedTotal += listed.size;
-      for (const name of expectedTools.keys()) {
-        if (!listed.has(name)) violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${row.domain}: 漏列 ${name}` });
-      }
-      for (const entry of row.tools) {
-        const tool = expectedTools.get(entry.name);
-        if (tool === undefined) {
-          violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${row.domain}: 基线无此工具 ${entry.name}` });
-          continue;
-        }
-        if (entry.effect !== undefined && entry.effect !== tool.side_effect) {
-          violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${entry.name}: 表内副作用[${entry.effect}]，基线 ${tool.side_effect}` });
-        }
-        for (const alias of entry.aliases) {
-          const canonical = aliasToCanon.get(alias);
-          if (canonical === undefined) {
-            violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${entry.name}: 别名 ${alias} 不在基线 alias_mappings` });
-          } else if (baselineNames.has(canonical) && canonical !== entry.name) {
-            violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `${entry.name}: 别名 ${alias} 实指 ${canonical}` });
-          }
-        }
-      }
-    }
-    if (parsed.headingTotal !== undefined) {
-      if (parsed.headingTotal.domains !== covered.length || parsed.headingTotal.tools !== listedTotal) {
-        violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `标题合计 ${parsed.headingTotal.domains} 域 ${parsed.headingTotal.tools} 工具，表内 ${covered.length} 域 ${listedTotal} 工具` });
-      }
-    }
-    if (declaredTotal !== listedTotal) {
-      violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `分节声明合计 ${declaredTotal}，表内实际 ${listedTotal}` });
-    }
-    const duplicated = covered.filter((domain, index) => covered.indexOf(domain) !== index);
-    if (duplicated.length > 0) violations.push({ file: page, line: 1, rule: "tool-page-drift", message: `重复域 ${[...new Set(duplicated)].join(",")}` });
-  }
-  const allPages = ["docs/wiki/modules/tools_ops_a.md", "docs/wiki/modules/tools_ops_b.md"]
-    .map((page) => path.join(root, page))
-    .filter((file) => fs.existsSync(file));
-  if (allPages.length === 2) {
-    const covered: string[] = [];
-    for (const file of allPages) {
-      for (const row of parseToolPage(readUtf8(file)).rows) covered.push(row.domain);
-    }
-    const missing = expectedDomains.filter((domain) => !covered.includes(domain));
-    if (missing.length > 0) violations.push({ file: "docs/wiki/modules", line: 1, rule: "tool-page-drift", message: `A/B 两组未覆盖域 ${missing.join(",")}` });
-    const listed = new Set(covered);
-    const extra = covered.filter((domain) => byDomain[domain] === undefined);
-    if (extra.length > 0) violations.push({ file: "docs/wiki/modules", line: 1, rule: "tool-page-drift", message: `不在基线的域 ${[...new Set(extra)].join(",")}` });
-    if (listed.size !== expectedDomains.length || covered.length !== expectedDomains.length) {
-      violations.push({ file: "docs/wiki/modules", line: 1, rule: "tool-page-drift", message: `域覆盖数 ${covered.length}（去重 ${listed.size}），基线 ${expectedDomains.length}（域工具 ${domainTotal}）` });
-    }
-  }
-}
-
-function tableRows(content: string): Array<{ label: string; value: string; line: number }> {
-  const rows: Array<{ label: string; value: string; line: number }> = [];
-  const lines = content.split("\n");
-  const start = lines.findIndex((line) => /^\|\s*条目\s*\|\s*当前数值/.test(line));
-  if (start < 0) return rows;
-  for (let i = start; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (i > start && /^##\s/.test(line)) break;
-    if (!/^\s*\|/.test(line)) continue;
-    const cells = line.split("|").map((cell) => cell.trim());
-    if (cells.length < 4) continue;
-    rows.push({ label: cells[1], value: cells[2], line: i + 1 });
-  }
-  return rows;
-}
-
-function expectNumber(value: string, pattern: RegExp, label: string, expected: number, actual: number, file: string, line: number, violations: Violation[]): void {
-  const match = pattern.exec(value);
-  if (match === null) {
-    violations.push({ file, line, rule: "numeric-drift", message: `数值核算总表「${label}」缺少可核对的数字` });
+function checkComposition(root: string, violations: Violation[]): void {
+  const file = path.join(root, CLI_PAGE);
+  if (!fs.existsSync(file)) {
+    violations.push({ file: CLI_PAGE, line: 1, rule: "missing-composition-page", message: "缺少 CLI 组合行为说明" });
     return;
   }
-  const documentValue = Number(match[1]);
-  if (documentValue !== expected || documentValue !== actual) {
-    violations.push({
-      file,
-      line,
-      rule: "numeric-drift",
-      message: `数值核算总表「${label}」=${documentValue}，基线/磁盘=${actual}，期望=${expected}`,
-    });
+  const content = readUtf8(file);
+  const examples = content.split(/[\n`]/).map((part) => part.trim().replace(/\s+/g, " "));
+  const requirements: Array<[string, RegExp]> = [
+    ["根帮助", /^gda --help$/],
+    ["动词帮助", /^gda [a-z][a-z-]* --help$/],
+    ["动词下的选项帮助", /^gda [a-z][a-z-]* --[a-z][a-z-]* --help$/],
+    ["属性读取", /^gda get (?=.*--property (?!-)[^ ]+)(?=.*--(?:scene|memory|object-id|singleton|resource) (?!-)[^ ]+)/],
+    ["显式确认写入", /^gda set (?=.*--(?:scene|memory|object-id|singleton|resource) (?!-)[^ ]+)(?=.*--property (?!-)[^ ]+)(?=.*--value (?!-)[^ ]+).*--confirm(?: |$)/],
+    ["批量执行", /^gda --batch(?: |$)/],
+  ];
+  for (const [label, pattern] of requirements) {
+    if (!examples.some((example) => pattern.test(example))) {
+      violations.push({ file: CLI_PAGE, line: 1, rule: "missing-composition-example", message: `缺少${label}示例` });
+    }
+  }
+  if (!/回读|读回|read[- ]?back/i.test(content)) {
+    violations.push({ file: CLI_PAGE, line: 1, rule: "missing-read-back", message: "说明如何在写入后回读验证" });
+  }
+  const steps = content.split("\n").map((line) => line.trim()).filter((line) => line.startsWith('["'));
+  const argv = steps.map((line) => {
+    try {
+      const args: unknown = JSON.parse(line);
+      if (Array.isArray(args) && args.every((arg) => typeof arg === "string")) return args as string[];
+    } catch {
+      // Fall through to the same diagnostic as a malformed argument array.
+    }
+    return [];
+  });
+  const write = argv.findIndex((args) => args[0] === "set" && args.includes("--confirm") && args.includes("--value"));
+  const readBack = argv.some((args, index) => index > write && args[0] === "get" &&
+    ["--scene", "--property"].every((flag) => {
+      const value = args[args.indexOf(flag) + 1];
+      const source = argv[write];
+      return args.includes(flag) && value && source?.includes(flag) && source[source.indexOf(flag) + 1] === value;
+    }));
+  if (argv.some((args) => !args.length) || write < 0 || !readBack) {
+    violations.push({ file: CLI_PAGE, line: 1, rule: "invalid-batch-example", message: "用 JSONL 参数数组演示确认写入并回读同一场景属性" });
   }
 }
 
-function checkNumbers(root: string, violations: Violation[]): { baseline: Baseline; srcCppCount: number } {
-  const wiki = path.join(root, "docs", "wiki", "tests.md");
-  const content = readUtf8(wiki);
-  const baseline = collectBaseline(root);
-  const srcCppCount = walkFiles(path.join(root, "src")).filter((file) => file.endsWith(".cpp")).length;
-  const rows = tableRows(content);
-  const wikiFile = relOf(wiki);
-  const alias = rows.find((row) => row.label.includes("生产别名"));
-  const matrix = rows.find((row) => row.label.includes("能力矩阵"));
-  const sources = rows.find((row) => row.label.includes("add_library 源文件"));
-  if (alias === undefined || matrix === undefined || sources === undefined) {
-    violations.push({ file: wikiFile, line: 1, rule: "numeric-drift", message: "数值核算总表缺少生产别名/能力矩阵/add_library 源文件三行" });
-    return { baseline, srcCppCount };
+function checkIndex(root: string, violations: Violation[]): void {
+  const wikiDir = path.join(root, "docs", "wiki");
+  const indexFile = path.join(wikiDir, "index.md");
+  if (!fs.existsSync(indexFile) || !fs.existsSync(wikiDir)) return;
+  const content = readUtf8(indexFile);
+  const linked = new Map<string, number>();
+  for (const match of content.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
+    let target = match[1].replace(/#.*$/, "");
+    if (target === "" || /^(?:[a-z][a-z0-9+.-]*:)/i.test(target)) continue;
+    if (!target.endsWith(".md")) continue;
+    try {
+      target = decodeURIComponent(target);
+    } catch {
+      // 保持原样参与集合比较
+    }
+    const resolved = path.normalize(path.join(wikiDir, target));
+    const relative = path.relative(root, resolved).split(path.sep).join("/");
+    if (!linked.has(relative)) linked.set(relative, lineAt(content, match.index));
   }
-  expectNumber(alias.value, /^(\d+)/, "生产别名", EXPECTED.aliasCount, baseline.aliasCount, wikiFile, alias.line, violations);
-  expectNumber(matrix.value, /(\d+)\s*catalog\s*行/, "能力矩阵 catalog 行", EXPECTED.catalogRowCount, baseline.catalogRowCount, wikiFile, matrix.line, violations);
-  expectNumber(matrix.value, /(\d+)\s*域行/, "能力矩阵域行", EXPECTED.matrixRowCount, baseline.matrixRowCount, wikiFile, matrix.line, violations);
-  expectNumber(sources.value, /^(\d+)/, "add_library 源文件", EXPECTED.srcCppCount, srcCppCount, wikiFile, sources.line, violations);
-  if (baseline.rowsLength !== baseline.matrixRowCount) {
-    violations.push({ file: "tests/data/capability_matrix.json", line: 1, rule: "numeric-drift", message: `rows 长度 ${baseline.rowsLength} 与 row_count ${baseline.matrixRowCount} 不一致` });
+  const actual = new Set(
+    walkFiles(wikiDir)
+      .filter((file) => file.endsWith(".md"))
+      .map((file) => path.relative(root, file).split(path.sep).join("/")),
+  );
+  for (const page of [...actual].sort()) {
+    if (!linked.has(page)) {
+      violations.push({ file: "docs/wiki/index.md", line: 1, rule: "index-drift", message: "页面未被 index 收录 " + page });
+    }
   }
-  if (baseline.aliasCount !== EXPECTED.aliasCount || baseline.catalogRowCount !== EXPECTED.catalogRowCount) {
-    violations.push({ file: "tests/data", line: 1, rule: "numeric-drift", message: `基线 JSON 数值漂移：alias_count=${baseline.aliasCount}, catalog_row_count=${baseline.catalogRowCount}` });
+  for (const [target, line] of linked) {
+    if (!actual.has(target)) {
+      violations.push({ file: "docs/wiki/index.md", line, rule: "index-drift", message: "index 链接指向不存在页面 " + target });
+    }
   }
-  return { baseline, srcCppCount };
+}
+
+function checkVersions(root: string, violations: Violation[]): void {
+  const versionFile = path.join(root, "VERSION");
+  if (!fs.existsSync(versionFile)) return;
+  const expected = readUtf8(versionFile).trim();
+  if (expected === "") return;
+  const wikiDir = path.join(root, "docs", "wiki");
+  if (!fs.existsSync(wikiDir)) return;
+  const pattern = /(?<![0-9.])0\.\d+\.\d+(?:-[A-Za-z0-9]+)?(?![0-9.])/g;
+  for (const file of walkFiles(wikiDir)) {
+    if (!file.endsWith(".md")) continue;
+    const relative = path.relative(root, file).split(path.sep).join("/");
+    if (EXCLUDED_PREFIXES.some((prefix) => relative.startsWith(prefix)) || relative === "docs/wiki/log.md") continue;
+    const lines = readUtf8(file).split("\n");
+    for (let index = 0; index < lines.length; index += 1) {
+      for (const match of lines[index].matchAll(pattern)) {
+        if (match[0] !== expected) {
+          violations.push({
+            file: relative,
+            line: index + 1,
+            rule: "version-drift",
+            message: "版本字面量 " + match[0] + " 与根 VERSION " + expected + " 不一致",
+          });
+        }
+      }
+    }
+  }
+}
+
+function lineAt(content: string, index: number): number {
+  return content.slice(0, index).split("\n").length;
 }
 
 function scan(root: string): ScanResult {
   const violations: Violation[] = [];
   const references = checkReferences(root, violations);
   const releaseLinks = checkReleaseNoteLinks(root, violations);
-  checkToolPages(root, violations);
-  const numeric = checkNumbers(root, violations);
-  return { violations, references, releaseLinks, ...numeric };
+  checkComposition(root, violations);
+  checkIndex(root, violations);
+  checkVersions(root, violations);
+  const srcCppCount = walkFiles(path.join(root, "src")).filter((file) => file.endsWith(".cpp")).length;
+  return { violations, references, releaseLinks, srcCppCount };
 }
 
 function report(result: ScanResult): number {
@@ -433,25 +328,16 @@ function report(result: ScanResult): number {
     process.stderr.write(`wiki-guard FAILED with ${result.violations.length} violation(s)\n`);
     return 1;
   }
-  process.stdout.write(`wiki-guard OK (${result.references} path references, ${result.releaseLinks} release-note links, alias=${result.baseline.aliasCount}, catalog=${result.baseline.catalogTotal}, catalog_rows=${result.baseline.catalogRowCount}, src_cpp=${result.srcCppCount})\n`);
+  process.stdout.write(`wiki-guard OK (${result.references} path references, ${result.releaseLinks} release-note links, src_cpp=${result.srcCppCount})\n`);
   return 0;
 }
 type Fixture = {
   wikiPages?: Record<string, string>;
   skills?: Record<string, string>;
   releaseNotes?: Record<string, string>;
-  toolPages?: Record<string, string>;
-  toolBaseline?: Record<string, unknown>;
-  catalogTotal?: number;
-  metaTotal?: number;
-  aliasCount?: number;
-  wikiAliasCount?: number;
-  catalogRowCount?: number;
-  wikiCatalogRowCount?: number;
-  matrixRowCount?: number;
-  srcCppCount?: number;
-  wikiSrcCppCount?: number;
-  omitWiki?: boolean;
+  omitCli?: boolean;
+  rootFiles?: Record<string, string>;
+  version?: string;
 };
 
 function writeFixture(root: string, fixture: Fixture): void {
@@ -460,32 +346,13 @@ function writeFixture(root: string, fixture: Fixture): void {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, content, "utf8");
   };
-  const aliasValue = fixture.aliasCount ?? EXPECTED.aliasCount;
-  const catalogValue = fixture.catalogRowCount ?? EXPECTED.catalogRowCount;
-  const matrixValue = fixture.matrixRowCount ?? EXPECTED.matrixRowCount;
-  const srcValue = fixture.srcCppCount ?? EXPECTED.srcCppCount;
-  const wikiAliasValue = fixture.wikiAliasCount ?? aliasValue;
-  const wikiCatalogValue = fixture.wikiCatalogRowCount ?? catalogValue;
-  const wikiSrcValue = fixture.wikiSrcCppCount ?? srcValue;
-  const tick = String.fromCharCode(96);
-  const table = [
-    "# 数值核算总表",
-    "",
-    "| 条目 | 当前数值 | 复算命令 | 结论 |",
-    "| --- | --- | --- | --- |",
-    `| 生产别名 | ${wikiAliasValue}（说明） | 命令 | 一致 |`,
-    `| 能力矩阵 | ${matrixValue} 域行 / ${wikiCatalogValue} catalog 行；mapped 315 / kept 251 / missing 0 | 命令 | 一致 |`,
-    `| add_library 源文件 | ${wikiSrcValue} 个 ${tick}.cpp${tick} | 命令 | 一致 |`,
-  ].join("\n");
-  if (!fixture.omitWiki) write("docs/wiki/tests.md", table);
+  write("docs/wiki/tests.md", "# 测试体系");
   for (const [relative, content] of Object.entries(fixture.wikiPages ?? {})) write(`docs/wiki/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.skills ?? {})) write(`.agents/skills/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.releaseNotes ?? {})) write(`docs/release-notes/${relative}`, content);
-  for (const [relative, content] of Object.entries(fixture.toolPages ?? {})) write(`docs/wiki/modules/${relative}`, content);
-  const defaultBaseline = { alias_count: aliasValue, catalog_total: fixture.catalogTotal ?? EXPECTED.catalogTotal, meta_total: fixture.metaTotal ?? EXPECTED.metaTotal };
-  write("tests/data/tool_catalog_baseline.json", JSON.stringify(fixture.toolBaseline === undefined ? defaultBaseline : { ...defaultBaseline, ...fixture.toolBaseline }));
-  write("tests/data/capability_matrix.json", JSON.stringify({ row_count: matrixValue, catalog_row_count: catalogValue, rows: new Array(matrixValue).fill({}) }));
-  for (let i = 0; i < srcValue; i += 1) write(`src/probe_${i}.cpp`, "");
+  write("VERSION", (fixture.version ?? "0.4.1") + "\n");
+  for (const [relative, content] of Object.entries(fixture.rootFiles ?? {})) write(relative, content);
+  write("src/probe.cpp", "");
 }
 
 type Case = {
@@ -495,8 +362,66 @@ type Case = {
 };
 
 function selfTest(): number {
+  const tick = String.fromCharCode(96);
+  const examples = [
+    "gda --help",
+    "gda get --help",
+    "gda get --scene --help",
+    "gda set --scene . --property visible --value true --confirm",
+    "gda get --scene . --property visible",
+    "gda --batch",
+    "写入后回读。",
+  ];
+  const writeStep = '["set","--scene",".","--property","visible","--value","true","--confirm"]';
+  const readStep = '["get","--scene",".","--property","visible"]';
+  const cliExamples = [...examples, writeStep, readStep].join("\n");
   const cases: Case[] = [
-    { name: "clean", fixture: {}, expected: [] },
+    { name: "clean without catalog", fixture: {}, expected: [] },
+    ...examples.map((example, index) => ({
+      name: `missing ${example}`,
+      fixture: { wikiPages: { "modules/cli.md": cliExamples.replace(example + "\n", "") } },
+      expected: [index === examples.length - 1 ? "missing-read-back" : "missing-composition-example"],
+    })),
+    ...["", readStep.replace("visible", "name"), readStep.slice(0, -1)].map((replacement) => ({
+      name: `invalid read-back ${replacement}`,
+      fixture: { wikiPages: { "modules/cli.md": cliExamples.replace(readStep, replacement) } },
+      expected: ["invalid-batch-example"],
+    })),
+    {
+      name: "missing CLI page",
+      fixture: { omitCli: true },
+      expected: ["missing-composition-page"],
+    },
+    {
+      name: "unconfirmed write",
+      fixture: { wikiPages: { "modules/cli.md": cliExamples.replace(" --confirm", "") } },
+      expected: ["missing-composition-example"],
+    },
+    {
+      name: "fixed totals in current docs",
+      fixture: { wikiPages: { "overview.md": "目录总数为 42" } },
+      expected: ["fixed-catalog-count"],
+    },
+    {
+      name: "fixed totals in readme",
+      fixture: { rootFiles: { "README.md": "暴露 42 个工具" } },
+      expected: ["fixed-catalog-count"],
+    },
+    {
+      name: "historical totals and unrelated numbers",
+      fixture: { wikiPages: { "log.md": "目录总数为 42", "tests.md": "运行 42 个测试" } },
+      expected: [],
+    },
+    {
+      name: "exit codes are not totals",
+      fixture: { rootFiles: { "INSTALL.md": "`1` 工具失败，`2` 传输失败" } },
+      expected: [],
+    },
+    {
+      name: "legacy process dispatch",
+      fixture: { rootFiles: { "README.md": "`gda call --process old_name`" } },
+      expected: ["legacy-dispatch"],
+    },
     {
       name: "wiki missing path",
       fixture: { wikiPages: { "page.md": `见 ${String.fromCharCode(96)}src/core/wiki_guard_absent_probe.cpp${String.fromCharCode(96)}` } },
@@ -507,12 +432,6 @@ function selfTest(): number {
       fixture: { skills: { "demo/SKILL.md": `见 ${String.fromCharCode(96)}tests/guard/wiki_guard_absent_probe.ts${String.fromCharCode(96)}` } },
       expected: ["missing-path"],
     },
-    { name: "document alias drift", fixture: { wikiAliasCount: EXPECTED.aliasCount - 1 }, expected: ["numeric-drift"] },
-    { name: "baseline alias drift", fixture: { aliasCount: EXPECTED.aliasCount + 1 }, expected: ["numeric-drift"] },
-    { name: "document catalog drift", fixture: { wikiCatalogRowCount: EXPECTED.catalogRowCount - 1 }, expected: ["numeric-drift"] },
-    { name: "baseline catalog drift", fixture: { catalogRowCount: EXPECTED.catalogRowCount + 1 }, expected: ["numeric-drift"] },
-    { name: "document src count drift", fixture: { wikiSrcCppCount: EXPECTED.srcCppCount - 1 }, expected: ["numeric-drift"] },
-    { name: "disk src count drift", fixture: { srcCppCount: EXPECTED.srcCppCount + 1, wikiSrcCppCount: EXPECTED.srcCppCount }, expected: ["numeric-drift"] },
     {
       name: "historical whitelist",
       fixture: { wikiPages: { "history.md": `旧路径 ${String.fromCharCode(96)}tests/probe/mcp_transport_probe.cpp${String.fromCharCode(96)}` } },
@@ -539,69 +458,44 @@ function selfTest(): number {
       expected: [],
     },
     {
-      name: "tool pages aligned",
-      fixture: {
-        toolBaseline: {
-          domain_total: 3,
-          by_domain: { Scene: 2, Debug: 1 },
-          tools: [
-            { name: "create_scene", domain: "Scene", side_effect: "WritesScene" },
-            { name: "get_scene", domain: "Scene", side_effect: "None" },
-            { name: "print_debug_log", domain: "Debug", side_effect: "None" },
-          ],
-          alias_mappings: [],
-        },
-        toolPages: {
-          "tools_ops_a.md":
-            "# 领域工具模块（A 组 1 域 2 工具）\n\n## Scene（2）\n\n| 工具 | 说明 | 副作用 | 旧名（别名） |\n|---|---|---|---|\n| `create_scene` | 建场景 | WritesScene | — |\n| `get_scene` | 读场景 | None | — |\n",
-          "tools_ops_b.md":
-            "# 工具实现模块 B（1 域 1 工具）\n\n## Debug（1）\n\n| 工具 | 说明 | 副作用 | 旧名（别名） |\n|---|---|---|---|\n| `print_debug_log` | 日志 | None | — |\n",
-        },
-      },
+      name: "root readme missing path",
+      fixture: { rootFiles: { "README.md": "见 " + tick + "src/wiki_guard_absent_probe.cpp" + tick } },
+      expected: ["missing-path"],
+    },
+    {
+      name: "root readme cli prefix exempt",
+      fixture: { rootFiles: { "README.md": "见 " + tick + "cli/src/wiki_guard_absent.ts" + tick } },
       expected: [],
     },
     {
-      name: "tool page side effect drift",
-      fixture: {
-        toolBaseline: {
-          domain_total: 2,
-          by_domain: { Scene: 1 },
-          tools: [{ name: "create_scene", domain: "Scene", side_effect: "WritesScene" }],
-          alias_mappings: [],
-        },
-        toolPages: {
-          "tools_ops_a.md":
-            "# 领域工具模块（A 组 1 域 1 工具）\n\n## Scene（1）\n\n| 工具 | 说明 | 副作用 | 旧名（别名） |\n|---|---|---|---|\n| `create_scene` | 建场景 | None | — |\n",
-          "tools_ops_b.md": "# 工具实现模块 B（0 域 0 工具）\n",
-        },
-      },
-      expected: ["tool-page-drift"],
+      name: "index aligned",
+      fixture: { wikiPages: { "index.md": "# 导航\n\n| 页面 |\n| --- |\n| [index.md](index.md) |\n| [tests.md](tests.md) |\n| [cli](modules/cli.md) |\n" } },
+      expected: [],
     },
     {
-      name: "tool page missing domain",
-      fixture: {
-        toolBaseline: {
-          domain_total: 2,
-          by_domain: { Scene: 1, Debug: 1 },
-          tools: [
-            { name: "create_scene", domain: "Scene", side_effect: "WritesScene" },
-            { name: "print_debug_log", domain: "Debug", side_effect: "None" },
-          ],
-          alias_mappings: [],
-        },
-        toolPages: {
-          "tools_ops_a.md":
-            "# 领域工具模块（A 组 1 域 1 工具）\n\n## Scene（1）\n\n| 工具 | 说明 | 副作用 | 旧名（别名） |\n|---|---|---|---|\n| `create_scene` | 建场景 | WritesScene | — |\n",
-          "tools_ops_b.md": "# 工具实现模块 B（0 域 0 工具）\n",
-        },
-      },
-      expected: ["tool-page-drift"],
+      name: "index missing page",
+      fixture: { wikiPages: { "index.md": "# 导航\n\n| 页面 |\n| --- |\n| [tests.md](tests.md) |\n| [cli](modules/cli.md) |\n" } },
+      expected: ["index-drift"],
+    },
+    {
+      name: "version literal mismatch",
+      fixture: { wikiPages: { "page.md": "版本 " + tick + "0.9.9" + tick + " 示例" } },
+      expected: ["version-drift"],
+    },
+    {
+      name: "ip literal is not version",
+      fixture: { wikiPages: { "page.md": "绑定 " + tick + "127.0.0.1" + tick + " 回环" } },
+      expected: [],
     },
   ];
   for (const testCase of cases) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "gda-wiki-guard-"));
     try {
-      writeFixture(root, testCase.fixture);
+      const fixture = testCase.fixture;
+      writeFixture(root, {
+        ...fixture,
+        wikiPages: fixture.omitCli ? fixture.wikiPages : { "modules/cli.md": cliExamples, ...fixture.wikiPages },
+      });
       const result = scan(root);
       const actual = [...new Set(result.violations.map((violation) => violation.rule))].sort();
       const expected = [...testCase.expected].sort();

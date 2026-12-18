@@ -340,20 +340,29 @@ export function renderBrief(
   return renderPlaceholderTemplate(template, values, BRIEF_REQUIRED_PLACEHOLDERS);
 }
 
-export function renderProjectGodot(projectName: string): string {
-  return [
+export function renderProjectGodot(projectName: string, enableEditorPlugin = false): string {
+  const lines = [
     "config_version=5",
     "",
     "[application]",
     "",
     `config/name="${projectName}"`,
     "",
+    ...(enableEditorPlugin
+      ? [
+          "[editor_plugins]",
+          "",
+          'enabled=PackedStringArray("res://addons/game-develop-autopilot/game-develop-autopilot.gdextension")',
+          "",
+        ]
+      : []),
     "[rendering]",
     "",
     'renderer/rendering_method="gl_compatibility"',
     'renderer/rendering_method.mobile="gl_compatibility"',
     "",
-  ].join("\n");
+  ];
+  return lines.join("\n");
 }
 
 export function sampleItems(
@@ -807,7 +816,7 @@ function runE2e(
   try {
     const projectFile = path.join(e2eDir, PROJECT_FILE);
     if (!fs.existsSync(projectFile)) {
-      fs.writeFileSync(projectFile, renderProjectGodot(E2E_PROJECT_NAME), "utf8");
+      fs.writeFileSync(projectFile, renderProjectGodot(E2E_PROJECT_NAME, true), "utf8");
     }
     fs.writeFileSync(
       path.join(e2eDir, BRIEF_FILE),

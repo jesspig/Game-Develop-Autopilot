@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag name to release (e.g. 0.2.5 or v0.2.5)"
+        description: "Tag name to release (e.g. 0.4.1 or v0.4.1)"
         required: true
         type: string
 
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -47,13 +47,13 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           submodules: true
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.x"
 
@@ -69,7 +69,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v5
+        uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
 
       - name: Configure (Debug)
         run: cmake --preset debug
@@ -91,40 +91,6 @@ jobs:
 
       - name: CLI tests
         run: ctest --preset debug -L cli --output-on-failure
-
-      - name: Test inventory guard
-        run: bun tests/guard/test_inventory_guard.ts --preset debug
-
-      # 数值唯一真相在 tests/data/*.json 与 git 源文件清单；此处动态核对结构，不固化第二个计数。
-      - name: Reconcile numeric baseline
-        run: |
-          set -eu
-          bun -e '
-            const baseline = await Bun.file("tests/data/tool_catalog_baseline.json").json();
-            const matrix = await Bun.file("tests/data/capability_matrix.json").json();
-            const rows = matrix.rows;
-            const metaRows = matrix.meta_rows ?? [];
-            if (!Array.isArray(rows) || rows.length !== matrix.row_count) {
-              throw new Error("capability_matrix rows length differs from row_count");
-            }
-            if (!Array.isArray(metaRows) || rows.length + metaRows.length !== matrix.catalog_row_count) {
-              throw new Error("capability_matrix catalog_row_count differs from rows + meta_rows");
-            }
-            if (matrix.mapped_count + matrix.kept_count !== matrix.catalog_row_count) {
-              throw new Error("capability_matrix mapped + kept differs from catalog_row_count");
-            }
-            const baselineAliases = baseline.alias_names ?? [];
-            if (!Array.isArray(baselineAliases) || baseline.alias_count <= 0 || baseline.alias_count > baselineAliases.length) {
-              throw new Error("tool_catalog_baseline alias_count differs from alias_names");
-            }
-            console.log("numeric baseline: alias=" + baseline.alias_count + ", matrix_rows=" + matrix.row_count + ", catalog_rows=" + matrix.catalog_row_count);
-          '
-          cpp_count="$(git ls-files 'src/*.cpp' 'src/**/*.cpp' | sort -u | wc -l | tr -d ' ')"
-          if [ "${cpp_count}" -le 0 ]; then
-            echo "::error::No tracked C++ sources found under src/ (pathspec 'src/*.cpp' 'src/**/*.cpp')"
-            exit 1
-          fi
-          echo "source inventory: ${cpp_count} tracked C++ sources (git ls-files 'src/*.cpp' 'src/**/*.cpp')"
 
   build:
     needs: validate
@@ -158,27 +124,24 @@ jobs:
       GDA_COMPILE_JOBS: ${{ matrix.compile_jobs }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           submodules: true
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.x"
 
-      - name: No-Python guard
-        run: bun tests/guard/no_python_guard.ts
-
       - name: Install Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v5
+        uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.11
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: Restore sccache directory
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .sccache
           key: relb-v1-${{ matrix.os }}-${{ matrix.arch }}-${{ github.run_id }}
@@ -188,7 +151,7 @@ jobs:
 
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
 
       - name: Ensure libgcc_s link (Linux)
         if: runner.os == 'Linux'
@@ -204,7 +167,7 @@ jobs:
         run: echo "shas=$(git ls-files -s third_party | awk '{print $2}' | sort | tr '\n' '-')" >> "$GITHUB_OUTPUT"
 
       - name: Cache third_party submodules
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             third_party/godot-cpp
@@ -242,7 +205,7 @@ jobs:
           sccache --stop-server || true
 
       - name: Upload platform library
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -258,13 +221,13 @@ jobs:
 
     steps:
       - name: Download arm64 slice
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: macos-slice-arm64
           path: slices/arm64
 
       - name: Download x86_64 slice
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: macos-slice-x86_64
           path: slices/x86_64
@@ -278,7 +241,7 @@ jobs:
           lipo -info dist-out/libgame-develop-autopilot.dylib | grep -q "x86_64 arm64"
 
       - name: Upload universal library
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gdext-macOS
           path: dist-out/libgame-develop-autopilot.dylib
@@ -316,18 +279,18 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           submodules: recursive
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.x"
 
       - name: Install Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v5
+        uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
 
       - name: Configure (Release)
         shell: bash
@@ -348,9 +311,9 @@ jobs:
           cmake --build build/release --target gda_cli
           version="$(tr -d ' \t\r\n' < VERSION)"
           mkdir -p dist
-          candidate="build/release/gda-cpp${GDA_EXT}"
+          candidate="build/release/gda${GDA_EXT}"
           if [[ ! -f "${candidate}" ]]; then
-            candidate="build/release/Release/gda-cpp${GDA_EXT}"
+            candidate="build/release/Release/gda${GDA_EXT}"
           fi
           cp "${candidate}" "dist/gda${GDA_EXT}"
           chmod +x "dist/gda${GDA_EXT}" 2>/dev/null || true
@@ -368,7 +331,7 @@ jobs:
         run: |
           set -euo pipefail
           lipo -info dist/gda
-          lipo -info dist/gda | grep -q "${{ matrix.arch }}"
+          test "$(lipo -archs dist/gda)" = "${{ matrix.arch }}"
 
       - name: Ad-hoc sign (macOS)
         if: startsWith(matrix.os, 'macos')
@@ -376,7 +339,7 @@ jobs:
         run: |
           set -euo pipefail
           codesign --force --sign - dist/gda
-          codesign -dvv dist/gda 2>&1 | head -5
+          codesign --verify --strict dist/gda
 
       - name: Package
         shell: bash
@@ -386,14 +349,16 @@ jobs:
           name="gda-${version}-${{ matrix.asset }}"
           if [ "${{ matrix.os }}" = "windows-2022" ]; then
             powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist/gda.exe' -DestinationPath 'dist/${name}.zip' -Force"
+            bun tests/guard/verify_cli_package.ts "dist/${name}.zip" dist/gda.exe
           else
-            tar -czf "dist/${name}.tar.gz" -C dist gda
+            COPYFILE_DISABLE=1 tar -czf "dist/${name}.tar.gz" -C dist gda
+            bun tests/guard/verify_cli_package.ts "dist/${name}.tar.gz" dist/gda
             rm -f dist/gda
           fi
           ls -l dist
 
       - name: Upload CLI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gda-${{ matrix.asset }}
           path: |
@@ -401,11 +366,9 @@ jobs:
             dist/gda-*.tar.gz
           if-no-files-found: error
 
-  # musl 目标：alpine 容器内 CMake 静态构建。若超时或产物不可运行，
-  # 只让本作业失败并在发布说明里记录放弃理由，不阻塞其它平台产物。
+  # musl 目标：alpine 容器内 CMake 静态构建。产物缺失时 package 作业的资产断言会中止发布。
   cli-musl:
     needs: validate
-    continue-on-error: true
     runs-on: ubuntu-latest
     container: alpine:3.20
     timeout-minutes: 30
@@ -420,7 +383,7 @@ jobs:
           chmod +x /usr/local/bin/bun
           bun --version
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           submodules: recursive
@@ -434,14 +397,15 @@ jobs:
           cmake --build build/release --target gda_cli
           version="$(tr -d ' \t\r\n' < VERSION)"
           mkdir -p dist
-          cp build/release/gda-cpp dist/gda
+          cp build/release/gda dist/gda
           chmod +x dist/gda
           dist/gda --version
           tar -czf "dist/gda-${version}-linux-x64-musl.tar.gz" -C dist gda
+          bun tests/guard/verify_cli_package.ts "dist/gda-${version}-linux-x64-musl.tar.gz" dist/gda
           rm -f dist/gda
 
       - name: Upload CLI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gda-linux-x64-musl
           path: dist/gda-*.tar.gz
@@ -456,28 +420,33 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.x"
 
       - name: Download platform libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: gdext-*
           path: dist
 
       # CLI 产物单独放，避免污染 --libs-dir dist 的三平台库收集
       - name: Download CLI binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: gda-*
           path: cli-dist
           merge-multiple: true
+
+      - name: Verify expected CLI assets
+        run: |
+          set -eu
+          ls cli-dist/gda-*-linux-x64-musl.tar.gz
 
       - name: Package addons.zip
         run: bun run gda-dev-tools package --libs-dir dist
@@ -509,7 +478,7 @@ jobs:
           echo "RELEASE_NOTES=${notes}" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           body_path: ${{ env.RELEASE_NOTES }}

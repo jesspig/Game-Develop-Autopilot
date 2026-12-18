@@ -6,9 +6,9 @@
 #include <godot_cpp/variant/transform2d.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
-using godot_autopilot::coords::viewport_point_to_window;
-using godot_autopilot::coords::viewport_rect_center_to_window;
-using godot_autopilot::coords::window_point_to_viewport;
+using game_develop_autopilot::coords::viewport_point_to_window;
+using game_develop_autopilot::coords::viewport_rect_center_to_window;
+using game_develop_autopilot::coords::window_point_to_viewport;
 
 static godot::Transform2D stretch_transform(godot::real_t scale, godot::real_t margin_x,
                                             godot::real_t margin_y) {

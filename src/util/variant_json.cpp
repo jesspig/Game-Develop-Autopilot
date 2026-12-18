@@ -4,6 +4,7 @@
 #include "util/input_guards.hpp"
 #include "util/owned_exception.hpp"
 #include <cctype>
+#include <cmath>
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
@@ -17,7 +18,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace godot_autopilot {
+namespace game_develop_autopilot {
 
 bool node_ref_path_is_safe(const std::string &path) {
   if (path.empty()) {
@@ -152,7 +153,7 @@ std::optional<godot::Variant::Type> parse_type_hint(const std::string &hint) {
   return std::nullopt;
 }
 
-double as_double(const godot_autopilot::util::JsonValue &j, double def = 0.0) {
+double as_double(const game_develop_autopilot::util::JsonValue &j, double def = 0.0) {
   if (j.IsInt())
     return static_cast<double>(j.GetInt());
   if (j.IsDouble())
@@ -160,15 +161,21 @@ double as_double(const godot_autopilot::util::JsonValue &j, double def = 0.0) {
   return def;
 }
 
-int64_t as_int64(const godot_autopilot::util::JsonValue &j, int64_t def = 0) {
+int64_t as_int64(const game_develop_autopilot::util::JsonValue &j, int64_t def = 0) {
   if (j.IsInt())
     return j.GetInt();
-  if (j.IsDouble())
-    return static_cast<int64_t>(j.GetDouble());
+  if (j.IsDouble()) {
+    const double value = j.GetDouble();
+    if (!std::isfinite(value) || value < -9223372036854775808.0 ||
+        value >= 9223372036854775808.0) {
+      return def;
+    }
+    return static_cast<int64_t>(value);
+  }
   return def;
 }
 
-double field_double(const godot_autopilot::util::JsonValue &j, const char *key,
+double field_double(const game_develop_autopilot::util::JsonValue &j, const char *key,
                     double def = 0.0) {
   auto *v = j.Find(key);
   if (!v)
@@ -176,14 +183,14 @@ double field_double(const godot_autopilot::util::JsonValue &j, const char *key,
   return as_double(*v, def);
 }
 
-int64_t field_int64(const godot_autopilot::util::JsonValue &j, const char *key, int64_t def = 0) {
+int64_t field_int64(const game_develop_autopilot::util::JsonValue &j, const char *key, int64_t def = 0) {
   auto *v = j.Find(key);
   if (!v)
     return def;
   return as_int64(*v, def);
 }
 
-double nested_double(const godot_autopilot::util::JsonValue &j, const char *outer,
+double nested_double(const game_develop_autopilot::util::JsonValue &j, const char *outer,
                      const char *inner, double def = 0.0) {
   auto *o = j.Find(outer);
   if (!o || !o->IsObject())
@@ -191,7 +198,7 @@ double nested_double(const godot_autopilot::util::JsonValue &j, const char *oute
   return field_double(*o, inner, def);
 }
 
-int64_t nested_int64(const godot_autopilot::util::JsonValue &j, const char *outer,
+int64_t nested_int64(const game_develop_autopilot::util::JsonValue &j, const char *outer,
                      const char *inner, int64_t def = 0) {
   auto *o = j.Find(outer);
   if (!o || !o->IsObject())
@@ -199,13 +206,64 @@ int64_t nested_int64(const godot_autopilot::util::JsonValue &j, const char *oute
   return field_int64(*o, inner, def);
 }
 
-std::string get_string_or_dump(const godot_autopilot::util::JsonValue &j) {
+double element_double(const game_develop_autopilot::util::JsonValue &j, std::size_t index, double def = 0.0) {
+  if (!j.IsArray()) return def;
+  const auto &arr = j.GetArray();
+  if (index >= arr.size()) return def;
+  return as_double(arr[index], def);
+}
+
+int64_t element_int64(const game_develop_autopilot::util::JsonValue &j, std::size_t index, int64_t def = 0) {
+  if (!j.IsArray()) return def;
+  const auto &arr = j.GetArray();
+  if (index >= arr.size()) return def;
+  return as_int64(arr[index], def);
+}
+
+double component_double(const game_develop_autopilot::util::JsonValue &j, const char *key, std::size_t index) {
+  if (j.IsArray()) return element_double(j, index);
+  return field_double(j, key);
+}
+
+int64_t component_int64(const game_develop_autopilot::util::JsonValue &j, const char *key, std::size_t index) {
+  if (j.IsArray()) return element_int64(j, index);
+  return field_int64(j, key);
+}
+
+void require_flat_components(const game_develop_autopilot::util::JsonValue &j, const char *type_name,
+                             const char *const *keys, std::size_t arity) {
+  if (j.IsArray()) {
+    if (j.Size() != arity) {
+      throw RuntimeError(std::string("invalid ") + type_name + ": expected an array of " +
+                         std::to_string(arity) + " numbers");
+    }
+    for (const auto &elem : j.GetArray()) {
+      if (!elem.IsNumber()) {
+        throw RuntimeError(std::string("invalid ") + type_name + ": expected numeric components");
+      }
+    }
+    return;
+  }
+  if (j.IsObject()) {
+    for (std::size_t i = 0; i < arity; ++i) {
+      const auto *field = j.Find(keys[i]);
+      if (field == nullptr || !field->IsNumber()) {
+        throw RuntimeError(std::string("invalid ") + type_name + ": '" + keys[i] +
+                           "' must be a number");
+      }
+    }
+    return;
+  }
+  throw RuntimeError(std::string("invalid ") + type_name + ": expected an array or object");
+}
+
+std::string get_string_or_dump(const game_develop_autopilot::util::JsonValue &j) {
   if (j.IsString())
     return j.GetString();
   return j.Dump();
 }
 
-bool try_deserialize_node_ref(const godot_autopilot::util::JsonValue &j,
+bool try_deserialize_node_ref(const game_develop_autopilot::util::JsonValue &j,
                               godot::Variant &out_variant) {
   if (!j.IsObject())
     return false;
@@ -230,7 +288,7 @@ bool try_deserialize_node_ref(const godot_autopilot::util::JsonValue &j,
   return true;
 }
 
-godot::Variant deserialize_inferred(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_inferred(const game_develop_autopilot::util::JsonValue &j) {
   if (j.IsNull())
     return godot::Variant();
   if (j.IsBool())
@@ -279,35 +337,101 @@ godot::Variant deserialize_inferred(const godot_autopilot::util::JsonValue &j) {
   return godot::Variant();
 }
 
-godot::Variant deserialize_as_object(const godot_autopilot::util::JsonValue &j,
+godot::Variant callable_from_json(const game_develop_autopilot::util::JsonValue &j, bool signal) {
+  if (!j.IsObject()) return godot::Variant();
+  const char *name_key = signal ? "signal" : "method";
+  const auto *name_j = j.Find(name_key);
+  if (name_j == nullptr || !name_j->IsString() || name_j->GetString().empty()) return godot::Variant();
+  godot::Variant target;
+  if (const auto *oid_s = j.Find("object_id_str"); oid_s != nullptr && oid_s->IsString()) {
+    target = resolve_whitelisted_object_id(oid_s->GetString());
+  }
+  if (target.get_type() == godot::Variant::NIL) {
+    if (const auto *oid = j.Find("object_id"); oid != nullptr && oid->IsInt()) {
+      target = resolve_whitelisted_object_id(oid->GetInt());
+    }
+  }
+  if (target.get_type() != godot::Variant::OBJECT) return godot::Variant();
+  godot::Object *object = static_cast<godot::Object *>(target);
+  const std::string name = name_j->GetString();
+  if (signal) {
+    return godot::Variant(godot::Signal(object, godot::StringName(godot::String::utf8(name.c_str()))));
+  }
+  return godot::Variant(godot::Callable(object, godot::StringName(godot::String::utf8(name.c_str()))));
+}
+
+godot::Variant callable_strict(const game_develop_autopilot::util::JsonValue &j, bool signal) {
+  const char *type_name = signal ? "Signal" : "Callable";
+  const char *name_key = signal ? "signal" : "method";
+  if (!j.IsObject()) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": expected an object");
+  }
+  const auto *name_j = j.Find(name_key);
+  if (name_j == nullptr || !name_j->IsString() || name_j->GetString().empty()) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": '" + name_key +
+                       "' must be a non-empty string");
+  }
+  const auto *oid_s = j.Find("object_id_str");
+  const auto *oid = j.Find("object_id");
+  const bool has_str = oid_s != nullptr && oid_s->IsString();
+  const bool has_int = oid != nullptr && oid->IsInt();
+  if (!has_str && !has_int) {
+    throw RuntimeError(std::string("invalid ") + type_name +
+                       ": 'object_id' or 'object_id_str' is required");
+  }
+  godot::Variant value = callable_from_json(j, signal);
+  if (value.get_type() == godot::Variant::NIL) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": cannot resolve target object");
+  }
+  return value;
+}
+
+godot::Variant deserialize_as_object(const game_develop_autopilot::util::JsonValue &j,
                                      const std::string &class_name);
 
-godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_typed(const game_develop_autopilot::util::JsonValue &j,
                                  godot::Variant::Type type) {
   using namespace godot;
+  if ((type == Variant::PACKED_BYTE_ARRAY || type == Variant::PACKED_INT32_ARRAY ||
+       type == Variant::PACKED_INT64_ARRAY || type == Variant::PACKED_FLOAT32_ARRAY ||
+       type == Variant::PACKED_FLOAT64_ARRAY || type == Variant::PACKED_STRING_ARRAY ||
+       type == Variant::PACKED_VECTOR2_ARRAY || type == Variant::PACKED_VECTOR3_ARRAY ||
+       type == Variant::PACKED_COLOR_ARRAY || type == Variant::PACKED_VECTOR4_ARRAY) &&
+      !j.IsArray()) {
+    throw RuntimeError("invalid packed array: expected an array");
+  }
   switch (type) {
   case Variant::NIL:
     return Variant();
 
   case Variant::BOOL:
-    return Variant(j.IsBool() ? j.GetBool() : false);
+    if (!j.IsBool()) throw RuntimeError("invalid bool: expected a boolean");
+    return Variant(j.GetBool());
 
   case Variant::INT:
-    return Variant(j.IsNumber() ? as_int64(j) : 0);
+    if (!j.IsNumber()) throw RuntimeError("invalid int: expected a number");
+    return Variant(as_int64(j));
 
   case Variant::FLOAT:
-    return Variant(j.IsNumber() ? as_double(j) : 0.0);
+    if (!j.IsNumber()) throw RuntimeError("invalid float: expected a number");
+    return Variant(as_double(j));
 
   case Variant::STRING: {
     auto s = get_string_or_dump(j);
     return Variant(String::utf8(s.c_str()));
   }
 
-  case Variant::VECTOR2:
-    return Variant(Vector2(field_double(j, "x"), field_double(j, "y")));
+  case Variant::VECTOR2: {
+    static const char *const kKeys[] = {"x", "y"};
+    require_flat_components(j, "Vector2", kKeys, 2);
+    return Variant(Vector2(component_double(j, "x", 0), component_double(j, "y", 1)));
+  }
 
-  case Variant::VECTOR2I:
-    return Variant(Vector2i(field_int64(j, "x"), field_int64(j, "y")));
+  case Variant::VECTOR2I: {
+    static const char *const kKeys[] = {"x", "y"};
+    require_flat_components(j, "Vector2i", kKeys, 2);
+    return Variant(Vector2i(component_int64(j, "x", 0), component_int64(j, "y", 1)));
+  }
 
   case Variant::RECT2:
     return Variant(Rect2(
@@ -321,13 +445,19 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
                  nested_int64(j, "position", "y")),
         Vector2i(nested_int64(j, "size", "x"), nested_int64(j, "size", "y"))));
 
-  case Variant::VECTOR3:
-    return Variant(Vector3(field_double(j, "x"), field_double(j, "y"),
-                           field_double(j, "z")));
+  case Variant::VECTOR3: {
+    static const char *const kKeys[] = {"x", "y", "z"};
+    require_flat_components(j, "Vector3", kKeys, 3);
+    return Variant(Vector3(component_double(j, "x", 0), component_double(j, "y", 1),
+                           component_double(j, "z", 2)));
+  }
 
-  case Variant::VECTOR3I:
-    return Variant(Vector3i(field_int64(j, "x"), field_int64(j, "y"),
-                            field_int64(j, "z")));
+  case Variant::VECTOR3I: {
+    static const char *const kKeys[] = {"x", "y", "z"};
+    require_flat_components(j, "Vector3i", kKeys, 3);
+    return Variant(Vector3i(component_int64(j, "x", 0), component_int64(j, "y", 1),
+                            component_int64(j, "z", 2)));
+  }
 
   case Variant::TRANSFORM2D: {
     Vector2 cols[3];
@@ -346,13 +476,19 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
     return Variant(Transform2D(cols[0], cols[1], cols[2]));
   }
 
-  case Variant::VECTOR4:
-    return Variant(Vector4(field_double(j, "x"), field_double(j, "y"),
-                           field_double(j, "z"), field_double(j, "w")));
+  case Variant::VECTOR4: {
+    static const char *const kKeys[] = {"x", "y", "z", "w"};
+    require_flat_components(j, "Vector4", kKeys, 4);
+    return Variant(Vector4(component_double(j, "x", 0), component_double(j, "y", 1),
+                           component_double(j, "z", 2), component_double(j, "w", 3)));
+  }
 
-  case Variant::VECTOR4I:
-    return Variant(Vector4i(field_int64(j, "x"), field_int64(j, "y"),
-                            field_int64(j, "z"), field_int64(j, "w")));
+  case Variant::VECTOR4I: {
+    static const char *const kKeys[] = {"x", "y", "z", "w"};
+    require_flat_components(j, "Vector4i", kKeys, 4);
+    return Variant(Vector4i(component_int64(j, "x", 0), component_int64(j, "y", 1),
+                            component_int64(j, "z", 2), component_int64(j, "w", 3)));
+  }
 
   case Variant::PLANE: {
     Vector3 normal;
@@ -367,9 +503,12 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
     return Variant(Plane(normal, field_double(j, "d")));
   }
 
-  case Variant::QUATERNION:
-    return Variant(Quaternion(field_double(j, "x"), field_double(j, "y"),
-                              field_double(j, "z"), field_double(j, "w")));
+  case Variant::QUATERNION: {
+    static const char *const kKeys[] = {"x", "y", "z", "w"};
+    require_flat_components(j, "Quaternion", kKeys, 4);
+    return Variant(Quaternion(component_double(j, "x", 0), component_double(j, "y", 1),
+                              component_double(j, "z", 2), component_double(j, "w", 3)));
+  }
 
   case Variant::AABB:
     return Variant(::godot::AABB(Vector3(nested_double(j, "position", "x"),
@@ -586,6 +725,12 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
     return Variant(a);
   }
 
+  case Variant::CALLABLE:
+    return callable_from_json(j, false);
+
+  case Variant::SIGNAL:
+    return callable_from_json(j, true);
+
   case Variant::OBJECT: {
     if (j.IsObject()) {
       godot::Variant node_ref;
@@ -642,7 +787,7 @@ godot::Variant deserialize_typed(const godot_autopilot::util::JsonValue &j,
   }
 }
 
-const godot_autopilot::util::JsonValue *strict_number_field(const godot_autopilot::util::JsonValue &obj,
+const game_develop_autopilot::util::JsonValue *strict_number_field(const game_develop_autopilot::util::JsonValue &obj,
                                           const char *key, const char *path,
                                           const char *type_name,
                                           const char *example) {
@@ -655,12 +800,24 @@ const godot_autopilot::util::JsonValue *strict_number_field(const godot_autopilo
   return v;
 }
 
-const godot_autopilot::util::JsonValue *strict_required_number(const godot_autopilot::util::JsonValue &obj,
+int64_t strict_int64_value(const game_develop_autopilot::util::JsonValue &v,
+                           const char *type_name, const char *path) {
+  if (v.IsInt())
+    return v.GetInt();
+  const double value = v.GetDouble();
+  if (!std::isfinite(value) || value < -9223372036854775808.0 ||
+      value >= 9223372036854775808.0) {
+    throw RuntimeError(std::string("invalid ") + type_name + ": '" + path +
+                       "' must be an integer in int64 range");
+  }
+  return static_cast<int64_t>(value);
+}
+const game_develop_autopilot::util::JsonValue *strict_required_number(const game_develop_autopilot::util::JsonValue &obj,
                                              const char *key,
                                              const char *type_name,
                                              const char *example,
                                              const char *missing_message) {
-  const godot_autopilot::util::JsonValue *v =
+  const game_develop_autopilot::util::JsonValue *v =
       strict_number_field(obj, key, key, type_name, example);
   if (!v)
     throw RuntimeError(std::string("invalid ") + type_name + ": " +
@@ -668,7 +825,7 @@ const godot_autopilot::util::JsonValue *strict_required_number(const godot_autop
   return v;
 }
 
-const godot_autopilot::util::JsonValue *pick_size_axis(const godot_autopilot::util::JsonValue &size,
+const game_develop_autopilot::util::JsonValue *pick_size_axis(const game_develop_autopilot::util::JsonValue &size,
                                      const char *container, const char *primary,
                                      const char *alias, bool int_semantics,
                                      const char *type_name,
@@ -694,7 +851,7 @@ const godot_autopilot::util::JsonValue *pick_size_axis(const godot_autopilot::ut
   return nullptr;
 }
 
-godot::Variant deserialize_rect2_strict(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_rect2_strict(const game_develop_autopilot::util::JsonValue &j,
                                         bool int_semantics) {
   const char *type_name = int_semantics ? "Rect2i" : "Rect2";
   const char *example =
@@ -706,16 +863,16 @@ godot::Variant deserialize_rect2_strict(const godot_autopilot::util::JsonValue &
   if (!size_j || !size_j->IsObject())
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": 'size' must be an object, e.g. " + example);
-  const godot_autopilot::util::JsonValue *sx_j = pick_size_axis(*size_j, "size", "x", "w",
+  const game_develop_autopilot::util::JsonValue *sx_j = pick_size_axis(*size_j, "size", "x", "w",
                                               int_semantics, type_name, example);
-  const godot_autopilot::util::JsonValue *sy_j = pick_size_axis(*size_j, "size", "y", "h",
+  const game_develop_autopilot::util::JsonValue *sy_j = pick_size_axis(*size_j, "size", "y", "h",
                                               int_semantics, type_name, example);
   if (!sx_j || !sy_j)
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": 'size' must provide 'w' and 'h' (or 'x' and "
                              "'y'), e.g. " + example);
-  const godot_autopilot::util::JsonValue *px_j = nullptr;
-  const godot_autopilot::util::JsonValue *py_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *px_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *py_j = nullptr;
   if (auto *pos_j = j.Find("position")) {
     if (!pos_j->IsObject())
       throw RuntimeError(std::string("invalid ") + type_name +
@@ -726,9 +883,9 @@ godot::Variant deserialize_rect2_strict(const godot_autopilot::util::JsonValue &
   }
   if (int_semantics) {
     return godot::Variant(godot::Rect2i(
-        godot::Vector2i(px_j ? as_int64(*px_j) : 0,
-                        py_j ? as_int64(*py_j) : 0),
-        godot::Vector2i(as_int64(*sx_j), as_int64(*sy_j))));
+        godot::Vector2i(px_j ? strict_int64_value(*px_j, "Rect2i", "position.x") : 0,
+                        py_j ? strict_int64_value(*py_j, "Rect2i", "position.y") : 0),
+        godot::Vector2i(strict_int64_value(*sx_j, "Rect2i", "size.x"), strict_int64_value(*sy_j, "Rect2i", "size.y"))));
   }
   return godot::Variant(godot::Rect2(
       godot::Vector2(px_j ? as_double(*px_j) : 0.0,
@@ -736,7 +893,7 @@ godot::Variant deserialize_rect2_strict(const godot_autopilot::util::JsonValue &
       godot::Vector2(as_double(*sx_j), as_double(*sy_j))));
 }
 
-godot::Variant deserialize_vector2_strict(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_vector2_strict(const game_develop_autopilot::util::JsonValue &j,
                                           bool int_semantics) {
   const char *type_name = int_semantics ? "Vector2i" : "Vector2";
   const char *example = "{\"x\":0,\"y\":0}";
@@ -747,17 +904,17 @@ godot::Variant deserialize_vector2_strict(const godot_autopilot::util::JsonValue
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": 'x' and 'y' are required numbers, e.g. " +
                              example);
-  const godot_autopilot::util::JsonValue *x_j =
+  const game_develop_autopilot::util::JsonValue *x_j =
       strict_number_field(j, "x", "x", type_name, example);
-  const godot_autopilot::util::JsonValue *y_j =
+  const game_develop_autopilot::util::JsonValue *y_j =
       strict_number_field(j, "y", "y", type_name, example);
   if (int_semantics) {
-    return godot::Variant(godot::Vector2i(as_int64(*x_j), as_int64(*y_j)));
+    return godot::Variant(godot::Vector2i(strict_int64_value(*x_j, "Vector2i", "x"), strict_int64_value(*y_j, "Vector2i", "y")));
   }
   return godot::Variant(godot::Vector2(as_double(*x_j), as_double(*y_j)));
 }
 
-godot::Variant deserialize_aabb_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_aabb_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *example =
       "{\"position\":{\"x\":0,\"y\":0,\"z\":0},\"size\":{\"w\":64,\"h\":32,"
       "\"d\":16}}";
@@ -768,19 +925,19 @@ godot::Variant deserialize_aabb_strict(const godot_autopilot::util::JsonValue &j
   if (!size_j || !size_j->IsObject())
     throw RuntimeError(
         std::string("invalid AABB: 'size' must be an object, e.g. ") + example);
-  const godot_autopilot::util::JsonValue *sx_j =
+  const game_develop_autopilot::util::JsonValue *sx_j =
       pick_size_axis(*size_j, "size", "x", "w", false, "AABB", example);
-  const godot_autopilot::util::JsonValue *sy_j =
+  const game_develop_autopilot::util::JsonValue *sy_j =
       pick_size_axis(*size_j, "size", "y", "h", false, "AABB", example);
-  const godot_autopilot::util::JsonValue *sz_j =
+  const game_develop_autopilot::util::JsonValue *sz_j =
       pick_size_axis(*size_j, "size", "z", "d", false, "AABB", example);
   if (!sx_j || !sy_j || !sz_j)
     throw RuntimeError(
         std::string("invalid AABB: 'size' must provide 'w', 'h' and 'd' (or "
                     "'x', 'y' and 'z'), e.g. ") + example);
-  const godot_autopilot::util::JsonValue *px_j = nullptr;
-  const godot_autopilot::util::JsonValue *py_j = nullptr;
-  const godot_autopilot::util::JsonValue *pz_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *px_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *py_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *pz_j = nullptr;
   if (auto *pos_j = j.Find("position")) {
     if (!pos_j->IsObject())
       throw RuntimeError(
@@ -797,7 +954,7 @@ godot::Variant deserialize_aabb_strict(const godot_autopilot::util::JsonValue &j
       godot::Vector3(as_double(*sx_j), as_double(*sy_j), as_double(*sz_j))));
 }
 
-godot::Variant deserialize_transform2d_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_transform2d_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *example = "{\"columns\":[[1,0],[0,1],[x,y]]}";
   if (!j.IsObject())
     throw RuntimeError(
@@ -826,7 +983,7 @@ godot::Variant deserialize_transform2d_strict(const godot_autopilot::util::JsonV
   return godot::Variant(godot::Transform2D(cols[0], cols[1], cols[2]));
 }
 
-godot::Variant deserialize_transform3d_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_transform3d_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *example =
       "{\"basis\":{\"rows\":[[1,0,0],[0,1,0],[0,0,1]]},\"origin\":{\"x\":0,"
       "\"y\":0,\"z\":0}}";
@@ -859,9 +1016,9 @@ godot::Variant deserialize_transform3d_strict(const godot_autopilot::util::JsonV
     b.rows[i] =
         godot::Vector3(as_double(ra[0]), as_double(ra[1]), as_double(ra[2]));
   }
-  const godot_autopilot::util::JsonValue *ox_j = nullptr;
-  const godot_autopilot::util::JsonValue *oy_j = nullptr;
-  const godot_autopilot::util::JsonValue *oz_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *ox_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *oy_j = nullptr;
+  const game_develop_autopilot::util::JsonValue *oz_j = nullptr;
   if (auto *origin_j = j.Find("origin")) {
     if (!origin_j->IsObject())
       throw RuntimeError(
@@ -880,7 +1037,7 @@ godot::Variant deserialize_transform3d_strict(const godot_autopilot::util::JsonV
                         oz_j ? as_double(*oz_j) : 0.0)));
 }
 
-godot::Variant deserialize_vector3_strict(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_vector3_strict(const game_develop_autopilot::util::JsonValue &j,
                                           bool int_semantics) {
   const char *type_name = int_semantics ? "Vector3i" : "Vector3";
   const char *example = "{\"x\":0,\"y\":0,\"z\":0}";
@@ -888,21 +1045,21 @@ godot::Variant deserialize_vector3_strict(const godot_autopilot::util::JsonValue
   if (!j.IsObject())
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": expected a JSON object, e.g. " + example);
-  const godot_autopilot::util::JsonValue *x_j =
+  const game_develop_autopilot::util::JsonValue *x_j =
       strict_required_number(j, "x", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *y_j =
+  const game_develop_autopilot::util::JsonValue *y_j =
       strict_required_number(j, "y", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *z_j =
+  const game_develop_autopilot::util::JsonValue *z_j =
       strict_required_number(j, "z", type_name, example, missing);
   if (int_semantics) {
     return godot::Variant(
-        godot::Vector3i(as_int64(*x_j), as_int64(*y_j), as_int64(*z_j)));
+        godot::Vector3i(strict_int64_value(*x_j, "Vector3i", "x"), strict_int64_value(*y_j, "Vector3i", "y"), strict_int64_value(*z_j, "Vector3i", "z")));
   }
   return godot::Variant(
       godot::Vector3(as_double(*x_j), as_double(*y_j), as_double(*z_j)));
 }
 
-godot::Variant deserialize_vector4_strict(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_vector4_strict(const game_develop_autopilot::util::JsonValue &j,
                                           bool int_semantics) {
   const char *type_name = int_semantics ? "Vector4i" : "Vector4";
   const char *example = "{\"x\":0,\"y\":0,\"z\":0,\"w\":0}";
@@ -910,23 +1067,23 @@ godot::Variant deserialize_vector4_strict(const godot_autopilot::util::JsonValue
   if (!j.IsObject())
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": expected a JSON object, e.g. " + example);
-  const godot_autopilot::util::JsonValue *x_j =
+  const game_develop_autopilot::util::JsonValue *x_j =
       strict_required_number(j, "x", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *y_j =
+  const game_develop_autopilot::util::JsonValue *y_j =
       strict_required_number(j, "y", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *z_j =
+  const game_develop_autopilot::util::JsonValue *z_j =
       strict_required_number(j, "z", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *w_j =
+  const game_develop_autopilot::util::JsonValue *w_j =
       strict_required_number(j, "w", type_name, example, missing);
   if (int_semantics) {
-    return godot::Variant(godot::Vector4i(as_int64(*x_j), as_int64(*y_j),
-                                          as_int64(*z_j), as_int64(*w_j)));
+    return godot::Variant(godot::Vector4i(strict_int64_value(*x_j, "Vector4i", "x"), strict_int64_value(*y_j, "Vector4i", "y"),
+                                          strict_int64_value(*z_j, "Vector4i", "z"), strict_int64_value(*w_j, "Vector4i", "w")));
   }
   return godot::Variant(godot::Vector4(as_double(*x_j), as_double(*y_j),
                                        as_double(*z_j), as_double(*w_j)));
 }
 
-godot::Variant deserialize_plane_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_plane_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *example =
       "{\"normal\":{\"x\":0,\"y\":1,\"z\":0},\"d\":0} or "
       "{\"x\":0,\"y\":1,\"z\":0,\"d\":0}";
@@ -952,13 +1109,13 @@ godot::Variant deserialize_plane_strict(const godot_autopilot::util::JsonValue &
                       "'y' and 'z' numbers, e.g. ") +
           example);
     const char *normal_missing = "'normal' must provide 'x', 'y' and 'z'";
-    const godot_autopilot::util::JsonValue *nx_j =
+    const game_develop_autopilot::util::JsonValue *nx_j =
         strict_required_number(*normal_j, "x", "Plane", example,
                                normal_missing);
-    const godot_autopilot::util::JsonValue *ny_j =
+    const game_develop_autopilot::util::JsonValue *ny_j =
         strict_required_number(*normal_j, "y", "Plane", example,
                                normal_missing);
-    const godot_autopilot::util::JsonValue *nz_j =
+    const game_develop_autopilot::util::JsonValue *nz_j =
         strict_required_number(*normal_j, "z", "Plane", example,
                                normal_missing);
     nx = as_double(*nx_j);
@@ -966,11 +1123,11 @@ godot::Variant deserialize_plane_strict(const godot_autopilot::util::JsonValue &
     nz = as_double(*nz_j);
   } else if (has_components) {
     const char *components_missing = "'x', 'y' and 'z' are required numbers";
-    const godot_autopilot::util::JsonValue *x_j =
+    const game_develop_autopilot::util::JsonValue *x_j =
         strict_required_number(j, "x", "Plane", example, components_missing);
-    const godot_autopilot::util::JsonValue *y_j =
+    const game_develop_autopilot::util::JsonValue *y_j =
         strict_required_number(j, "y", "Plane", example, components_missing);
-    const godot_autopilot::util::JsonValue *z_j =
+    const game_develop_autopilot::util::JsonValue *z_j =
         strict_required_number(j, "z", "Plane", example, components_missing);
     nx = as_double(*x_j);
     ny = as_double(*y_j);
@@ -981,7 +1138,7 @@ godot::Variant deserialize_plane_strict(const godot_autopilot::util::JsonValue &
                     "top-level 'x', 'y' and 'z', e.g. ") +
         example);
   }
-  const godot_autopilot::util::JsonValue *d_j =
+  const game_develop_autopilot::util::JsonValue *d_j =
       strict_required_number(j, "d", "Plane", example, "'d' is required");
   const double d = as_double(*d_j);
   if (nx == 0.0 && ny == 0.0 && nz == 0.0 && d != 0.0)
@@ -993,26 +1150,26 @@ godot::Variant deserialize_plane_strict(const godot_autopilot::util::JsonValue &
   return godot::Variant(godot::Plane(godot::Vector3(nx, ny, nz), d));
 }
 
-godot::Variant deserialize_quaternion_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_quaternion_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *type_name = "Quaternion";
   const char *example = "{\"x\":0,\"y\":0,\"z\":0,\"w\":1}";
   const char *missing = "'x', 'y', 'z' and 'w' are required numbers";
   if (!j.IsObject())
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": expected a JSON object, e.g. " + example);
-  const godot_autopilot::util::JsonValue *x_j =
+  const game_develop_autopilot::util::JsonValue *x_j =
       strict_required_number(j, "x", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *y_j =
+  const game_develop_autopilot::util::JsonValue *y_j =
       strict_required_number(j, "y", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *z_j =
+  const game_develop_autopilot::util::JsonValue *z_j =
       strict_required_number(j, "z", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *w_j =
+  const game_develop_autopilot::util::JsonValue *w_j =
       strict_required_number(j, "w", type_name, example, missing);
   return godot::Variant(godot::Quaternion(as_double(*x_j), as_double(*y_j),
                                           as_double(*z_j), as_double(*w_j)));
 }
 
-godot::Variant deserialize_basis_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_basis_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *example = "{\"rows\":[[1,0,0],[0,1,0],[0,0,1]]}";
   if (!j.IsObject())
     throw RuntimeError(
@@ -1042,7 +1199,7 @@ godot::Variant deserialize_basis_strict(const godot_autopilot::util::JsonValue &
   return godot::Variant(b);
 }
 
-godot::Variant deserialize_projection_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_projection_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *example =
       "{\"columns\":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]}";
   if (!j.IsObject())
@@ -1074,20 +1231,20 @@ godot::Variant deserialize_projection_strict(const godot_autopilot::util::JsonVa
   return godot::Variant(godot::Projection(cols[0], cols[1], cols[2], cols[3]));
 }
 
-godot::Variant deserialize_color_strict(const godot_autopilot::util::JsonValue &j) {
+godot::Variant deserialize_color_strict(const game_develop_autopilot::util::JsonValue &j) {
   const char *type_name = "Color";
   const char *example = "{\"r\":0,\"g\":0,\"b\":0,\"a\":1}";
   const char *missing = "'r', 'g' and 'b' are required numbers";
   if (!j.IsObject())
     throw RuntimeError(std::string("invalid ") + type_name +
                              ": expected a JSON object, e.g. " + example);
-  const godot_autopilot::util::JsonValue *r_j =
+  const game_develop_autopilot::util::JsonValue *r_j =
       strict_required_number(j, "r", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *g_j =
+  const game_develop_autopilot::util::JsonValue *g_j =
       strict_required_number(j, "g", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *b_j =
+  const game_develop_autopilot::util::JsonValue *b_j =
       strict_required_number(j, "b", type_name, example, missing);
-  const godot_autopilot::util::JsonValue *a_j =
+  const game_develop_autopilot::util::JsonValue *a_j =
       strict_number_field(j, "a", "a", type_name, example);
   return godot::Variant(godot::Color(
       static_cast<float>(as_double(*r_j)), static_cast<float>(as_double(*g_j)),
@@ -1095,7 +1252,7 @@ godot::Variant deserialize_color_strict(const godot_autopilot::util::JsonValue &
       static_cast<float>(a_j ? as_double(*a_j) : 1.0)));
 }
 
-godot::Variant deserialize_typed_strict(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_typed_strict(const game_develop_autopilot::util::JsonValue &j,
                                         godot::Variant::Type type) {
   switch (type) {
   case godot::Variant::VECTOR2:
@@ -1130,6 +1287,14 @@ godot::Variant deserialize_typed_strict(const godot_autopilot::util::JsonValue &
     return deserialize_projection_strict(j);
   case godot::Variant::COLOR:
     return deserialize_color_strict(j);
+  case godot::Variant::CALLABLE:
+    return callable_strict(j, false);
+  case godot::Variant::SIGNAL:
+    return callable_strict(j, true);
+  case godot::Variant::INT:
+    if (!j.IsNumber())
+      throw RuntimeError("invalid int: expected a number");
+    return godot::Variant(strict_int64_value(j, "int", "value"));
   default:
     return deserialize_typed(j, type);
   }
@@ -1190,7 +1355,7 @@ std::string clean_class_name(const std::string &hint_string) {
   return hint_string.substr(0, sep);
 }
 
-godot::Variant deserialize_as_object(const godot_autopilot::util::JsonValue &j,
+godot::Variant deserialize_as_object(const game_develop_autopilot::util::JsonValue &j,
                                      const std::string &class_name) {
   if (!j.IsObject())
     return godot::Variant();
@@ -1291,54 +1456,54 @@ std::string bounded_variant_string(std::string value) {
   return value;
 }
 
-godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int depth,
+game_develop_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int depth,
                               std::unordered_set<uint64_t> &visited) {
   using namespace godot;
   if (depth >= MAX_SERIALIZE_DEPTH)
-    return godot_autopilot::util::JsonValue(DEPTH_EXCEEDED_PLACEHOLDER);
+    return game_develop_autopilot::util::JsonValue(DEPTH_EXCEEDED_PLACEHOLDER);
   switch (v.get_type()) {
   case Variant::NIL:
-    return godot_autopilot::util::JsonValue();
+    return game_develop_autopilot::util::JsonValue();
 
   case Variant::BOOL:
-    return godot_autopilot::util::JsonValue(static_cast<bool>(v));
+    return game_develop_autopilot::util::JsonValue(static_cast<bool>(v));
 
   case Variant::INT:
-    return godot_autopilot::util::JsonValue(static_cast<int64_t>(v));
+    return game_develop_autopilot::util::JsonValue(static_cast<int64_t>(v));
 
   case Variant::FLOAT:
-    return godot_autopilot::util::JsonValue(static_cast<double>(v));
+    return game_develop_autopilot::util::JsonValue(static_cast<double>(v));
 
   case Variant::STRING: {
     godot::String s = v.operator godot::String();
-    return godot_autopilot::util::JsonValue(bounded_variant_string(to_std_string(s)));
+    return game_develop_autopilot::util::JsonValue(bounded_variant_string(to_std_string(s)));
   }
 
   case Variant::VECTOR2: {
     auto vec = static_cast<Vector2>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(vec.x);
-    j["y"] = godot_autopilot::util::JsonValue(vec.y);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(vec.y);
     return j;
   }
 
   case Variant::VECTOR2I: {
     auto vec = static_cast<Vector2i>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(vec.x);
-    j["y"] = godot_autopilot::util::JsonValue(vec.y);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(vec.y);
     return j;
   }
 
   case Variant::RECT2: {
     auto r = static_cast<Rect2>(v);
-    godot_autopilot::util::JsonValue pos(godot_autopilot::util::JsonValue::object_tag);
-    pos["x"] = godot_autopilot::util::JsonValue(r.position.x);
-    pos["y"] = godot_autopilot::util::JsonValue(r.position.y);
-    godot_autopilot::util::JsonValue sz(godot_autopilot::util::JsonValue::object_tag);
-    sz["x"] = godot_autopilot::util::JsonValue(r.size.x);
-    sz["y"] = godot_autopilot::util::JsonValue(r.size.y);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue pos(game_develop_autopilot::util::JsonValue::object_tag);
+    pos["x"] = game_develop_autopilot::util::JsonValue(r.position.x);
+    pos["y"] = game_develop_autopilot::util::JsonValue(r.position.y);
+    game_develop_autopilot::util::JsonValue sz(game_develop_autopilot::util::JsonValue::object_tag);
+    sz["x"] = game_develop_autopilot::util::JsonValue(r.size.x);
+    sz["y"] = game_develop_autopilot::util::JsonValue(r.size.y);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["position"] = std::move(pos);
     j["size"] = std::move(sz);
     return j;
@@ -1346,13 +1511,13 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
 
   case Variant::RECT2I: {
     auto r = static_cast<Rect2i>(v);
-    godot_autopilot::util::JsonValue pos(godot_autopilot::util::JsonValue::object_tag);
-    pos["x"] = godot_autopilot::util::JsonValue(r.position.x);
-    pos["y"] = godot_autopilot::util::JsonValue(r.position.y);
-    godot_autopilot::util::JsonValue sz(godot_autopilot::util::JsonValue::object_tag);
-    sz["x"] = godot_autopilot::util::JsonValue(r.size.x);
-    sz["y"] = godot_autopilot::util::JsonValue(r.size.y);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue pos(game_develop_autopilot::util::JsonValue::object_tag);
+    pos["x"] = game_develop_autopilot::util::JsonValue(r.position.x);
+    pos["y"] = game_develop_autopilot::util::JsonValue(r.position.y);
+    game_develop_autopilot::util::JsonValue sz(game_develop_autopilot::util::JsonValue::object_tag);
+    sz["x"] = game_develop_autopilot::util::JsonValue(r.size.x);
+    sz["y"] = game_develop_autopilot::util::JsonValue(r.size.y);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["position"] = std::move(pos);
     j["size"] = std::move(sz);
     return j;
@@ -1360,89 +1525,89 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
 
   case Variant::VECTOR3: {
     auto vec = static_cast<Vector3>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(vec.x);
-    j["y"] = godot_autopilot::util::JsonValue(vec.y);
-    j["z"] = godot_autopilot::util::JsonValue(vec.z);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(vec.y);
+    j["z"] = game_develop_autopilot::util::JsonValue(vec.z);
     return j;
   }
 
   case Variant::VECTOR3I: {
     auto vec = static_cast<Vector3i>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(vec.x);
-    j["y"] = godot_autopilot::util::JsonValue(vec.y);
-    j["z"] = godot_autopilot::util::JsonValue(vec.z);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(vec.y);
+    j["z"] = game_develop_autopilot::util::JsonValue(vec.z);
     return j;
   }
 
   case Variant::TRANSFORM2D: {
     auto t = static_cast<Transform2D>(v);
-    godot_autopilot::util::JsonValue cols(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue cols(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < 3; i++) {
-      godot_autopilot::util::JsonValue::Array col_arr;
-      col_arr.push_back(godot_autopilot::util::JsonValue(t.columns[i].x));
-      col_arr.push_back(godot_autopilot::util::JsonValue(t.columns[i].y));
-      cols.PushBack(godot_autopilot::util::JsonValue(std::move(col_arr)));
+      game_develop_autopilot::util::JsonValue::Array col_arr;
+      col_arr.push_back(game_develop_autopilot::util::JsonValue(t.columns[i].x));
+      col_arr.push_back(game_develop_autopilot::util::JsonValue(t.columns[i].y));
+      cols.PushBack(game_develop_autopilot::util::JsonValue(std::move(col_arr)));
     }
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["columns"] = std::move(cols);
     return j;
   }
 
   case Variant::VECTOR4: {
     auto vec = static_cast<Vector4>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(vec.x);
-    j["y"] = godot_autopilot::util::JsonValue(vec.y);
-    j["z"] = godot_autopilot::util::JsonValue(vec.z);
-    j["w"] = godot_autopilot::util::JsonValue(vec.w);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(vec.y);
+    j["z"] = game_develop_autopilot::util::JsonValue(vec.z);
+    j["w"] = game_develop_autopilot::util::JsonValue(vec.w);
     return j;
   }
 
   case Variant::VECTOR4I: {
     auto vec = static_cast<Vector4i>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(vec.x);
-    j["y"] = godot_autopilot::util::JsonValue(vec.y);
-    j["z"] = godot_autopilot::util::JsonValue(vec.z);
-    j["w"] = godot_autopilot::util::JsonValue(vec.w);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(vec.y);
+    j["z"] = game_develop_autopilot::util::JsonValue(vec.z);
+    j["w"] = game_develop_autopilot::util::JsonValue(vec.w);
     return j;
   }
 
   case Variant::PLANE: {
     auto p = static_cast<Plane>(v);
-    godot_autopilot::util::JsonValue norm(godot_autopilot::util::JsonValue::object_tag);
-    norm["x"] = godot_autopilot::util::JsonValue(p.normal.x);
-    norm["y"] = godot_autopilot::util::JsonValue(p.normal.y);
-    norm["z"] = godot_autopilot::util::JsonValue(p.normal.z);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue norm(game_develop_autopilot::util::JsonValue::object_tag);
+    norm["x"] = game_develop_autopilot::util::JsonValue(p.normal.x);
+    norm["y"] = game_develop_autopilot::util::JsonValue(p.normal.y);
+    norm["z"] = game_develop_autopilot::util::JsonValue(p.normal.z);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["normal"] = std::move(norm);
-    j["d"] = godot_autopilot::util::JsonValue(p.d);
+    j["d"] = game_develop_autopilot::util::JsonValue(p.d);
     return j;
   }
 
   case Variant::QUATERNION: {
     auto q = static_cast<Quaternion>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["x"] = godot_autopilot::util::JsonValue(q.x);
-    j["y"] = godot_autopilot::util::JsonValue(q.y);
-    j["z"] = godot_autopilot::util::JsonValue(q.z);
-    j["w"] = godot_autopilot::util::JsonValue(q.w);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["x"] = game_develop_autopilot::util::JsonValue(q.x);
+    j["y"] = game_develop_autopilot::util::JsonValue(q.y);
+    j["z"] = game_develop_autopilot::util::JsonValue(q.z);
+    j["w"] = game_develop_autopilot::util::JsonValue(q.w);
     return j;
   }
 
   case Variant::AABB: {
     auto aabb = static_cast<godot::AABB>(v);
-    godot_autopilot::util::JsonValue pos(godot_autopilot::util::JsonValue::object_tag);
-    pos["x"] = godot_autopilot::util::JsonValue(aabb.position.x);
-    pos["y"] = godot_autopilot::util::JsonValue(aabb.position.y);
-    pos["z"] = godot_autopilot::util::JsonValue(aabb.position.z);
-    godot_autopilot::util::JsonValue sz(godot_autopilot::util::JsonValue::object_tag);
-    sz["x"] = godot_autopilot::util::JsonValue(aabb.size.x);
-    sz["y"] = godot_autopilot::util::JsonValue(aabb.size.y);
-    sz["z"] = godot_autopilot::util::JsonValue(aabb.size.z);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue pos(game_develop_autopilot::util::JsonValue::object_tag);
+    pos["x"] = game_develop_autopilot::util::JsonValue(aabb.position.x);
+    pos["y"] = game_develop_autopilot::util::JsonValue(aabb.position.y);
+    pos["z"] = game_develop_autopilot::util::JsonValue(aabb.position.z);
+    game_develop_autopilot::util::JsonValue sz(game_develop_autopilot::util::JsonValue::object_tag);
+    sz["x"] = game_develop_autopilot::util::JsonValue(aabb.size.x);
+    sz["y"] = game_develop_autopilot::util::JsonValue(aabb.size.y);
+    sz["z"] = game_develop_autopilot::util::JsonValue(aabb.size.z);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["position"] = std::move(pos);
     j["size"] = std::move(sz);
     return j;
@@ -1450,36 +1615,36 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
 
   case Variant::BASIS: {
     auto b = static_cast<Basis>(v);
-    godot_autopilot::util::JsonValue rows(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue rows(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < 3; i++) {
-      godot_autopilot::util::JsonValue::Array row_arr;
-      row_arr.push_back(godot_autopilot::util::JsonValue(b.rows[i].x));
-      row_arr.push_back(godot_autopilot::util::JsonValue(b.rows[i].y));
-      row_arr.push_back(godot_autopilot::util::JsonValue(b.rows[i].z));
-      rows.PushBack(godot_autopilot::util::JsonValue(std::move(row_arr)));
+      game_develop_autopilot::util::JsonValue::Array row_arr;
+      row_arr.push_back(game_develop_autopilot::util::JsonValue(b.rows[i].x));
+      row_arr.push_back(game_develop_autopilot::util::JsonValue(b.rows[i].y));
+      row_arr.push_back(game_develop_autopilot::util::JsonValue(b.rows[i].z));
+      rows.PushBack(game_develop_autopilot::util::JsonValue(std::move(row_arr)));
     }
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["rows"] = std::move(rows);
     return j;
   }
 
   case Variant::TRANSFORM3D: {
     auto t3 = static_cast<Transform3D>(v);
-    godot_autopilot::util::JsonValue rows(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue rows(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < 3; i++) {
-      godot_autopilot::util::JsonValue::Array row_arr;
-      row_arr.push_back(godot_autopilot::util::JsonValue(t3.basis.rows[i].x));
-      row_arr.push_back(godot_autopilot::util::JsonValue(t3.basis.rows[i].y));
-      row_arr.push_back(godot_autopilot::util::JsonValue(t3.basis.rows[i].z));
-      rows.PushBack(godot_autopilot::util::JsonValue(std::move(row_arr)));
+      game_develop_autopilot::util::JsonValue::Array row_arr;
+      row_arr.push_back(game_develop_autopilot::util::JsonValue(t3.basis.rows[i].x));
+      row_arr.push_back(game_develop_autopilot::util::JsonValue(t3.basis.rows[i].y));
+      row_arr.push_back(game_develop_autopilot::util::JsonValue(t3.basis.rows[i].z));
+      rows.PushBack(game_develop_autopilot::util::JsonValue(std::move(row_arr)));
     }
-    godot_autopilot::util::JsonValue basis_j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue basis_j(game_develop_autopilot::util::JsonValue::object_tag);
     basis_j["rows"] = std::move(rows);
-    godot_autopilot::util::JsonValue orig(godot_autopilot::util::JsonValue::object_tag);
-    orig["x"] = godot_autopilot::util::JsonValue(t3.origin.x);
-    orig["y"] = godot_autopilot::util::JsonValue(t3.origin.y);
-    orig["z"] = godot_autopilot::util::JsonValue(t3.origin.z);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue orig(game_develop_autopilot::util::JsonValue::object_tag);
+    orig["x"] = game_develop_autopilot::util::JsonValue(t3.origin.x);
+    orig["y"] = game_develop_autopilot::util::JsonValue(t3.origin.y);
+    orig["z"] = game_develop_autopilot::util::JsonValue(t3.origin.z);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["basis"] = std::move(basis_j);
     j["origin"] = std::move(orig);
     return j;
@@ -1487,46 +1652,46 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
 
   case Variant::PROJECTION: {
     auto p = static_cast<Projection>(v);
-    godot_autopilot::util::JsonValue cols(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue cols(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < 4; i++) {
-      godot_autopilot::util::JsonValue::Array col_arr;
-      col_arr.push_back(godot_autopilot::util::JsonValue(p.columns[i].x));
-      col_arr.push_back(godot_autopilot::util::JsonValue(p.columns[i].y));
-      col_arr.push_back(godot_autopilot::util::JsonValue(p.columns[i].z));
-      col_arr.push_back(godot_autopilot::util::JsonValue(p.columns[i].w));
-      cols.PushBack(godot_autopilot::util::JsonValue(std::move(col_arr)));
+      game_develop_autopilot::util::JsonValue::Array col_arr;
+      col_arr.push_back(game_develop_autopilot::util::JsonValue(p.columns[i].x));
+      col_arr.push_back(game_develop_autopilot::util::JsonValue(p.columns[i].y));
+      col_arr.push_back(game_develop_autopilot::util::JsonValue(p.columns[i].z));
+      col_arr.push_back(game_develop_autopilot::util::JsonValue(p.columns[i].w));
+      cols.PushBack(game_develop_autopilot::util::JsonValue(std::move(col_arr)));
     }
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     j["columns"] = std::move(cols);
     return j;
   }
 
   case Variant::COLOR: {
     auto c = static_cast<Color>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["r"] = godot_autopilot::util::JsonValue(static_cast<double>(c.r));
-    j["g"] = godot_autopilot::util::JsonValue(static_cast<double>(c.g));
-    j["b"] = godot_autopilot::util::JsonValue(static_cast<double>(c.b));
-    j["a"] = godot_autopilot::util::JsonValue(static_cast<double>(c.a));
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["r"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.r));
+    j["g"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.g));
+    j["b"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.b));
+    j["a"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.a));
     return j;
   }
 
   case Variant::STRING_NAME: {
     godot::StringName sn = v.operator godot::StringName();
     godot::String s(sn);
-    return godot_autopilot::util::JsonValue(to_std_string(s));
+    return game_develop_autopilot::util::JsonValue(to_std_string(s));
   }
 
   case Variant::NODE_PATH: {
     godot::NodePath np = v.operator godot::NodePath();
     godot::String s(np);
-    return godot_autopilot::util::JsonValue(to_std_string(s));
+    return game_develop_autopilot::util::JsonValue(to_std_string(s));
   }
 
   case Variant::RID: {
     godot::RID rid = v.operator godot::RID();
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-    j["id"] = godot_autopilot::util::JsonValue(static_cast<int64_t>(rid.get_id()));
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+    j["id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(rid.get_id()));
     return j;
   }
 
@@ -1535,12 +1700,12 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
     if (obj) {
       uint64_t oid = obj->get_instance_id();
       if (visited.count(oid) > 0) {
-        return godot_autopilot::util::JsonValue(CIRCULAR_REF_PLACEHOLDER);
+        return game_develop_autopilot::util::JsonValue(CIRCULAR_REF_PLACEHOLDER);
       }
       visited.insert(oid);
 
-      godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
-      j["class"] = godot_autopilot::util::JsonValue(to_std_string(obj->get_class()));
+      game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
+      j["class"] = game_develop_autopilot::util::JsonValue(to_std_string(obj->get_class()));
 
       auto props = obj->get_property_list();
       for (int64_t i = 0; i < props.size(); i++) {
@@ -1565,45 +1730,45 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
       visited.erase(oid);
       return j;
     }
-    return godot_autopilot::util::JsonValue();
+    return game_develop_autopilot::util::JsonValue();
   }
 
   case Variant::CALLABLE: {
     godot::Callable c = v.operator godot::Callable();
     godot::Object *obj = c.get_object();
     if (obj) {
-      godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
       j["object_id"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(obj->get_instance_id()));
-      j["object_id_str"] = godot_autopilot::util::JsonValue(
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(obj->get_instance_id()));
+      j["object_id_str"] = game_develop_autopilot::util::JsonValue(
           std::to_string(static_cast<int64_t>(obj->get_instance_id())));
       j["method"] =
-          godot_autopilot::util::JsonValue(to_std_string(godot::String(c.get_method())));
+          game_develop_autopilot::util::JsonValue(to_std_string(godot::String(c.get_method())));
       return j;
     }
-    return godot_autopilot::util::JsonValue();
+    return game_develop_autopilot::util::JsonValue();
   }
 
   case Variant::SIGNAL: {
     godot::Signal sig = v.operator godot::Signal();
     godot::Object *obj = sig.get_object();
     if (obj) {
-      godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+      game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
       j["object_id"] =
-          godot_autopilot::util::JsonValue(static_cast<int64_t>(obj->get_instance_id()));
-      j["object_id_str"] = godot_autopilot::util::JsonValue(
+          game_develop_autopilot::util::JsonValue(static_cast<int64_t>(obj->get_instance_id()));
+      j["object_id_str"] = game_develop_autopilot::util::JsonValue(
           std::to_string(static_cast<int64_t>(obj->get_instance_id())));
       j["signal"] =
-          godot_autopilot::util::JsonValue(to_std_string(godot::String(sig.get_name())));
+          game_develop_autopilot::util::JsonValue(to_std_string(godot::String(sig.get_name())));
       return j;
     }
-    return godot_autopilot::util::JsonValue();
+    return game_develop_autopilot::util::JsonValue();
   }
 
   case Variant::DICTIONARY: {
     godot::Dictionary d = v.operator godot::Dictionary();
     auto keys = d.keys();
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::object_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::object_tag);
     for (int i = 0; i < keys.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
@@ -1612,187 +1777,187 @@ godot_autopilot::util::JsonValue serialize_impl(const godot::Variant &v, int dep
           serialize_impl(d[key], depth + 1, visited);
     }
     if (static_cast<size_t>(keys.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j["truncated"] = godot_autopilot::util::JsonValue(true);
+      j["truncated"] = game_develop_autopilot::util::JsonValue(true);
     return j;
   }
 
   case Variant::ARRAY: {
     godot::Array a = v.operator godot::Array();
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
       j.PushBack(serialize_impl(a[i], depth + 1, visited));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_BYTE_ARRAY: {
     auto a = static_cast<PackedByteArray>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
-      j.PushBack(godot_autopilot::util::JsonValue(static_cast<int>(a[i])));
+      j.PushBack(game_develop_autopilot::util::JsonValue(static_cast<int>(a[i])));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_INT32_ARRAY: {
     auto a = static_cast<PackedInt32Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
-      j.PushBack(godot_autopilot::util::JsonValue(a[i]));
+      j.PushBack(game_develop_autopilot::util::JsonValue(a[i]));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_INT64_ARRAY: {
     auto a = static_cast<PackedInt64Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
-      j.PushBack(godot_autopilot::util::JsonValue(a[i]));
+      j.PushBack(game_develop_autopilot::util::JsonValue(a[i]));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_FLOAT32_ARRAY: {
     auto a = static_cast<PackedFloat32Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
-      j.PushBack(godot_autopilot::util::JsonValue(static_cast<double>(a[i])));
+      j.PushBack(game_develop_autopilot::util::JsonValue(static_cast<double>(a[i])));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_FLOAT64_ARRAY: {
     auto a = static_cast<PackedFloat64Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
-      j.PushBack(godot_autopilot::util::JsonValue(a[i]));
+      j.PushBack(game_develop_autopilot::util::JsonValue(a[i]));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_STRING_ARRAY: {
     auto a = static_cast<PackedStringArray>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
-      j.PushBack(godot_autopilot::util::JsonValue(bounded_variant_string(to_std_string(a[i]))));
+      j.PushBack(game_develop_autopilot::util::JsonValue(bounded_variant_string(to_std_string(a[i]))));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_VECTOR2_ARRAY: {
     auto a = static_cast<PackedVector2Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
       auto vec = a[i];
-      godot_autopilot::util::JsonValue elem(godot_autopilot::util::JsonValue::object_tag);
-      elem["x"] = godot_autopilot::util::JsonValue(vec.x);
-      elem["y"] = godot_autopilot::util::JsonValue(vec.y);
+      game_develop_autopilot::util::JsonValue elem(game_develop_autopilot::util::JsonValue::object_tag);
+      elem["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+      elem["y"] = game_develop_autopilot::util::JsonValue(vec.y);
       j.PushBack(std::move(elem));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_VECTOR3_ARRAY: {
     auto a = static_cast<PackedVector3Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
       auto vec = a[i];
-      godot_autopilot::util::JsonValue elem(godot_autopilot::util::JsonValue::object_tag);
-      elem["x"] = godot_autopilot::util::JsonValue(vec.x);
-      elem["y"] = godot_autopilot::util::JsonValue(vec.y);
-      elem["z"] = godot_autopilot::util::JsonValue(vec.z);
+      game_develop_autopilot::util::JsonValue elem(game_develop_autopilot::util::JsonValue::object_tag);
+      elem["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+      elem["y"] = game_develop_autopilot::util::JsonValue(vec.y);
+      elem["z"] = game_develop_autopilot::util::JsonValue(vec.z);
       j.PushBack(std::move(elem));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_COLOR_ARRAY: {
     auto a = static_cast<PackedColorArray>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
       auto c = a[i];
-      godot_autopilot::util::JsonValue elem(godot_autopilot::util::JsonValue::object_tag);
-      elem["r"] = godot_autopilot::util::JsonValue(static_cast<double>(c.r));
-      elem["g"] = godot_autopilot::util::JsonValue(static_cast<double>(c.g));
-      elem["b"] = godot_autopilot::util::JsonValue(static_cast<double>(c.b));
-      elem["a"] = godot_autopilot::util::JsonValue(static_cast<double>(c.a));
+      game_develop_autopilot::util::JsonValue elem(game_develop_autopilot::util::JsonValue::object_tag);
+      elem["r"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.r));
+      elem["g"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.g));
+      elem["b"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.b));
+      elem["a"] = game_develop_autopilot::util::JsonValue(static_cast<double>(c.a));
       j.PushBack(std::move(elem));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   case Variant::PACKED_VECTOR4_ARRAY: {
     auto a = static_cast<PackedVector4Array>(v);
-    godot_autopilot::util::JsonValue j(godot_autopilot::util::JsonValue::array_tag);
+    game_develop_autopilot::util::JsonValue j(game_develop_autopilot::util::JsonValue::array_tag);
     for (int i = 0; i < a.size() &&
                     static_cast<size_t>(i) < GDA_VARIANT_MAX_ARRAY_ELEMENTS;
          i++) {
       auto vec = a[i];
-      godot_autopilot::util::JsonValue elem(godot_autopilot::util::JsonValue::object_tag);
-      elem["x"] = godot_autopilot::util::JsonValue(vec.x);
-      elem["y"] = godot_autopilot::util::JsonValue(vec.y);
-      elem["z"] = godot_autopilot::util::JsonValue(vec.z);
-      elem["w"] = godot_autopilot::util::JsonValue(vec.w);
+      game_develop_autopilot::util::JsonValue elem(game_develop_autopilot::util::JsonValue::object_tag);
+      elem["x"] = game_develop_autopilot::util::JsonValue(vec.x);
+      elem["y"] = game_develop_autopilot::util::JsonValue(vec.y);
+      elem["z"] = game_develop_autopilot::util::JsonValue(vec.z);
+      elem["w"] = game_develop_autopilot::util::JsonValue(vec.w);
       j.PushBack(std::move(elem));
     }
     if (static_cast<size_t>(a.size()) > GDA_VARIANT_MAX_ARRAY_ELEMENTS)
-      j.PushBack(godot_autopilot::util::JsonValue("...(truncated)"));
+      j.PushBack(game_develop_autopilot::util::JsonValue("...(truncated)"));
     return j;
   }
 
   default:
-    return godot_autopilot::util::JsonValue(str_from_variant(v));
+    return game_develop_autopilot::util::JsonValue(str_from_variant(v));
   }
 }
 
 } // namespace
 
-godot_autopilot::util::JsonValue VariantJson::serialize(const godot::Variant &v) {
+game_develop_autopilot::util::JsonValue VariantJson::serialize(const godot::Variant &v) {
   std::unordered_set<uint64_t> visited;
   return serialize_impl(v, 0, visited);
 }
 
-godot::Variant VariantJson::deserialize(const godot_autopilot::util::JsonValue &j,
+godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::JsonValue &j,
                                         const std::string &type_hint) {
   if (!type_hint.empty()) {
     auto type = parse_type_hint(type_hint);
@@ -1824,7 +1989,7 @@ godot::Variant VariantJson::deserialize(const godot_autopilot::util::JsonValue &
   return deserialize_inferred(j);
 }
 
-godot::Variant VariantJson::deserialize_strict(const godot_autopilot::util::JsonValue &j,
+godot::Variant VariantJson::deserialize_strict(const game_develop_autopilot::util::JsonValue &j,
                                                const std::string &type_hint) {
   if (!type_hint.empty()) {
     auto type = parse_type_hint(type_hint);
@@ -1835,4 +2000,4 @@ godot::Variant VariantJson::deserialize_strict(const godot_autopilot::util::Json
   return deserialize(j, type_hint);
 }
 
-} // namespace godot_autopilot
+} // namespace game_develop_autopilot

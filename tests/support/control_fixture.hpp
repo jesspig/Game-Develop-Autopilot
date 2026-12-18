@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 
-#include "core/control/catalog_service.hpp"
 #include "core/control/invocation_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
@@ -23,14 +22,10 @@ public:
 
 std::string traceparent(unsigned int seed = 11);
 
-gcp::Params sample_params();
-
 InvocationRequest make_request(const std::string &request_id,
-                               const std::string &tool,
+                               const std::string &program,
                                const std::string &instance_id = "inst-1",
                                std::int64_t generation = 1);
-
-CatalogService sample_catalog();
 
 } // namespace fixture
 } // namespace control

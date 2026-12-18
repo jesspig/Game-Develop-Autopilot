@@ -13,12 +13,11 @@ using namespace gda;
 using namespace gda::control;
 using namespace gda::control::fixture;
 
-InvocationRequest make_request(const std::string &tool) {
+InvocationRequest make_request(const std::string &program) {
   InvocationRequest request;
   request.request_id = "req-map-1";
   request.instance_id = "inst-map-1";
-  request.tool = tool;
-  request.params = {{"action", "probe"}};
+  request.program = program;
   return request;
 }
 
@@ -27,9 +26,9 @@ TEST(NativeErrorMappingTest, ExportProbeMapsToExportInProgress) {
   probe.set(true);
   RecordingSink sink;
   InvocationService service(
-      InvocationDeps{nullptr, &probe, nullptr, &sink, nullptr, nullptr, true});
+      InvocationDeps{nullptr, &probe, &sink, nullptr, true});
 
-  const InvocationResult result = service.invoke(make_request("search_tools"));
+  const InvocationResult result = service.invoke(make_request("{}"));
   EXPECT_EQ(result.status, gcp::Status::error);
   EXPECT_EQ(result.error, gcp::ErrorCode::export_in_progress);
   EXPECT_NE(result.error_message.find("export in progress"), std::string::npos);
@@ -39,24 +38,26 @@ TEST(NativeErrorMappingTest, ExportProbeMapsToExportInProgress) {
 
 TEST(NativeErrorMappingTest, MissingSinkMapsToResultUnknown) {
   InvocationService service;
-  const InvocationResult result = service.invoke(make_request("search_tools"));
+  const InvocationResult result = service.invoke(make_request("{}"));
   EXPECT_EQ(result.status, gcp::Status::error);
   EXPECT_EQ(result.error, gcp::ErrorCode::result_unknown);
   EXPECT_NE(result.error_message.find("no dispatch sink"), std::string::npos);
 }
 
-TEST(NativeErrorMappingTest, HighRiskToolDispatchesWithConfirmArgument) {
-  StaticRiskProbe probe;
-  probe.add("danger_tool");
-  RecordingSink sink;
-  InvocationService service(
-      InvocationDeps{nullptr, nullptr, &probe, &sink, nullptr, nullptr, true});
-  InvocationRequest request = make_request("danger_tool");
-  request.params.push_back(gcp::Param{"confirm", "true"});
-  const InvocationResult result = service.invoke(request);
-  EXPECT_EQ(result.status, gcp::Status::ok);
-  EXPECT_EQ(sink.call_count(), 1u);
+TEST(NativeErrorMappingTest, ConfirmationErrorPreservesCodeAndMessage) {
+  InvocationResult denied;
+  denied.status = gcp::Status::error;
+  denied.error = gcp::ErrorCode::confirmation_required;
+  denied.error_message = "confirmation required";
+  FixedSink sink(denied);
+  InvocationService service({nullptr, nullptr, &sink});
+  const InvocationResult result = service.invoke(make_request("{}"));
+  EXPECT_EQ(result.status, denied.status);
+  EXPECT_EQ(result.error, denied.error);
+  EXPECT_EQ(result.error_message, denied.error_message);
+  EXPECT_EQ(service.consume_new_errors("req-map-1"), 1);
 }
+
 TEST(NativeErrorMappingTest, ErrorCodesKeepStableNumericAndSymbolContract) {
   EXPECT_EQ(gcp::error_numeric(gcp::ErrorCode::export_in_progress), 11);
   EXPECT_EQ(gcp::error_numeric(gcp::ErrorCode::main_thread_timeout), 12);
@@ -70,16 +71,16 @@ TEST(NativeErrorMappingTest, ErrorCodesKeepStableNumericAndSymbolContract) {
 
 TEST(NativeErrorMappingTest, CanonicalTableDrivesGcpWireMapping) {
   for (const gcp::ErrorEntry &entry : gcp::error_table()) {
-    const godot_autopilot::util::ErrorCode canonical =
-        godot_autopilot::util::error_code_from_string(entry.symbol);
-    EXPECT_EQ(entry.numeric, godot_autopilot::util::to_gcp(canonical));
+    const game_develop_autopilot::util::ErrorCode canonical =
+        game_develop_autopilot::util::error_code_from_string(entry.symbol);
+    EXPECT_EQ(entry.numeric, game_develop_autopilot::util::to_gcp(canonical));
     EXPECT_STREQ(gcp::to_string(entry.code),
-                 godot_autopilot::util::to_string(canonical));
+                 game_develop_autopilot::util::to_string(canonical));
   }
-  EXPECT_EQ(godot_autopilot::util::error_code_from_string("unknown_handler_code"),
-            godot_autopilot::util::ErrorCode::internal_error);
-  EXPECT_EQ(godot_autopilot::util::to_cli_exit(
-                godot_autopilot::util::ErrorCode::confirmation_required),
+  EXPECT_EQ(game_develop_autopilot::util::error_code_from_string("unknown_handler_code"),
+            game_develop_autopilot::util::ErrorCode::internal_error);
+  EXPECT_EQ(game_develop_autopilot::util::to_cli_exit(
+                game_develop_autopilot::util::ErrorCode::confirmation_required),
             4);
 }
 
