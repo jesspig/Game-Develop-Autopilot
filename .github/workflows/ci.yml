@@ -244,7 +244,7 @@ jobs:
       # 避免三平台重复执行 1500+ 用例造成关键路径过长。
       - name: CLI tests (macOS)
         if: matrix.os == 'macos-latest'
-        run: ctest --preset debug -L "cli_unit|cli_contract" -E "^golden_compare$" --output-on-failure
+        run: ctest --preset debug -L "cli_unit|cli_contract" --output-on-failure
 
       - name: Reconcile numeric baseline
         if: matrix.os == 'ubuntu-latest'
@@ -332,11 +332,6 @@ jobs:
 
       - name: Source guards
         run: ctest --preset debug -L guard --output-on-failure
-
-      - name: CLI golden compare
-        run: |
-          bun tests/cli/golden_compare.ts
-          bun test tests/cli/golden_compare.test.ts
 
       - name: sccache stats
         if: always()

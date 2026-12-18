@@ -1,18 +1,6 @@
-# CLI 契约对比
+# CLI 行为测试
 
-用本地构建的 `gda` 检查帮助、机器可读语法、驱动、确认门和离线错误。采集和对比在隔离的空工程中运行。`golden_normalize.ts` 统一处理临时路径和时间戳。
-
-## 核对输出
-
-```sh
-bun tests/cli/golden_compare.ts --exe build/debug/gda
-```
-
-Windows 使用 `build/debug/gda.exe`。退出码 0 表示一致，1 表示存在差异，2 表示用法或环境错误。
-
-## 更新样本
-
-确认协议发生预期变化后，执行 `bun tests/cli/golden_capture.ts --cli build/debug/gda`，再逐项审阅 `tests/data/cli_golden/` 中的输出、退出码与命令。离线样本无法验证引擎实际状态。
+用本地构建的 `gda` 显式断言帮助、机器可读语法、驱动、确认门和离线错误的契约；测试依据功能规格，不保存历史输出快照。
 
 ## 编辑器读回
 
