@@ -70,7 +70,7 @@ Review each target and its arguments before adding `--confirm`. Only `get`, `lis
 
 ## Documentation
 
-- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.1 — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
+- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.2-dev — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.
