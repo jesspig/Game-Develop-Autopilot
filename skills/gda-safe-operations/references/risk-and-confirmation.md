@@ -1,19 +1,14 @@
-# 风险分类与确认门
+# 逐步确认：隐藏调试标记和碰撞范围
 
-## 风险类别
+假设已核实当前场景的 `DebugMarker`、`HitboxPreview` 都有 `visible` 属性。用 `gda get --scene DebugMarker --property visible` 和 `gda get --scene HitboxPreview --property visible` 分别记录旧值。已隐藏的节点跳过。
 
-覆盖、重命名、移动、删除、进程控制、代码执行、运行期高影响信号、取消任务、导出期都按高风险处理。
+查 `gda set --scene DebugMarker --property visible --help`，对照 `gda commands --format json` 的 `data.capabilities` 中的 `confirm` 和 `confirm_refs`。只有两项修改都已获准且都需要时，才把以下 JSONL 送入 `gda --batch` 的标准输入。
 
-风险影响面包括：目标自身、引用方、运行中实例、临时文件、导出产物。
+```jsonl
+["set","--scene","DebugMarker","--property","visible","--value","false","--confirm"]
+["set","--scene","HitboxPreview","--property","visible","--value","false","--confirm"]
+```
 
-## 确认门流程
-
-1. 查 `gda --confirm --help`，逐步核对 `confirm` 和 `confirm_refs`。不要把缺少确认视作通用预览模式。
-2. 核对 `error.code`、目标、参数、影响面。
-3. 审阅后补 `--confirm`；非交互、目标不清或参数不完整时停止。
-
-## 不要做
-
-- 不把 `CONFIRMATION_REQUIRED` 当成业务失败；
-- 不在未知目标上补确认；
-- 不在批量计划外层统一放行。
+- 不能在外层统一放行。任一必需确认缺失，整批不发送。缺确认不能用作通用预览。
+- 执行后分别重查原属性。即使 `value=false` 也要检查每步的 `ok`。这里只改编辑态，保存场景会连同其他待保存改动一起写入，需另核范围。
+- 对进程控制、代码执行、运行期信号、取消任务和导出，另外核实受影响的实例、接收方、文件和产物。遇到导出期拒绝时停止，不绕过保护。

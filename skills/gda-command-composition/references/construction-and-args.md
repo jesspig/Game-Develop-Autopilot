@@ -1,21 +1,33 @@
-# 单步参数与批量计划
+# 同步两个角色的可见性
 
-## 参数形状
+先确认编辑中场景根下已有 `Actor` 和 `Peer`，两者都有布尔属性 `visible`。把 `Peer` 的原值记作恢复依据。
 
-用 `gda call --args --help` 查方法参数，用 `gda tree --args --help` 查树遍历选项。`--args` 与 `--args-file` 二选一，文件只放本步的 JSON 值。方法和信号用位置参数数组，树遍历用对象。`set` 的 `--value` 直接接 JSON 值，字符串需保留 JSON 引号。
+## 先读基线
 
-先检查参数文件的来源、权限与内容。不要写入密钥或个人信息。临时文件放在工作区允许的目录，用完清理。
-
-## 一次提交多步
-
-在已核对的工程中，把下面的 JSONL 送入 `gda --batch --wait 5` 的标准输入。每行是一个字符串数组，省略可执行文件名。项目、实例、后端和等待参数只放在外层。
+查 `gda --batch --help`。将以下内容送入 `gda --batch --wait 5` 的标准输入，每行是一个 JSON 字符串数组，省略程序名。工程、实例、后端和等待选项放在外层。
 
 ```jsonl
-["get","--scene",".","--as","root"]
-["get","--memory","root","--property","name"]
-["list","--memory","root","--what","signals"]
+["get","--scene","Actor","--as","actor"]
+["get","--memory","actor","--property","visible"]
+["get","--scene","Peer","--property","visible"]
 ```
 
-`--as` 名称在计划内唯一，只引用前面的步骤。`--memory` 要求前一步结果中有 `object_id`。在 `--value` 或 `--args` 的 JSON 中用单键对象 `{"$ref":"root"}` 引用绑定的整个值，先确认类型匹配；在 JSONL 中还要转义内层引号。
+按顺序核对 `data.results` 中各步的 `ok` 和 `value`。首步返回带 `object_id` 的对象，第二步用 `--memory` 定位它。两个值已相同就停止。
 
-逐步审阅目标和副作用，仅在授权后给需要确认的行加 `--confirm`。确认缺失时整批不发送。执行阶段失败则保留已完成步骤的影响，先独立读回，再决定如何恢复。
+## 再复制值
+
+确认允许把 `Actor` 当前值写入 `Peer` 后，另交一批。`--as` 名称只在本批有效，必须唯一且先定义后引用。
+
+```jsonl
+["get","--scene","Actor","--property","visible","--as","state"]
+["set","--scene","Peer","--property","visible","--value","{\"$ref\":\"state\"}","--confirm"]
+["get","--scene","Peer","--property","visible"]
+```
+
+`--value` 或 `--args` 中的单键对象 `{"$ref":"state"}` 取前一步绑定的完整值，保留布尔类型。JSONL 中需转义内部引号。逐行确认，缺确认整批不发，执行失败即停，已生效步骤不自动撤销。另用 `gda get --scene Peer --property visible` 对照本批首步值。此处只核对编辑态。
+
+## 复杂参数与大输出
+
+查 `gda call --args --help`、`gda tree --args --help`。方法与信号用位置数组，树遍历用对象。`--args` 与 `--args-file` 二选一。`set` 的 `--value` 直接接 JSON 值，字符串保留 JSON 引号。
+
+例如把 `{"max_depth":2,"max_nodes":40}` 单独放入工作区允许的临时文件 `limits.json`，执行 `gda tree --scene . --args-file limits.json`。若 `data.value.truncated=true`，改从更小的子树查，不能断言未列出的节点不存在。核对参数文件来源和权限，勿含敏感信息，用后清理自建临时文件。
