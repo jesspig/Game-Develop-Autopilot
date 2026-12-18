@@ -44,6 +44,22 @@ TEST(AtomicWritePathTest, WriteReplacesContentWithoutTempResidue) {
   std::filesystem::remove_all(dir, ec);
 }
 
+TEST(AtomicWritePathTest, WritesUnicodeProjectPaths) {
+  std::error_code ec;
+  const auto dir = gda_test::test_temp_root() /
+      ("atomic-unicode-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())) /
+      std::filesystem::u8path("\xe6\xb5\x8b\xe8\xaf\x95 \xe9\xa1\xb9\xe7\x9b\xae");
+  ASSERT_TRUE(std::filesystem::create_directories(dir, ec)) << ec.message();
+  const std::filesystem::path target = dir / "index.json";
+  const std::string path = target.u8string();
+  ASSERT_TRUE(write_file_atomically(path, "unicode")) << path;
+  std::ifstream input(target, std::ios::binary);
+  ASSERT_TRUE(input.is_open()) << path;
+  const std::string content((std::istreambuf_iterator<char>(input)), {});
+  EXPECT_EQ(content, "unicode");
+  std::filesystem::remove_all(dir.parent_path(), ec);
+}
+
 TEST(AtomicWritePathTest, ConcurrentWritesLeaveValidFilesAndNoTempResidue) {
   std::error_code ec;
   const auto dir = gda_test::test_temp_root() /
