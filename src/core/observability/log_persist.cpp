@@ -199,7 +199,7 @@ void LogPersist::init_session() {
   if (os) {
     os->set_environment(kStorageRootEnvName,
                         godot::String::utf8(
-                            ProjectStore::root_dir().c_str()));
+                            ProjectStore::root_dir_for_project(project_path).c_str()));
     os->set_environment(kProjectDirEnvName,
                         godot::String::utf8(
                             StoragePaths::project_dir(project_path).c_str()));

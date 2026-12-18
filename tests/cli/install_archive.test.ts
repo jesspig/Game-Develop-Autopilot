@@ -31,7 +31,7 @@ function fixture(shell: string) {
   fs.writeFileSync(path.join(archive, "sha256sums.txt"), sums.join("\n") + "\n");
   function install(skip = false, fault = "") {
     const command = shell === "bash"
-      ? [bash, path.join(root, "scripts/install.sh"), "--version", version, "--prefix", "bin",
+      ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), "--version", version, "--prefix", "bin",
          "--archive", "archive", "--project", "new project", "--no-path", ...(skip ? ["--no-plugin"] : [])]
       : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), "-Version", version,
          "-Prefix", "bin", "-Archive", "archive", "-Project", "new project", "-NoPath", ...(skip ? ["-NoPlugin"] : [])];
@@ -85,7 +85,15 @@ function fixture(shell: string) {
       FAULT: fault, VERSION_FOR_TEST: version, GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
-  return { dir, target, project, install };
+  function raw(extra: string[]) {
+    const command = shell === "bash"
+      ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), ...extra]
+      : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), ...extra];
+    const result = Bun.spawnSync(command, { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
+      GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
+    return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+  }
+  return { dir, target, project, install, raw };
 }
 
 for (const shell of shells) {
@@ -161,5 +169,48 @@ if (process.platform === "win32") {
     expect(result.code, result.output).toBe(0);
     expect(fs.readFileSync(path.join(dir, "bin/gda.exe"), "utf8")).toBe("new");
     expect(fs.readFileSync(path.join(target, "payload"), "utf8")).toBe("new");
+  }, 90000);
+}
+for (const shell of shells) {
+  test(shell + " defaults to an isolated project install without global tools or PATH edits", () => {
+    const { dir, project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    const marker = JSON.parse(fs.readFileSync(path.join(project, ".gda/install.json"), "utf8"));
+    expect(marker).toMatchObject({ schema_version: 1, scope: "project", version, components: { cli: true, plugin: true, skills: true } });
+    expect(fs.readFileSync(path.join(project, ".gda/bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, "addons/game-develop-autopilot/payload"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, ".gda/.gitignore"), "utf8").trim()).toBe("*");
+    expect(fs.existsSync(path.join(project, ".gda/.gdignore"))).toBe(true);
+    expect(fs.readFileSync(path.join(project, ".agents/skills/gda-bootstrap/SKILL.md"), "utf8")).toContain("工具入口");
+    expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".agents"))).toBe(false);
+  }, 90000);
+
+  test(shell + " refuses a default install outside a project without changing files", () => {
+    const { dir, raw } = fixture(shell);
+    const result = raw(["--version", version, "--archive", "archive"]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("no Godot project found");
+    expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "new project", ".gda"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "new project", ".agents"))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")).toContain("addons.zip");
+  }, 90000);
+
+  test(shell + " keeps explicit global tools out of the project when skills are skipped", () => {
+    const { dir, project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--scope", "global", "--version", version, "--archive", "archive", "--project", project, "--no-skills", "--no-path"]
+      : ["-Scope", "global", "-Version", version, "-Archive", "archive", "-Project", project, "-NoSkills", "-NoPath"];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(fs.readFileSync(path.join(dir, ".game-develop-autopilot/bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
+    expect(fs.readFileSync(path.join(project, "addons/game-develop-autopilot/payload"), "utf8")).toBe("new");
   }, 90000);
 }

@@ -52,7 +52,8 @@ ServerContext *g_server_context_instance = nullptr;
 
 void cleanup_stale_instance_records() {
   const int current_pid = util::api_host_process_id();
-  for (const InstanceRecord &record : InstanceRegistry::list_all()) {
+  const std::string project_path = util::api_host_project_root();
+  for (const InstanceRecord &record : InstanceRegistry::list_all(project_path)) {
     if (record.pid == current_pid || record.instance_id.empty()) {
       continue;
     }
@@ -60,7 +61,7 @@ void cleanup_stale_instance_records() {
       continue;
     }
     port_recovery::remove_owned_socket(record.endpoints.ipc);
-    InstanceRegistry::remove(record.instance_id);
+    InstanceRegistry::remove(record.instance_id, project_path);
   }
 }
 
@@ -115,6 +116,11 @@ ServerContext::~ServerContext() {
 }
 
 bool ServerContext::start() {
+  if (ProjectStore::install_state(util::api_host_project_root()) == InstallScopeState::kInvalid) {
+    last_error_ = "invalid GDA project installation marker: .gda/install.json";
+    LogSystem::instance().log(LogLevel::Error, LogCategory::System, last_error_);
+    return false;
+  }
   std::string endpoint = host_ + ":" + std::to_string(port_);
   last_error_.clear();
   if (legacy_transport_env_refused_) {
@@ -214,7 +220,7 @@ bool ServerContext::start() {
         project_name = project_root.substr(slash + 1);
       }
       const std::filesystem::path run_dir =
-          std::filesystem::path(ProjectStore::root_dir()) / "run";
+          std::filesystem::path(ProjectStore::root_dir_for_project(project_root)) / "run";
       const std::filesystem::path fallback_dir = run_dir;
       std::error_code ec;
       std::filesystem::create_directories(run_dir, ec);
@@ -434,7 +440,7 @@ bool ServerContext::write_instance_record() {
     record.endpoints.ipc.created_at = started_at;
     record.endpoints.ipc.present = true;
   }
-  record.gda_home = HomeResolver::gda_home();
+  record.gda_home = ProjectStore::root_dir_for_project(project_path);
   record.started_at = started_at;
   record.version = GDA_VERSION;
   if (!InstanceRegistry::write(record)) {
@@ -451,7 +457,7 @@ void ServerContext::remove_instance_record() {
   if (instance_id_.empty()) {
     return;
   }
-  if (!InstanceRegistry::remove(instance_id_)) {
+  if (!InstanceRegistry::remove(instance_id_, util::api_host_project_root())) {
     LogSystem::instance().log(LogLevel::Warning, LogCategory::System,
                               "Instance registry entry removal failed: " +
                                   instance_id_);

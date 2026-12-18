@@ -3,8 +3,11 @@ param(
   [string]$Prefix = "",
   [string]$Archive = "",
   [string]$Project = "",
+  [ValidateSet("project","global")]
+  [string]$Scope = "",
   [switch]$Skills,
   [switch]$SkillsProject,
+  [switch]$NoSkills,
   [switch]$NoPath,
   [switch]$NoPlugin,
   [switch]$SkipChecksum,
@@ -16,6 +19,32 @@ $GithubBase = if ($env:GDA_GITHUB_BASE) { $env:GDA_GITHUB_BASE.TrimEnd("/") } el
 
 if ($Skills -and $SkillsProject) {
   throw "--skills and --skills-project are mutually exclusive"
+}
+if ($NoSkills -and ($Skills -or $SkillsProject)) {
+  throw "-NoSkills cannot be combined with -Skills or -SkillsProject"
+}
+if ([string]::IsNullOrEmpty($Scope)) {
+  $Scope = if ($Prefix -ne "") { "global" } else { "project" }
+}
+$dataRoot = ""
+function Write-ProjectMarker([bool]$PluginReady, [bool]$SkillsReady) {
+  if ($Scope -ne "project") { return }
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  if (-not (Test-Path (Join-Path $dataRoot ".gitignore") -PathType Leaf)) {
+    [IO.File]::WriteAllText((Join-Path $dataRoot ".gitignore"), "*`n", $utf8NoBom)
+  }
+  if (-not (Test-Path (Join-Path $dataRoot ".gdignore") -PathType Leaf)) {
+    New-Item -ItemType File -Force -Path (Join-Path $dataRoot ".gdignore") | Out-Null
+  }
+  $marker = [ordered]@{
+    schema_version = 1
+    scope = "project"
+    version = $Version
+    components = [ordered]@{ cli = $true; plugin = $PluginReady; skills = $SkillsReady }
+  }
+  $markerTmp = Join-Path $dataRoot "install.json.new-$PID"
+  [IO.File]::WriteAllText($markerTmp, (($marker | ConvertTo-Json -Depth 3) + [Environment]::NewLine), $utf8NoBom)
+  Move-Item -Force $markerTmp (Join-Path $dataRoot "install.json")
 }
 
 if ($SkipChecksum) {
@@ -52,7 +81,7 @@ function Get-Platform {
 }
 
 function Write-UpdateManifest([string]$File) {
-  $manifestDir = Join-Path $HOME ".game-develop-autopilot\cache\manifests"
+  $manifestDir = Join-Path $dataRoot "cache\manifests"
   New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
   $digest = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
   $size = (Get-Item $File).Length
@@ -95,6 +124,33 @@ function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
 
 $projectInput = $Project
 $projectSource = ""
+if ($Scope -eq "project") {
+  if (-not [string]::IsNullOrEmpty($Prefix)) {
+    throw "-Prefix cannot be combined with -Scope project"
+  }
+  if ([string]::IsNullOrEmpty($Project)) {
+    $Project = Find-ProjectRoot (Get-Location).Path
+    if ($null -ne $Project) { $projectSource = "cwd" }
+  }
+  if ([string]::IsNullOrEmpty($Project)) {
+    throw "no Godot project found; run inside a project, pass -Project <dir>, or explicitly choose -Scope global. No files were changed."
+  }
+  $dataRoot = Join-Path $Project ".gda"
+  $Prefix = Join-Path $dataRoot "bin"
+  if (-not $NoSkills -and -not $Skills -and -not $SkillsProject) { $SkillsProject = $true }
+} else {
+  $dataRoot = Join-Path $HOME ".game-develop-autopilot"
+  if ($Prefix -eq "") { $Prefix = Join-Path $dataRoot "bin" }
+}
+$cacheRoot = Join-Path $dataRoot "cache"
+if ($Scope -eq "project") {
+  $existing = Get-Item -LiteralPath $Project -ErrorAction SilentlyContinue
+  if ($null -eq $existing -or -not (Test-Path (Join-Path $existing.FullName "project.godot") -PathType Leaf)) {
+    throw "not a Godot project (project.godot missing): $projectInput"
+  }
+  $Project = $existing.FullName
+  $projectSource = if ($projectSource -eq "cwd") { "cwd" } else { "explicit" }
+}
 if ([string]::IsNullOrEmpty($Project) -and $env:GDA_PROJECT) {
   $Project = $env:GDA_PROJECT
   $projectInput = $Project
@@ -134,9 +190,8 @@ $Version = $Version -replace '^v', ''
 $platformInfo = Get-Platform
 $platform = $platformInfo.Platform
 $ext = $platformInfo.Ext
-if ($Prefix -eq "") { $Prefix = Join-Path $HOME ".game-develop-autopilot\bin" }
 $asset = "gda-$Version-$platform.$ext"
-$cacheDir = Join-Path $HOME ".game-develop-autopilot\cache\cli\$Version\$platform"
+$cacheDir = Join-Path $cacheRoot "cli\$Version\$platform"
 $sumsPath = Join-Path $cacheDir "sha256sums.txt"
 $assetPath = Join-Path $cacheDir $asset
 $pluginSums = $sumsPath
@@ -242,7 +297,7 @@ try {
   throw "failed to install new binary; previous version was restored"
 }
 
-if (-not $NoPath) {
+if (-not $NoPath -and $Scope -ne "project") {
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   $parts = @($userPath -split ";" | Where-Object { $_ -ne "" })
   $prefixKey = $Prefix.TrimEnd([char[]]@("\", "/")).ToLowerInvariant()
@@ -257,6 +312,10 @@ if (-not $NoPath) {
 }
 
 Write-Output "installed gda $Version to $target"
+if ($Scope -eq "project") {
+  Write-ProjectMarker $false $false
+  Write-Output "initialized project installation at $dataRoot"
+}
 if (-not [string]::IsNullOrEmpty($Project)) {
   Write-Output "project: $Project ($projectSource)"
 }
@@ -328,14 +387,27 @@ if ($Skills -or $SkillsProject) {
   } else {
     $skillsDir = Join-Path $HOME ".agents\skills"
   }
-  $scriptDir = Split-Path $PSCommandPath -Parent
-  $skillsSource = Join-Path (Split-Path $scriptDir -Parent) "skills"
+  $scriptDir = if ([string]::IsNullOrEmpty($PSCommandPath)) { "" } else { Split-Path $PSCommandPath -Parent }
+  $skillsSource = if ($scriptDir -eq "") { "" } else { Join-Path (Split-Path $scriptDir -Parent) "skills" }
   $unpackedSkills = Join-Path $unpack "skills"
   if ((Test-Path $unpackedSkills -PathType Container) -and (Test-Path (Join-Path $unpackedSkills "gda-bootstrap\SKILL.md") -PathType Leaf)) {
     $skillsSource = $unpackedSkills
   }
   if (-not (Test-Path (Join-Path $skillsSource "gda-bootstrap\SKILL.md") -PathType Leaf)) {
-    throw "skill books are not available at $skillsSource; run the installer from a source checkout that contains skills/"
+    if ($Archive -ne "" -or $assetTag -eq "") {
+      throw "skill books are not available at $skillsSource; run the installer from a source tree that contains skills/"
+    }
+    $skillsZip = Join-Path $cacheDir "skills.zip"
+    Invoke-WebRequest -Uri "$GithubBase/download/$assetTag/skills.zip" -OutFile $skillsZip -UseBasicParsing -TimeoutSec 60
+    Assert-Checksum $skillsZip $pluginSums "skills.zip"
+    $skillsUnpack = Join-Path $cacheDir "skills-unpacked"
+    if (Test-Path $skillsUnpack) { Remove-Item -Recurse -Force $skillsUnpack }
+    New-Item -ItemType Directory -Force -Path $skillsUnpack | Out-Null
+    Expand-Archive -Path $skillsZip -DestinationPath $skillsUnpack -Force
+    $skillsSource = Join-Path $skillsUnpack "skills"
+  }
+  if (-not (Test-Path (Join-Path $skillsSource "gda-bootstrap\SKILL.md") -PathType Leaf)) {
+    throw "skill books are not available at $skillsSource"
   }
   New-Item -ItemType Directory -Force -Path $skillsDir | Out-Null
   Get-ChildItem -LiteralPath $skillsSource -Directory | ForEach-Object {
@@ -347,6 +419,10 @@ if ($Skills -or $SkillsProject) {
   Write-Output "installed skills to $skillsDir"
 } else {
   Write-Output "skills: skipped"
+}
+
+if ($Scope -eq "project") {
+  Write-ProjectMarker ((-not $NoPlugin) -and -not [string]::IsNullOrEmpty($Project)) ([bool]($Skills -or $SkillsProject))
 }
 
 Write-Output "next: $target --version"

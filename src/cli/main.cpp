@@ -24,6 +24,7 @@
 #include "platform/stdio.hpp"
 #include "services/session/daemon.hpp"
 #include "services/store/registry.hpp"
+#include "services/target/installation.hpp"
 #include "services/target/plugin_index.hpp"
 #include "services/update/apply.hpp"
 #include "spec/composed_tokens.hpp"
@@ -71,11 +72,7 @@ gda::cli::services::target::TargetContext build_target_context(const std::string
 }
 
 std::string cli_home_path(const std::string& plugin_root) {
-  std::string home;
-  if (gda::cli::platform::env_get_non_empty("GDA_CLI_HOME", home)) {
-    return gda::cli::platform::path_absolute(home);
-  }
-  return gda::cli::platform::path_join(plugin_root, "cli");
+  return gda::cli::services::target::cli_home_for_plugin_root(plugin_root);
 }
 
 gda::cli::app::CommandContext make_context(const std::string& cli_home,
@@ -215,6 +212,18 @@ int run_composed_command(const std::vector<std::string>& args) {
   }
   if (options.boolean("--version")) {
     return platform::write_stdout(model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
+  }
+  const auto installation = services::target::executable_installation();
+  if (!installation.error.empty()) return usage_error(installation.error, "reinstall GDA in this project or use the global CLI for global projects");
+  if (installation.project_local) {
+    std::string requested_project;
+    if (options.option_text("project", requested_project)) {
+      const std::string requested_key = gda::cli::platform::path_key(gda::cli::platform::path_absolute(requested_project));
+      const std::string owner_key = gda::cli::platform::path_key(installation.project_root);
+      if (requested_key != owner_key) {
+        return usage_error("this project-local CLI belongs to " + installation.project_root + "; use that project's CLI or the global CLI", "use the CLI installed under the target project or explicitly select a global installation");
+      }
+    }
   }
   const auto cli_home = cli_home_path(services::target::plugin_index_root());
   const auto context = make_context(cli_home, options);

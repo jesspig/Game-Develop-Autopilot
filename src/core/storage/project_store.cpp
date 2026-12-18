@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -10,6 +12,7 @@
 #include "core/storage/gda_home.hpp"
 #include "core/path_util.hpp"
 #include "core/observability/trace_recorder.hpp"
+#include "util/json_value.hpp"
 
 namespace game_develop_autopilot {
 
@@ -19,6 +22,28 @@ constexpr const char *kStoreProjectsDirName = "projects";
 constexpr const char *kStoreInstancesDirName = "instances";
 constexpr const char *kStoreGlobalConfigFileName = "config.json";
 constexpr std::size_t kStoreProjectNameMaxLength = 40;
+constexpr char kInstallRootDirName[] = ".gda";
+constexpr char kInstallMarkerName[] = "install.json";
+
+std::vector<std::string> json_paths_in_dir(const std::string &dir) {
+  std::vector<std::string> paths;
+  std::error_code ec;
+  std::filesystem::directory_iterator entries(to_fs_path(dir), ec);
+  if (ec) {
+    return paths;
+  }
+  for (const auto &entry : entries) {
+    std::error_code entry_ec;
+    if (!entry.is_regular_file(entry_ec) || entry_ec) {
+      continue;
+    }
+    const std::string path = entry.path().u8string();
+    if (path.size() >= 5 && path.compare(path.size() - 5, 5, ".json") == 0) {
+      paths.push_back(path);
+    }
+  }
+  return paths;
+}
 
 } // namespace
 
@@ -57,7 +82,66 @@ std::string ProjectStore::root_dir() {
   return join_path(home, GDA_HOME_DIR_NAME);
 }
 
+InstallScopeState ProjectStore::install_state(const std::string &project_path) {
+  if (project_path.empty()) {
+    return InstallScopeState::kGlobal;
+  }
+  const std::filesystem::path marker =
+      to_fs_path(join_path(join_path(normalize_path_separators(project_path),
+                                    kInstallRootDirName),
+                           kInstallMarkerName));
+  std::error_code ec;
+  if (!std::filesystem::exists(marker, ec) || ec) {
+    return ec ? InstallScopeState::kInvalid : InstallScopeState::kGlobal;
+  }
+  std::ifstream input(marker, std::ios::binary);
+  if (!input) {
+    return InstallScopeState::kInvalid;
+  }
+  std::string text((std::istreambuf_iterator<char>(input)),
+                   std::istreambuf_iterator<char>());
+  if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
+      static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) {
+    text.erase(0, 3);
+  }
+  try {
+    const util::JsonValue doc = util::JsonValue::Parse(text);
+    if (!doc.IsObject()) {
+      return InstallScopeState::kInvalid;
+    }
+    const auto &object = doc.GetObject();
+    const auto schema = object.find("schema_version");
+    const auto scope = object.find("scope");
+    if (schema == object.end() || !schema->second.IsInt() ||
+        schema->second.GetInt() != 1 || scope == object.end() ||
+        !scope->second.IsString() || scope->second.GetString() != "project") {
+      return InstallScopeState::kInvalid;
+    }
+    return InstallScopeState::kProject;
+  } catch (...) {
+    return InstallScopeState::kInvalid;
+  }
+}
+
+std::string ProjectStore::root_dir_for_project(const std::string &project_path) {
+  const InstallScopeState state = install_state(project_path);
+  if (state == InstallScopeState::kInvalid) {
+    return std::string();
+  }
+  if (state == InstallScopeState::kProject) {
+    return join_path(normalize_path_separators(project_path), kInstallRootDirName);
+  }
+  return root_dir();
+}
+
 std::string ProjectStore::project_dir_for_path(const std::string &project_path) {
+  const InstallScopeState state = install_state(project_path);
+  if (state == InstallScopeState::kInvalid) {
+    return std::string();
+  }
+  if (state == InstallScopeState::kProject) {
+    return join_path(normalize_path_separators(project_path), kInstallRootDirName);
+  }
   const std::string root = root_dir();
   if (root.empty()) {
     return std::string();
@@ -68,6 +152,12 @@ std::string ProjectStore::project_dir_for_path(const std::string &project_path) 
 
 std::string ProjectStore::project_dir(const std::string &project_name,
                                       const std::string &project_path) {
+  if (install_state(project_path) == InstallScopeState::kInvalid) {
+    return std::string();
+  }
+  if (install_state(project_path) == InstallScopeState::kProject) {
+    return root_dir_for_project(project_path);
+  }
   const std::string root = root_dir();
   if (root.empty()) {
     return std::string();
@@ -92,7 +182,16 @@ std::string ProjectStore::project_config_path(const std::string &project_path) {
   return join_path(project, kStoreGlobalConfigFileName);
 }
 
-std::vector<std::string> ProjectStore::instance_file_paths() {
+std::vector<std::string> ProjectStore::instance_file_paths(const std::string &project_path) {
+  if (!project_path.empty()) {
+    const InstallScopeState state = install_state(project_path);
+    if (state == InstallScopeState::kInvalid) {
+      return {};
+    }
+    if (state == InstallScopeState::kProject) {
+      return json_paths_in_dir(join_path(root_dir_for_project(project_path), kStoreInstancesDirName));
+    }
+  }
   std::vector<std::string> paths;
   const std::string projects_dir = join_path(root_dir(), kStoreProjectsDirName);
   std::error_code ec;
@@ -105,26 +204,10 @@ std::vector<std::string> ProjectStore::instance_file_paths() {
     if (!project.is_directory(project_ec) || project_ec) {
       continue;
     }
-    const std::string instances_dir =
+    const std::vector<std::string> found = json_paths_in_dir(
         join_path(normalize_path_separators(project.path().u8string()),
-                  kStoreInstancesDirName);
-    std::error_code instances_ec;
-    std::filesystem::directory_iterator instances(to_fs_path(instances_dir),
-                                                  instances_ec);
-    if (instances_ec) {
-      continue;
-    }
-    for (const std::filesystem::directory_entry &entry : instances) {
-      std::error_code entry_ec;
-      if (!entry.is_regular_file(entry_ec) || entry_ec) {
-        continue;
-      }
-      const std::string path = entry.path().u8string();
-      if (path.size() < 5 || path.compare(path.size() - 5, 5, ".json") != 0) {
-        continue;
-      }
-      paths.push_back(path);
-    }
+                  kStoreInstancesDirName));
+    paths.insert(paths.end(), found.begin(), found.end());
   }
   return paths;
 }

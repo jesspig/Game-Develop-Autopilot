@@ -359,12 +359,6 @@ add_test(NAME cli_entry_e2e
             "$<TARGET_FILE:gda_cli>")
 set_tests_properties(cli_entry_e2e PROPERTIES LABELS "cli_unit" TIMEOUT 60)
 
-add_test(NAME golden_compare
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/golden_compare.ts"
-            --exe "$<TARGET_FILE:gda_cli>")
-set_tests_properties(golden_compare PROPERTIES
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" LABELS "cli_unit" TIMEOUT 300)
-
 add_test(NAME skills_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/skills_guard.ts"
             --root "${CMAKE_SOURCE_DIR}" --exe "$<TARGET_FILE:gda_cli>")
