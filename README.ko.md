@@ -23,8 +23,8 @@ Game Develop Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExt
 - **엔진 수준 제어. 취약한 UI 자동화에 의존하지 않습니다.** 네이티브 API로 씬과 노드 편집, 속성 변경, 리소스와 스크립트 관리, 에디터 상태 점검을 수행합니다.
 - **실행 중인 게임을 플레이테스트하고 디버그.** 입력 전송, 스크린샷, GDScript 평가, 게임 프로세스 로그 읽기가 가능합니다.
 - **클라이언트 설정 제로.** 플러그인이 프로젝트를 로컬에 등록하고 단일 로컬 `gda` CLI가 발견합니다. 포트, 프로토콜, 엔드포인트, 서버를 설정할 필요가 없습니다.
-- **기본이 안전.** 루프백/Unix 소켓 전용, 인스턴스별 토큰 인증, 고위험 도구 `--confirm`, 로그 마스킹, 내보내기 중 가드.
-- **에이전트 중심.** `gda commands`로 현재 명령면을 읽고, `gda driver status`로 대상을 확인하며, `gda get --scene Level/Player --property position` 같은 조합 명령으로 작업합니다. 결과는 JSON 봉투입니다. 내장 스킬북이 있으며 Claude Code, Cursor, Codex, OpenCode, Copilot 등 CLI를 실행할 수 있는 에이전트를 지원합니다.
+- **기본이 안전.** 루프백/Unix 소켓 전용, 인스턴스별 토큰 인증, 단계별 `--confirm`, 로그 마스킹, 내보내기 중 가드.
+- **에이전트 중심.** `gda commands --format json`로 현재 명령면을 읽고, `gda driver status`로 기본 백엔드를 확인하며, `gda get --scene . --property name` 같은 조합 명령으로 작업합니다. 결과는 JSON 봉투입니다. 내장 스킬북이 있으며 Claude Code, Cursor, Codex, OpenCode, Copilot 등 CLI를 실행할 수 있는 에이전트를 지원합니다.
 
 ## 빠른 시작
 
@@ -34,33 +34,33 @@ Game Develop Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExt
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
-       | bash -s -- --project "$PWD" --skills
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
+       | bash -s -- --version 0.4.1 --project "$PWD"
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1))) `
-       -Project (Get-Location).Path -Skills
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
+       -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   스크립트는 `gda` CLI를 설치하고, `project.godot`을 감지하고, 플러그인을 설치하며, 선택적으로 스킬북을 설치합니다.
+   `gda` CLI + `addons/game-develop-autopilot` · [스킬북](INSTALL.md#b3--install-skill-books)
 2. **프로젝트 열기** — 그래픽 에디터 세션에서는 플러그인이 프로젝트를 등록하고 로컬 IPC 엔드포인트(Windows는 루프백 TCP, POSIX는 Unix 소켓)를 시작합니다. 헤드리스/커맨드라인 에디터 세션에서는 프로젝트가 노출되지 않습니다.
-3. **CLI로 연결** — `gda commands`로 명령면을 확인하고 `gda driver status`로 선택된 백엔드를 확인한 뒤, `gda get --scene Level/Player --property position`으로 읽기를 시도하세요. 포트나 클라이언트 설정은 필요하지 않으며, 모든 명령은 JSON 봉투를 출력합니다. [CLI 레퍼런스](docs/wiki/modules/cli.md)를 참고하세요.
+3. 씬을 열고 `gda get --scene --help`로 사용법을 확인한 뒤 `gda get --scene . --property name`으로 루트 이름을 읽으세요.
 4. **요청하기** — 예: “달리고 점프할 수 있는 플레이어 캐릭터를 만들고, 플레이테스트한 뒤 이상해 보이는 부분을 고쳐 줘.”
 
 ## 안전 참고 사항
 
-플러그인은 루프백 또는 로컬 Unix 소켓에서만 수신하며, 각 연결은 인스턴스별 토큰으로 인증됩니다. 로컬이 아닌 주소는 거부되고 HTTP 서비스는 없습니다. 고위험 도구(`destructive`, `process`, `code_execute`, `game_runtime`)는 `--confirm`이 필요하며 전역 허용 목록은 없습니다. 로그와 trace는 기본적으로 마스킹되고, 에디터 내보내기 중에는 도구 호출이 거부됩니다. [보안 계약](docs/wiki/security_contract.md)을 참고하세요.
+일반적으로 `get`, `list`, `tree`만 확인을 생략할 수 있습니다. `--resource`와 `--managed`는 읽을 때도 `--confirm`이 필요합니다. `--batch`에서는 각 단계를 개별적으로 확인하세요. [보안 계약](docs/wiki/security_contract.md)을 참고하세요.
 
 ## 문서
 
 - [INSTALL.md](INSTALL.md) — 설치, 수동 릴리스 설치, 소스 빌드.
 - [docs/wiki/](docs/wiki/index.md) — 아키텍처, 모듈, 테스트, 규칙.
 - [CLI 레퍼런스](docs/wiki/modules/cli.md) — 명령, 봉투, 종료 코드.
-- [도구 면](docs/wiki/tool_surface_baseline.md) — 도구, 별칭, schema.
-- [스킬](docs/wiki/modules/skills.md) — 내장 스킬북은 원클릭 스크립트의 `--skills` / `--skills-project`로 설치합니다.
+- [조합 명령 검증](docs/wiki/tool_surface_baseline.md)
+- [스킬북](docs/wiki/modules/skills.md) · [설치](INSTALL.md#b3--install-skill-books)
 
 ## 개발
 

@@ -46,7 +46,7 @@ TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedWithoutGlobalIndex) {
   record.endpoints.ipc.path = "C:/gda/run/persisted.sock";
   record.gda_home = "C:/gda/home/.game-develop-autopilot";
   record.started_at = 1700000000;
-  record.version = "0.1.0";
+  record.version = "0.4.1";
   ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(record));
 
   const std::filesystem::path root = base / ".game-develop-autopilot";

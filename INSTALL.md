@@ -4,7 +4,7 @@
 > `https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/INSTALL.md`.
 > Follow the agent flow below before running any command.
 
-Game Develop Autopilot (GDA) has two installable parts:
+Game Develop Autopilot (GDA) provides a CLI, an editor plugin and optional skill books:
 
 - **Editor plugin** — a GDExtension that runs inside the Godot editor and makes the project reachable from the CLI. It is installed per Godot project.
 - **`gda` CLI** — discovers the plugin's local instance and runs operations as composed commands that print a JSON envelope. It is installed once per machine.
@@ -16,13 +16,13 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 
 ## 中文速览
 
-- 推荐路径：在 Godot 工程根目录执行一键脚本。脚本会安装 `gda` CLI、识别 `project.godot` 并安装插件；技能书按你的选择装到全局或项目内。
+- 推荐路径：在 Godot 工程根目录执行一键脚本。脚本会安装 `gda` CLI、识别 `project.godot` 并安装插件；如需技能书，从同版本源码目录运行脚本，见 [B3](#b3--install-skill-books)。
 - 全局技能目录：`~/.agents/skills`（Windows：`%USERPROFILE%\.agents\skills`）。
 - 项目级技能目录：`<project>/.agents/skills`。
 - Agent 在安装前必须问你：技能书装全局、装项目内，还是跳过。
 - 一键脚本未识别到 Godot 工程时只安装 CLI，不安装插件；此时传入 `--project <工程目录>`。
 - 在图形编辑器中打开场景。用 `gda get --scene --help` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
-- 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 `gda --help`。
+- 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 [CLI 参考](docs/wiki/modules/cli.md)。
 - 技能书为 25 个 Markdown 文件（7 册技能书的 SKILL.md + 18 篇 references/assets 下的 .md 文件），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
@@ -58,7 +58,7 @@ Resolve the path and confirm the file is a regular file, not a directory.
 
 ### Step 2 — Find Godot
 
-Run `godot --version` or `godot4 --version`. If neither is on `PATH`, ask the user for the editor executable and pass it later with `--godot`. Do not install Godot yourself.
+Run `godot --version` or `godot4 --version`. If neither is on `PATH`, run the editor executable by its full path with `--version`. Do not install Godot yourself.
 
 ### Step 3 — Ask about skill books
 
@@ -74,7 +74,7 @@ Do not choose silently. If the session is non-interactive and the user did not s
 
 ### Step 4 — Install
 
-Use the one-click script by default:
+For skill books, run the local script from the matching source tree as shown in [B3](#b3--install-skill-books). Otherwise use [Option A](#option-a--one-click-script-recommended).
 
 - macOS/Linux: `scripts/install.sh`
 - Windows: `scripts/install.ps1`
@@ -119,28 +119,28 @@ Include:
 Run from the Godot project root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
-  | bash -s -- --project "$PWD" --skills
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
+  | bash -s -- --version 0.4.1 --project "$PWD"
 ```
 
-Use `--skills-project` instead of `--skills` for project-only skill books.
+For optional skill books, use the local script in [B3](#b3--install-skill-books).
 
 ### Windows PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1))) `
-  -Project (Get-Location).Path -Skills
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
+  -Version 0.4.1 -Project (Get-Location).Path
 ```
 
-Use `-SkillsProject` instead of `-Skills` for project-only skill books.
+For optional skill books, run the local PowerShell script in [B3](#b3--install-skill-books).
 
 If you prefer to review the script before running it:
 
 ```powershell
 $script = Join-Path $env:TEMP "gda-install.ps1"
-irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.ps1 -OutFile $script
+irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1 -OutFile $script
 notepad $script
-& $script -Project (Get-Location).Path -Skills
+& $script -Version 0.4.1 -Project (Get-Location).Path
 ```
 
 ### What the script does
@@ -159,7 +159,7 @@ The plugin step is project-scoped. If no project is found, the script installs o
 
 | Flag | Meaning |
 |---|---|
-| `--version <version>` | Install a specific release; accepts `0.3.3` or `v0.3.3` |
+| `--version <version>` | Install a specific release; accepts `0.4.1` or `v0.4.1` |
 | `--prefix <dir>` | CLI install directory; default `~/.game-develop-autopilot/bin` |
 | `--archive <path>` | Use a local release asset or a directory containing it |
 | `--project <dir>` | Godot project directory; must contain `project.godot` |
@@ -292,17 +292,17 @@ xattr -dr com.apple.quarantine "<project>/addons/game-develop-autopilot"
 
 ### B3 — Install skill books
 
-Skill books are installed by the one-click script (Option A). Choose one scope by passing a flag when you run it:
+Download and extract the [0.4.1 source archive](https://github.com/jesspig/Game-Develop-Autopilot/archive/refs/tags/0.4.1.zip). Run one command from the extracted directory containing both `scripts/` and `skills/`. The release CLI archive contains only the executable. The local script installs the CLI and plugin as well as the selected skill books.
 
 ```bash
 # Global, shared by all projects / 全局（所有项目共享）
-bash scripts/install.sh --project "<project>" --skills
+bash scripts/install.sh --version 0.4.1 --project "<project>" --skills
 
 # Project-only / 仅当前项目
-bash scripts/install.sh --project "<project>" --skills-project
+bash scripts/install.sh --version 0.4.1 --project "<project>" --skills-project
 ```
 
-On Windows use `scripts/install.ps1 -Project "<project>" -Skills` or `-SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`.
+On Windows use `scripts/install.ps1 -Version 0.4.1 -Project "<project>" -Skills` or `-SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`.
 
 Do not install both scopes unless the user explicitly wants both; some clients may discover duplicate skills.
 
@@ -324,7 +324,7 @@ Use this path for contributing, custom builds, or when release binaries are unav
 ### C2 — Clone and build
 
 ```bash
-git clone --recurse-submodules https://github.com/jesspig/Game-Develop-Autopilot.git
+git clone --branch 0.4.1 --recurse-submodules https://github.com/jesspig/Game-Develop-Autopilot.git
 cd Game-Develop-Autopilot
 bun install
 bun run gda-dev-tools build --release
@@ -355,7 +355,7 @@ bun run gda-dev-tools deploy --release --project "<project>"
 
 Verify the same files listed in B2.
 
-### C3 — Install the CLI from the checkout
+### C3 — Install the CLI from the local build
 
 The CLI is a single C++ binary; build the `gda_cli` target and put it on `PATH`:
 
@@ -375,11 +375,11 @@ To upgrade, follow the [upgrade procedure](#upgrade) and keep the CLI and plugin
 ### C4 — Verify the source build
 
 ```bash
-ctest --preset debug -R "cli_unit|cli_contract"
-bun tests/cli/golden_compare.ts --exe build/debug/gda.exe
+bun run gda-dev-tools build --debug --all && ctest --preset debug
+bun tests/cli/golden_compare.ts --exe build/debug/gda  # Windows: build/debug/gda.exe
 ```
 
-The golden comparison must report 19/19 (the fixture count in `tests/data/cli_golden/manifest.json`); the guard label (`ctest --preset debug -L guard`) covers the command contract and skill books.
+Check that every case in `tests/data/cli_golden/manifest.json` passes. To run only the guards, use `ctest --preset debug -L guard`.
 
 A source build contains only the host platform library. Use the release pipeline when you need Windows, Linux, and macOS libraries in one package.
 
@@ -434,22 +434,22 @@ Expected:
 - `gda list --class Node2D --what methods` returns reflected members from the live instance.
 - `gda get --scene . --property name` returns the root name of the open scene.
 
-If a composed verb fails, open the graphical editor first and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
+If the read-only scene check cannot connect, open the project and a scene in the graphical editor and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
 
 ---
 
 ## Upgrade
 
-The installer is idempotent. Re-run the same one-click command to replace the CLI and plugin:
+To upgrade to 0.4.1, close the editor and run this command from the project root. For another release, use its tag and matching version.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/v0.4.0/scripts/install.sh \
-  | bash -s -- --project "$PWD" --skills
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
+  | bash -s -- --version 0.4.1 --project "$PWD"
 ```
 
 - The CLI binary is replaced in `~/.game-develop-autopilot/bin`.
 - The installer replaces `<project>/addons/game-develop-autopilot` and keeps the previous version in a hidden `addons/.game-develop-autopilot.old-*` directory so Godot skips it during import. If an older installer left visible `addons/game-develop-autopilot.old-*` backups, move them outside the project before reopening it.
-- Skill books are overwritten because the script passes `--force`; the installed set contains 25 Markdown files (7 `SKILL.md` files plus 18 `.md` files under `references` or `assets`).
+- To update skill books, back up local edits and repeat [B3](#b3--install-skill-books) from the matching source tree. The installer overwrites files with matching names.
 - Re-read the connection record after the upgrade. The IPC endpoint is authoritative only after the editor restarts.
 
 For manual upgrades, replace the CLI binary and repeat the B2 manual plugin step.
@@ -492,7 +492,7 @@ For manual upgrades, replace the CLI binary and repeat the B2 manual plugin step
 | macOS refuses to run `gda` | Quarantine attribute | Verify the checksum first, then `xattr -d com.apple.quarantine ~/.game-develop-autopilot/bin/gda`. |
 | Windows SmartScreen warning | Zone identifier on the ZIP | Unblock the ZIP before extracting. |
 | Stale endpoint or legacy port field | Per-instance registration file | Re-read the IPC connection record; do not hardcode a port. |
-| Skills install fails because files exist | Existing skill books | Choose the other scope flag, or remove the stale `gda-*` directories before re-running the script. |
+| Skill books are unavailable | Local `skills/gda-bootstrap/SKILL.md` | Run the installer from the extracted source archive as described in [B3](#b3--install-skill-books). |
 | Headless editor has no IPC endpoint | Editor has no drawable window | Use a graphical editor session; `GDA_FORCE_HEADLESS` and headless mode disable the plugin UI and IPC registration. |
 
 ---
