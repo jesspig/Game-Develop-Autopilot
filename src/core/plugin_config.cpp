@@ -11,6 +11,7 @@
 #include "util/json_value.hpp"
 
 #include "core/path_util.hpp"
+#include "core/storage/project_store.hpp"
 #include "core/storage/storage_paths.hpp"
 #include "core/observability/log_system.hpp"
 #include "util/project_path.hpp"
@@ -26,6 +27,10 @@ constexpr const char *kDesensitizeKey = "desensitize";
 namespace {
 
 std::string global_config_file_path() {
+  const std::string project = util::current_project_root_path();
+  if (!project.empty() && ProjectStore::install_state(project) == InstallScopeState::kProject) {
+    return StoragePaths::project_config_path(project);
+  }
   return StoragePaths::global_config_path();
 }
 

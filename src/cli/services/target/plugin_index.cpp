@@ -9,6 +9,7 @@
 #include "model/json_value.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
+#include "services/target/installation.hpp"
 #include "services/target/probe.hpp"
 
 namespace gda {
@@ -58,15 +59,6 @@ bool is_loopback_host(const std::string &host) {
 }
 
 }  // namespace
-
-std::string plugin_index_root() {
-  std::string home;
-  if (!gda::cli::platform::env_get_non_empty("GDA_HOME", home)) {
-    home = gda::cli::platform::env_home_directory();
-  }
-  if (home.empty()) return std::string();
-  return gda::cli::platform::path_join(home, ".game-develop-autopilot");
-}
 
 bool parse_plugin_instance_document(std::string_view text, PluginInstanceRecord& out) {
   JsonValue document;
@@ -130,8 +122,21 @@ bool parse_plugin_instance_document(std::string_view text, PluginInstanceRecord&
 bool read_plugin_instance_index(std::string_view root, std::vector<PluginInstanceRecord>& out) {
   out.clear();
   if (root.empty()) return false;
+  const auto read_instances = [&out](const std::string& instances) {
+    std::vector<std::string> files;
+    std::string error;
+    if (!gda::cli::platform::fs_list_directory(instances, files, error)) return;
+    for (const std::string& file : files) {
+      if (file.size() < 5 || file.compare(file.size() - 5, 5, ".json") != 0) continue;
+      std::string text;
+      if (!gda::cli::platform::fs_read_file(gda::cli::platform::path_join(instances, file), text, error)) continue;
+      PluginInstanceRecord record;
+      if (parse_plugin_instance_document(text, record)) out.push_back(record);
+    }
+  };
+  read_instances(gda::cli::platform::path_join(root, "instances"));
   const std::string projects = gda::cli::platform::path_join(root, "projects");
-  if (!gda::cli::platform::fs_is_directory(projects)) return false;
+  if (!gda::cli::platform::fs_is_directory(projects)) return true;
   std::vector<std::string> project_entries;
   std::string error;
   if (!gda::cli::platform::fs_list_directory(projects, project_entries, error)) return false;

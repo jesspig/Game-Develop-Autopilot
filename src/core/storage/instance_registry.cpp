@@ -338,17 +338,17 @@ bool InstanceRegistry::write(const InstanceRecord &record) {
   return true;
 }
 
-bool InstanceRegistry::remove(const std::string &instance_id) {
+bool InstanceRegistry::remove(const std::string &instance_id, const std::string &project_path) {
   if (instance_id.empty()) {
     return false;
   }
-  const std::string root = ProjectStore::root_dir();
+  const std::string root = ProjectStore::root_dir_for_project(project_path);
   if (root.empty()) {
     return false;
   }
   const std::string file_name = registry_instance_file_name(instance_id);
   bool removed = false;
-  for (const std::string &path : ProjectStore::instance_file_paths()) {
+  for (const std::string &path : ProjectStore::instance_file_paths(project_path)) {
     if (path_basename(path) != file_name) {
       continue;
     }
@@ -363,13 +363,13 @@ bool InstanceRegistry::remove(const std::string &instance_id) {
   return true;
 }
 
-std::vector<InstanceRecord> InstanceRegistry::list_all() {
+std::vector<InstanceRecord> InstanceRegistry::list_all(const std::string &project_path) {
   std::vector<InstanceRecord> records;
-  const std::string root = ProjectStore::root_dir();
+  const std::string root = ProjectStore::root_dir_for_project(project_path);
   if (root.empty()) {
     return records;
   }
-  for (const std::string &path : ProjectStore::instance_file_paths()) {
+  for (const std::string &path : ProjectStore::instance_file_paths(project_path)) {
     std::string content;
     if (!read_registry_file(path, content)) {
       LogSystem::instance().log(LogLevel::Warning, LogCategory::System,

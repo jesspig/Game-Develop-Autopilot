@@ -2,7 +2,10 @@
 set -euo pipefail
 
 VERSION=""
-PREFIX="${HOME}/.game-develop-autopilot/bin"
+PREFIX=""
+PREFIX_EXPLICIT=0
+SCOPE=""
+NO_SKILLS=0
 ARCHIVE=""
 PROJECT=""
 PROJECT_SOURCE=""
@@ -17,24 +20,49 @@ GITHUB_BASE="${GDA_GITHUB_BASE:-https://github.com/jesspig/Game-Develop-Autopilo
 
 usage() {
   printf 'usage: install.sh [--version V] [--prefix DIR] [--archive PATH] [--project DIR]\n'
-  printf '                  [--skills | --skills-project] [--no-path] [--no-plugin]\n'
-  printf '                  [--skip-checksum] [--dry-run]\n'
+  printf '                  [--scope project|global] [--skills | --skills-project | --no-skills]\n'
+  printf '                  [--no-path] [--no-plugin] [--skip-checksum] [--dry-run]\n'
   printf '\n'
+  printf '  --scope MODE        project (default) installs CLI, plugin, skills and data in the project\n'
+  printf '                      global installs CLI to the user directory; skills remain explicit\n'
   printf '  --skip-checksum     deprecated; checksum verification is mandatory and unverified assets are never installed\n'
   printf '  --project DIR       Godot project root (contains project.godot); auto-detected from cwd\n'
   printf '  --skills            install skill books globally to ~/.agents/skills\n'
   printf '  --skills-project    install skill books into <project>/.agents/skills\n'
+  printf '  --no-skills         skip skill books (project installs them locally by default)\n'
 }
-
 fail() {
   printf 'error: %s\n' "$*" >&2
   exit 2
 }
 
+write_project_marker() {
+  local plugin_ready="$1" skills_ready="$2"
+  [ "$SCOPE" = "project" ] || return 0
+  if [ ! -f "$DATA_ROOT/.gitignore" ]; then printf '*\n' > "$DATA_ROOT/.gitignore"; fi
+  if [ ! -f "$DATA_ROOT/.gdignore" ]; then : > "$DATA_ROOT/.gdignore"; fi
+  local marker_tmp="$DATA_ROOT/install.json.tmp-${BASHPID}"
+  cat > "$marker_tmp" <<EOF
+{
+  "schema_version": 1,
+  "scope": "project",
+  "version": "${VERSION}",
+  "components": {
+    "cli": true,
+    "plugin": ${plugin_ready},
+    "skills": ${skills_ready}
+  }
+}
+EOF
+  mv -f "$marker_tmp" "$DATA_ROOT/install.json"
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
-    --prefix) PREFIX="$2"; shift 2 ;;
+    --prefix) PREFIX="$2"; PREFIX_EXPLICIT=1; shift 2 ;;
+    --scope) SCOPE="$2"; shift 2 ;;
+    --no-skills) NO_SKILLS=1; shift ;;
     --archive) ARCHIVE="$2"; shift 2 ;;
     --project) PROJECT="$2"; PROJECT_EXPLICIT=1; shift 2 ;;
     --skills)
@@ -56,6 +84,17 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+if [ "$NO_SKILLS" -eq 1 ] && [ -n "$SKILLS_MODE" ]; then
+  fail "--no-skills cannot be combined with --skills or --skills-project"
+fi
+case "$SCOPE" in
+  "") if [ "$PREFIX_EXPLICIT" -eq 1 ]; then SCOPE="global"; else SCOPE="project"; fi ;;
+  project|global) ;;
+  *) fail "--scope must be project or global" ;;
+esac
+if [ "$SCOPE" = "project" ] && [ "$PREFIX_EXPLICIT" -eq 1 ]; then
+  fail "--prefix cannot be combined with --scope project"
+fi
 run() {
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '[dry-run] %s\n' "$*"
@@ -115,6 +154,22 @@ if [ -z "$PROJECT" ] && [ -n "${GDA_PROJECT:-}" ]; then
   PROJECT_EXPLICIT=1
 fi
 
+if [ "$SCOPE" = "project" ] && [ -z "$PROJECT" ] && [ "$PROJECT_EXPLICIT" -eq 0 ]; then
+  if [ -f "$PWD/project.godot" ]; then
+    PROJECT="$PWD"
+    PROJECT_SOURCE="cwd"
+  elif PROJECT="$(find_project_root "$PWD")"; then
+    PROJECT_SOURCE="parent"
+  else
+    PROJECT=""
+  fi
+fi
+if [ "$SCOPE" = "project" ] && [ -z "$PROJECT" ]; then
+  if [ -n "${GDA_PROJECT:-}" ]; then
+    fail "not a Godot project (project.godot missing): $GDA_PROJECT"
+  fi
+  fail "no Godot project found; run inside a project, pass --project <dir>, or explicitly choose --scope global. No files were changed."
+fi
 if [ "$PROJECT_EXPLICIT" -eq 1 ]; then
   PROJECT_INPUT="$PROJECT"
   PROJECT="$(normalize_dir "$PROJECT" || true)"
@@ -136,7 +191,16 @@ fi
 if [ "$SKILLS_MODE" = "project" ] && [ -z "$PROJECT" ]; then
   fail "--skills-project requires a Godot project; pass --project <dir>"
 fi
-
+if [ "$SCOPE" = "project" ]; then
+  DATA_ROOT="$PROJECT/.gda"
+  PREFIX="$DATA_ROOT/bin"
+  if [ -z "$SKILLS_MODE" ] && [ "$NO_SKILLS" -eq 0 ]; then
+    SKILLS_MODE="project"
+  fi
+else
+  DATA_ROOT="$HOME/.game-develop-autopilot"
+  if [ -z "$PREFIX" ]; then PREFIX="$DATA_ROOT/bin"; fi
+fi
 if [ -z "$VERSION" ]; then
   VERSION="${GDA_VERSION:-}"
 fi
@@ -187,7 +251,7 @@ detect_platform() {
 PLATFORM_INFO="$(detect_platform)" || exit 2
 read -r PLATFORM EXT <<<"$PLATFORM_INFO"
 ASSET="gda-${VERSION}-${PLATFORM}.${EXT}"
-CACHE_DIR="${HOME}/.game-develop-autopilot/cache/cli/${VERSION}/${PLATFORM}"
+CACHE_DIR="${DATA_ROOT}/cache/cli/${VERSION}/${PLATFORM}"
 
 verify_checksum() {
   local file="$1" sums="$2" name="${3:-$ASSET}" expected actual
@@ -212,7 +276,7 @@ verify_checksum() {
 }
 
 write_update_manifest() {
-  local asset_path="$1" manifest_dir="${HOME}/.game-develop-autopilot/cache/manifests"
+  local asset_path="$1" manifest_dir="${DATA_ROOT}/cache/manifests"
   local digest size fetched_at
   if command -v sha256sum >/dev/null 2>&1; then
     digest="$(sha256sum "$asset_path" | awk '{print $1}')"
@@ -306,6 +370,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
   else
     printf '[dry-run] skills skipped\n'
   fi
+  if [ "$SCOPE" = "project" ]; then
+    printf '[dry-run] initialize project installation at %s/.gda\n' "$PROJECT"
+  fi
   exit 0
 fi
 
@@ -348,7 +415,7 @@ if ! mv "$TMP" "$TARGET"; then
   fail "failed to install new binary; previous version was restored"
 fi
 
-if [ "$NO_PATH" -eq 0 ]; then
+if [ "$NO_PATH" -eq 0 ] && [ "$SCOPE" != "project" ]; then
   case "${SHELL:-}" in
     *zsh*) PROFILE="$HOME/.zshrc" ;;
     *bash*) PROFILE="$HOME/.bashrc" ;;
@@ -372,6 +439,10 @@ if [ "$NO_PATH" -eq 0 ]; then
 fi
 
 printf 'installed gda %s to %s\n' "$VERSION" "$TARGET"
+if [ "$SCOPE" = "project" ]; then
+  write_project_marker false false
+  printf 'initialized project installation at %s\n' "$DATA_ROOT"
+fi
 if [ -n "$PROJECT" ]; then
   printf 'project: %s (%s)\n' "$PROJECT" "$PROJECT_SOURCE"
 fi
@@ -428,13 +499,30 @@ if [ -n "$SKILLS_MODE" ]; then
   else
     SKILLS_DIR="$HOME/.agents/skills"
   fi
-  SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
-  SKILLS_SOURCE="$SCRIPT_DIR/../skills"
+  case "$0" in
+    *install.sh) SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)" ;;
+    *) SCRIPT_DIR="" ;;
+  esac
+  SKILLS_SOURCE=""
+  if [ -n "$SCRIPT_DIR" ]; then SKILLS_SOURCE="$SCRIPT_DIR/../skills"; fi
   if [ -d "$UNPACK/skills" ] && [ -f "$UNPACK/skills/gda-bootstrap/SKILL.md" ]; then
     SKILLS_SOURCE="$UNPACK/skills"
   fi
   if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ]; then
-    fail "skill books are not available at $SKILLS_SOURCE; run the installer from a source checkout that contains skills/"
+    if [ -n "$ARCHIVE" ] || [ -z "${ASSET_TAG:-}" ]; then
+      fail "skill books are not available at $SKILLS_SOURCE; run the installer from a source tree that contains skills/"
+    fi
+    SKILLS_ZIP="$CACHE_DIR/skills.zip"
+    fetch "${GITHUB_BASE}/download/${ASSET_TAG}/skills.zip" "$SKILLS_ZIP"
+    if [ "$DRY_RUN" -eq 0 ]; then verify_checksum "$SKILLS_ZIP" "$SUMS" "skills.zip"; fi
+    SKILLS_UNPACK="$CACHE_DIR/skills-unpacked"
+    rm -rf "$SKILLS_UNPACK"
+    mkdir -p "$SKILLS_UNPACK"
+    extract_zip "$SKILLS_ZIP" "$SKILLS_UNPACK"
+    SKILLS_SOURCE="$SKILLS_UNPACK/skills"
+  fi
+  if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ]; then
+    fail "skill books are not available at $SKILLS_SOURCE"
   fi
   run mkdir -p "$SKILLS_DIR"
   for book in "$SKILLS_SOURCE"/*; do
@@ -447,6 +535,12 @@ if [ -n "$SKILLS_MODE" ]; then
   printf 'installed skills to %s\n' "$SKILLS_DIR"
 else
   printf 'skills: skipped\n'
+fi
+
+if [ "$SCOPE" = "project" ]; then
+  if [ "$NO_PLUGIN" -eq 0 ]; then PLUGIN_READY=true; else PLUGIN_READY=false; fi
+  if [ -n "$SKILLS_MODE" ]; then SKILLS_READY=true; else SKILLS_READY=false; fi
+  write_project_marker "$PLUGIN_READY" "$SKILLS_READY"
 fi
 
 printf 'next: %s --version\n' "$TARGET"

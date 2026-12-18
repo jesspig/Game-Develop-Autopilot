@@ -458,10 +458,13 @@ jobs:
       - name: Stage addons.zip
         run: mv dist/game-develop-autopilot-*.zip addons.zip
 
+      - name: Stage skills.zip
+        run: zip -rq skills.zip skills
+
       - name: Checksums
         run: |
           ( cd cli-dist && sha256sum gda-* ) > cli-dist/sha256sums.txt
-          sha256sum addons.zip >> cli-dist/sha256sums.txt
+          sha256sum addons.zip skills.zip >> cli-dist/sha256sums.txt
           cat cli-dist/sha256sums.txt
 
       - name: Resolve release notes
@@ -484,5 +487,6 @@ jobs:
           body_path: ${{ env.RELEASE_NOTES }}
           files: |
             addons.zip
+            skills.zip
             cli-dist/gda-*
             cli-dist/sha256sums.txt

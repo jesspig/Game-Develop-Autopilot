@@ -21,6 +21,7 @@
 #include "services/session/session.hpp"
 #include "services/session/socket_channel.hpp"
 #include "services/store/registry.hpp"
+#include "services/target/installation.hpp"
 #include "services/target/plugin_index.hpp"
 #include "services/target/target.hpp"
 
@@ -110,11 +111,7 @@ std::string make_daemon_token() {
 }
 
 std::string cli_home_for_daemon(const std::string &plugin_root) {
-  std::string home;
-  if (platform::env_get_non_empty("GDA_CLI_HOME", home)) {
-    return platform::path_absolute(home);
-  }
-  return platform::path_join(plugin_root, "cli");
+  return target::cli_home_for_plugin_root(plugin_root);
 }
 
 class DaemonInfoLock {

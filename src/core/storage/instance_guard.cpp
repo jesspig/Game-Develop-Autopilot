@@ -324,7 +324,7 @@ InstanceGuard::evaluate(const std::vector<InstanceCandidate> &candidates,
 InstanceConflict InstanceGuard::detect(const std::string &current_project_path,
                                        int current_pid) {
   std::vector<InstanceCandidate> candidates;
-  for (const InstanceRecord &record : InstanceRegistry::list_all()) {
+  for (const InstanceRecord &record : InstanceRegistry::list_all(current_project_path)) {
     if (current_pid > 0 && record.pid == current_pid) {
       continue;
     }

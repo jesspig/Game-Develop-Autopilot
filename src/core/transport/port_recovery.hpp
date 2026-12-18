@@ -93,7 +93,7 @@ inline size_t cleanup_stale_for_start(const std::string &project_path,
   if (project_path.empty()) {
     return 0;
   }
-  const std::vector<InstanceRecord> records = InstanceRegistry::list_all();
+  const std::vector<InstanceRecord> records = InstanceRegistry::list_all(project_path);
   const RecoveryPlan plan =
       analyze(records, project_path, current_pid,
               [](int pid) { return util::api_host_process_alive(pid); });
@@ -112,7 +112,7 @@ inline size_t cleanup_stale_for_start(const std::string &project_path,
     if (record.endpoints.ipc.present) {
       remove_owned_socket(record.endpoints.ipc);
     }
-    if (!InstanceRegistry::remove(record.instance_id)) {
+    if (!InstanceRegistry::remove(record.instance_id, project_path)) {
       continue;
     }
     ++removed;

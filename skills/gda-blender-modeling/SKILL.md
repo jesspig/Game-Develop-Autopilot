@@ -5,6 +5,9 @@ description: "在 Blender 中建模并导出资产到 Godot；新建模型、改
 
 # Blender 建模与资产导出
 
+> **工具入口：** 下文 `gda` 是已解析的 CLI 可执行文件路径，不保证在 PATH 中。先按目标工程确定入口：有 `--project` 时以指定工程为准，否则从当前目录查找含 `project.godot` 的工程根。目标工程有有效 `.gda/install.json` 时，Windows 用该项目的 `.gda/bin/gda.exe`，macOS/Linux 用 `.gda/bin/gda`；项目级安装损坏或缺失时提示修复，禁止回退全局。无项目级安装才使用 PATH 上的全局 `gda`；两者都没有就报告未安装，不自动安装或修改 PATH。全局技能进入项目级工程时同样优先用项目 CLI；项目内 CLI 不操作其他工程。核验版本与命令能力后再执行。
+
+
 用本册在 Blender 里建模型并把资产导出到 Godot。本册不改 GDA 命令面：Blender 侧没有常驻后端，每个建模步骤都是一次性脚本，跑完即弃，脚本不入库。
 
 工作回路：生成脚本 → 后台模式执行 → 保存回 .blend → 渲染预览 → 看图修正 → 导出 glTF。
