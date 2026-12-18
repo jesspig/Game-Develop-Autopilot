@@ -1,7 +1,7 @@
 ---
 type: wiki
 title: "工程约定"
-description: "日志类别、命令行与协议信封、版本来源、源文件登记与工具命名的工程契约约定。"
+description: "日志类别、命令行与协议信封、版本来源、源文件登记与组合约束的工程契约约定。"
 tags: [wiki, conventions]
 timestamp: 2026-12-15T00:20:20+08:00
 resource: docs/wiki/conventions.md
@@ -9,7 +9,7 @@ resource: docs/wiki/conventions.md
 
 # 工程约定
 
-本页只记录工程级契约的形态与边界。工具与测试的计数结论不在本页复写，分别见[测试总表](tests.md)与[工具面基线](tool_surface_baseline.md)。
+组合计划的验证见[行为验收](tool_surface_baseline.md)，测试分层见[测试体系](tests.md)。
 
 ## 日志类别
 
@@ -41,7 +41,6 @@ resource: docs/wiki/conventions.md
 - 清单与磁盘的 `.cpp` 集合须逐项相等。
 - 本页不规定登记所用清单的写法。
 
-## 工具命名
+## 组合约束
 
-- 工具名只含小写字母、数字与下划线，且首段在允许词首集合内（共 67 个词首）。词首按第一个下划线切分。
-- 本页不规定词首集合的增补流程，未钉定的部分以运行时统计为准。工具面约定见[工具面约定](tool_surface_conventions.md)。
+CLI 与插件按 `src/composition/grammar.hpp` 解释同一份操作。修改动词、目标或成员参数时，同时核对帮助、计划序列化、插件预检与实际执行。见[组合操作](tool_surface_conventions.md)。

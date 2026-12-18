@@ -457,9 +457,8 @@ JV op_eval_with_assert(const JV &params, int64_t request_id) {
     release_armed_eval_awaiter(request_id);
     return error_result(
         "eval_assert requires a synchronous eval result, but the script/method "
-        "returned a coroutine (GDScriptFunctionState) — omit assert for "
-        "awaitable calls, or observe the coroutine with "
-        "start_game_job/get_game_job");
+        "returned a coroutine (GDScriptFunctionState). Use eval without "
+        "assert and poll the request with get --runtime.");
   }
   if (body.Find("error"))
     return body;
@@ -608,7 +607,7 @@ JV op_collect_evidence(const JV &params, int64_t request_id) {
   }
   out["note"] = JV("read-only evidence bundle without verdict; sections fail "
                    "in isolation and mirror the stepwise calls "
-                   "(get_game_status/get_debugger_errors/capture_game_viewport)");
+                   "(status, get_errors, capture)");
   return bridge_ok_result(std::move(out));
 }
 

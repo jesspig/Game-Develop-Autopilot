@@ -41,8 +41,8 @@ JsonValue convert(const rapidjson::Value& value, int depth) {
   if (value.IsArray()) return convert_array(value, depth);
   if (value.IsObject()) return convert_object(value, depth);
   if (value.IsNumber()) {
-    if (value.IsInt64()) return JsonValue::number(static_cast<double>(value.GetInt64()));
-    if (value.IsUint64()) return JsonValue::number(static_cast<double>(value.GetUint64()));
+    if (value.IsInt64()) return JsonValue::integer(value.GetInt64());
+    if (value.IsUint64()) return JsonValue::integer(value.GetUint64());
     return JsonValue::number(value.GetDouble());
   }
   return JsonValue::null_value();

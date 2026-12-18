@@ -15,7 +15,7 @@ using namespace gda::gcp;
 } // namespace
 
 TEST(GcpContractTest, RequestResponseCorrelationAndStatusContract) {
-  GcpEnvelope request = fixture::make_request("catalog.list", "req-1", "inst-1");
+  GcpEnvelope request = fixture::make_request("hello", "req-1", "inst-1");
   ASSERT_TRUE(validate_envelope(request).empty());
   GcpEnvelope response = fixture::make_response(request, Status::ok, "resp-1");
   ASSERT_TRUE(validate_envelope(response).empty());
@@ -31,9 +31,12 @@ TEST(GcpContractTest, RequestResponseCorrelationAndStatusContract) {
   EXPECT_TRUE(validate_envelope(pending).empty());
 }
 
-TEST(GcpContractTest, ConfirmTravelsAsAnOrdinaryCallArgument) {
-  GcpEnvelope request = fixture::make_request("call.start", "req-2", "inst-2");
-  request.params.push_back(Param{"confirm", "true"});
+TEST(GcpContractTest, ConfirmationBelongsToProgramSteps) {
+  GcpEnvelope request = fixture::make_request("program.run", "req-2", "inst-2");
+  request.params = {{"program", R"({"steps":[{"confirm":true}]})"}};
+  GcpEnvelope extra = request;
+  extra.params.push_back({"confirm", "true"});
+  EXPECT_FALSE(validate_envelope(extra).empty());
   ASSERT_TRUE(validate_envelope(request).empty());
   GcpEnvelope response = fixture::make_response(request, Status::ok, "resp-3");
   ASSERT_TRUE(validate_envelope(response).empty());

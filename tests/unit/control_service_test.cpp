@@ -2,7 +2,6 @@
 
 #include <string>
 
-#include "core/control/catalog_service.hpp"
 #include "core/control/control_service.hpp"
 #include "core/export_guard.hpp"
 #include "core/protocol/gcp_envelope.hpp"
@@ -14,22 +13,17 @@ using namespace gda::control;
 using namespace gda::control::fixture;
 namespace gcp = gda::gcp;
 
-TEST(ControlServiceTest, FacadeSharesCatalogWithInvocation) {
+TEST(ControlServiceTest, FacadeSharesLedgerWithInvocation) {
   ControlService service;
   FakeSink sink;
   sink.result.status = gcp::Status::ok;
   sink.result.payload = "done";
   service.invocation().set_sink(&sink);
-  CatalogEntry entry;
-  entry.name = "scene.inspect";
-  entry.description = "Inspect the scene";
-  entry.category = "scene";
-  entry.aliases = {"inspect_scene"};
-  service.catalog().add(entry);
+  EXPECT_EQ(&service.invocation().ledger(), &service.ledger());
   const InvocationResult result =
-      service.invocation().invoke(fixture::make_request("r1", "inspect_scene"));
+      service.invocation().invoke(fixture::make_request("r1", "{}"));
   EXPECT_EQ(result.status, gcp::Status::ok);
-  EXPECT_EQ(sink.last.tool, "scene.inspect");
+  EXPECT_EQ(sink.last.program, "{}");
 }
 TEST(ControlServiceTest, FacadeExposesJobsEventsAndTrace) {
   ControlService service;
@@ -59,47 +53,23 @@ TEST(ControlServiceTest, ProductionDepsWireExportProbe) {
   {
     game_develop_autopilot::ExportState::Scope scope(export_state);
     const InvocationResult blocked =
-        service.invocation().invoke(fixture::make_request("r2", "scene.inspect"));
+        service.invocation().invoke(fixture::make_request("r2", "{}"));
     EXPECT_EQ(blocked.status, gcp::Status::error);
     EXPECT_EQ(blocked.error, gcp::ErrorCode::export_in_progress);
     EXPECT_EQ(sink.calls, 0);
   }
   const InvocationResult allowed =
-      service.invocation().invoke(fixture::make_request("r3", "scene.inspect"));
+      service.invocation().invoke(fixture::make_request("r3", "{}"));
   EXPECT_EQ(allowed.status, gcp::Status::ok);
   EXPECT_EQ(sink.calls, 1);
 }
-TEST(ControlServiceTest, CatalogHighRiskToolPassesConfirmArgument) {
+TEST(ControlServiceTest, ExportBlocksConfirmedProgramBeforeDispatch) {
   ControlService service;
   FakeSink sink;
   sink.result.status = gcp::Status::ok;
   sink.result.payload = "done";
   service.invocation().set_sink(&sink);
-  CatalogEntry high_risk;
-  high_risk.name = "project.open";
-  high_risk.description = "Open a project";
-  high_risk.category = "project";
-  high_risk.aliases = {"open_project"};
-  high_risk.high_risk = true;
-  service.catalog().add(high_risk);
-  InvocationRequest request = fixture::make_request("r1", "open_project");
-  request.params.push_back(gcp::Param{"confirm", "true"});
-  const InvocationResult result = service.invocation().invoke(request);
-  EXPECT_EQ(result.status, gcp::Status::ok);
-  EXPECT_EQ(sink.calls, 1);
-  EXPECT_EQ(sink.last.tool, "project.open");
-  const std::string *confirm = gcp::find_param(sink.last.params, "confirm");
-  ASSERT_NE(confirm, nullptr);
-  EXPECT_EQ(*confirm, "true");
-}
-TEST(ControlServiceTest, ExportBlocksHighRiskToolBeforeDispatch) {
-  ControlService service;
-  FakeSink sink;
-  sink.result.status = gcp::Status::ok;
-  sink.result.payload = "done";
-  service.invocation().set_sink(&sink);
-  InvocationRequest request = fixture::make_request("r1", "project.open");
-  request.params.push_back(gcp::Param{"confirm", "true"});
+  auto request = fixture::make_request("r1", R"({"confirm":true})");
   game_develop_autopilot::ExportState export_state;
   {
     game_develop_autopilot::ExportState::Scope scope(export_state);
@@ -111,22 +81,6 @@ TEST(ControlServiceTest, ExportBlocksHighRiskToolBeforeDispatch) {
   const InvocationResult allowed = service.invocation().invoke(request);
   EXPECT_EQ(allowed.status, gcp::Status::ok);
   EXPECT_EQ(sink.calls, 1);
-}
-TEST(ControlServiceTest, CatalogRiskProbeAliasAndUnknown) {
-  ControlService service;
-  CatalogEntry high_risk;
-  high_risk.name = "project.open";
-  high_risk.description = "Open a project";
-  high_risk.category = "project";
-  high_risk.aliases = {"open_project"};
-  high_risk.high_risk = true;
-  service.catalog().add(high_risk);
-
-  CatalogRiskProbe probe(&service.catalog());
-  EXPECT_TRUE(probe.high_risk("project.open"));
-  EXPECT_TRUE(probe.high_risk("open_project"));
-  EXPECT_FALSE(probe.high_risk("scene.inspect"));
-  EXPECT_FALSE(probe.high_risk(""));
 }
 
 } // namespace

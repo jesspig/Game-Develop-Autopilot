@@ -1,32 +1,20 @@
 ---
-type: wiki
-title: "工具注册与分发行为"
-description: "元工具、系统工具、能力查询、名称解析与主线程执行的注册与分发行为。"
-tags: [wiki, tools-registry]
-timestamp: 2026-12-15T00:20:20+08:00
+type: module
+title: "从命令到编辑器"
+description: "CLI 和插件共用组合语法，通过本地 IPC 传递计划。"
+tags: [wiki, composition]
+timestamp: 2026-12-17T23:40:00+08:00
 resource: docs/wiki/modules/tools_registry.md
 ---
 
-# 工具注册与分发行为
+# 从命令到编辑器
 
-本页说明工具目录的注册与分发行为：元工具与系统工具的构成、能力查询中副作用字符串的要求、正式名称解析，以及触碰宿主界面与场景的工具在主线程执行的纪律。域工具的逐域清单见 本地生成的域工具表；目录总数与构成见 [工具面基线](../tool_surface_baseline.md)。
+## 解析与传输
 
-## 元工具
+`src/composition/grammar.hpp` 定义动词、可选目标、成员、参数形状和确认条件。CLI 将参数解析为 `InvocationPlan`，再把单步或多步封装为 `program.steps`。`src/cli/app/commands/composed_exec.cpp` 选择实例，通过已鉴权的本地连接发出 `program.run`。批量计划只提交一次，前序结果留在插件中供后续步骤引用。
 
-元工具恰含 3 个：`search_tools`、`get_tool_detail`、`code_execute`；其中 `code_execute` 的副作用为 `CodeExecute`。已退休的元工具名不可查询到。元工具的参数模式以运行时注册为准，本页不展开。
+## 校验与调度
 
-## 系统工具
+`src/core/control/gcp_dispatcher.cpp` 接收请求。`src/composition/program.cpp` 在执行前检查整份计划，随后按顺序解析目标、代入引用并调用执行器。`src/composition/engine.cpp` 先按目标维度将 `managed` 交给托管桥、将 `runtime` 交给游戏桥。其他目标按动词分派，将属性和方法访问交给反射层，将场景增删与保存交给生命周期管理层，将文件、脚本及快照交给脚本层。访问场景、资源和编辑器对象的操作在 Godot 主线程执行。
 
-系统工具为 `system_status` 一个，副作用为 `None` 且只读。系统工具不计入业务域计数；业务域的计数值见 [工具面基线](../tool_surface_baseline.md) 的总数构成节。
-
-## 能力查询
-
-工具详情返回的副作用为机器可读字符串，且对每个工具非空；未知工具的详情查询返回错误。详情的其余字段以运行时注册为准，本页不展开。
-
-## 工具名称
-
-内置工具按正式名称查找。使用工具详情中声明的动作和参数，旧名称返回未找到错误。
-
-## 主线程执行
-
-触碰宿主界面与场景的工具在主线程执行；在其他线程发起的同类调用以等待结果的方式完成，结果与主线程发起一致。同步直调主线程的调用形态在源码层被守卫禁止；等待与调度实现以运行时为准，本页不展开。
+CLI 的 `gda --help` 和 `gda commands --format json` 说明语法。要确认目标实际有哪些属性、方法和信号，请连接编辑器并使用 `list`。示例见[组合操作](../tool_surface_conventions.md)。

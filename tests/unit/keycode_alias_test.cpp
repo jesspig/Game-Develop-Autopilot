@@ -1,20 +1,12 @@
 
-#include "tools/domains/input_map/input_map_ops.hpp"
+#include "runtime/key_name.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
 #include <string>
 
-namespace game_develop_autopilot {
-namespace input_map_ops {
-
-int64_t resolve_key_name_code(const std::string &name);
-
-} // namespace input_map_ops
-} // namespace game_develop_autopilot
-
-using game_develop_autopilot::input_map_ops::resolve_key_name_code;
+using game_develop_autopilot::runtime::resolve_key_name_code;
 
 namespace {
 
@@ -100,4 +92,15 @@ TEST(KeycodeAliasTest, EveryLetterAndDigitResolvesToItsAsciiValue) {
     EXPECT_EQ(expected, resolve_key_name_code("key_" + bare))
         << "lowercase KEY_ prefix " << bare;
   }
+}
+
+TEST(KeycodeAliasTest, FunctionKeysAndNamedPunctuationUseRuntimeTable) {
+  for (int i = 1; i <= 35; ++i) {
+    EXPECT_EQ(resolve_key_name_code("KEY_F" + std::to_string(i)), 4194331 + i);
+  }
+  EXPECT_EQ(resolve_key_name_code("F36"), 0);
+  EXPECT_EQ(resolve_key_name_code("F0"), 0);
+  EXPECT_EQ(resolve_key_name_code("KEY_MINUS"), 45);
+  EXPECT_EQ(resolve_key_name_code("BRACKETLEFT"), 91);
+  EXPECT_EQ(resolve_key_name_code("ASCIITILDE"), 126);
 }

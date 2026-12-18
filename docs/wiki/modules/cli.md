@@ -1,90 +1,82 @@
 ---
 type: wiki
 title: "命令行载体契约"
-description: "命令行动词、引用维度、后端、退出码、清单与全局选项的契约说明"
+description: "按需查阅帮助，以动词和目标组合操作，逐步确认并回读批量计划的结果"
 tags: [cli, contract]
-timestamp: 2026-12-15T00:20:20+08:00
+timestamp: 2026-12-17T23:40:00+08:00
 resource: docs/wiki/modules/cli.md
 ---
 
 # 命令行载体契约
 
-本页说明命令行载体的动词、引用、后端、退出码与清单契约。计数结论以本页各节为准；测试层计数以[测试体系与计数基线](../tests.md)为准，本页不复写。
+## 从帮助定位到操作
 
-## 动词清单
+先运行 `gda --help` 查看入口，再用 `gda get --help` 选择读取方式，用 `gda get --scene --help` 查看场景目标的用法。继续输入 `gda get --scene . --property --help` 可查看属性参数。`remaining_required` 列出仍需填写的内容，`next_flags` 给出可继续添加的选项。帮助在本地生成，不会连接编辑器或执行操作。已知选项名时可以直接查询 `gda --scene --help`。
 
-动词共 11 个：`get`、`set`、`list`、`call`、`signal`、`tree`、`resource`、`file`、`exec`、`txn`、`watch`。未知动词为用法错误。动词的实现分工不在本页钉定的范围内。
+动词决定操作，目标选项定位对象，成员选项指定属性、方法或信号。例如 `gda get --scene . --property name` 读取当前场景根节点的名称。连接指定实例时使用 `--project`、`--id` 或 `--socket`。
 
-## 高风险动词与确认门
+## 写入前确认，写入后回读
 
-`set`、`call`、`signal`、`exec`、`txn` 共 5 个高风险动词须走确认门，其余 6 个动词不设确认门。确认的交互形式不在本页钉定的范围内；强行类开关能否替代确认，只以[安全契约](../security_contract.md)的 confirm 条件为准。
+以下示例假定当前场景根节点有 `visible` 属性。先读取原值，再确认写入，最后核对结果。需要保留原状态时，按相同步骤恢复原值。
 
-## 引用维度与调用计划
+```sh
+gda get --scene . --property visible
+gda set --scene . --property visible --value true --confirm
+gda get --scene . --property visible
+```
 
-引用维度共 12 个：`scene`、`resource`、`object-id`、`memory`、`class`、`singleton`、`monitor`、`group`、`logs`、`debugger`、`docs`、`process`。调用计划须含 `backend`、`verb` 与 `ref` 三要素；缺要素时给出指出缺失项的错误。各维度的值域不在本页钉定的范围内。
+`get`、`list`、`tree` 通常可直接读取。指定 `--resource` 或 `--managed` 时，即使是 `get` 或 `list` 也要确认。其余动词每步都需要 `--confirm`，包括带 `--method` 的 `call` 和带 `--signal` 的 `signal`。两者的 `--args` 使用 JSON 数组。确认边界见[安全契约](../security_contract.md)。
 
-## process 工具分发
+## 托管成员与运行态请求
 
-`call` 动词支持 `--process <tool>`：将 `--args` 的 JSON 对象作为已注册工具的扁平参数，经 `call.start` 直接分发到该工具；`--args-file` 的对象字段补充或覆盖参数，`--confirm` 始终写入确认参数。未提供 `--args` 时参数为空对象，非对象 `--args` 为用法错误。该通路可到达工具面中注册的游戏运行态工具（如 `get_game_state`、`get_game_ui`、`game_input`、`game_script`、`get_game_evidence`、`get_game_log_entries`），不向游戏进程注册新端点。`--process` 仅对 `call` 生效，其他动词仍按不支持处理；`driver describe` 的可解维度列表不变。
+已加载托管桥且场景中存在挂载 C# 脚本的 `Player` 节点时，先列出成员，再按实际名称操作。下面假定该脚本提供 `Health` 属性。托管读取也要逐步确认。
 
-## 驱动子命令
+```sh
+gda list --managed Player --what properties --confirm
+gda get --managed Player --property Health --confirm
+gda set --managed Player --property Health --value 10 --confirm
+gda get --managed Player --property Health --confirm
+```
 
-`driver` 下共 4 个子命令：`list`、`describe`、`status`、`use`。
+向已连接的游戏会话发送脚本时，`exec --runtime` 的目标是会话 ID。随后用响应中的 `request_id` 查询结果。以下 Bash 示例假定会话 ID 为 0，返回的请求 ID 为 1。
 
-- `use` 无参数或未知后端为用法错误。
-- `status` 报告默认后端。
-- 未知子命令提示期望清单。
+```sh
+gda exec --runtime 0 --args '{"code":"return 1"}' --confirm
+gda get --runtime 1
+```
 
-驱动的内部转发不在本页钉定的范围内。
+请求被接受仅说明提交成功。请用实际请求 ID 获取结果，参见[游戏桥](game_monitor.md)。
 
-## 后端面
+## 批量计划
 
-仅 1 个后端 `godot` 为默认后端。环境变量 `GDA_BACKEND` 可选其名，未知后端被拒绝，后端清单只有一个元素。未来后端不在本页钉定的范围内。
+`gda --batch` 从标准输入读取 JSONL。每行是一步的参数数组，省略可执行文件名。把连接目标、超时和输出格式等全局选项放在批量命令上，逐步写明确认。以下示例在 Bash 中通过一次调用提交写入和回读。
 
-## 退出码
+```sh
+gda --batch <<'JSONL'
+["set","--scene",".","--property","visible","--value","true","--confirm"]
+["get","--scene",".","--property","visible"]
+JSONL
+```
 
-退出码共 6 类：
+用 `--as NAME` 给步骤结果命名。在同一计划的后续步骤中，`--memory NAME` 通过前序结果的 `object_id` 定位对象。要在值或调用参数中引用前序结果，可用单键 JSON 对象 `{"$ref":"NAME"}`。按步骤检查结果，回读失败时不能据此认定写入已撤销。
+
+## 结果与等待
+
+默认等待到请求超时。`--wait` 接受秒数，`--wait 0` 立即返回任务回执。若收到 `pending` 或 `running`，用 `gda task get ID` 查询同一实例的任务，避免重复写入。
+
+单步直接读取 `data.value`，多步按顺序读取 `data.results` 中的 `ok` 和 `value`。执行中失败时，`error.message` 给出失败原因，`error.results` 包含已执行步骤及失败步。预检失败没有已执行步骤。
+
+## 进程契约
+
+`--version` 输出与根 `VERSION` 一致。命令失败应检查退出码和返回的错误。
 
 | 退出码 | 含义 |
 | --- | --- |
 | 0 | 成功 |
-| 1 | 工具失败 |
+| 1 | 操作失败 |
 | 2 | 传输失败 |
 | 3 | 用法错误 |
 | 4 | 需确认 |
 | 130 | 中断 |
 
-协议错误码到退出码有固定映射表。错误文案不在本页钉定的范围内。
-
-## 清单计数
-
-顶层可达组含 `driver` 组与 11 个动词；组合清单 `commands` 与契约 `actions` 同为该 11 个动词；`flag_migrations` 含 `--tool` 到 `--backend` 与 `--json` 到 `--format json` 两条。清单的 `flags` 数组含重复项，不作计数依据。清单的版本演进不在本页钉定的范围内。
-
-## 全局选项
-
-全局选项表共 60 项，含布尔型与字符串型两类。`--include` 与 `--tag` 可重复出现，`--port` 为已退役选项；未声明选项被拒绝。各选项的完整语义矩阵不在本页钉定的范围内。
-
-## 特殊选项行为
-
-特殊选项行为如下：
-
-- `--format json` 为统一输出格式开关。
-- `--pretty` 与 `--raw` 为输出变体。
-- `--confirm` 为布尔确认开关。
-- `--force-stop`、`--force-any`、`--force-clear`、`--force-install` 为强行类开关。
-
-强行类开关与 `--confirm` 是不同开关；能否替代确认只以[安全契约](../security_contract.md)的 confirm 条件为准，不以本页文字另行推定。强行开关的内部作用域不在本页钉定的范围内。
-
-## 黄金样本
-
-清单命令 15 条，即 11 个动词加 `driver` 四个子命令；样本 19 行含错误路径 7 行。样本跳过 6 条高代价命令，并推迟 1 条确认样本；跳过项须在清单中留痕。样本的采集命令不在本页钉定的范围内。
-
-## 版本查询
-
-`--version` 输出的版本与根 `VERSION` 一致。子命令错误不得伪装为成功信封。帮助文本的措辞不在本页钉定的范围内。
-
-## 目标选择参数
-
-`--project`、`--id`、`--socket` 三类参数决定连接哪个实例，缺失时按登记表自动选择。指定不存在实例为传输类错误。选择算法的平局规则不在本页钉定的范围内。
-
-测试计数见[测试体系与计数基线](../tests.md)，构建入口见[构建、部署、打包与流水线](../build.md)。
+测试入口见[测试体系](../tests.md)，构建入口见[构建与部署](../build.md)。

@@ -8,21 +8,20 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-native-blue)](docs/wiki/modules/cli.md)
 
-> **Let an AI agent build, playtest, and debug your Godot game — from inside the editor.**
+> **Give your AI agent access to the Godot scene you are editing.**
 
 **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-Game Develop Autopilot (GDA) is a **GDExtension plugin** that runs inside the Godot editor and exposes the live project to an AI agent through a single local `gda` CLI. The agent works at the engine level — scenes and nodes, properties, scripts, resources, physics, rendering, audio, navigation, and the running game — rather than only through UI automation. There is no protocol or endpoint to configure: the plugin registers the project locally, and the CLI discovers it while a graphical editor session is open. No bridge process, no HTTP server, and no copy-pasting errors into chat.
+Game Develop Autopilot (GDA) runs inside the Godot editor as a **GDExtension plugin**. Its local `gda` CLI lets an agent inspect the current scene, edit nodes, work with resources, and run GDScript. The plugin registers each open project locally so the CLI can connect without manual endpoint setup.
 
 ![Demo 001](assets/demo-001.gif)
 
 ## Why GDA
 
-- **Engine-level control, not brittle UI automation.** Edit scenes and nodes, change properties, manage resources and scripts, and inspect editor state through native APIs.
-- **Playtest and debug the running game.** Send input, capture screenshots, evaluate GDScript, and read logs from the game process.
-- **Zero client setup.** The plugin registers the project locally and a single `gda` CLI discovers it. No port, protocol, endpoint, or server to configure.
-- **Safe by default.** Loopback/Unix-socket only, per-instance token auth, `--confirm` for high-risk tools, desensitized logs, and an export guard.
-- **Agent-ready.** Read the live command surface with `gda commands`, confirm the target with `gda driver status`, and compose calls such as `gda get --scene Level/Player --property position`. Every command prints a JSON envelope; bundled skill books teach the composed surface. Works with Claude Code, Cursor, Codex, OpenCode, Copilot, and any CLI-capable agent.
+- **Inspect the actual project.** Query the class or instance for its properties, methods, and signals before choosing an operation.
+- **Combine operations.** Submit multiple steps in one request with `gda --batch`. Later steps can use objects and values returned by earlier ones.
+- **Check the result.** Read a property back after a change and compare it with the intended value. The CLI reports results and errors as JSON.
+- **Control access.** The plugin uses a local endpoint, per-instance authentication, explicit confirmation, log redaction, and an export guard.
 
 ## Quick start
 
@@ -45,12 +44,29 @@ Requires **Godot 4.7+** and a graphical editor session.
 
    The script installs the `gda` CLI, detects `project.godot`, installs the plugin, and optionally installs skill books.
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
-3. **Connect through the CLI** — run `gda commands` to list the live command surface and `gda driver status` to confirm the selected backend. Try a read such as `gda get --scene Level/Player --property position`. No port or client configuration is needed; every command prints a JSON envelope. See the [CLI reference](docs/wiki/modules/cli.md).
-4. **Ask for something** — e.g. “create a player character that can run and jump, then playtest it and fix what looks wrong.”
+3. **Open a scene** and run the following commands. The first three explain how to select a target. The last one reads its name from Godot.
+
+   ```sh
+   gda --help
+   gda get --help
+   gda get --scene --help
+   gda get --scene . --property name
+   ```
+
+4. **Try a read-only plan.** In Bash, bind the scene root and reuse it in the next step. Both steps travel in one request.
+
+   ```bash
+   gda --batch <<'JSONL'
+   ["get","--scene",".","--as","root"]
+   ["get","--memory","root","--property","name"]
+   JSONL
+   ```
+
+For automation, `gda commands --format json` describes the command syntax and `gda driver status` reports the selected backend. See the [CLI reference](docs/wiki/modules/cli.md) for a write and read-back example.
 
 ## Safety notes
 
-See the [security contract](docs/wiki/security_contract.md) for the enforced safety defaults: loopback/local-socket binding, token authentication, `--confirm` gates for high-risk tools, log desensitization, and the export-time guard.
+Review each target and its arguments before adding `--confirm`. Only `get`, `list`, and `tree` can run without confirmation, and both `--resource` and `--managed` always require it. An execution error stops later steps. Check the current state before retrying because earlier writes can persist. See the [security contract](docs/wiki/security_contract.md).
 
 ## Documentation
 
@@ -58,7 +74,7 @@ See the [security contract](docs/wiki/security_contract.md) for the enforced saf
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.
-- [Tool surface](docs/wiki/tool_surface_baseline.md) — tools, aliases, and schemas.
+- [Composition checks](docs/wiki/tool_surface_baseline.md) — discovery, confirmation, execution, and read-back.
 - [Skills](docs/wiki/modules/skills.md) — bundled skill books; install them with the one-click script's `--skills` / `--skills-project` flags.
 
 ## Development

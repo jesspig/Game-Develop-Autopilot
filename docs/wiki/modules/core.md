@@ -14,7 +14,7 @@ resource: docs/wiki/modules/core.md
 ## 能力握手
 
 
-- 能力握手的回复含协议版本 1 与方法全集，并声明 `catalog`、`confirmation`、`tasks`、`events`、`trace` 五项特性。
+- 查询握手信息可核对协议版本与方法。执行组合计划需要 `program.run`，连接方式见[端点登记](ports.md)。
 - 未知方法不在握手声明的方法全集内。
 - 本页不规定特性的协商过程。
 

@@ -15,12 +15,12 @@ GDA 是 Godot 编辑器内 GDExtension 插件 + 本地 `gda` CLI。用户文档�
 ## 已代码化（守卫/测试拦截，本文不复述细节）
 
 - Godot API 主线程纪律与禁 `execute_sync`：`main_thread_guard`、`agent_text_guard`
-- 新增 C++ 编译单元源表登记、`*_ops.cpp` glob：`source_manifest_guard`
+- 新增 C++ 编译单元源表登记：`source_manifest_guard`
 - C++ 禁注释（`// namespace` 例外）：`comment_guard`
-- 工具命名：`ToolNamingConventionTest`（`tests/unit/register_all_test.cpp`）
+- 组合语法、逐步确认与结果引用由 `src/composition/grammar.hpp` 和 `tests/unit/composition_program_test.cpp` 约束
 - 版本单一来源根 `VERSION`（`0.y.x` 形状与载体一致性）：`version_sync_guard`
 - 用户技能内容/预算、wiki 数值与路径：`skills_guard`、`wiki_guard`
-- 安全默认（环回绑定、脱敏默认开、`confirm` 门、导出期拒调）为代码强制行为（`server_context`/`sanitize_policy`/`dispatch`），不是可放宽配置
+- 安全默认（环回绑定、脱敏默认开、`confirm` 门、导出期拒调）为代码强制行为（`server_context`/`sanitize_policy`/`program`/`gcp_invocation_sink`），不是可放宽配置
 
 ## 判断项（无自动门禁）
 

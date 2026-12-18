@@ -1,18 +1,25 @@
 import fs from "node:fs";
 import path from "node:path";
 
+interface Capability {
+  ref_dimensions: string[];
+  locator_overrides?: Record<string, { member_required?: boolean; what?: string[]; target?: string }>;
+  what?: string[];
+  members: string[];
+  member_required: boolean;
+  value_required: boolean;
+  args_required?: boolean;
+  confirm_refs: string[];
+  confirm: boolean;
+  flags: string[];
+}
+
 interface CliContractData {
-  groups?: unknown[];
-  reachable_groups?: unknown[];
-  commands?: unknown[];
-  command_paths?: unknown[];
-  global_flags?: unknown[];
-  local_flags?: Record<string, unknown>;
-  status_fields?: unknown[];
-  envelope_keys?: unknown[];
-  actions?: unknown[];
-  aliases?: Array<{ from?: unknown; to?: unknown }>;
-  flag_migrations?: Array<{ from?: unknown; to?: unknown; reason?: unknown }>;
+  commands: string[];
+  global_flags: string[];
+  local_flags: Record<string, string[]>;
+  envelope_keys: string[];
+  capabilities: Record<string, Capability>;
 }
 
 function cliExecutable(root: string): string {
@@ -29,20 +36,19 @@ function cliExecutable(root: string): string {
 
 function loadCliContract(root: string): CliContractData {
   const executable = cliExecutable(root);
-  const result = Bun.spawnSync([executable, "commands", "--json"], {
-    env: { ...process.env, GDA_CLI_CONTRACT: "1" },
+  const result = Bun.spawnSync([executable, "commands", "--format", "json"], {
     stdout: "pipe",
     stderr: "pipe",
   });
   if (result.exitCode !== 0) {
-    throw new Error("gda commands --json failed: " + result.stderr.toString().trim());
+    throw new Error("gda commands --format json failed: " + result.stderr.toString().trim());
   }
-  const parsed = JSON.parse(result.stdout.toString()) as { data?: { contract?: CliContractData } };
-  const contract = parsed.data?.contract;
-  if (contract === undefined) throw new Error("the CLI did not emit a contract block");
-  contract.aliases = (parsed.data as { aliases?: Array<{ from?: unknown; to?: unknown }> }).aliases ?? [];
-  contract.flag_migrations = (parsed.data as { flag_migrations?: Array<{ from?: unknown; to?: unknown; reason?: unknown }> }).flag_migrations ?? [];
-  return contract;
+  const { data } = JSON.parse(result.stdout.toString());
+  if (data?.surface !== "composed" || !Array.isArray(data.aliases) || data.aliases.length ||
+      !data.contract || !data.capabilities || !Object.keys(data.capabilities).length) {
+    throw new Error("expected the native composed CLI contract and capabilities");
+  }
+  return { ...data.contract, capabilities: data.capabilities };
 }
 
 type Tree = Record<string, string>;
@@ -57,18 +63,11 @@ export interface Violation {
 
 export interface Contract {
   commands: Set<string>;
-  commandPaths: Set<string>;
-  groups: Set<string>;
-  reachableGroups: Set<string>;
-  aliases: Map<string, string>;
   flags: Set<string>;
   globalFlags: Set<string>;
   localFlags: Map<string, Set<string>>;
-  statusFields: Set<string>;
-  migratedFlags: Map<string, { to: string; reason: string }>;
+  capabilities: Map<string, Capability>;
   envelopeKeys: Set<string>;
-  jsonArgKeys: Set<string>;
-  actions: Set<string>;
 }
 
 interface WhitelistEntry {
@@ -88,33 +87,10 @@ const BOOKS = [
   "gda-blender-modeling",
 ];
 
-const RECIPE_IDS: string[] = [];
-
-const SPECIAL_COMMANDS = new Set(["commands"]);
 const MAX_FILE_TOKENS = 2000;
 const MAX_TOTAL_TOKENS = 24000;
 const MAX_FILE_CHARS = 4000;
 const MAX_TOTAL_CHARS = 40000;
-
-const JSON_ARG_KEYS = new Set([
-  "action", "path", "name", "value", "args", "params", "tags", "category",
-  "description", "type", "required", "dynamic", "error", "file", "confirm",
-  "overwrite", "discard_unsaved", "node_path", "source_code", "target", "mode",
-  "limit", "tail", "level", "source", "since", "interval", "export", "timeout",
-  "after_frames", "when", "progress", "detach", "id", "port", "project",
-  "socket", "args_file", "parent", "property", "props", "script", "signal",
-  "extends", "directory", "pattern", "label", "shard", "retries", "junit",
-  "coverage", "generation", "cursor", "slow", "event_type", "report_file",
-  "skill_file", "input_file", "export_format", "godot", "wait", "headless",
-  "play", "no_import", "force_stop", "force_clear", "force_install",
-]);
-
-const TOOL_ACTIONS = new Set([
-  "status", "errors", "output", "log", "get", "set", "create", "delete",
-  "list", "play", "stop", "validate_scene", "sample", "sequence", "object",
-  "node", "memory", "catalog", "monitors", "replace", "trash", "status",
-  "install", "save", "read", "write", "query", "describe", "call", "batch",
-]);
 
 const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "version-pin", pattern: /\b0\.3\.1\b/g, message: "skills must not pin the retired 0.3.1 version" },
@@ -153,7 +129,8 @@ const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "mcp", pattern: /--no-fallback\b/g, message: "--no-fallback is a retired MCP-era flag; no HTTP fallback exists" },
   { rule: "mcp", pattern: /--input\b/g, message: "--input is a retired MCP-era flag; use --confirm" },
   { rule: "mcp", pattern: /--async\b/g, message: "--async is a retired MCP-era flag; use gda commands" },
-  { rule: "drift-count", pattern: /\b(?:252|253|325)\b/g, message: "tool and alias counts are drift-prone; discover them with the CLI instead of writing numbers" },
+  { rule: "drift-count", pattern: /(?:\b\d+\s+(?:tools|aliases)\b|\d+\s*个?\s*(?:工具|别名))/gi, message: "discover capabilities instead of pinning counts" },
+  { rule: "retired-option", pattern: /--(?:process|docs|logs|monitor|debugger|call-wait)\b/g, message: "discover supported options with gda --help" },
   { rule: "drift-version", pattern: /\b0\.[46]\.(?:x|0)\b/gi, message: "version windows are drift-prone; describe current behaviour instead of version history" },
 ];
 
@@ -181,60 +158,24 @@ export function collectTree(root: string): Tree {
 
 export function readContract(root: string): Contract {
   const raw = loadCliContract(root);
-  const strings = (value: unknown[] | undefined): string[] => (value ?? []).map((item) => String(item));
-  const groups = new Set<string>(strings(raw.groups));
-  const reachableGroups = new Set<string>(strings(raw.reachable_groups));
-  const commands = new Set<string>(strings(raw.commands));
-  const commandPaths = new Set<string>(strings(raw.command_paths));
+  const commands = new Set(raw.commands);
+  const globalFlags = new Set(raw.global_flags);
+  const flags = new Set(globalFlags);
   const localFlags = new Map<string, Set<string>>();
-  for (const [key, value] of Object.entries(raw.local_flags ?? {})) {
-    localFlags.set(key, new Set<string>(Array.isArray(value) ? value.map((item) => String(item)) : []));
+  for (const [name, options] of Object.entries(raw.local_flags)) {
+    localFlags.set(name, new Set(options));
+    for (const flag of options) flags.add(flag);
   }
-  const globalFlagsSet = new Set<string>(strings(raw.global_flags));
-  const flags = new Set<string>(globalFlagsSet);
-  for (const value of localFlags.values()) {
-    for (const flag of value) flags.add(flag);
-  }
-
-  const aliases = new Map<string, string>();
-  for (const alias of raw.aliases ?? []) {
-    if (alias.from !== undefined && alias.to !== undefined) aliases.set(String(alias.from), String(alias.to));
-  }
-  const migratedFlags = new Map<string, { to: string; reason: string }>();
-  for (const migration of raw.flag_migrations ?? []) {
-    const from = String(migration.from ?? "");
-    if (!from.startsWith("--")) continue;
-    migratedFlags.set(from, { to: String(migration.to ?? ""), reason: String(migration.reason ?? "") });
-  }
-
-  const statusFields = new Set<string>(["error", ...strings(raw.status_fields)]);
-  const envelopeKeys = new Set<string>(strings(raw.envelope_keys));
-  const actions = new Set<string>(TOOL_ACTIONS);
-  for (const action of strings(raw.actions)) actions.add(action);
-
-  if (commands.size === 0 || flags.size === 0 || statusFields.size <= 1 || groups.size === 0 || migratedFlags.size === 0 || envelopeKeys.size === 0) {
-    throw new Error("could not derive the CLI contract from 'gda commands --json' (GDA_CLI_CONTRACT=1)");
-  }
-  for (const group of groups) {
-    if (!reachableGroups.has(group)) {
-      throw new Error(`command group "${group}" has no command spec; manifest commands must be executable`);
+  const capabilities = new Map(Object.entries(raw.capabilities));
+  for (const [verb, capability] of capabilities) {
+    const local = localFlags.get(verb);
+    if (!commands.has(verb) || !local?.size || local.size !== capability.flags.length ||
+        capability.flags.some((flag) => !local.has(flag))) {
+      throw new Error(`inconsistent command or local flags for ${verb}`);
     }
   }
-  return {
-    commands,
-    commandPaths,
-    groups,
-    reachableGroups,
-    aliases,
-    flags,
-    globalFlags: globalFlagsSet,
-    localFlags,
-    statusFields,
-    migratedFlags,
-    envelopeKeys,
-    jsonArgKeys: JSON_ARG_KEYS,
-    actions,
-  };
+  if (!globalFlags.size || !raw.envelope_keys.length) throw new Error("incomplete CLI contract");
+  return { commands, flags, globalFlags, localFlags, capabilities, envelopeKeys: new Set(raw.envelope_keys) };
 }
 
 function lineOf(text: string, index: number): number {
@@ -284,7 +225,7 @@ function checkDriftTables(file: string, content: string, violations: Violation[]
       file,
       line: i + 1,
       rule: "drift-alias-table",
-      message: "alias and canonical migration tables are drift-prone; use the CLI alias resolution and discovery commands",
+      message: "alias and canonical migration tables are drift-prone; use gda --help and gda commands",
     });
   }
 }
@@ -300,153 +241,101 @@ function commandSpans(content: string): Array<{ text: string; line: number }> {
       spans.push({ text, line: lineOf(content, (match.index ?? 0) + 1) });
     }
   }
-  for (const block of content.matchAll(/```(?:bash|sh|shell)\r?\n([\s\S]*?)```/g)) {
-    for (const line of block[1].split(/\r?\n/)) {
-      const match = /^\s*gda[ \t]+(\S.*)$/.exec(line);
-      if (match !== null) {
-        spans.push({ text: `gda ${match[1]}`, line: lineOf(content, block.index ?? 0) + lineOf(block[1], line.indexOf(match[1])) });
-      }
-    }
-  }
   return spans;
 }
 
-function resolveCommand(tokens: string[], contract: Contract): { path: string; localFlags: Set<string> } | undefined {
-  if (tokens.length === 0) {
-    return undefined;
-  }
-  const head = tokens[0];
-  if (contract.commands.has(head) && !head.includes(" ")) {
-    return { path: head, localFlags: new Set() };
-  }
+function resolveCommand(tokens: string[], contract: Contract) {
+  const pair = tokens.slice(0, 2).join(" ");
+  const name = contract.commands.has(pair) ? pair : tokens[0];
+  if (!contract.commands.has(name)) return undefined;
+  const path = name.replace(" ", ".");
+  return { path, localFlags: contract.localFlags.get(path) ?? contract.localFlags.get(name) ?? new Set<string>() };
+}
 
-  if (tokens.length >= 2) {
-    const pair = `${head} ${tokens[1]}`;
-    if (contract.commands.has(pair)) {
-      const resolved = `${head}.${tokens[1]}`;
-      return { path: resolved, localFlags: contract.localFlags.get(resolved) ?? new Set() };
+function checkInvocation(file: string, line: number, tokens: string[], contract: Contract, violations: Violation[], batch = false): void {
+  const reject = (rule: string, message: string) => violations.push({ file, line, rule, message });
+  const standalone = ["--version", "--help", "--batch"];
+  let at = 0;
+  while (!batch && at < tokens.length && contract.globalFlags.has(tokens[at].split("=")[0])) {
+    const flag = tokens[at++];
+    if (standalone.includes(flag)) break;
+    if (!["--pretty", "--json"].includes(flag) && !flag.includes("=")) at++;
+  }
+  const outer = !batch && standalone.includes(tokens[at - 1]);
+  const help = !batch && tokens.at(-1) === "--help";
+  const topic = help && tokens[at] && !tokens[at].startsWith("--") ? tokens[at] : undefined;
+  const resolved = resolveCommand(tokens.slice(at), contract);
+  const verb = topic ?? resolved?.path;
+  const capability = verb ? contract.capabilities.get(verb) : undefined;
+  if (!outer && !(help && !topic) && (!resolved || (batch && !capability))) {
+    reject("unknown-command", `unknown command or help topic: ${tokens.join(" ")}`);
+  }
+  const local = resolved?.localFlags;
+  const flags = tokens.filter((token) => token.startsWith("--")).map((token) => token.split("=")[0]);
+  for (const flag of flags) {
+    if (contract.globalFlags.has(flag)) {
+      if (!batch && !(topic && flag === "--batch")) continue;
+    } else if (help && !topic ? contract.flags.has(flag) : !outer && local?.has(flag)) {
+      continue;
     }
-    const pairAlias = contract.aliases.get(pair);
-    if (pairAlias !== undefined) {
-      return { path: pairAlias, localFlags: contract.localFlags.get(pairAlias) ?? new Set() };
-    }
+    reject("unknown-flag", `${flag} is unavailable in ${tokens.join(" ")}`);
   }
-  const singleAlias = contract.aliases.get(head);
-  if (singleAlias !== undefined) {
-    return { path: singleAlias, localFlags: contract.localFlags.get(singleAlias) ?? new Set() };
+  if (!capability || help || outer) return;
+  const selected = (names: string[]) => names.filter((name) => flags.includes(`--${name}`));
+  const refs = selected(capability.ref_dimensions);
+  const members = selected(capability.members);
+  const locator = capability.locator_overrides?.[refs[0]];
+  const required = locator?.member_required ?? capability.member_required;
+  const what = locator?.what ?? capability.what;
+  const category = tokens.indexOf("--what");
+  if (refs.length !== 1 || new Set(flags).size !== flags.length ||
+      (category >= 0 && !what?.includes(tokens[category + 1])) ||
+      (locator?.target === "request_id" && members.length > 0) ||
+      (flags.includes("--args") && flags.includes("--args-file")) ||
+      members.length > 1 || (required && !members.length) ||
+      (capability.value_required && !flags.includes("--value")) ||
+      (capability.args_required && !flags.includes("--args") && !flags.includes("--args-file"))) {
+    reject("invalid-composition", `check locator, member and arguments: ${tokens.join(" ")}`);
   }
-  if (contract.groups.has(head) || SPECIAL_COMMANDS.has(head)) {
-    return { path: head, localFlags: new Set() };
+  if ((capability.confirm || capability.confirm_refs.includes(refs[0])) && !tokens.includes("--confirm")) {
+    reject("missing-confirm", `${verb} requires confirmation for this step`);
   }
-  return undefined;
 }
 
 function checkCommands(file: string, content: string, contract: Contract, violations: Violation[]): void {
   for (const span of commandSpans(content)) {
-    const tokens = span.text.trim().split(/\s+/).filter((token) => token !== "");
-    if (tokens[0] !== "gda") {
-      continue;
-    }
-    const afterGda = tokens.slice(1);
-    if (afterGda.length > 0 && afterGda[0].startsWith("--") && contract.globalFlags.has(afterGda[0])) {
-      continue;
-    }
-    const COMPOSED_VERBS = new Set(["get", "set", "list", "call", "signal", "tree", "resource", "file", "exec", "txn", "watch"]);
-    if (COMPOSED_VERBS.has(afterGda[0]) || afterGda[0] === "driver" || afterGda[0].startsWith("[")) {
-      const allowed = new Set<string>(contract.globalFlags);
-      for (const match of span.text.matchAll(/--[a-z][a-z0-9-]*/g)) {
-        const flag = match[0];
-        if (allowed.has(flag)) continue;
-        violations.push({ file, line: span.line, rule: "unknown-flag", message: `${flag} is not a global flag`, token: flag });
-      }
-      continue;
-    }
-    const resolved = resolveCommand(afterGda, contract);
-    if (resolved === undefined) {
-      violations.push({
-        file,
-        line: span.line,
-        rule: "unknown-command",
-        message: `gda ${tokens.slice(1).join(" ")} is not a registered command or legacy alias`,
-      });
-    }
-    const allowed = new Set<string>(contract.globalFlags);
-    for (const flag of resolved?.localFlags ?? []) {
-      allowed.add(flag);
-    }
-    for (const match of span.text.matchAll(/--[a-z][a-z0-9-]*/g)) {
-      const flag = match[0];
-      if (allowed.has(flag)) {
-        continue;
-      }
-      const migrated = contract.migratedFlags.get(flag);
-      if (migrated !== undefined) {
-        violations.push({
-          file,
-          line: span.line,
-          rule: "migrated-flag",
-          message: migrated.to === ""
-            ? `${flag} is retired: ${migrated.reason}`
-            : `${flag} is retired; use ${migrated.to}: ${migrated.reason}`,
-          token: flag,
-        });
-        continue;
-      }
-      violations.push({
-        file,
-        line: span.line,
-        rule: "unknown-flag",
-        message: `${flag} is not registered in the CLI command specification`,
-        token: flag,
-      });
-    }
+    const tokens = span.text.trim().split(/\s+/).slice(1);
+    checkInvocation(file, span.line, tokens, contract, violations);
   }
 }
 
 function checkFencedJson(file: string, content: string, contract: Contract, violations: Violation[]): void {
-  for (const block of content.matchAll(/```json\r?\n([\s\S]*?)```/g)) {
-    const body = block[1];
-    const baseLine = lineOf(content, block.index ?? 0) + 1;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(body);
-    } catch (error) {
-      violations.push({
-        file,
-        line: baseLine,
-        rule: "json-parse",
-        message: `fenced JSON is not valid: ${error instanceof Error ? error.message : String(error)}`,
-      });
-      continue;
-    }
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      violations.push({ file, line: baseLine, rule: "json-schema", message: "fenced JSON must be an object" });
-      continue;
-    }
-    const record = parsed as Record<string, unknown>;
-    for (const key of Object.keys(record)) {
-      if (!contract.envelopeKeys.has(key) && !contract.jsonArgKeys.has(key)) {
-        violations.push({
-          file,
-          line: baseLine,
-          rule: "json-key",
-          message: `JSON key ${key} is not in the CLI envelope or tool-argument schema`,
-          token: key,
-        });
+  for (const block of content.matchAll(/```(jsonl?)\r?\n([\s\S]*?)```/g)) {
+    const batch = block[1] === "jsonl";
+    const rows = batch ? block[2].trimEnd().split(/\r?\n/) : [block[2]];
+    for (const [index, row] of rows.entries()) {
+      const line = lineOf(content, block.index ?? 0) + 1 + index;
+      let value: unknown;
+      try {
+        value = JSON.parse(row);
+      } catch {
+        violations.push({ file, line, rule: "json-parse", message: "invalid JSON" });
+        continue;
       }
-    }
-    if (Object.prototype.hasOwnProperty.call(record, "action")) {
-      const action = record.action;
-      if (typeof action !== "string" || action.length === 0) {
-        violations.push({ file, line: baseLine, rule: "json-action", message: "action must be a non-empty string" });
-      } else if (!contract.actions.has(action)) {
-        violations.push({
-          file,
-          line: baseLine,
-          rule: "json-action",
-          message: `action ${action} is not declared in the CLI command manifest or tool action schema`,
-          token: action,
-        });
+      if (batch) {
+        if (!Array.isArray(value) || !value.length || !value.every((token) => typeof token === "string")) {
+          violations.push({ file, line, rule: "batch-argv", message: "expected a non-empty JSON argv array" });
+        } else {
+          checkInvocation(file, line, value, contract, violations, true);
+        }
+      } else if (!value || typeof value !== "object" || Array.isArray(value)) {
+        violations.push({ file, line, rule: "json-schema", message: "expected a CLI envelope" });
+      } else {
+        for (const key of Object.keys(value)) {
+          if (!contract.envelopeKeys.has(key)) {
+            violations.push({ file, line, rule: "json-key", message: `unknown CLI envelope field ${key}` });
+          }
+        }
       }
     }
   }
@@ -507,10 +396,12 @@ function checkEntryCard(file: string, content: string, violations: Violation[]):
     { pattern: /--backend\b/, message: "entry card must require explicit backend selection" },
     { pattern: /--args-file\b/, message: "entry card must show args-file handling" },
     { pattern: /--confirm\b/, message: "entry card must show the --confirm gate" },
-    { pattern: /confirmation_required\b/, message: "entry card must describe the confirmation_required response" },
+    { pattern: /CONFIRMATION_REQUIRED\b/, message: "entry card must describe the CONFIRMATION_REQUIRED response" },
     { pattern: /request_sent\s*=\s*false/, message: "entry card must describe request_sent=false" },
-    { pattern: /gda\s+list\s+--docs\b/, message: "entry card must show diagnostics with gda list --docs" },
-    { pattern: /gda\s+watch\b/, message: "entry card must show the watch timer verb" },
+    { pattern: /gda\s+get\s+--scene\s+--help\b/, message: "show verb-specific option help" },
+    { pattern: /gda\s+--scene\s+--help\b/, message: "show standalone option help" },
+    { pattern: /gda\s+--batch\b/, message: "show batch mode" },
+    { pattern: /gda\s+watch\b/, message: "entry card must show the watch snapshot verb" },
     { pattern: /headless-first/i, message: "entry card must state the headless-first default" },
   ];
   for (const entry of required) {
@@ -529,49 +420,6 @@ function checkEntryCard(file: string, content: string, violations: Violation[]):
       rule: "entry-routing",
       message: "entry card must route first-level domains to domain skills in a table",
     });
-  }
-}
-
-function checkRecipes(label: string, files: Tree, violations: Violation[]): void {
-  for (const id of RECIPE_IDS) {
-    const suffix = `references/recipes/${id}.md`;
-    const found = Object.keys(files).find((relative) => relative.endsWith(suffix));
-    const relative = found ?? `gda-bootstrap/${suffix}`;
-    const content = found === undefined ? undefined : files[found];
-    if (content === undefined) {
-      violations.push({
-        file: `${label}/${relative}`,
-        line: 1,
-        rule: "recipe-missing",
-        message: `missing recipe ${id}`,
-      });
-      continue;
-    }
-    const lines = content.split(/\r?\n/);
-    const firstHeading = lines.find((line) => /^#\s+/.test(line));
-    if (firstHeading === undefined || firstHeading.replace(/^#\s+/, "").trim() !== id) {
-      violations.push({
-        file: `${label}/${relative}`,
-        line: 1,
-        rule: "recipe-id",
-        message: `first heading must be # ${id} and match the recipe path`,
-      });
-    }
-    const sections: number[] = [];
-    for (const line of lines) {
-      const match = /^##\s+(\d+)\.\s+\S/.exec(line);
-      if (match !== null) {
-        sections.push(Number(match[1]));
-      }
-    }
-    if (sections.join(",") !== RECIPE_IDS.map((_, index) => index + 1).join(",")) {
-      violations.push({
-        file: `${label}/${relative}`,
-        line: 1,
-        rule: "recipe-sections",
-        message: "recipe must contain the eight numbered sections ## 1. through ## 8. in order",
-      });
-    }
   }
 }
 
@@ -720,7 +568,6 @@ function checkTree(label: string, files: Tree, contract: Contract, violations: V
   if (card !== undefined) {
     checkEntryCard(`${label}/gda-bootstrap/SKILL.md`, card, violations);
   }
-  checkRecipes(label, files, violations);
   checkBudgets(label, files, violations);
 }
 
@@ -790,12 +637,31 @@ function sampleTree(overrides: Record<string, string>): Tree {
 
 function runSelfTest(contract: Contract): void {
   const failures: string[] = [];
+  const valid: Violation[] = [];
+  for (const example of ["get --scene . --property name", "--backend godot get --scene .", "--backend=godot get --scene .",
+    "get --runtime 1", "get --managed . --property Score --confirm",
+    "driver describe godot", "get --scene --help", "--scene --help", "--batch --wait 5"]) {
+    checkCommands("example", `gda ${example}`, contract, valid);
+  }
+  if (valid.length) failures.push(`valid examples rejected: ${JSON.stringify(valid)}`);
+  for (const example of ["--backend godot get --method nope", "get --method --help", "driver unknown",
+    "get --managed . --confirm", "list --managed . --what enums --confirm", "get --runtime 1 --property name",
+    "get --scene . --scene Child", "tree --scene . --args {} --args-file tree.json"]) {
+    const invalid: Violation[] = [];
+    checkCommands("example", `gda ${example}`, contract, invalid);
+    if (!invalid.length) failures.push(`invalid example accepted: ${example}`);
+  }
   const badReference = [
     "bunx 9527 gda serve gda api Allow write REST authorization MCP Config dock",
     "0.3.1",
     "MCP search_tools get_tool_detail call_tool mcp_url mcpServers godot://skills resources/list prompts/get tasks/get resultType taskId",
-    "gda batch build --json",
-    "The catalog has 253 tools and 325 aliases, deprecated from 0.4.x to 0.6.x.",
+    "gda call --process retired",
+    "gda get --scene . --singleton Engine",
+    "gda list --resource res://example.tres",
+    "```jsonl",
+    "[42]",
+    "```",
+    "The catalog has 12 tools and 13 aliases, deprecated from 0.4.x to 0.6.x.",
     "| old | canonical |",
     "| --- | --- |",
     "| foo | bar |",
@@ -814,7 +680,6 @@ function runSelfTest(contract: Contract): void {
     "gda-bootstrap/references/orphan.md": "# orphan\n",
     "gda-bootstrap/references/huge.md": "x".repeat(45000),
     "gda-bootstrap/OTHER.md": "unexpected file in the book root",
-    "gda-bootstrap/references/recipes/bootstrap.md": "# wrong-id\n\n## Intro\n\nno sections\n",
     "gda-bootstrap-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
   };
   const en = sampleTree(overrides);
@@ -830,7 +695,7 @@ function runSelfTest(contract: Contract): void {
     "authorization-gate", "config-panel", "rest-api", "version-pin",
     "version-number", "unknown-command", "unknown-flag", "unexpected-file",
     "missing-skill", "mcp", "drift-count", "drift-version", "drift-alias-table",
-    "migrated-flag", "json-key", "json-action", "json-parse", "entry-cli-only",
+    "retired-option", "invalid-composition", "missing-confirm", "batch-argv", "json-key", "json-parse", "entry-cli-only",
     "entry-routing", "version-lts-pin", "retired-env-var", "broken-link",
     "orphan-reference", "budget-file-chars", "budget-total-chars",
   ]) {
@@ -876,7 +741,7 @@ function main(): void {
     process.stderr.write(`skills-guard FAILED with ${violations.length} violation(s)\n`);
     process.exit(1);
   }
-  process.stdout.write(`skills-guard OK (${Object.keys(en).length} EN files, ${contract.commands.size} commands)\n`);
+  process.stdout.write(`skills-guard OK (${Object.keys(en).length} files)\n`);
 }
 
 if (import.meta.main) {

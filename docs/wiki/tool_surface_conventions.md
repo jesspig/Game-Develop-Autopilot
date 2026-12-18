@@ -1,39 +1,37 @@
 ---
 type: wiki
-title: "工具分类与副作用"
-description: "工具类别、副作用分布与动态工具注册约定。"
-tags: [wiki, tool-surface]
-timestamp: 2026-12-15T00:20:20+08:00
+title: "组合操作"
+description: "选择目标、检查成员并按调用语义传入参数。"
+tags: [wiki, composition]
+timestamp: 2026-12-17T23:40:00+08:00
 resource: docs/wiki/tool_surface_conventions.md
 ---
 
-# 工具分类与副作用
+# 组合操作
 
-计数依据见[工具面基线](tool_surface_baseline.md)。
+## 先识别目标
 
-## 类别分布口径
+`--scene .` 指向当前编辑场景根节点。`--class Node2D` 用于查询类信息，`--object-id` 接受有效实例 ID。对象可能被释放，跨请求操作前应重新核对目标。
 
-`by_category` 共 29 个类别键，合计 253；该分类口径与按域分布的口径不同，但总数一致。域分布含 37 个域键，合计 249 仅计域工具，域分布明细见 本地生成的域工具表。
+```sh
+gda tree --scene .
+gda list --scene . --what properties
+gda list --class Node2D --what methods
+gda get --scene . --property name
+```
 
-## 副作用分布口径
+## 再选择成员
 
-目录口径下副作用分布共 10 类，合计 253：
-
-| side_effect | 计数 |
+| 意图 | 参数 |
 | --- | --- |
-| `None` | 147 |
-| `WritesScene` | 29 |
-| `ModifiesWindow` | 20 |
-| `WritesFile` | 21 |
-| `Destructive` | 7 |
-| `GameRuntime` | 7 |
-| `WritesConfig` | 8 |
-| `ShowsAlert` | 4 |
-| `Process` | 5 |
-| `CodeExecute` | 5 |
+| 读取或修改属性 | `get --property` 或 `set --property` 配合 `--value` |
+| 调用方法 | `call --method`，用 JSON 数组传递位置参数 |
+| 发出信号 | `signal --signal`，用 JSON 数组传递信号参数 |
+| 检查场景状态 | `watch --scene .` 获取快照 |
+| 操作工程文件 | `file --resource` 配合 JSON 对象指定操作 |
 
-仅域工具口径下，`None` 为 144 且 `CodeExecute` 为 4，其余类别与上表相同口径以基线分布为准。
+例如已确认当前场景根节点为 Node 且需要调用其方法时，可在 Bash 运行 `gda call --scene . --method get_child_count --args '[]' --confirm`。方法即使只查询信息也遵循 `call` 的确认规则。资源与托管目标始终需要确认。
 
-## 动态工具
+## 组合前序结果
 
-动态规格在启用时按存储条目数附加注册，禁用时跳过，且基线审计结果不变。动态数不写入基线总数。
+在批量计划中用 `--as` 绑定结果。后续步骤可以通过 `--memory` 使用其中的对象标识，或用 `{"$ref":"root"}` 取出整个值。名称只在当前计划有效。具体输入与错误处理见[计划执行](tool_base_design.md)。

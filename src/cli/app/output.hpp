@@ -17,7 +17,8 @@ void write_payload(const CommandContext& context, model::JsonValue payload, std:
 void write_payload_meta(const CommandContext& context, model::JsonValue payload, std::string_view command, bool ok,
                         const model::EnvelopeMeta& meta);
 int report_failure(const CommandContext& context, std::string_view command, const std::string& message,
-                   const std::string& suggestion, int exit_code, bool request_sent, bool print_help);
+                   const std::string& suggestion, int exit_code, bool request_sent, bool print_help,
+                   const model::JsonValue* details = nullptr);
 
 }  // namespace app
 }  // namespace cli

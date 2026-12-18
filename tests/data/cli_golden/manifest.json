@@ -3,22 +3,25 @@
   "generated_by": "tests/cli/golden_capture.ts",
   "source_cli": "build/debug/gda.exe",
   "cli_version": "0.4.1-dev",
-  "group_count": 1,
-  "command_count": 15,
-  "case_count": 19,
-  "top_level_count": 13,
-  "error_path_count": 7,
+  "group_count": 2,
+  "command_count": 20,
+  "case_count": 24,
+  "top_level_count": 17,
+  "error_path_count": 8,
   "kinds": {
     "command.base": 7,
-    "error.path": 7,
+    "error.path": 8,
+    "flag.help": 5,
     "root.manifest": 1,
     "root.help": 1,
     "root.version": 1,
-    "variant.pretty": 1,
-    "variant.raw": 1
+    "variant.pretty": 1
   },
   "commands": [
     "call",
+    "commands",
+    "create",
+    "delete",
     "driver describe",
     "driver list",
     "driver status",
@@ -28,15 +31,18 @@
     "get",
     "list",
     "resource",
+    "save",
     "set",
     "signal",
+    "task get",
     "tree",
     "txn",
     "watch"
   ],
   "top_level": [
-    "commands",
+    "task",
     "driver",
+    "commands",
     "get",
     "set",
     "list",
@@ -47,40 +53,13 @@
     "file",
     "exec",
     "txn",
-    "watch"
+    "watch",
+    "create",
+    "delete",
+    "save"
   ],
-  "unsafe_skipped": [
-    {
-      "id": "cmd.docs.class.base",
-      "reason": "触发引擎文档同步（网络/导出），离线不确定"
-    },
-    {
-      "id": "cmd.docs.member.base",
-      "reason": "触发引擎文档同步（网络/导出），离线不确定"
-    },
-    {
-      "id": "cmd.docs.search.base",
-      "reason": "触发引擎文档同步（网络/导出），离线不确定"
-    },
-    {
-      "id": "cmd.docs.sync.base",
-      "reason": "下载并导出引擎文档，属网络长任务"
-    },
-    {
-      "id": "cmd.editor.start.base",
-      "reason": "拉起真实 Godot 编辑器进程"
-    },
-    {
-      "id": "cmd.project.open.base",
-      "reason": "拉起真实 Godot 编辑器并执行导入"
-    }
-  ],
-  "deferred": [
-    {
-      "id": "err.confirmation-required",
-      "reason": "确认语义在实例解析之后求值，离线无实例时先返回 TRANSPORT_FAILURE；由 T-17 用 mock IPC 会话补采"
-    }
-  ],
+  "unsafe_skipped": [],
+  "deferred": [],
   "normalization": [
     "采集根目录绝对路径（原样与 JSON 转义两种形态）替换为 <ROOT>",
     "其余 Windows 绝对路径替换为 <ABS_PATH>，避免 host 专属路径进入夹具",

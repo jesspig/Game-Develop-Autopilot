@@ -9,7 +9,7 @@
 - 操作属于覆盖、重命名、移动、删除；
 - 结果会被后续步骤依赖。
 
-只读入口：`gda tree --scene <path>`、`gda get --scene <path> --property <name>`、`gda list --resource <path>`、`gda list --docs`。
+只读入口：`gda tree --scene <path>`、`gda get --scene <path> --property <name>`。查看资源前先查 `gda list --resource --help`，审阅加载风险后才用 `gda list --resource <path> --confirm`。
 
 ## 记录基线
 
@@ -27,4 +27,4 @@
 
 ## 退出条件
 
-写入前若基线缺失、引用方不明或回滚不可用，停止补充信息；不要用 `--force` 代替基线核对。
+写入前若基线缺失、引用方不明或回滚不可用，停止补充信息；不要强行覆盖。

@@ -1,5 +1,3 @@
-#include "tools/domains/os/os_tools.hpp"
-#include "tools/domains/resource/resource_tools.hpp"
 #include "util/resource_fs.hpp"
 
 #include <gtest/gtest.h>
@@ -298,26 +296,6 @@ bool has_transaction_residue(const TempTree &tree) {
     }
   }
   return false;
-}
-
-const game_develop_autopilot::util::JsonValue *schema_properties(const std::string &tool_name) {
-  std::vector<std::unique_ptr<game_develop_autopilot::ToolBase>> tools;
-  if (tool_name == "os_file_write") {
-    tools = game_develop_autopilot::os_tools::make_tools();
-  } else {
-    tools = game_develop_autopilot::resource_tools::make_tools();
-  }
-  for (const auto &tool : tools) {
-    if (tool->meta().name != tool_name) {
-      continue;
-    }
-    const game_develop_autopilot::util::JsonValue schema = tool->input_schema();
-    const game_develop_autopilot::util::JsonValue *properties = schema.Find("properties");
-    if (properties != nullptr && properties->IsObject()) {
-      return new game_develop_autopilot::util::JsonValue(*properties);
-    }
-  }
-  return nullptr;
 }
 
 TEST(ResourceTransactionTest, CopyOverwriteRequiresBothFlags) {
@@ -695,22 +673,6 @@ TEST(ResourceTransactionTest, CompensationRefusesConcurrentTargetOverwrite) {
   EXPECT_FALSE(result.compensation_errors.empty());
   EXPECT_EQ(read_bytes(dependency), "concurrent-user-edit");
   EXPECT_EQ(read_bytes(source), "resource");
-}
-
-TEST(ResourceTransactionSchemaTest, CopyFlagsAreOptionalBooleans) {
-  for (const std::string &name : {"os_file_write", "resource_file"}) {
-    std::unique_ptr<const game_develop_autopilot::util::JsonValue> properties(
-        schema_properties(name));
-    ASSERT_NE(properties, nullptr) << name;
-    for (const std::string &flag : {"overwrite", "confirm"}) {
-      const game_develop_autopilot::util::JsonValue *parameter = properties->Find(flag.c_str());
-      ASSERT_NE(parameter, nullptr) << name << ":" << flag;
-      ASSERT_TRUE(parameter->IsObject());
-      const game_develop_autopilot::util::JsonValue *type = parameter->Find("type");
-      ASSERT_NE(type, nullptr);
-      EXPECT_EQ(type->GetString(), "boolean");
-    }
-  }
 }
 
 } // namespace

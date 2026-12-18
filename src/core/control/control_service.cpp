@@ -5,23 +5,15 @@ namespace gda {
 namespace control {
 
 ControlService::ControlService()
-    : risk_probe_(&catalog_),
-      invocation_(InvocationDeps{&clock_, &export_probe_, &risk_probe_, nullptr,
-                                 &catalog_, &jobs_, game_develop_autopilot::sanitize_policy::enabled()}) {
-  previous_jobs_ = active_job_service_slot();
-  active_job_service_slot() = &jobs_;
+    : invocation_(InvocationDeps{&clock_, &export_probe_, nullptr, &jobs_,
+                                 game_develop_autopilot::sanitize_policy::enabled()}) {
   events_.set_ledger(&ledger_);
   invocation_.set_ledger(&ledger_);
 }
 
-
 RequestLedger &ControlService::ledger() { return ledger_; }
 
 const RequestLedger &ControlService::ledger() const { return ledger_; }
-
-CatalogService &ControlService::catalog() { return catalog_; }
-
-const CatalogService &ControlService::catalog() const { return catalog_; }
 
 JobService &ControlService::jobs() { return jobs_; }
 

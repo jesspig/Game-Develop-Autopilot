@@ -27,9 +27,15 @@ TEST(BackendRegistry, DescribeIncludesResolvableDimensionsOnly) {
   const gda::cli::model::JsonValue* dims = doc.find("ref_dimensions");
   ASSERT_NE(dims, nullptr);
   ASSERT_TRUE(dims->is_array());
-  ASSERT_EQ(dims->size(), 2u);
-  EXPECT_EQ(dims->items()[0].as_string(), "scene");
-  EXPECT_EQ(dims->items()[1].as_string(), "singleton");
+  ASSERT_NE(doc.find("capabilities"), nullptr);
+  for (const auto& dim : dims->items()) {
+    bool supported = false;
+    for (const auto& rule : gda::composition::rules) {
+      if (gda::cli::backends::supports(*backend, rule.name, dim.as_string())) supported = true;
+    }
+    EXPECT_TRUE(supported) << dim.as_string();
+  }
+  EXPECT_NE(doc.find("capabilities")->find("create"), nullptr);
 }
 
 TEST(BackendRegistry, EnvironmentOverride) {

@@ -11,22 +11,8 @@ namespace gda {
 namespace cli {
 namespace backends {
 
-struct CapabilitySet {
-  bool reflection = false;
-  bool method_call = false;
-  bool signal = false;
-  bool tree = false;
-  bool resource = false;
-  bool file = false;
-  bool exec = false;
-  bool transaction = false;
-  bool watch = false;
-  std::vector<std::string> ref_dimensions;
-};
-
 struct BackendSpec {
   std::string_view name;
-  CapabilitySet capabilities;
 };
 
 extern const std::string_view kDefaultBackend;

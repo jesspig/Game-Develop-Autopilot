@@ -9,7 +9,7 @@ description: "用 GDA 在限时内交付最小可玩版本并收尾验收；仅�
 
 ## 时间盒
 
-1. 入口：`gda --version`、`gda commands --format json`、`gda driver list/describe/status/use`，确认组合面与后端。
+1. 入口：`gda --version`、`gda commands --format json`、`gda driver list`、`gda driver status`，确认组合面与后端。
 2. 定范围：写一句话目标、三条验收条件、明确不做项。
 3. 构建：最小场景、资源、脚本；复杂参数走 `--args-file`。
 4. 验证：headless 验证；只有视觉必需时取证。

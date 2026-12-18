@@ -81,9 +81,20 @@ add_library(game-develop-autopilot SHARED
     ${GDA_API_CONTRACT_SOURCES}
     ${GDA_API_STORAGE_SOURCES}
     ${GDA_API_TRANSPORT_SOURCES}
-    ${GDA_API_INSTANCE_GUARD_SOURCES}
-    src/tools/domains/image/image_ops.cpp
-    src/tools/domains/mesh/mesh_ops.cpp)
+    ${GDA_API_INSTANCE_GUARD_SOURCES})
+
+set_source_files_properties(
+    src/runtime/debugger_ops.cpp
+    src/composition/program.cpp
+    src/composition/engine.cpp
+    src/composition/managed.cpp
+    src/runtime/debugger_access.cpp
+    src/runtime/runtime_ops.cpp
+    src/composition/runtime.cpp
+    src/composition/reflection.cpp
+    src/composition/lifecycle.cpp
+    src/composition/scripting.cpp
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 add_dependencies(game-develop-autopilot gda_skill_embed_header)
 

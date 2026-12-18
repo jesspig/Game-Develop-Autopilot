@@ -9,7 +9,7 @@ TEST(InvocationPlan, VerbNamesMatchEnumOrder) {
   EXPECT_EQ(gda::cli::spec::verb_name(gda::cli::spec::Verb::kWatch), "watch");
 }
 
-TEST(InvocationPlan, ParseVerbAcceptsFrozenSet) {
+TEST(InvocationPlan, ParseVerbRejectsUnknownNames) {
   gda::cli::spec::Verb verb = gda::cli::spec::Verb::kGet;
   EXPECT_TRUE(gda::cli::spec::parse_verb("set", verb));
   EXPECT_EQ(verb, gda::cli::spec::Verb::kSet);
@@ -51,6 +51,25 @@ TEST(InvocationPlan, JsonRoundTripPreservesIdentity) {
   EXPECT_TRUE(parsed.confirm);
   ASSERT_EQ(parsed.flags.size(), 1u);
   EXPECT_EQ(parsed.flags[0], "--timeout=5");
+}
+
+TEST(InvocationPlan, PreservesObjectArgumentsAndOptionalBinding) {
+  using namespace gda::cli::spec;
+  InvocationPlan plan;
+  plan.backend = "godot";
+  plan.verb = Verb::kCreate;
+  plan.ref = {"class", "Node2D"};
+  plan.call_args = gda::cli::model::JsonValue::object();
+  plan.call_args.set("name", gda::cli::model::JsonValue::string("Hero"));
+  std::string text, error;
+  ASSERT_TRUE(plan_to_json(plan, text, error));
+  EXPECT_EQ(text.find(R"("as")"), std::string::npos);
+  plan.as = "hero";
+  ASSERT_TRUE(plan_to_json(plan, text, error));
+  InvocationPlan parsed;
+  ASSERT_TRUE(plan_from_json(text, parsed, error)) << error;
+  EXPECT_EQ(parsed.as, plan.as);
+  EXPECT_EQ(parsed.call_args.dump_compact(), plan.call_args.dump_compact());
 }
 
 TEST(InvocationPlan, RejectsInvalidJson) {

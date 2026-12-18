@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,6 +23,9 @@ class JsonValue {
   static JsonValue null_value();
   static JsonValue boolean(bool value);
   static JsonValue number(double value);
+  static JsonValue integer(std::int64_t value);
+  static JsonValue integer(std::uint64_t value);
+  const std::string& exact_integer() const;
   static JsonValue string(std::string value);
   static JsonValue array();
   static JsonValue object();

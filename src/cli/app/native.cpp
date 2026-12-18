@@ -1,10 +1,9 @@
 #include "app/native.hpp"
 
 #include <string>
-#include <string_view>
 #include <utility>
 
-#include "model/json_parse.hpp"
+#include "model/exit_codes.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "services/session/daemon.hpp"
@@ -33,6 +32,11 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   const int request_timeout = timeout_millis > 0 ? timeout_millis : 30000;
   const std::string frame =
       services::gcp::build_request_frame(method, params, instance_id, request_timeout, id);
+  if (frame.size() > services::session::SessionLimits{}.max_frame_bytes) {
+    call.exit_code = model::exit_value(model::ExitCode::kUsage);
+    call.message = "native request exceeds the frame size limit";
+    return call;
+  }
   std::string response_text;
   bool have_response = false;
   thread_local services::session::DaemonConnection daemon_connection;
@@ -126,6 +130,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   }
   std::string failure;
   if (services::gcp::response_failed(response, failure)) {
+    if (response.error != 0) call.exit_code = model::exit_value(model::exit_code_for_gcp_error(response.error));
     call.message = failure;
     call.suggestion = kSuggestion;
     call.request_sent = true;
@@ -141,31 +146,6 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   call.exit_code = 0;
   call.pending = response.status == "pending";
   call.result = std::move(result);
-  return call;
-}
-
-NativeCall native_tool_call(const services::session::Endpoint& endpoint, std::string_view tool,
-                            const std::vector<services::gcp::RequestParam>& params, std::string instance_id,
-                            int timeout_millis, const ChannelFactory& factory, int auth_timeout_millis) {
-  std::vector<services::gcp::RequestParam> merged;
-  merged.reserve(params.size() + 1);
-  services::gcp::RequestParam tool_param;
-  tool_param.key = "tool";
-  tool_param.value = std::string(tool);
-  merged.push_back(std::move(tool_param));
-  for (const services::gcp::RequestParam& param : params) merged.push_back(param);
-  NativeCall call = native_call(endpoint, "call.start", merged, std::move(instance_id), timeout_millis,
-                                  factory, auth_timeout_millis);
-  if (!call.ok) return call;
-  const model::JsonValue* payload = call.result.find("payload");
-  if (payload != nullptr && payload->is_string()) {
-    model::JsonValue parsed;
-    std::string error;
-    if (gda::cli::model::parse_json(payload->as_string(), parsed, error)) {
-      call.result = std::move(parsed);
-      return call;
-    }
-  }
   return call;
 }
 

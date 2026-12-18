@@ -11,61 +11,30 @@ using namespace gda;
 using namespace gda::control;
 using namespace gda::control::fixture;
 
-const char *const kHighRiskTools[] = {
-    "delete_scene_node", "os_process", "execute_script", "game_script"};
-
-InvocationRequest make_request(const std::string &tool, bool confirm = false) {
+TEST(NativeConfirmationTest, ConfirmationStaysInsideTheProgram) {
+  RecordingSink sink;
+  InvocationService service({nullptr, nullptr, &sink});
   InvocationRequest request;
-  request.request_id = "req-confirm-1";
   request.instance_id = "inst-confirm-1";
-  request.tool = tool;
-  request.params = {{"action", "probe"}};
-  if (confirm) {
-    request.params.push_back({"confirm", "true"});
-  }
-  return request;
+  request.request_id = "req-confirm-1";
+  request.program = R"({"steps":[{"confirm":true},{"confirm":false}]})";
+  EXPECT_EQ(service.invoke(request).status, gcp::Status::ok);
+  ASSERT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(sink.requests().front().program, request.program);
 }
 
-TEST(NativeConfirmationTest, HighRiskToolsNeedCallerConfirm) {
-  StaticRiskProbe probe;
-  for (const char *tool : kHighRiskTools) {
-    probe.add(tool);
-  }
-  RecordingSink sink;
-  InvocationService service(
-      InvocationDeps{nullptr, nullptr, &probe, &sink, nullptr, nullptr, true});
-  for (const char *tool : kHighRiskTools) {
-    EXPECT_TRUE(probe.high_risk(tool)) << tool;
-    const InvocationResult result = service.invoke(make_request(tool, true));
-    EXPECT_EQ(result.status, gcp::Status::ok) << tool;
-  }
-  EXPECT_EQ(sink.call_count(), 4u);
-}
-TEST(NativeConfirmationTest, ConfirmTrueDispatchesHighRiskTool) {
-  StaticRiskProbe probe;
-  probe.add("delete_scene_node");
-  RecordingSink sink;
-  InvocationService service(
-      InvocationDeps{nullptr, nullptr, &probe, &sink, nullptr, nullptr, true});
-
-  const InvocationResult result =
-      service.invoke(make_request("delete_scene_node", true));
-  EXPECT_EQ(result.status, gcp::Status::ok);
-  EXPECT_EQ(result.error, gcp::ErrorCode::none);
-  EXPECT_EQ(sink.call_count(), 1u);
-  ASSERT_FALSE(sink.requests().empty());
-  EXPECT_EQ(sink.requests().back().tool, "delete_scene_node");
-}
-
-TEST(NativeConfirmationTest, LowRiskToolsDispatchWithoutConfirmation) {
-  StaticRiskProbe probe;
-  probe.add("delete_scene_node");
-  RecordingSink sink;
-  InvocationService service(
-      InvocationDeps{nullptr, nullptr, &probe, &sink, nullptr, nullptr, true});
-
-  const InvocationResult result = service.invoke(make_request("search_tools"));
-  EXPECT_EQ(result.status, gcp::Status::ok);
+TEST(NativeConfirmationTest, SinkDecisionIsReturnedWithoutRetry) {
+  InvocationResult denied;
+  denied.status = gcp::Status::needs_confirmation;
+  denied.error = gcp::ErrorCode::confirmation_required;
+  FixedSink sink(denied);
+  InvocationService service({nullptr, nullptr, &sink});
+  InvocationRequest request;
+  request.request_id = "req-confirm-2";
+  request.program = "{}";
+  const auto result = service.invoke(request);
+  EXPECT_EQ(result.status, denied.status);
+  EXPECT_EQ(result.error, denied.error);
   EXPECT_EQ(sink.call_count(), 1u);
 }
 

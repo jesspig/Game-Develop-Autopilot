@@ -3,9 +3,6 @@
 #include "core/observability/log_system.hpp"
 #include "plugin_config.hpp"
 #include <version.hpp>
-#include "core/control/tool_interfaces.hpp"
-#include "util/tool_outcome.hpp"
-#include "util/bm25_index.hpp"
 #include "core/observability/monitor.hpp"
 #include <cstdlib>
 #include <chrono>
@@ -23,7 +20,6 @@
 #include "core/control/control_service.hpp"
 #include "core/control/gcp_dispatcher.hpp"
 #include "core/control/gcp_invocation_sink.hpp"
-#include "core/control/gcp_tool_arguments.hpp"
 #include "core/control/invocation_service.hpp"
 #include "core/control/trace_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
@@ -72,14 +68,6 @@ int64_t now_epoch_ms() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::system_clock::now().time_since_epoch())
       .count();
-}
-
-void populate_gcp_catalog(gda::control::CatalogService &destination,
-                          const std::shared_ptr<gda::control::ToolRuntime> &runtime) {
-  if (!runtime) {
-    return;
-  }
-  destination.replace(runtime->catalog_entries());
 }
 
 } // namespace
@@ -250,11 +238,8 @@ bool ServerContext::start() {
     gcp_instance_id_ =
         "gda-gcp-" + std::to_string(util::api_host_process_id());
     gcp_control_ = std::make_unique<gda::control::ControlService>();
-    if (tool_runtime_) {
-      populate_gcp_catalog(gcp_control_->catalog(), tool_runtime_);
-    }
     gcp_sink_ = std::make_unique<GcpInvocationSink>(
-        tool_runtime_, &ipc_waiters_, &queue_, &gcp_control_->jobs(),
+        executor_, &ipc_waiters_, &queue_, &gcp_control_->jobs(),
         []() {
           ipc_transport::ipc_transport_instance().release_in_flight();
         },
@@ -340,11 +325,6 @@ bool ServerContext::start() {
           }
         });
 
-    register_tools();
-    if (tool_runtime_) {
-      populate_gcp_catalog(gcp_control_->catalog(), tool_runtime_);
-    }
-
     if (!InstanceGuard::multi_instance_allowed()) {
       cleanup_stale_instance_records();
     }
@@ -423,9 +403,6 @@ void ServerContext::rollback_start() {
   gcp_dispatcher_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
-  if (tool_runtime_) {
-    tool_runtime_->clear();
-  }
   remove_instance_record();
   ipc_token_.clear();
 }
@@ -501,9 +478,6 @@ void ServerContext::stop() {
   gcp_dispatcher_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
-  if (tool_runtime_) {
-    tool_runtime_->clear();
-  }
   remove_instance_record();
   ipc_token_.clear();
   LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
@@ -518,19 +492,5 @@ int ServerContext::get_port() const { return port_; }
 const std::string &ServerContext::get_host() const { return host_; }
 
 bool ServerContext::is_running() const { return running_; }
-
-void ServerContext::set_tool_runtime(
-    std::shared_ptr<gda::control::ToolRuntime> runtime) {
-  tool_runtime_ = std::move(runtime);
-}
-
-void ServerContext::register_tools() {
-  if (tool_runtime_) {
-    tool_runtime_->install(queue_, port_);
-    monitor::lifecycle(
-        "tool_surface",
-        monitor::build_attrs({{"surface", tool_runtime_->surface_label()}}));
-  }
-}
 
 } // namespace game_develop_autopilot

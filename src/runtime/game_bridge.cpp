@@ -8,9 +8,6 @@
 #include "runtime/error_cursor.hpp"
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
-#include "tools/domains/capture/capture_ops.hpp"
-#include "tools/domains/editor/editor_ui_ops.hpp"
-#include "tools/base/tool_base.hpp"
 #include "util/error_util.hpp"
 #include "util/input_guards.hpp"
 #include "util/json_godot.hpp"
@@ -652,7 +649,17 @@ namespace {
 
 constexpr size_t kNodeMarkBudget = 200;
 
-void fill_rect_clamped_blue(const godot::Ref<godot::Image> &image, int image_w,
+struct MarkRect {
+  int id = 0;
+  double x = 0.0;
+  double y = 0.0;
+  double w = 0.0;
+  double h = 0.0;
+};
+
+enum class Annotation { Control, Node };
+
+void fill_rect_clamped(const godot::Ref<godot::Image> &image, int image_w,
                                 int image_h, int x, int y, int w, int h,
                                 const godot::Color &color) {
   const int x0 = std::max(0, std::min(x, image_w));
@@ -664,8 +671,8 @@ void fill_rect_clamped_blue(const godot::Ref<godot::Image> &image, int image_w,
   image->fill_rect(godot::Rect2i(x0, y0, x1 - x0, y1 - y0), color);
 }
 
-void draw_blue_annotations(const godot::Ref<godot::Image> &image,
-                           const std::vector<editor_ui_ops::MarkRect> &marks) {
+void draw_annotations(const godot::Ref<godot::Image> &image,
+                      const std::vector<MarkRect> &marks, Annotation kind) {
   if (image.is_null() || marks.empty())
     return;
   const godot::Image::Format format = image->get_format();
@@ -683,8 +690,11 @@ void draw_blue_annotations(const godot::Ref<godot::Image> &image,
       {0x7, 0x4, 0x7, 0x5, 0x7}, {0x7, 0x1, 0x2, 0x2, 0x2},
       {0x7, 0x5, 0x7, 0x5, 0x7}, {0x7, 0x5, 0x7, 0x1, 0x7},
   };
-  const godot::Color box_color(0.25f, 0.55f, 1.0f, 1.0f);
-  const godot::Color label_bg(0.05f, 0.1f, 0.25f, 1.0f);
+  const bool node = kind == Annotation::Node;
+  const godot::Color box_color = node ? godot::Color(0.25f, 0.55f, 1.0f, 1.0f)
+                                      : godot::Color(1.0f, 0.0f, 0.0f, 1.0f);
+  const godot::Color label_bg = node ? godot::Color(0.05f, 0.1f, 0.25f, 1.0f)
+                                     : godot::Color(0.1f, 0.1f, 0.1f, 1.0f);
   const godot::Color digit_color(1.0f, 1.0f, 1.0f, 1.0f);
   constexpr int kScale = 2;
   for (const auto &mark : marks) {
@@ -695,11 +705,11 @@ void draw_blue_annotations(const godot::Ref<godot::Image> &image,
     if (rw <= 0 || rh <= 0) {
       continue;
     }
-    fill_rect_clamped_blue(image, image_w, image_h, rx, ry, rw, 1, box_color);
-    fill_rect_clamped_blue(image, image_w, image_h, rx, ry + rh - 1, rw, 1,
+    fill_rect_clamped(image, image_w, image_h, rx, ry, rw, 1, box_color);
+    fill_rect_clamped(image, image_w, image_h, rx, ry + rh - 1, rw, 1,
                            box_color);
-    fill_rect_clamped_blue(image, image_w, image_h, rx, ry, 1, rh, box_color);
-    fill_rect_clamped_blue(image, image_w, image_h, rx + rw - 1, ry, 1, rh,
+    fill_rect_clamped(image, image_w, image_h, rx, ry, 1, rh, box_color);
+    fill_rect_clamped(image, image_w, image_h, rx + rw - 1, ry, 1, rh,
                            box_color);
     const std::string label = std::to_string(mark.id);
     const int digits = static_cast<int>(label.size());
@@ -707,7 +717,7 @@ void draw_blue_annotations(const godot::Ref<godot::Image> &image,
       continue;
     const int label_x = rx + 2;
     const int label_y = ry + 2;
-    fill_rect_clamped_blue(image, image_w, image_h, label_x, label_y,
+    fill_rect_clamped(image, image_w, image_h, label_x, label_y,
                            digits * 4 * kScale + 2, 5 * kScale + 2, label_bg);
     for (int d = 0; d < digits; ++d) {
       const char ch = label[static_cast<size_t>(d)];
@@ -973,7 +983,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
                            : 1.0;
     const double offset_x = static_cast<double>(applied_region_x);
     const double offset_y = static_cast<double>(applied_region_y);
-    std::vector<editor_ui_ops::MarkRect> marks;
+    std::vector<MarkRect> marks;
     marks.reserve(elements.size());
     int64_t id = 1;
     for (const UiElement &element : elements) {
@@ -981,7 +991,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       const double py = (element.y - offset_y) * scale_y;
       const double pw = element.w * scale_x;
       const double ph = element.h * scale_y;
-      editor_ui_ops::MarkRect mark;
+      MarkRect mark;
       mark.id = static_cast<int>(id);
       mark.x = px;
       mark.y = py;
@@ -1005,7 +1015,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       annotated_elements.PushBack(std::move(item));
       id++;
     }
-    editor_ui_ops::draw_annotations(image, marks);
+    draw_annotations(image, marks, Annotation::Control);
   }
 
   JV node_elements(JV::array_tag);
@@ -1028,7 +1038,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       node_budget = kNodeMarkBudget - ui_mark_count;
     else
       node_budget = 0;
-    std::vector<editor_ui_ops::MarkRect> node_marks;
+    std::vector<MarkRect> node_marks;
     node_marks.reserve(request.annotate_nodes.size());
     int64_t node_id = 1;
     for (const std::string &node_path : request.annotate_nodes) {
@@ -1079,7 +1089,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       item["size"] = std::move(size);
       node_elements.PushBack(std::move(item));
       if (rect.drawable && node_marks.size() < node_budget) {
-        editor_ui_ops::MarkRect mark;
+        MarkRect mark;
         mark.id = static_cast<int>(node_id);
         mark.x = px;
         mark.y = py;
@@ -1091,7 +1101,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
       }
       ++node_id;
     }
-    draw_blue_annotations(image, node_marks);
+    draw_annotations(image, node_marks, Annotation::Node);
   }
 
   auto *os = godot::OS::get_singleton();
@@ -1112,9 +1122,6 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
                         std::to_string(static_cast<int>(save_err)) + ") at " +
                         path);
   }
-  capture_ops::prune_capture_files(
-      godot::OS::get_singleton()->get_cache_dir(),
-      capture_ops::kCaptureKeepFiles);
   JV r(JV::object_tag);
   r["path"] = JV(path);
   r["width"] = JV(static_cast<int64_t>(final_width));
@@ -1323,8 +1330,8 @@ JV build_ui_click_result(const std::string &target_path,
     body["hit_mismatch"] = JV(true);
     body["hint"] = JV(
         "another visible Control is covering the target: run "
-        "validate_game_ui_layout to list possibly_occluded controls, inspect "
-        "get_game_ui_elements mouse_filter/z_index, or click the reported "
+        "validate_ui_layout to list possibly_occluded controls, inspect "
+        "ui_elements mouse_filter/z_index, or click the reported "
         "hit_path instead; omit strict_hit to keep the click as a warning");
     return body;
   }

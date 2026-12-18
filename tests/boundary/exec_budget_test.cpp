@@ -1,11 +1,9 @@
-#include "tools/base/dispatch.hpp"
 #include "util/gdscript_wrap.hpp"
 
 #include <gtest/gtest.h>
 
 #include <string>
 
-using game_develop_autopilot::dispatch::exec_timeout_result;
 using game_develop_autopilot::gdscript_wrap::deadline_check_line;
 using game_develop_autopilot::gdscript_wrap::deadline_declaration;
 using game_develop_autopilot::gdscript_wrap::inject_deadline_checks;
@@ -25,20 +23,6 @@ TEST(ExecBudgetTest, TimeoutSentinelTextMatchesDeclaredConstant) {
   EXPECT_TRUE(is_timeout_sentinel_text("__GDA_TIMEOUT__"));
   EXPECT_FALSE(is_timeout_sentinel_text("__GDA_TIMEOUT"));
   EXPECT_FALSE(is_timeout_sentinel_text(""));
-}
-
-TEST(ExecBudgetTest, ExecTimeoutResultCarriesStructuredContract) {
-  const game_develop_autopilot::util::JsonValue result = exec_timeout_result(300, 351);
-  ASSERT_TRUE(result.Find("error") != nullptr);
-  EXPECT_EQ(result["error"].GetString(),
-            "execution timed out after 300 ms");
-  EXPECT_EQ(result["code"].GetString(), "exec_timeout");
-  ASSERT_TRUE(result.Find("retryable") != nullptr);
-  EXPECT_FALSE(result["retryable"].GetBool());
-  ASSERT_TRUE(result.Find("execution_time_ms") != nullptr);
-  EXPECT_EQ(result["execution_time_ms"].GetInt(), 351);
-  ASSERT_TRUE(result.Find("timeout_ms") != nullptr);
-  EXPECT_EQ(result["timeout_ms"].GetInt(), 300);
 }
 
 TEST(ExecBudgetTest, DeadlineDeclarationUsesScriptConstant) {

@@ -1,7 +1,7 @@
 ---
 type: module
 title: "游戏监视器行为"
-description: "游戏监视器的可观察字段、监视文件轮转、游戏桥消息类别与经工具面访问游戏运行态等行为。"
+description: "游戏监视器的可观察字段、监视文件轮转、游戏桥消息类别与编辑器与游戏进程边界等行为。"
 tags: [wiki, modules, game_monitor]
 timestamp: 2026-12-15T00:20:20+08:00
 resource: docs/wiki/modules/game_monitor.md
@@ -40,9 +40,20 @@ resource: docs/wiki/modules/game_monitor.md
 - 未知消息类被忽略或拒绝由桥侧决定，本页不预断。
 - 本页不规定消息的内部结构。
 
-## 经工具面访问游戏运行态
+## 编辑器与游戏进程边界
 
+`gda watch --scene . --confirm` 获取编辑场景节点快照。游戏桥有独立的生命周期，编辑场景回读成功不能证明游戏进程已经接收输入或呈现对应画面。验证游戏运行态时应另行核对游戏桥的连接和会话标识。
 
-- 命令行动词集内无游戏桥专用动词，经工具面访问游戏运行态。
-- 无专用子命令不等于不可达：`gda call --process <tool> --args '<扁平参数 JSON 对象>' --confirm` 将调用直接分发到已注册工具，包括读取游戏状态、注入输入、执行游戏内脚本、截图取证与读取游戏日志等运行态工具。
-- 本页不规定工具到桥的转发细节。
+## 按返回状态处理运行态请求
+
+`exec --runtime` 使用非负会话 ID，必须显式确认。在 Bash 中可以先检查会话、日志和断点。请将示例中的 `0` 换成实际会话 ID。
+
+```sh
+gda exec --runtime 0 --args '{"op":"session"}' --confirm
+gda exec --runtime 0 --args '{"op":"log","source":"editor"}' --confirm
+gda exec --runtime 0 --args '{"op":"breakpoints","action":"list"}' --confirm
+```
+
+这些操作在编辑器内同步完成。成功时 `value.pending` 为 `false`，直接读取 `value.result`。日志来源还可以选 `plugin`。断点的 `set` 和 `clear` 操作绑定指定会话，执行前需核对目标。
+
+发往游戏进程的请求异步执行。`value.pending` 为 `true` 时，用返回的正整数 `request_id` 调用 `get --runtime`，无需确认。若仍在等待，稍后用同一请求 ID 重查。最终结果只能取回一次，请保存响应。参见[脚本示例](cli.md)。

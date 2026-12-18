@@ -2,24 +2,15 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <string>
-#include <vector>
 
-#include "core/control/catalog_service.hpp"
 #include "core/control/request_ledger.hpp"
 #include "core/control/control_types.hpp"
 #include "core/control/job_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
-namespace game_develop_autopilot {
-class ExportGuard;
-}
-
 namespace gda {
 namespace control {
-
-constexpr const char *kDeferredTaskOwner = "wait";
 
 class Clock {
 public:
@@ -52,21 +43,6 @@ private:
   bool exporting_ = false;
 };
 
-class RiskProbe {
-public:
-  virtual ~RiskProbe() = default;
-  virtual bool high_risk(const std::string &tool) const = 0;
-};
-
-class StaticRiskProbe : public RiskProbe {
-public:
-  void add(const std::string &tool);
-  bool high_risk(const std::string &tool) const override;
-
-private:
-  std::vector<std::string> tools_;
-};
-
 class SystemClock : public Clock {
 public:
   std::int64_t now_ms() const override;
@@ -77,22 +53,11 @@ public:
   bool exporting() const override;
 };
 
-class CatalogRiskProbe : public RiskProbe {
-public:
-  explicit CatalogRiskProbe(const CatalogService *catalog);
-
-  bool high_risk(const std::string &tool) const override;
-
-private:
-  const CatalogService *catalog_;
-};
-
 struct InvocationRequest {
   std::string request_id;
   std::string instance_id;
   std::int64_t generation = 0;
-  std::string tool;
-  gcp::Params params;
+  std::string program;
   std::string traceparent;
   std::int64_t deadline_ms = 30000;
   bool deferred = false;
@@ -117,9 +82,7 @@ public:
 struct InvocationDeps {
   Clock *clock = nullptr;
   ExportProbe *export_probe = nullptr;
-  RiskProbe *risk_probe = nullptr;
   InvocationSink *sink = nullptr;
-  CatalogService *catalog = nullptr;
   JobService *jobs = nullptr;
   bool desensitize = true;
   RequestLedger *ledger = nullptr;
@@ -137,7 +100,6 @@ public:
 
   void set_clock(Clock *clock);
   void set_export_probe(ExportProbe *probe);
-  void set_risk_probe(RiskProbe *probe);
   void set_sink(InvocationSink *sink);
   void set_desensitize(bool enabled);
 
@@ -150,10 +112,8 @@ public:
 
 private:
   std::int64_t now_ms() const;
-  std::string resolve_tool(const std::string &tool) const;
   InvocationResult reject(const std::string &request_id, gcp::ErrorCode code,
                           const std::string &message, const LedgerOwner &owner);
-  InvocationResult dispatch_normalized(const InvocationRequest &request);
   void finalize(InvocationResult &result, const std::string &request_id,
                 const LedgerOwner &owner);
 

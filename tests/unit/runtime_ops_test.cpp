@@ -1,5 +1,5 @@
 #include "core/command_queue.hpp"
-#include "tools/base/runtime_ops.hpp"
+#include "runtime/runtime_ops.hpp"
 
 #include <deque>
 #include <gtest/gtest.h>
@@ -7,7 +7,6 @@
 
 using game_develop_autopilot::CommandQueue;
 using game_develop_autopilot::runtime_ops::discard_pending;
-#include "tools/base/job_wait.hpp"
 using game_develop_autopilot::runtime_ops::has_editor_queue;
 using game_develop_autopilot::runtime_ops::LateResult;
 using game_develop_autopilot::runtime_ops::late_result_summary;
@@ -24,22 +23,6 @@ TEST(RuntimeOpsTest, EditorQueueInjectionRoundTrip) {
     EXPECT_FALSE(has_editor_queue());
     set_editor_queue(nullptr);
 }
-
-TEST(RuntimeOpsTest, DeferredJobResultCarriesRequestId) {
-    game_develop_autopilot::util::JsonValue pending =
-        game_develop_autopilot::job_wait::mark("task-7", 7, 8020);
-    EXPECT_TRUE(game_develop_autopilot::job_wait::is_deferred(pending));
-    EXPECT_EQ(game_develop_autopilot::job_wait::request_id_of(pending), 7);
-    EXPECT_EQ(game_develop_autopilot::job_wait::timeout_of(pending), 8020);
-
-    game_develop_autopilot::util::JsonValue empty(game_develop_autopilot::util::JsonValue::object_tag);
-    EXPECT_FALSE(game_develop_autopilot::job_wait::is_deferred(empty));
-    game_develop_autopilot::util::JsonValue string_value = game_develop_autopilot::util::JsonValue::Parse("\"not-an-object\"");
-    EXPECT_FALSE(game_develop_autopilot::job_wait::is_deferred(string_value));
-    game_develop_autopilot::util::JsonValue array_value = game_develop_autopilot::util::JsonValue::Parse("[1, 2]");
-    EXPECT_FALSE(game_develop_autopilot::job_wait::is_deferred(array_value));
-}
-
 
 TEST(RuntimeOpsTest, DiscardMissingPendingReturnsFalse) {
     std::string detail;
@@ -137,5 +120,4 @@ TEST(RuntimeOpsTest, LateResultSummaryTruncatesAtTwoHundredChars) {
     EXPECT_EQ(late_result_summary(long_result_json),
               "\"" + long_result.substr(0, 199));
 }
-
 

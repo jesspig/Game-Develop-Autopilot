@@ -1,317 +1,258 @@
-import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { generateGdextension } from '../../devtools/lib/gdextension';
+import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { generateGdextension, GDEXTENSION_NAME } from "../../devtools/lib/gdextension";
 
-const [godot, task = 'T-05'] = process.argv.slice(2);
-assert(godot, 'bun tests/e2e/scene.ts <godot> [T-05|T-06|T-07|T-08]');
-assert(['T-05','T-06','T-07','T-08'].includes(task), 'unknown task');
-const build = resolve('build/debug');
-const evidence = resolve('.handoff/evidence', task);
+const [godot, buildDir = "build/debug"] = process.argv.slice(2);
+assert(godot, "bun tests/e2e/scene.ts <godot> [build/debug] [--managed]");
+const build = resolve(buildDir);
+const cli = join(build, process.platform === "win32" ? "gda.exe" : "gda");
+const library = process.platform === "win32" ? "game-develop-autopilot.dll" :
+  `libgame-develop-autopilot.${process.platform === "darwin" ? "dylib" : "so"}`;
+mkdirSync(".handoff", { recursive: true });
+if (!existsSync(".handoff/.gitignore")) writeFileSync(".handoff/.gitignore", "*\n", { flag: "wx" });
+assert.equal(readFileSync(".handoff/.gitignore", "utf8").trim(), "*");
+const evidence = resolve(".handoff/evidence");
 mkdirSync(evidence, { recursive: true });
-const run = mkdtempSync(join(evidence, 'run-'));
-console.log(run);
-const project = join(run, 'fixture');
-const addon = join(project, 'addons/game-develop-autopilot');
-
-const lib = 'game-develop-autopilot.dll';
-
-const env = { ...process.env, GDA_FORCE_HEADLESS: '1', GDA_HOME: join(run, 'home'), APPDATA: join(run, 'app'), LOCALAPPDATA: join(run, 'local') };
-for (const dir of [project, env.APPDATA, env.LOCALAPPDATA, env.GDA_HOME]) mkdirSync(dir);
-const put = (name: string, content: string) => writeFileSync(join(project, name), content);
-const read = (name: string) => readFileSync(join(project, name), 'utf8');
-put('project.godot', `config_version=5
-[application]
-config/name="SceneRegression"
-run/main_scene="res://Main.tscn"
-[rendering]
-renderer/rendering_method="gl_compatibility"
-`);
-put('Nested.tscn', `[gd_scene format=3]
-[node name="Nested" type="Node"]
-[node name="Internal" type="Node" parent="."]
-`);
-put('Main.tscn', `[gd_scene format=3]
-[ext_resource type="Script" path="res://probe.gd" id="1"]
-[ext_resource type="PackedScene" path="res://Nested.tscn" id="2"]
-[node name="Main" type="Node2D"]
-script = ExtResource("1")
-[node name="A" type="Node2D" parent="."]
-position = Vector2(10, 20)
-[node name="B" type="Node" parent="A"]
-[node name="Nested" parent="A" instance=ExtResource("2")]
-[node name="C" type="Node2D" parent="."]
-position = Vector2(4, 6)
-[node name="UndoMe" type="Node" parent="."]
-[node name="Keep" type="Node" parent="UndoMe"]
-${task === 'T-07' ? `[node name="Old" type="Node2D" parent="."]
-[node name="Leaf" type="Node2D" parent="Old"]
-position = Vector2(42, 8)
-[node name="Nested" parent="Old" instance=ExtResource("2")]
-[connection signal="visibility_changed" from="Old/Leaf" to="Old" method="hide"]
-` : ''}
-`);
-copyFileSync(join(project, 'Main.tscn'), join(run, 'original.tscn'));
-put('probe.gd', `@tool
-extends Node2D
-class FailedBackupLoader extends ResourceFormatLoader:
-    func _get_recognized_extensions():
-        return PackedStringArray(['tscn'])
-    func _handles_type(type):
-        return type == 'PackedScene'
-    func _recognize_path(path, _type):
-        return path.contains('gda_replace_backups')
-    func _load(_path, _original_path, _use_sub_threads, _cache_mode):
-        return PackedScene.new()
-var loader = FailedBackupLoader.new()
-var last = ''
-var events = []
-var actions = 0
-func _ready():
-    if Engine.is_editor_hint() or '${task}' != 'T-08':
-        return
-    var target = Button.new()
-    target.name = 'Target'
-    target.position = Vector2(50, 40)
-    target.size = Vector2(100, 80)
-    add_child(target)
-    FileAccess.open('res://events.json', FileAccess.WRITE).store_string('[]')
-func _input(event):
-    if Engine.is_editor_hint() or not event is InputEventMouseButton:
-        return
-    if event.double_click and event.pressed:
-        actions += 1
-    events.append([event.button_index,event.position.x,event.position.y,event.pressed,event.double_click,actions])
-    FileAccess.open('res://events.json', FileAccess.WRITE).store_string(JSON.stringify(events))
-func _process(_delta):
-    if not Engine.is_editor_hint() or EditorInterface.get_edited_scene_root() != self or not FileAccess.file_exists('res://command.txt'):
-        return
-    var command = FileAccess.get_file_as_string('res://command.txt')
-    DirAccess.remove_absolute('res://command.txt')
-    if command == last or command.is_empty():
-        return
-    last = command
-    match command:
-        'control':
-            $UndoMe.free()
-
-        'lose':
-            $A/B.owner = null
-            var unknown = Node.new()
-            unknown.name = 'Unknown'
-            add_child(unknown)
-    if command == 'badLoad':
-        ResourceLoader.add_resource_format_loader(loader, true)
-    if command == 'goodLoad':
-        ResourceLoader.remove_resource_format_loader(loader)
-    if command == 'block':
-        FileAccess.open('user://gda_replace_backups', FileAccess.WRITE).store_string('block')
-    if command == 'unblock':
-        DirAccess.remove_absolute('user://gda_replace_backups')
-    if command == 'outside':
-        $Old/Leaf.item_rect_changed.connect($C.hide, CONNECT_PERSIST)
-    if command == 'disconnect':
-        $Old/Leaf.item_rect_changed.disconnect($C.hide)
-    var performed = false
-    if command.begins_with('undo') or command.begins_with('redo'):
-        var manager = EditorInterface.get_editor_undo_redo()
-        var history = manager.get_history_undo_redo(manager.get_object_history_id(self))
-        performed = history.undo() if command.begins_with('undo') else history.redo()
-    var nodes = {}
-    for child in find_children('*', '', true, false):
-        nodes[str(get_path_to(child))] = [str(get_path_to(child.owner)) if child.owner else null, child.get_index()]
-    if command.begins_with('restore'):
-        var path = FileAccess.get_file_as_string('res://backup.txt')
-        var packed = ResourceLoader.load(path, 'PackedScene', ResourceLoader.CACHE_MODE_IGNORE)
-        var old = packed.instantiate()
-        var leaf = old.get_node_or_null('Leaf')
-        nodes.backup = [old.name,old.get_class()]
-        if leaf and old.has_node('Nested/Internal'):
-            nodes.backup.append_array([leaf.name, leaf.position.x, leaf.visibility_changed.is_connected(old.hide), old.get_node('Nested/Internal').owner.name])
-        old.free()
-    if '${task}' == 'T-06':
-        nodes.performed = performed
-        var a = get_node('A') if has_node('A') else get_node('C/A')
-        nodes.world = [a.global_position.x, a.global_position.y]
-    var output = 'res://' + command + '.json'
-    var file = FileAccess.open(output + '.tmp', FileAccess.WRITE)
-    file.store_string(JSON.stringify(nodes))
-    file.close()
-    DirAccess.rename_absolute(output + '.tmp', output)
-`);
-async function probe(command: string) {
-  put('command.tmp', command);
-  renameSync(join(project,'command.tmp'), join(project,'command.txt'));
-  for (let i = 0; i < 1800; i++) {
-    if (existsSync(join(project, command + '.json'))) return JSON.parse(read(command + '.json'));
-    await Bun.sleep(50);
-  }
-  throw Error('probe timeout ' + command);
+const run = mkdtempSync(join(evidence, "scene-"));
+console.log("fixture", relative(process.cwd(), run));
+const project = join(run, "fixture");
+const addon = join(project, "addons/game-develop-autopilot");
+const env = { ...process.env, GDA_FORCE_HEADLESS: "1", GDA_HOME: join(run, "home"),
+  APPDATA: join(run, "app"), LOCALAPPDATA: join(run, "local"), XDG_DATA_HOME: join(run, "data"),
+  XDG_CONFIG_HOME: join(run, "config"), XDG_CACHE_HOME: join(run, "cache") };
+for (const dir of [project, env.APPDATA, env.LOCALAPPDATA, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME]) {
+  mkdirSync(dir);
 }
-let serial = 0;
-function call(tool: string, args = {}, failure?:RegExp, confirmed = true) {
-  const cmd = [join(build, 'gda.exe'), 'call', '--process', tool, '--args', JSON.stringify(args), ...(confirmed ? ['--confirm'] : []), '--backend', 'godot', '--project', project, '--call-wait'];
-  const r = Bun.spawnSync(cmd, { env, timeout: 15000 });
-  const text = r.stdout.toString();
-  writeFileSync(join(run, `${++serial}-${tool}.log`), JSON.stringify({cmd, code:r.exitCode}) + '\n' + text + r.stderr);
-  if (failure) {
-    assert.notEqual(r.exitCode, 0, text);
-    assert.match(text, failure);
-    return;
+const managed = process.argv.includes("--managed");
+const main = join(project, "Main.tscn");
+writeFileSync(join(project, "project.godot"), [
+  "config_version=5", "[application]", 'config/name="NativeComposition"', 'run/main_scene="res://Main.tscn"',
+  ...(managed ? ["[dotnet]", 'project/assembly_name="NativeComposition"'] : []),
+  "[rendering]", 'renderer/rendering_method="gl_compatibility"', "",
+].join("\n"));
+writeFileSync(main, ['[gd_scene format=3]', '[node name="Main" type="Node2D"]', ""].join("\n"));
+const imported = Bun.spawnSync([godot, "--headless", "--import", "--path", project,
+  "--log-file", join(run, "import.log")], { env, timeout: 60000 });
+assert.equal(imported.exitCode, 0, imported.stderr.toString());
+if (managed) {
+  mkdirSync(addon, { recursive: true });
+  for (const name of ["BridgeCall", "BridgeConvert", "BridgeEvents", "BridgeGetSet", "GdaCSharpBridge", "GdaCSharpRuntime"]) {
+    copyFileSync(`csharp_bridge/${name}.cs`, join(addon, `${name}.cs`));
   }
-  assert.equal(r.exitCode, 0, text);
-  const data = JSON.parse(text).data;
-  const result = data.result ?? data;
-  return JSON.parse(result.payload);
+  const packages = join(dirname(resolve(godot)), "GodotSharp/Tools/nupkgs").replaceAll("&", "&amp;");
+  writeFileSync(join(project, "NuGet.Config"),
+    `<configuration><packageSources><clear/><add key="Godot" value="${packages}"/></packageSources></configuration>`);
+  writeFileSync(join(project, "NativeComposition.csproj"), [
+    '<Project Sdk="Godot.NET.Sdk/4.8.0">',
+    "<PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup>",
+    "</Project>",
+  ].join("\n"));
+  writeFileSync(join(project, "Probe.cs"), [
+    "using Godot;", "[Tool] public partial class Probe : Node2D {",
+    "  [Export] public int Health { get; set; } = 20;",
+    "  public int Heal(int amount) => Health += amount;", "}",
+  ].join("\n"));
+  writeFileSync(main, ['[gd_scene format=3]', '[ext_resource type="Script" path="res://Probe.cs" id="1"]',
+    '[node name="Main" type="Node2D"]', 'script = ExtResource("1")', ""].join("\n"));
+  Object.assign(env, { DOTNET_CLI_HOME: run, NUGET_PACKAGES: join(run, "packages"),
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1", TEMP: run, TMP: run });
+  const compile = Bun.spawnSync([process.env.DOTNET_EXE ?? "dotnet", "build", "NativeComposition.csproj", "--disable-build-servers"], {
+    cwd: project, timeout: 90000, env,
+  });
+  assert.equal(compile.exitCode, 0, compile.stdout.toString() + compile.stderr.toString());
 }
-async function editor(label: string, test: () => Promise<void>) {
-  const proc = Bun.spawn([godot, '--headless', '--editor', '--verbose', '--path', project, '--log-file', join(run, label + '.log'), 'res://Main.tscn'], { env, stdout:Bun.file(join(run, label+'.out')), stderr:Bun.file(join(run, label+'.err')) });
+
+generateGdextension(addon);
+copyFileSync(join(build, library), join(addon, library));
+const digest = (path: string) => new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex");
+assert.equal(digest(join(build, library)), digest(join(addon, library)));
+console.log("sha256", { cli: digest(cli), plugin: digest(join(addon, library)) });
+writeFileSync(join(project, ".godot/extension_list.cfg"), `res://addons/game-develop-autopilot/${GDEXTENSION_NAME}\n`);
+
+type Step = string[];
+const json = (value: unknown) => JSON.stringify(value);
+const globals = ["--project", project, "--backend", "godot"];
+const get = (node: string, property: string) => ["get", "--scene", node, "--property", property];
+const set = (node: string, value: boolean) => ["set", "--scene", node, "--property", "visible", "--value", json(value), "--confirm"];
+const tree = ["tree", "--scene", "."];
+const members = ["get", "--group", "actors", "--property", "name"];
+const resource = ["resource", "--resource", "res://Main.tscn", "--confirm"];
+const script = ["exec", "--scene", "Actor", "--args", json({ code: "return [str(root.name), str(SceneRoot.name), root.visible]" }), "--confirm"];
+
+function invoke(args: Step, stdin?: string) {
+  const response = Bun.spawnSync([cli, ...args], { env, timeout: 20000,
+    stdin: stdin === undefined ? "ignore" : Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
+  const text = response.stdout.toString();
+  assert(text.trim(), `${args[0]} exited ${response.exitCode}: ${response.stderr}`);
+  const envelope = JSON.parse(text);
+  assert.equal(envelope.ok, response.exitCode === 0, text);
+  return { code: response.exitCode, envelope };
+}
+
+function payload(envelope: any) {
+  assert.equal(envelope.ok, true, json(envelope.error));
+  assert.equal(envelope.data.ok, true, json(envelope.data));
+  return envelope.data;
+}
+
+function single(step: Step) {
+  const body = payload(invoke([...step, ...globals]).envelope);
+  assert(Object.hasOwn(body, "value"), json(body));
+  return body.value;
+}
+
+function sendBatch(steps: Step[]) {
+  return invoke(["--batch", ...globals], steps.map(json).join("\n") + "\n");
+}
+
+function batch(steps: Step[]) {
+  const { results } = payload(sendBatch(steps).envelope);
+  assert.equal(results.length, steps.length);
+  return results.map((step: any) => {
+    assert.equal(step.ok, true, json(step));
+    assert(Object.hasOwn(step, "value"), json(step));
+    return step.value;
+  });
+}
+
+async function editor(label: string, test: (names: string[]) => void) {
+  env.GDA_HOME = join(run, label);
+  mkdirSync(env.GDA_HOME);
+  const proc = Bun.spawn([godot, "--headless", "--language", "en", "--editor", "--path", project,
+    "--log-file", join(run, label + ".log"), "res://Main.tscn"],
+    { env, stdout: Bun.file(join(run, label + ".out")), stderr: Bun.file(join(run, label + ".err")) });
   try {
-    await Promise.race([probe(label), proc.exited.then(code => {throw Error('editor exit '+code)})]);
-    await test();
+    const deadline = performance.now() + 60000;
+    while (true) {
+      assert.equal(proc.exitCode, null, `editor exited during ${label}`);
+      const { envelope } = invoke([...tree, ...globals]);
+      if (envelope.ok) {
+        const state = payload(envelope).value;
+        assert.equal(state.truncated, false);
+        test(state.nodes.map((node: { name: string }) => node.name));
+        return;
+      }
+      assert(performance.now() < deadline, json(envelope.error));
+      await Bun.sleep(200);
+    }
   } finally {
     if (proc.exitCode === null) proc.kill();
     await proc.exited;
   }
 }
-const imp = Bun.spawnSync([godot, '--headless', '--import', '--path', project, '--log-file', join(run, 'import.log')], { env, timeout: 60000 });
-console.log('import', imp.exitCode);
-assert.equal(imp.exitCode, 0, 'fixture import failed');
-generateGdextension(addon);
-copyFileSync(join(build, lib), join(addon, lib));
-console.log('sha256', new Bun.CryptoHasher('sha256').update(readFileSync(join(addon, lib))).digest('hex'));
-put('.godot/extension_list.cfg', 'res://addons/game-develop-autopilot/game-develop-autopilot.gdextension\n');
-if (task === 'T-05') {
-  await editor('before', async () => {
-    assert.deepEqual(JSON.parse(read('before.json'))['A/B'], ['.', 0]);
-    call('create_scene_node', {mode:'scene', path:'res://Nested.tscn', name:'Temporary', owner:false});
-    call('create_scene_node', {mode:'bundle', type:'Node', parent_path:'Main', name:'Scratch', owner:false});
-    const nodes = await probe('control');
-    assert.deepEqual(nodes.Temporary, [null, 2]);
-    assert.deepEqual(nodes.Scratch, [null, 3]);
-    const save = () => call('save_editor_scene', {include_paths:true, include_hash:true});
-    const control = save();
-    assert.equal(control.nodes_match, true, JSON.stringify(control));
-    assert.deepEqual(control.inherited_paths, ['Main/A/Nested/Internal']);
-    const lost = await probe('lose');
-    assert.equal(lost['A/B'][0], null);
-    const receipt = save();
-    const verify = call('get_scene_tree', {verify:true}).result.verify;
-    assert.doesNotMatch(read('Main.tscn'), /name="(B|Temporary|Unknown|UndoMe)"/);
-    for (const result of [receipt, verify]) {
-      assert.equal(result.nodes_match ?? result.match, false, JSON.stringify(result));
-      assert.deepEqual(result.missing_paths.sort(), ['Main/A/B', 'Main/Unknown']);
-      assert.deepEqual(result.inherited_paths, ['Main/A/Nested/Internal']);
-    }
-  });
-  await editor('reload', async () => {
-    const nodes = JSON.parse(read('reload.json'));
-    assert.deepEqual(Object.keys(nodes).sort(), ['A','A/Nested','A/Nested/Internal','C']);
-    assert.equal(call('save_editor_scene').nodes_match, true);
-  });
-} else if (task === 'T-06') {
-  const snapshot = (name: string) => JSON.parse(read(name+'.json'));
-  const check = (state: any, moved: boolean) => {
-    const a = moved ? 'C/A' : 'A';
-    assert.deepEqual(state[a], ['.', 0]);
-    assert.deepEqual(state[a+'/B'], ['.', 0]);
-    assert.deepEqual(state[a+'/Nested'], ['.', 1]);
-    assert.deepEqual(state[a+'/Nested/Internal'], [a+'/Nested', 0]);
-    assert.deepEqual(state.world, [10,20]);
-    assert.deepEqual(state['UndoMe/Keep'], ['.', 0]);
-    assert.deepEqual(state.UndoMe, ['.', moved ? 1 : 2]);
-  };
-  const save = (label:string) => {
-    const receipt = call('save_editor_scene', {include_paths:true});
-    copyFileSync(join(project, 'Main.tscn'), join(run, label+'.tscn'));
-    assert.equal(receipt.nodes_match, true, JSON.stringify(receipt));
-  };
-  await editor('before', async () => {
-    check(snapshot('before'), false);
-    call('edit_scene_node', {action:'reparent', path:'A', new_parent_path:'C', keep_world_position:true, confirm:true});
-    check(await probe('moved'), true);
-    save('moved');
-    const restored = await probe('undoMove');
-    assert.equal(restored.performed, true);
-    check(restored, false);
-    save('restored');
-    const again = await probe('redoMove');
-    assert.equal(again.performed, true);
-    check(again, true);
-    save('again');
-    call('delete_scene_node', {path:'UndoMe', confirm:true});
-    assert(!('UndoMe' in await probe('deleted')));
-    const kept = await probe('undoDelete');
-    assert.equal(kept.performed, true);
-    check(kept, true);
-    save('kept');
-  });
-  await editor('reload', async () => check(snapshot('reload'), true));
-  copyFileSync(join(run, 'restored.tscn'), join(project, 'Main.tscn'));
-  await editor('reloadUndo', async () => check(snapshot('reloadUndo'), false));
-} else if (task === 'T-07') {
-  const args = {action:'replace', path:'Old', replacement_path:'C'};
-  const replace = () => call('edit_scene_node', {...args, confirm:true}).result;
-  const paths:string[] = [];
-  for (const label of ['before','restart','second']) {
-    await editor(label, async () => {
-      const original = JSON.parse(read(label+'.json'));
-      assert.deepEqual(original['Old/Leaf'], ['.',0]);
-      if (label === 'before') {
-        call('edit_scene_node', {...args, confirm:false}, /confirm/i, false);
-        assert.deepEqual(await probe('afterDenied'), original);
-        await probe('block');
-        call('edit_scene_node', {...args, confirm:true}, /failed to (prepare|save) replacement backup/);
-        assert.deepEqual(await probe('unblock'), original);
-        await probe('badLoad');
-        call('edit_scene_node', {...args,confirm:true}, /backup could not be reloaded/);
-        assert.deepEqual(await probe('goodLoad'), original);
-        await probe('outside');
-        call('edit_scene_node', {...args, confirm:true}, /backup.*(connection|mismatch|verify)/i);
-        assert.deepEqual(await probe('disconnect'), original);
-      }
-      const result = replace();
-      assert.equal(result.destructive, true);
-      assert(!paths.includes(result.backup_path), 'backup overwritten');
-      paths.push(result.backup_path);
-      put('backup.txt', result.backup_path);
-      const restored = await probe('restore'+label);
-      assert(!('Old/Leaf' in restored));
-      assert.deepEqual(restored.backup, ['Old','Node2D','Leaf',42,true,'Nested']);
-    });
+
+function benchmark() {
+  const steps = Array.from({ length: 12 }, () => [get("Actor", "name"), get("Peer", "visible")]).flat();
+  const expected = steps.map((_, index) => index % 2 === 0 ? "Actor" : false);
+  const sequential = () => steps.map(single);
+  const combined = () => batch(steps);
+  assert.deepEqual(batch(steps.slice(0, 2)), expected.slice(0, 2));
+  assert.deepEqual(steps.slice(0, 2).map(single), expected.slice(0, 2));
+  function measure(execute: () => unknown[]) {
+    const start = performance.now();
+    const values = execute();
+    const elapsed = performance.now() - start;
+    assert.deepEqual(values, expected);
+    return elapsed;
   }
-} else if (task === 'T-08') {
-  await editor('before', async () => {
-    call('editor_session', {action:'play_main', confirm:true});
-    try {
-      for (let i=0; i<400 && !existsSync(join(project,'events.json')); i++) await Bun.sleep(50);
-      const events = () => JSON.parse(read('events.json'));
-      assert.deepEqual(events(), []);
-      const expected = [];
-      let actions = 0;
-      for (const mode of ['queue','sequence','ui']) {
-        for (const gesture of ['single','repeat','double']) {
-          const double = gesture === 'double';
-          const click = {button_index:1, position:{x:100,y:80}, click:true, double_click:double};
-          const count = gesture === 'repeat' ? 2 : 1;
-          for (let i=0; i<count; ++i) {
-            if (mode === 'queue') call('game_input', {action:mode,type:'mouse_button',...click,confirm:true});
-            if (mode === 'sequence') call('game_input', {action:mode,inputs:[{kind:'mouse_button',at_frame:1,...click}],confirm:true});
-            if (mode === 'ui') call('click_game_ui_element', {path:'Target',button_index:1,double_click:double,confirm:true});
-            await Bun.sleep(350);
-            expected.push([1,100,80,true,false,actions],[1,100,80,false,false,actions]);
-            if (double) {
-              actions++;
-              expected.push([1,100,80,true,true,actions],[1,100,80,false,false,actions]);
-            }
-          }
-          copyFileSync(join(project,'events.json'), join(run,mode+'-'+gesture+'.json'));
-        }
-      }
-      assert.deepEqual(events(),expected);
-    } finally {
-      call('editor_scene_control',{action:'stop',confirm:true});
-    }
-  });
+  const singlesMs = measure(sequential);
+  const batchMs = measure(combined);
+  const reverseBatchMs = measure(combined);
+  const reverseSinglesMs = measure(sequential);
+  const operations = steps.length * 2;
+  const sequentialMs = singlesMs + reverseSinglesMs;
+  const combinedMs = batchMs + reverseBatchMs;
+  const report = { operationsPerMode: operations, sequentialMs, combinedMs,
+    sequentialOpsPerSecond: operations * 1000 / sequentialMs, batchOpsPerSecond: operations * 1000 / combinedMs,
+    speedup: sequentialMs / combinedMs };
+  writeFileSync(join(run, "throughput.json"), json(report));
+  console.log("end-to-end CLI throughput", report);
 }
-console.log(task, 'passed');
+
+const manifest = invoke(["commands", "--format", "json"]).envelope.data;
+assert.equal(manifest.surface, "composed");
+assert(manifest.capabilities.create.ref_dimensions.includes("class"));
+assert(invoke(["help"]).envelope.data.commands.includes("exec"));
+assert.equal(invoke(["help", "create"]).envelope.data.verb, "create");
+assert.equal(invoke(["help", "exec", "--args"]).envelope.data.flag, "--args");
+assert.equal(invoke(["help", "--batch"]).envelope.data.flag, "--batch");
+
+const names = ["Main", "Actor", "Peer"];
+const text = "原生计划\nsecond line\n";
+const file = ["file", "--resource", "res://note.txt", "--confirm"];
+const create = (name: string) => ["create", "--class", "Node2D", "--args", json({ name }), "--confirm"];
+const group = (name: string) => ["call", "--scene", name, "--method", "add_to_group",
+  "--args", json(["actors", true]), "--confirm"];
+
+await editor("initial", baseline => {
+  assert.deepEqual(baseline, ["Main"]);
+  if (managed) {
+    const health = ["get", "--managed", ".", "--property", "Health", "--confirm"];
+    const values = batch([health, ["set", "--managed", ".", "--property", "Health", "--value", "41", "--confirm"],
+      ["call", "--managed", ".", "--method", "Heal", "--args", "[1]", "--confirm"], health]);
+    assert.deepEqual(values, [20, true, 42, 42]);
+  }
+  const session = single(["exec", "--runtime", "0", "--args", json({ op: "session" }), "--confirm"]);
+  assert.equal(session.pending, false);
+  const pending = invoke([...get(".", "name"), ...globals, "--wait", "0"]).envelope.data;
+  assert.ok(pending.task_id);
+  const fetched = invoke(["task", "get", pending.task_id, ...globals]).envelope;
+  assert.equal(payload(fetched).value, "Main");
+  const [prop, method] = batch([
+    ["list", "--class", "Node2D", "--property", "visible"],
+    ["list", "--scene", ".", "--method", "add_to_group"],
+  ]);
+  assert.equal(prop.type_name, "bool");
+  assert.equal(method.args[0].type_name, "StringName");
+  const denied = sendBatch([create("Rejected"), set("Rejected", false).slice(0, -1)]);
+  assert.equal(denied.code, 4);
+  assert.equal(denied.envelope.error.request_sent, false);
+  assert.match(denied.envelope.error.message, /step 2:.*confirmation/i);
+  assert.equal(single(tree).nodes.length, 1);
+
+  const [actor, changed, visible, peer, copied, readback] = batch([
+    [...create("Actor"), "--as", "actor"],
+    ["set", "--memory", "actor", "--property", "visible", "--value", "false", "--confirm"],
+    [...get("Actor", "visible"), "--as", "state"],
+    create("Peer"),
+    ["set", "--scene", "Peer", "--property", "visible", "--value", json({ $ref: "state" }), "--confirm"],
+    get("Peer", "visible"),
+  ]);
+  assert.deepEqual([actor.name, peer.name], names.slice(1));
+  assert.deepEqual([changed, visible, copied, readback], [false, false, false, false]);
+  assert.equal(single(["get", "--object-id", actor.object_id, "--property", "name"]), "Actor");
+  batch([group("Actor"), group("Peer")]);
+  assert.deepEqual(single(members).sort(), ["Actor", "Peer"]);
+  assert.deepEqual(single(["set", "--group", "actors", "--property", "visible", "--value", "true", "--confirm"]), [true, true]);
+  assert.deepEqual(batch([get("Actor", "visible"), get("Peer", "visible")]), [true, true]);
+
+  const stopped = sendBatch([set("Actor", false), get("Actor", "unknown_field"), set("Peer", false)]);
+  assert.equal(stopped.code, 1, json(stopped));
+  assert.equal(stopped.envelope.error.request_sent, true);
+  const partial = stopped.envelope.error;
+  assert.match(partial.message, /step 2:.*unknown_field/);
+  assert.deepEqual(partial.results.map((step: { ok: boolean }) => step.ok), [true, false]);
+  assert.deepEqual(batch([get("Actor", "visible"), get("Peer", "visible")]), [false, true]);
+  assert.equal(single(set("Peer", false)), false);
+  assert.deepEqual(single(script), ["Actor", "Main", false]);
+  assert.equal(single(["watch", "--scene", "Actor", "--confirm"]).object_id, actor.object_id);
+  assert.equal(single(resource).class, "PackedScene");
+  const written = single([...file, "--args", json({ action: "write", content: text })]);
+  assert.equal(written.bytes, Buffer.byteLength(text));
+  assert.equal(single(file).content, text);
+  const saved = single(["save", "--scene", ".", "--confirm"]);
+  assert.equal(saved.disk_persisted, true);
+  assert.equal(saved.path, "res://Main.tscn");
+  assert.match(readFileSync(main, "utf8"), /name="Actor"/);
+});
+
+await editor("reopened", baseline => {
+  assert.deepEqual(baseline, names);
+  assert.deepEqual(single(members).sort(), ["Actor", "Peer"]);
+  assert.deepEqual(batch([get("Actor", "visible"), get("Peer", "visible")]), [false, false]);
+  assert.equal(single(file).content, text);
+  assert.deepEqual(single(script), ["Actor", "Main", false]);
+  benchmark();
+});
+console.log("native scene composition passed");

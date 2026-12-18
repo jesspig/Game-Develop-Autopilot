@@ -29,21 +29,15 @@ set(GDA_UNIT_BUSINESS_SOURCES
     ${CMAKE_SOURCE_DIR}/src/util/variant_json.cpp
     ${CMAKE_SOURCE_DIR}/src/util/skill_gen.cpp
     ${CMAKE_SOURCE_DIR}/src/util/skill_content_generated.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/tool_catalog.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/schema_builder.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/register_all.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/dispatch.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/debugger_access.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/domains/editor/editor_ui_actions_ops.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/tool_args.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/tool_pipeline.cpp
-    ${CMAKE_SOURCE_DIR}/src/tools/base/tool_invoke.cpp
     ${CMAKE_SOURCE_DIR}/src/core/storage/gda_home.cpp
     ${CMAKE_SOURCE_DIR}/src/core/storage/project_store.cpp
     ${CMAKE_SOURCE_DIR}/src/core/storage/instance_registry.cpp
     ${CMAKE_SOURCE_DIR}/tests/support/config_loader.cpp
-    ${CMAKE_SOURCE_DIR}/tests/support/tool_catalog_baseline.cpp
-    ${GDA_TOOLS_OPS_SOURCES})
+    ${CMAKE_SOURCE_DIR}/src/runtime/runtime_ops.cpp
+    ${CMAKE_SOURCE_DIR}/src/composition/runtime.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_access.cpp
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_ops.cpp
+    ${CMAKE_SOURCE_DIR}/src/composition/program.cpp)
 
 # API 基座自带的 测试用例（tests/unit 下的 glob 已自动收集，此处显式登记
 # 便于评审核对；tests/CMakeLists.txt 汇入时去重，不会重复编译）。

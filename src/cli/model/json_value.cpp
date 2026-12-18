@@ -34,6 +34,20 @@ JsonValue JsonValue::number(double value) {
   return result;
 }
 
+JsonValue JsonValue::integer(std::int64_t value) {
+  auto result = number(static_cast<double>(value));
+  if (value < -9007199254740991LL || value > 9007199254740991LL) result.string_ = std::to_string(value);
+  return result;
+}
+
+JsonValue JsonValue::integer(std::uint64_t value) {
+  auto result = number(static_cast<double>(value));
+  if (value > 9007199254740991ULL) result.string_ = std::to_string(value);
+  return result;
+}
+
+const std::string& JsonValue::exact_integer() const { return string_; }
+
 JsonValue JsonValue::string(std::string value) {
   JsonValue result;
   result.type_ = Type::kString;
@@ -130,7 +144,8 @@ void write_value(std::string& out, const JsonValue& value, int indent, int depth
       json::append_bool(out, value.as_boolean());
       return;
     case JsonValue::Type::kNumber:
-      json::append_double(out, value.as_number());
+      if (value.exact_integer().empty()) json::append_double(out, value.as_number());
+      else out += value.exact_integer();
       return;
     case JsonValue::Type::kString:
       json::append_string(out, value.as_string());

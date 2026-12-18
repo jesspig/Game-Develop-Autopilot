@@ -11,11 +11,9 @@
 
 #include "core/control/control_service.hpp"
 #include "core/control/gcp_dispatcher.hpp"
-#include "core/control/gcp_tool_arguments.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "core/transport/ipc_framing.hpp"
 #include "core/transport/ipc_transport.hpp"
-#include "tools/base/job_wait.hpp"
 #include "support/gcp_dispatcher_fixture.hpp"
 #include "util/json_value.hpp"
 
@@ -66,10 +64,9 @@ TEST(GcpIpcContractTest, LengthPrefixCarriesGcpEnvelopeRoundTrip) {
 }
 
 TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
-  const std::string call_text = read_contract_fixture("call_start.json");
+  const std::string call_text = read_contract_fixture("program_run.json");
   const std::string ok_text = read_contract_fixture("result_ok.json");
   const std::string error_text = read_contract_fixture("result_error.json");
-  const std::string catalog_text = read_contract_fixture("catalog_entry.json");
   const std::string codes_text = read_contract_fixture("error_codes.json");
   const std::string protocol_text = read_contract_fixture("protocol.json");
   const std::string auth_text = read_contract_fixture("auth_request.json");
@@ -78,7 +75,6 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   ASSERT_FALSE(call_text.empty());
   ASSERT_FALSE(ok_text.empty());
   ASSERT_FALSE(error_text.empty());
-  ASSERT_FALSE(catalog_text.empty());
   ASSERT_FALSE(codes_text.empty());
   ASSERT_FALSE(protocol_text.empty());
   ASSERT_FALSE(auth_text.empty());
@@ -88,7 +84,6 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   const game_develop_autopilot::util::JsonValue call = game_develop_autopilot::util::JsonValue::Parse(call_text);
   const game_develop_autopilot::util::JsonValue ok = game_develop_autopilot::util::JsonValue::Parse(ok_text);
   const game_develop_autopilot::util::JsonValue failed = game_develop_autopilot::util::JsonValue::Parse(error_text);
-  const game_develop_autopilot::util::JsonValue catalog = game_develop_autopilot::util::JsonValue::Parse(catalog_text);
   const game_develop_autopilot::util::JsonValue codes = game_develop_autopilot::util::JsonValue::Parse(codes_text);
   const game_develop_autopilot::util::JsonValue protocol = game_develop_autopilot::util::JsonValue::Parse(protocol_text);
   const game_develop_autopilot::util::JsonValue auth = game_develop_autopilot::util::JsonValue::Parse(auth_text);
@@ -98,7 +93,6 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   ASSERT_TRUE(call.IsObject());
   ASSERT_TRUE(ok.IsObject());
   ASSERT_TRUE(failed.IsObject());
-  ASSERT_TRUE(catalog.IsObject());
   ASSERT_TRUE(codes.IsObject());
   ASSERT_TRUE(protocol.IsObject());
   ASSERT_TRUE(auth.IsObject());
@@ -138,10 +132,6 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   ASSERT_NE(confirmation, nullptr);
   EXPECT_EQ(confirmation->GetInt(), error_code->GetInt());
 
-  const game_develop_autopilot::util::JsonValue *catalog_name = catalog.Find("name");
-  ASSERT_NE(catalog_name, nullptr);
-  EXPECT_TRUE(catalog_name->IsString());
-  EXPECT_FALSE(catalog_name->GetString().empty());
   const game_develop_autopilot::util::JsonValue *auth_params = auth.Find("params");
   ASSERT_NE(auth_params, nullptr);
   EXPECT_TRUE(auth_params->IsObject());
@@ -156,7 +146,8 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   gcp::GcpEnvelope request;
   std::string decode_error;
   ASSERT_TRUE(control::GcpDispatcher::decode(call_text, request, decode_error)) << decode_error;
-  EXPECT_EQ(request.method, "call.start");
+  EXPECT_EQ(request.method, "program.run");
+  ASSERT_TRUE(gcp::validate_envelope(request).empty());
   EXPECT_EQ(request.id, call_id->GetString());
   control::ControlService service;
   control::fixture::RecordingSink sink;
@@ -164,7 +155,8 @@ TEST(GcpIpcContractTest, SharedFixturesCoverBothSidesOfTheContract) {
   const control::DispatchResult result = dispatcher.handle_frame(1, call_text);
   EXPECT_EQ(result.status, gcp::Status::ok);
   EXPECT_EQ(result.request_id, call_id->GetString());
-  EXPECT_EQ(sink.call_count(), 1u);
+  ASSERT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(sink.requests().front().program, request.params.front().value);
 }
 
 TEST(GcpIpcContractTest, IpcBudgetsAndFrameLimitsArePreserved) {
@@ -202,33 +194,23 @@ TEST(GcpIpcContractTest, AuthFrameIsSeparatedFromGcpEnvelope) {
   EXPECT_NE(auth_response.find("\"kind\":\"auth_response\""), std::string::npos);
 }
 
-TEST(GcpIpcContractTest, UnsubscribeTokenIsIntegerOnGcpPath) {
-  const std::string request_text = control::fixture::make_request_json(
-      "call.start", "9", "inst-1",
-      {{"tool", "csharp_unsubscribe_event"},
-       {"action", "unsubscribe"},
-       {"token", "7"}});
-  const std::string wire = ipc_framing::encode_length_prefixed(request_text);
-  const ipc_framing::ExtractedFrames extracted =
-      ipc_framing::extract_length_prefixed(wire, ipc_framing::kMaxFrameBytes);
+TEST(GcpIpcContractTest, ProgramKeepsNestedJsonAndRejectsExtraFields) {
+  const std::string program = R"({"steps":[{"value":[7,"7",true,null]}]})";
+  const auto frame = control::fixture::make_request_json(
+      "program.run", "9", "inst-1", {{"program", program}});
+  control::ControlService service;
+  control::fixture::RecordingSink sink;
+  control::GcpDispatcher dispatcher(service, "inst-1", &sink);
+  auto invalid = game_develop_autopilot::util::JsonValue::Parse(frame);
+  invalid["params"][std::size_t{0}]["extra"] = true;
+  EXPECT_EQ(dispatcher.handle_frame(1, invalid).state, control::DispatchState::decode_failed);
+  EXPECT_EQ(sink.call_count(), 0u);
+  const auto wire = ipc_framing::encode_length_prefixed(frame);
+  const auto extracted = ipc_framing::extract_length_prefixed(wire, ipc_framing::kMaxFrameBytes);
   ASSERT_EQ(extracted.frames.size(), 1u);
-  gcp::GcpEnvelope request;
-  std::string decode_error;
-  ASSERT_TRUE(control::GcpDispatcher::decode(extracted.frames.front(), request,
-                                         decode_error));
-  const std::string *gcp_token = gcp::find_param(request.params, "token");
-  ASSERT_NE(gcp_token, nullptr);
-  EXPECT_EQ(*gcp_token, "7");
-
-  const game_develop_autopilot::control::GcpArgumentBuildResult built =
-      game_develop_autopilot::control::build_gcp_tool_arguments(
-          request.params, {{"token", "integer"}});
-  ASSERT_TRUE(built.ok) << built.error;
-  const game_develop_autopilot::util::JsonValue *built_token =
-      built.arguments.Find("token");
-  ASSERT_NE(built_token, nullptr);
-  ASSERT_TRUE(built_token->IsInt());
-  EXPECT_EQ(built_token->GetInt(), 7);
+  EXPECT_EQ(dispatcher.handle_frame(1, extracted.frames.front()).status, gcp::Status::ok);
+  ASSERT_EQ(sink.call_count(), 1u);
+  EXPECT_EQ(sink.requests().front().program, program);
 }
 
 TEST(GcpIpcContractTest, LegacyToolsCallFrameNeverExecutesATool) {
@@ -257,7 +239,7 @@ TEST(GcpIpcContractTest, WrittenRequestIsNotRetriedAndMarksResultUnknown) {
   control::fixture::RecordingSink sink;
   control::GcpDispatcher dispatcher(service, "inst-1", &sink);
   const std::string request_text = control::fixture::make_request_json(
-      "call.start", "ipc-call-1", "inst-1", {{"tool", "scene"}});
+      "program.run", "ipc-call-1", "inst-1", {{"program", "{}"}});
   const std::string wire = ipc_framing::encode_length_prefixed(request_text);
   const ipc_framing::ExtractedFrames first_extracted =
       ipc_framing::extract_length_prefixed(wire, ipc_framing::kMaxFrameBytes);
@@ -288,12 +270,10 @@ TEST(GcpIpcContractTest, WrittenRequestIsNotRetriedAndMarksResultUnknown) {
 TEST(GcpIpcContractTest, TaskCancelRejectsDeferredWithoutStopHandle) {
   control::ControlService service;
   control::GcpDispatcher dispatcher(service, "inst-1");
-  EXPECT_EQ(&service.jobs(), &game_develop_autopilot::job_wait::service());
-
-  const std::string task_id =
-      game_develop_autopilot::job_wait::start("game", 77, 1000, "eval");
-  ASSERT_FALSE(task_id.empty());
-  ASSERT_TRUE(game_develop_autopilot::job_wait::get(task_id).has_value());
+  const std::string task_id = service.jobs().make_task_id();
+  const control::TaskKey key{"inst-1", 0, task_id};
+  service.jobs().create(key.instance_id, key.generation, task_id, 0, 1000);
+  ASSERT_TRUE(service.jobs().advance(key, gcp::TaskState::running, 1001));
 
   const std::string cancel_text = control::fixture::make_request_json(
       "task.cancel", "cancel-deferred", "inst-1",
@@ -306,13 +286,11 @@ TEST(GcpIpcContractTest, TaskCancelRejectsDeferredWithoutStopHandle) {
   EXPECT_EQ(response.status, gcp::Status::error);
   EXPECT_EQ(response.error, gcp::ErrorCode::result_unknown);
 
-  const std::optional<control::TaskRecord> record =
-      game_develop_autopilot::job_wait::get(task_id);
+  const auto record = service.jobs().get(key);
   ASSERT_TRUE(record.has_value());
   EXPECT_EQ(record->state, gcp::TaskState::running);
-  EXPECT_TRUE(game_develop_autopilot::job_wait::finish(
-      task_id, game_develop_autopilot::util::JsonValue::Parse("{}")));
-  EXPECT_TRUE(game_develop_autopilot::job_wait::release(task_id));
+  EXPECT_TRUE(service.jobs().set_result(key, "{}", 1002));
+  EXPECT_TRUE(service.jobs().erase(key));
 }
 
 TEST(GcpIpcContractTest, EventOutboxFramesAreLengthPrefixedGcpEvents) {

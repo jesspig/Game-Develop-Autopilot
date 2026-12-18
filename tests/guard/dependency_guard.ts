@@ -7,11 +7,12 @@ const trees = ["src", "cmake", "csharp_bridge", "devtools", "scripts", "tools", 
 const retired = /(?:^|\/)(?:[^/]+\.py|pyproject\.toml|uv\.lock|\.python-version|\.mcp\.json)$/i;
 const build = /\buv\s+run\b|\bpython(?:3(?:\.\d+)?)?\s+\S*main\.py\b|find_package\s*\(\s*Python3\b|\bGDA_PYTHON_EXECUTABLE\b|actions\/setup-python|\bPYTHONUTF8\b/i;
 const protocol = /\bmcp\s*::|\bmcp-cpp-sdk\b|\bmcp\/JsonValue\.hpp|\bmcpServers\b|\bmcp-jsonrpc\b|\bMCP-Protocol-Version\b|\bendpoints\.(?:mcp|api)\b|\bMcp(?:Server|Client|Transport|HttpShim|JsonValue)\b/i;
-const oldSchema = /GDA_TOOL_CLASS|tool_input_schema|tools\/tool_decl\.hpp/;
+const retiredTool = /GDA_TOOL_CLASS|tool_input_schema|tools\/(?:base\/|tool_decl\.hpp)|\b(?:ToolSpec|ToolRegistry|ToolCatalog|SpecTool)\b/;
 
 function check(file: string, text: string): string | undefined {
   if (retired.test(file)) return "retired dependency file";
-  if (file.startsWith("src/tools/") && (/\/schema_[^/]*_ops\.cpp$/.test(file) || oldSchema.test(text))) return "legacy tool schema";
+  if (file.startsWith("src/tools/")) return "retired tool source";
+  if (file.startsWith("src/") && retiredTool.test(text)) return "retired tool dependency";
   if (build.test(text)) return "Python build dependency";
   if (!file.startsWith("tests/") && protocol.test(text)) return "retired protocol dependency";
 }
@@ -23,7 +24,10 @@ if (process.argv.includes("--self-test")) {
     ["src/x.hpp", "#include <mcp/JsonValue.hpp>"], ["src/tools/x.hpp", "GDA_TOOL_CLASS_SIDE"],
     ["src/tools/schema_old_ops.cpp", ""], ["src/tools/x.cpp", "tool_input_schema"],
   ]) assert(check(file, text), file + text);
-  assert.equal(check("src/tools/x.cpp", "ToolSpec::builder()"), undefined);
+  assert(check("src/composition/engine.cpp", "ToolSpec::builder()"));
+  assert(check("src/core/server_context.hpp", '#include "tools/base/dispatch.hpp"'));
+  assert.equal(check("src/runtime/debugger_ops.cpp", ""), undefined);
+  assert.equal(check("src/composition/grammar.hpp", ""), undefined);
 } else {
   const files = fs.readdirSync(ROOT, { withFileTypes: true })
     .filter(entry => entry.isFile()).map(entry => path.join(ROOT, entry.name));

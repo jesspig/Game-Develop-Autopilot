@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-
 import os from "node:os";
+
+import { PROJECT_ROOT } from "../lib/config";
 
 export type TraceRecord = Record<string, unknown>;
 
@@ -41,15 +42,9 @@ function readTraceDirectory(directory: string, records: TraceRecord[]): void {
       continue;
     }
     for (const line of text.split(/\r?\n/)) {
-      if (line.trim() === "") continue;
-      try {
-        const parsed: unknown = JSON.parse(line);
-        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-          records.push(parsed as TraceRecord);
-        }
-      } catch {
-        continue;
-      }
+      if (!line.trim()) continue;
+      const record = parseObject(line);
+      if (record) records.push(record);
     }
   }
 }
@@ -75,8 +70,6 @@ function readTraceRecords(): TraceRecord[] {
   });
   return records;
 }
-import { PROJECT_ROOT } from "../lib/config";
-import { getCanonicalCatalog } from "./tool-audit";
 
 export type HarnessSetupOptions = {
   project: string;
@@ -95,26 +88,36 @@ export type HarnessDigestOptions = {
 
 export type StepRunner = (command: string[]) => number;
 
-export type CoverageTraceRecord = {
-  tool: string;
-  kind: string;
-  ok: boolean;
-  wallEndMs: number;
+type Dimensions = {
+  verb: string;
+  locator: string;
+  capability: string;
+  safety: string;
+  chain: string[];
+  headless: boolean | null;
 };
 
-export type CoverageResult = {
-  schema: number;
-  catalog_total: number;
-  used: string[];
-  unused: string[];
-  by_domain: Record<string, { total: number; used: number; unused: number }>;
-  alias_excluded: Array<{ tool: string; count: number }>;
-  round_start_ms: number;
-  trace_snapshot: string;
-  coverage_used: number;
-  coverage_invalid_touches: number;
+export type CoverageTraceRecord = Dimensions & {
+  kind: "tool_call";
+  ok: boolean | null;
+  request_sent?: boolean;
+  wall_end_ms: number;
+};
+
+const outcomes = ["succeeded", "failed", "not_sent", "unknown"] as const;
+type Counts = Record<(typeof outcomes)[number], number>;
+type Cell = Dimensions & Counts;
+
+type CoverageSummary = Counts & {
+  schema: 2;
+  matrix: Cell[];
   evidence_rows: number;
   suspected_gaming: boolean;
+};
+
+export type CoverageResult = CoverageSummary & {
+  round_start_ms: number;
+  trace_snapshot: string;
 };
 
 export type CausalTriple = {
@@ -123,19 +126,14 @@ export type CausalTriple = {
   consequence: string;
 };
 
-export type DigestResult = {
-  schema: number;
+export type DigestResult = CoverageSummary & {
   round: string;
   q_items: string[];
   s_items: string[];
   levels: string[];
   playtime_minutes: number;
   causal_triples: CausalTriple[];
-  coverage_gaps: string[];
-  coverage_used: number;
-  coverage_invalid_touches: number;
-  evidence_rows: number;
-  suspected_gaming: boolean;
+  coverage_gaps: Cell[];
 };
 
 const SNAPSHOT_NAME = "trace-snapshot.jsonl";
@@ -187,35 +185,25 @@ export async function runHarnessSetup(
   return 0;
 }
 
-export function parseTraceJsonl(text: string): CoverageTraceRecord[] {
-  const records: CoverageTraceRecord[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim() === "") continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) continue;
-    const obj = parsed as Record<string, unknown>;
-    const tool =
-      typeof obj.tool === "string" && obj.tool !== ""
-        ? obj.tool
-        : typeof obj.name === "string"
-          ? obj.name
-          : "";
-    records.push({
-      tool,
-      kind: typeof obj.kind === "string" ? obj.kind : "",
-      ok: obj.ok === true,
-      wallEndMs:
-        typeof obj.wall_end_ms === "number" && Number.isFinite(obj.wall_end_ms)
-          ? obj.wall_end_ms
-          : 0,
-    });
+function parseObject(text: string): TraceRecord | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === "object" && !Array.isArray(value)) return value as TraceRecord;
+  } catch {
+    return undefined;
   }
-  return records;
+}
+
+function dimensions(record: TraceRecord): Dimensions {
+  const { chain, headless } = record;
+  return {
+    verb: stringField(record, "verb"),
+    locator: stringField(record, "locator"),
+    capability: stringField(record, "capability"),
+    safety: stringField(record, "safety"),
+    chain: Array.isArray(chain) && chain.every((item) => typeof item === "string" && item !== "") ? chain : [],
+    headless: typeof headless === "boolean" ? headless : null,
+  };
 }
 
 export function readRoundCoverageRecords(
@@ -224,26 +212,35 @@ export function readRoundCoverageRecords(
 ): CoverageTraceRecord[] {
   const scoped: CoverageTraceRecord[] = [];
   for (const record of records) {
-    if (stringField(record, "kind") !== "tool_call") continue;
+    if (record.kind !== "tool_call") continue;
+    const wall_end_ms = numberField(record, "wall_end_ms");
+    if (startedAtMs !== undefined && wall_end_ms < startedAtMs) continue;
+    const attrs = typeof record.attrs === "string" ? parseObject(record.attrs) : record.attrs;
+    const fields = attrs && typeof attrs === "object" ? attrs as TraceRecord : record;
+    const sent = record.request_sent ?? fields.request_sent;
     scoped.push({
-      tool: stringField(record, "tool") || stringField(record, "name"),
+      ...dimensions(fields),
       kind: "tool_call",
-      ok: record.ok === true,
-      wallEndMs: numberField(record, "wall_end_ms"),
+      ok: typeof record.ok === "boolean" ? record.ok : null,
+      request_sent: typeof sent === "boolean" ? sent : undefined,
+      wall_end_ms,
     });
   }
   return scoped;
 }
 
-export function readCliCoverageRecords(
-  records: TraceRecord[],
-  startedAtMs?: number,
-): CoverageTraceRecord[] {
+export function parseTraceJsonl(text: string, startedAtMs?: number): CoverageTraceRecord[] {
+  const records: TraceRecord[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const record = parseObject(line);
+    if (record) records.push(record);
+  }
   return readRoundCoverageRecords(records, startedAtMs);
 }
 
 export function parseRoundStartMs(roundName: string): number | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})(?:-(\d{2}))?$/.exec(roundName);
+  const match = /^(\d{4})-(\d{2})-(\d{2})[_-](\d{2})-(\d{2})(?:-(\d{2}))?$/.exec(roundName);
   if (match === null) return undefined;
   const timestamp = new Date(
     Number(match[1]),
@@ -251,7 +248,7 @@ export function parseRoundStartMs(roundName: string): number | undefined {
     Number(match[3]),
     Number(match[4]),
     Number(match[5]),
-    0,
+    Number(match[6] ?? 0),
     0,
   ).getTime();
   return Number.isFinite(timestamp) ? timestamp : undefined;
@@ -267,70 +264,42 @@ export function countEvidenceRows(text: string): number {
   return lines.filter((line) => /img\/|trace-|截图|evidence/i.test(line)).length;
 }
 
-function domainKey(name: string): string {
-  const underscore = name.indexOf("_");
-  return underscore < 0 ? name : name.slice(0, underscore);
+function emptyCounts(): Counts {
+  return { succeeded: 0, failed: 0, not_sent: 0, unknown: 0 };
 }
 
 export function computeCoverage(
   records: CoverageTraceRecord[],
-  catalog: string[],
   evidenceRows: number,
   roundStartMs?: number,
 ): CoverageResult {
-  const canonical = new Set(catalog);
-  const usedSet = new Set<string>();
-  const aliasCounts = new Map<string, number>();
-  let invalidTouches = 0;
-  let roundStart = 0;
-  const scoped =
-    roundStartMs === undefined
-      ? records
-      : records.filter((record) => record.wallEndMs === 0 || record.wallEndMs >= roundStartMs);
-  for (const record of scoped) {
-    if (record.kind !== "tool_call" && record.tool === "") continue;
-    if (record.wallEndMs > 0 && (roundStart === 0 || record.wallEndMs < roundStart)) {
-      roundStart = record.wallEndMs;
-    }
-    if (!record.ok) invalidTouches += 1;
-    if (record.tool === "") continue;
-    if (canonical.has(record.tool)) usedSet.add(record.tool);
-    else aliasCounts.set(record.tool, (aliasCounts.get(record.tool) ?? 0) + 1);
+  const counts = emptyCounts();
+  const cells = new Map<string, Cell>();
+  let first = 0;
+  for (const record of records) {
+    if (record.wall_end_ms > 0 && (!first || record.wall_end_ms < first)) first = record.wall_end_ms;
+    const outcome = record.request_sent === false ? "not_sent"
+      : record.ok === true ? "succeeded" : record.ok === false ? "failed" : "unknown";
+    counts[outcome]++;
+    if (!record.verb) continue;
+    const axes = dimensions(record);
+    const key = JSON.stringify(axes);
+    const cell = cells.get(key) ?? { ...axes, ...emptyCounts() };
+    cell[outcome]++;
+    cells.set(key, cell);
   }
-  for (const count of aliasCounts.values()) invalidTouches += count;
-  const used = [...usedSet].sort();
-  const unused = catalog.filter((name) => !usedSet.has(name)).sort();
-  const by_domain: CoverageResult["by_domain"] = {};
-  for (const name of catalog) {
-    const key = domainKey(name);
-    const bucket = by_domain[key] ?? { total: 0, used: 0, unused: 0 };
-    bucket.total += 1;
-    if (usedSet.has(name)) bucket.used += 1;
-    else bucket.unused += 1;
-    by_domain[key] = bucket;
-  }
-  const alias_excluded = [...aliasCounts.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([tool, count]) => ({ tool, count }));
-  const coverageUsed = used.length;
   return {
-    schema: 1,
-    catalog_total: catalog.length,
-    used,
-    unused,
-    by_domain,
-    alias_excluded,
-    round_start_ms: roundStartMs ?? roundStart,
+    schema: 2,
+    ...counts,
+    matrix: [...cells.values()],
+    round_start_ms: roundStartMs ?? first,
     trace_snapshot: SNAPSHOT_NAME,
-    coverage_used: coverageUsed,
-    coverage_invalid_touches: invalidTouches,
     evidence_rows: evidenceRows,
-    suspected_gaming: coverageUsed > 0 && evidenceRows === 0,
+    suspected_gaming: counts.succeeded > 0 && evidenceRows === 0,
   };
 }
 
 export type CoverageDeps = {
-  catalog?: string[];
   cliRecords?: TraceRecord[];
 };
 
@@ -338,44 +307,30 @@ export function runHarnessCoverage(
   options: HarnessCoverageOptions,
   deps: CoverageDeps = {},
 ): number {
-  const catalog = deps.catalog ?? getCanonicalCatalog();
   const roundDir = path.resolve(options.round);
   const roundStartMs = parseRoundStartMs(path.basename(roundDir));
   let records: CoverageTraceRecord[];
-  let traceText: string;
   if (options.trace !== null) {
     try {
-      traceText = fs.readFileSync(path.resolve(options.trace), "utf8");
+      records = parseTraceJsonl(fs.readFileSync(path.resolve(options.trace), "utf8"), roundStartMs);
     } catch (error) {
       console.error(`[ERROR] cannot read trace file ${options.trace}: ${message(error)}`);
       return 1;
     }
-    records = parseTraceJsonl(traceText);
   } else {
     records = readRoundCoverageRecords(deps.cliRecords ?? readTraceRecords(), roundStartMs);
-    traceText = `${records
-      .map((record) =>
-        JSON.stringify({
-          tool: record.tool,
-          kind: record.kind,
-          ok: record.ok,
-          wall_end_ms: record.wallEndMs,
-        }),
-      )
-      .join("\n")}\n`;
   }
+  const traceText = records.map((record) => JSON.stringify(record) + "\n").join("");
   const evidencePath = path.join(roundDir, "evidence.md");
   const evidenceRows = fs.existsSync(evidencePath)
     ? countEvidenceRows(fs.readFileSync(evidencePath, "utf8"))
     : 0;
-  const result = computeCoverage(records, catalog, evidenceRows, roundStartMs);
+  const result = computeCoverage(records, evidenceRows, roundStartMs);
   fs.mkdirSync(roundDir, { recursive: true });
   fs.writeFileSync(path.join(roundDir, result.trace_snapshot), traceText, "utf8");
   fs.writeFileSync(path.join(roundDir, "coverage.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
-  process.stdout.write(
-    `[COVERAGE] catalog_total=${result.catalog_total} used=${result.coverage_used} unused=${result.unused.length} alias_excluded=${result.alias_excluded.length}\n`,
-  );
   if (options.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(`[COVERAGE] ${outcomes.map((key) => `${key}=${result[key]}`).join(" ")}\n`);
   return 0;
 }
 
@@ -463,6 +418,10 @@ export function extractCausalTriples(text: string): CausalTriple[] {
   return triples;
 }
 
+function validCounts(value: TraceRecord): value is TraceRecord & Counts {
+  return outcomes.every((key) => Number.isSafeInteger(value[key]) && Number(value[key]) >= 0);
+}
+
 export function buildDigest(
   round: string,
   reportText: string,
@@ -480,32 +439,29 @@ export function buildDigest(
   } catch {
     throw new Error("coverage.json is not valid JSON");
   }
-  if (typeof coverage.catalog_total !== "number" || !Array.isArray(coverage.used)) {
-    throw new Error("coverage.json missing catalog_total or used");
+  if (coverage?.schema !== 2 || !Array.isArray(coverage.matrix) || !validCounts(coverage) ||
+      !coverage.matrix.every((cell) => cell && typeof cell.verb === "string" && cell.verb && validCounts(cell))) {
+    throw new Error("coverage.json requires schema 2 with outcome counts and matrix");
   }
-  const used = (coverage.used as unknown[]).filter((name): name is string => typeof name === "string");
-  const unused = Array.isArray(coverage.unused)
-    ? (coverage.unused as unknown[]).filter((name): name is string => typeof name === "string")
-    : [];
+  const matrix: Cell[] = coverage.matrix;
   const evidenceRows = countEvidenceRows(evidenceText);
-  const coverageUsed =
-    typeof coverage.coverage_used === "number" ? coverage.coverage_used : used.length;
-  const coverageInvalid =
-    typeof coverage.coverage_invalid_touches === "number" ? coverage.coverage_invalid_touches : 0;
   const combined = `${reportText}\n${evidenceText}`;
   return {
-    schema: 1,
+    schema: 2,
     round,
     q_items: extractIds(reportText, "Q"),
     s_items: extractIds(reportText, "S"),
     levels: extractLevels(combined),
     playtime_minutes: extractPlaytimeMinutes(combined),
     causal_triples: extractCausalTriples(combined),
-    coverage_gaps: unused,
-    coverage_used: coverageUsed,
-    coverage_invalid_touches: coverageInvalid,
+    matrix,
+    coverage_gaps: matrix.filter((cell) => !cell.succeeded),
+    succeeded: coverage.succeeded,
+    failed: coverage.failed,
+    not_sent: coverage.not_sent,
+    unknown: coverage.unknown,
     evidence_rows: evidenceRows,
-    suspected_gaming: coverageUsed > 0 && evidenceRows === 0,
+    suspected_gaming: coverage.succeeded > 0 && evidenceRows === 0,
   };
 }
 
@@ -533,23 +489,9 @@ export function runHarnessDigest(options: HarnessDigestOptions): number {
     return 1;
   }
   fs.writeFileSync(path.join(roundDir, "digest.json"), `${JSON.stringify(digest, null, 2)}\n`, "utf8");
-  let coverageOut: Record<string, unknown>;
-  try {
-    coverageOut = JSON.parse(fs.readFileSync(coveragePath, "utf8")) as Record<string, unknown>;
-  } catch {
-    coverageOut = {};
-  }
-  if (
-    coverageOut.evidence_rows !== digest.evidence_rows ||
-    coverageOut.suspected_gaming !== digest.suspected_gaming
-  ) {
-    coverageOut.evidence_rows = digest.evidence_rows;
-    coverageOut.suspected_gaming = digest.suspected_gaming;
-    fs.writeFileSync(coveragePath, `${JSON.stringify(coverageOut, null, 2)}\n`, "utf8");
-  }
-  process.stdout.write(
+  if (options.json) process.stdout.write(`${JSON.stringify(digest, null, 2)}\n`);
+  else process.stdout.write(
     `[DIGEST] ${digest.round} q=${digest.q_items.length} s=${digest.s_items.length} levels=${digest.levels.length} gaps=${digest.coverage_gaps.length}\n`,
   );
-  if (options.json) process.stdout.write(`${JSON.stringify(digest, null, 2)}\n`);
   return 0;
 }

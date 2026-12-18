@@ -3,22 +3,18 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
-#include <optional>
+#include <utility>
 #include <string>
 #include <vector>
 
 #include "core/command_queue.hpp"
-#include "tools/base/debugger_access.hpp"
-#include "tools/base/runtime_ops.hpp"
-#include "tools/base/job_wait.hpp"
+#include "runtime/debugger_access.hpp"
+#include "runtime/runtime_ops.hpp"
 
 namespace {
 
 using game_develop_autopilot::DebuggerRequestBackend;
 using game_develop_autopilot::DebuggerSessionSnapshot;
-namespace job_wait = game_develop_autopilot::job_wait;
-using game_develop_autopilot::runtime_ops::handle_game_job_start;
-using game_develop_autopilot::runtime_ops::handle_game_status;
 using game_develop_autopilot::runtime_ops::handle_game_response;
 using game_develop_autopilot::runtime_ops::handle_gda_send;
 using game_develop_autopilot::runtime_ops::late_results_count;
@@ -98,7 +94,6 @@ private:
 class GameSessionDispatchFixture : public ::testing::Test {
 protected:
   void SetUp() override {
-    job_wait::clear();
     backend_ = std::make_shared<FakeDebuggerBackend>();
     game_develop_autopilot::set_debugger_request_backend(backend_);
     queue_.drain();
@@ -108,11 +103,10 @@ protected:
   void TearDown() override {
     set_editor_queue(nullptr);
     game_develop_autopilot::clear_debugger_request_backend();
-    job_wait::clear();
   }
 
   int64_t pending_id(const game_develop_autopilot::util::JsonValue &result) const {
-    return job_wait::request_id_of(result);
+    return result.At("request_id").GetInt();
   }
 
   std::string response_json(int64_t request_id, const std::string &op,
@@ -127,20 +121,49 @@ protected:
     return body.Dump();
   }
 
-  game_develop_autopilot::util::JsonValue start_job_args() const {
-    game_develop_autopilot::util::JsonValue params = game_develop_autopilot::util::JsonValue::Parse(
-        R"({"action":"get_property","property":"position"})");
-    game_develop_autopilot::util::JsonValue args = game_develop_autopilot::util::JsonValue::Parse(
-        R"({"op":"eval","session_id":1,"timeout_ms":1000})");
-    args["params"] = std::move(params);
-    return args;
-  }
-
   game_develop_autopilot::CommandQueue queue_;
   std::shared_ptr<FakeDebuggerBackend> backend_;
 };
 
 } // namespace
+
+TEST_F(GameSessionDispatchFixture, RuntimeScriptRequiresConfirmationAndCollectsResponseOnce) {
+  using game_develop_autopilot::composition::runtime;
+  using Json = game_develop_autopilot::util::JsonValue;
+  backend_->set_sessions({{0, true, true, true}});
+  auto step = Json::Parse(R"({"verb":"exec","ref":{"dimension":"runtime","value":"0"},
+                             "call_args":{"code":"return 1"}})");
+  EXPECT_FALSE(runtime(step).At("ok").GetBool());
+  EXPECT_EQ(backend_->attempts(), 0);
+  step["confirm"] = true;
+  const auto started = runtime(step);
+  ASSERT_TRUE(started.At("ok").GetBool());
+  const auto &receipt = started.At("value");
+  const auto id = receipt.At("request_id").GetInt();
+  EXPECT_GT(id, 0);
+  EXPECT_TRUE(receipt.At("pending").GetBool());
+  EXPECT_GT(receipt.At("timeout_ms").GetInt(), 0);
+  const auto sent = backend_->sent();
+  ASSERT_EQ(sent.size(), 1u);
+  EXPECT_EQ(sent.front().session_id, 0);
+  const auto body = Json::Parse(sent.front().payload);
+  EXPECT_EQ(body.At("request_id").GetInt(), id);
+  EXPECT_EQ(body.At("op").GetString(), "eval");
+  EXPECT_EQ(body.At("params").At("action").GetString(), "script");
+  EXPECT_EQ(body.At("params").At("source_code").GetString(), "return 1");
+  EXPECT_FALSE(body.At("params").Contains("code"));
+  const Json poll = Json::Object{{"verb", "get"},
+      {"ref", Json::Object{{"dimension", "runtime"}, {"value", std::to_string(id)}}}};
+  EXPECT_TRUE(runtime(poll).At("value").At("pending").GetBool());
+  handle_game_response(response_json(id, "eval"), 0);
+  const auto finished = runtime(poll);
+  ASSERT_TRUE(finished.At("ok").GetBool());
+  EXPECT_FALSE(finished.At("value").At("pending").GetBool());
+  EXPECT_EQ(finished.At("value").At("request_id").GetInt(), id);
+  EXPECT_TRUE(finished.At("value").Contains("result"));
+  EXPECT_FALSE(runtime(poll).At("ok").GetBool());
+  EXPECT_EQ(backend_->attempts(), 1);
+}
 
 TEST_F(GameSessionDispatchFixture, SingleReadySessionIsAutoSelected) {
   backend_->set_sessions({{7, true, true, true}});
@@ -185,15 +208,6 @@ TEST_F(GameSessionDispatchFixture, InvalidSessionIsRejectedBeforeSend) {
       "status", game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag), 1000, false, true, 99);
   ASSERT_NE(result.Find("code"), nullptr);
   EXPECT_EQ(result["code"].GetString(), "invalid_session");
-  EXPECT_TRUE(backend_->sent().empty());
-}
-
-TEST_F(GameSessionDispatchFixture, GameToolRejectsNonIntegerSessionId) {
-  backend_->set_sessions({{7, true, true, true}});
-  const game_develop_autopilot::util::JsonValue result = handle_game_status(
-      game_develop_autopilot::util::JsonValue::Parse(R"({"session_id":"7"})"));
-  ASSERT_NE(result.Find("error"), nullptr);
-  EXPECT_EQ(result["error"].GetString(), "session_id must be an integer");
   EXPECT_TRUE(backend_->sent().empty());
 }
 
@@ -245,52 +259,15 @@ TEST_F(GameSessionDispatchFixture, QueuedImplicitRequestFailsIfMultipleBecomeRea
   EXPECT_EQ(response["code"].GetString(), "ambiguous_session");
 }
 
-TEST_F(GameSessionDispatchFixture, FullJobTableRejectsBeforeSend) {
-  for (size_t i = 0; i < job_wait::kMaxConcurrent; ++i) {
-    const int64_t job_id = static_cast<int64_t>(i) + 1;
-    ASSERT_FALSE(job_wait::start("game", 1000 + static_cast<int64_t>(i),
-                                 25000, "eval",
-                                 job_wait::game_task_id(job_id)).empty());
-  }
-  backend_->set_sessions({{1, true, true, true}});
-  const game_develop_autopilot::util::JsonValue result = handle_game_job_start(start_job_args());
-  ASSERT_NE(result.Find("error"), nullptr);
-  EXPECT_NE(result["error"].GetString().find("job table is full"),
-            std::string::npos);
-  EXPECT_TRUE(backend_->sent().empty());
-  EXPECT_EQ(backend_->attempts(), 0);
-}
-
-TEST_F(GameSessionDispatchFixture, SendFailureReleasesReservedJobSlot) {
+TEST_F(GameSessionDispatchFixture, SendFailureReturnsErrorWithoutRequestId) {
   backend_->set_sessions({{1, true, true, true}});
   backend_->set_send_ok(false);
-  const game_develop_autopilot::util::JsonValue result = handle_game_job_start(start_job_args());
-  ASSERT_NE(result.Find("error"), nullptr);
-  EXPECT_EQ(result["code"].GetString(), "send_failed");
+  const auto result = handle_gda_send("status", game_develop_autopilot::util::JsonValue::Object{}, 1000);
+  EXPECT_EQ(result.At("code").GetString(), "send_failed");
   EXPECT_EQ(backend_->attempts(), 1);
-  EXPECT_TRUE(job_wait::service().list(job_wait::kOwner, 0).empty());
+  EXPECT_TRUE(backend_->sent().empty());
 }
 
-TEST_F(GameSessionDispatchFixture, SuccessfulSendBindsReservedJobToRequest) {
-  backend_->set_sessions({{1, true, true, true}});
-  const game_develop_autopilot::util::JsonValue result = handle_game_job_start(start_job_args());
-  ASSERT_EQ(result.Find("error"), nullptr);
-  ASSERT_NE(result.Find("result"), nullptr);
-  const int64_t job_id = result["result"]["job_id"].GetInt();
-  const int64_t request_id = result["result"]["request_id"].GetInt();
-  ASSERT_GT(job_id, 0);
-  ASSERT_GT(request_id, 0);
-  const auto sent = backend_->sent();
-  ASSERT_EQ(sent.size(), 1u);
-  EXPECT_NE(sent[0].payload.find(std::to_string(request_id)), std::string::npos);
-  const std::optional<game_develop_autopilot::job_wait::GameInfo> info =
-      job_wait::game_info(job_id);
-  ASSERT_TRUE(info.has_value());
-  EXPECT_EQ(info->request_id, request_id);
-  std::string detail;
-  game_develop_autopilot::runtime_ops::discard_pending(request_id, detail);
-  EXPECT_TRUE(job_wait::release(job_wait::game_task_id(job_id)));
-}
 TEST_F(GameSessionDispatchFixture, MatchingSessionAndOpResponseCompletesPending) {
   backend_->set_sessions({{7, true, true, true}});
   const game_develop_autopilot::util::JsonValue result = handle_gda_send(
@@ -366,4 +343,3 @@ TEST_F(GameSessionDispatchFixture, RequestIdsAreUnpredictableWithMonotonicSortKe
   game_develop_autopilot::runtime_ops::discard_pending(first_id, detail);
   game_develop_autopilot::runtime_ops::discard_pending(second_id, detail);
 }
-

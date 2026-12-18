@@ -197,11 +197,7 @@ const std::vector<std::string> &all_methods() {
   static const std::vector<std::string> methods = {
       "hello",
       "capabilities.get",
-      "catalog.list",
-      "catalog.search",
-      "catalog.describe",
-      "call.start",
-      "call.get",
+      "program.run",
       "task.list",
       "task.get",
       "task.cancel",
@@ -222,7 +218,7 @@ CapabilitySet default_capabilities() {
   CapabilitySet set;
   set.protocol_version = kEnvelopeVersion;
   set.methods = all_methods();
-  set.features = {"catalog", "confirmation", "tasks", "events", "trace"};
+  set.features = {"program", "confirmation", "tasks", "events", "trace"};
   return set;
 }
 
@@ -290,12 +286,6 @@ std::string param_digest(const Params &params) {
     hash ^= static_cast<unsigned char>('\n');
     hash *= prime;
     for (char c : param->value) {
-      hash ^= static_cast<unsigned char>(c);
-      hash *= prime;
-    }
-    hash ^= static_cast<unsigned char>('\n');
-    hash *= prime;
-    for (char c : param->typed_value) {
       hash ^= static_cast<unsigned char>(c);
       hash *= prime;
     }
@@ -420,6 +410,11 @@ std::vector<std::string> validate_envelope(const GcpEnvelope &envelope) {
     case Kind::request:
       if (!is_known_method(envelope.method)) {
         violations.push_back("request method is not in the method set");
+      }
+      if (envelope.method == "program.run" &&
+          (envelope.params.size() != 1 || envelope.params.front().key != "program" ||
+           envelope.params.front().value.find_first_not_of(" \t\r\n") == std::string::npos)) {
+        violations.push_back("program.run requires exactly one non-empty program string");
       }
       if (envelope.deadline_ms <= 0) {
         violations.push_back("request deadline_ms must be positive");

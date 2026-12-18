@@ -1,85 +1,346 @@
 #include "app/composed_manifest.hpp"
 
-#include "backends/backend.hpp"
-#include "spec/invocation_plan.hpp"
+#include "backends/variant_bridge.hpp"
+#include "spec/composed_tokens.hpp"
+#include "spec/global_flags.hpp"
 
-namespace gda {
-namespace cli {
-namespace app {
+namespace gda::cli::app {
+namespace {
 
-model::JsonValue composed_manifest() {
-  model::JsonValue out = model::JsonValue::object();
-  out.set("schema_version", model::JsonValue::number(1.0));
-  out.set("surface", model::JsonValue::string("composed"));
+using model::JsonValue;
+using composition::Rule;
+using composition::Verb;
 
-  model::JsonValue commands = model::JsonValue::array();
-  commands.push(model::JsonValue::string("driver list"));
-  commands.push(model::JsonValue::string("driver describe"));
-  commands.push(model::JsonValue::string("driver status"));
-  commands.push(model::JsonValue::string("driver use"));
-  for (std::size_t i = 0; i < spec::kVerbCount; ++i) commands.push(model::JsonValue::string(spec::kVerbNames[i]));
+JsonValue text(std::string_view value) { return JsonValue::string(std::string(value)); }
+
+template <typename Range>
+JsonValue strings(const Range& names) {
+  auto result = JsonValue::array();
+  for (auto name : names) result.push(text(name));
+  return result;
+}
+
+std::string_view operation_help(Verb verb) {
+  switch (verb) {
+    case Verb::kGet: return "Read a property or object, or collect a game response by request ID.";
+    case Verb::kSet: return "Assign a JSON value to a property and return the result.";
+    case Verb::kList: return "Discover members, signatures, constants or classes without invoking them.";
+    case Verb::kCall: return "Invoke a method with positional arguments and return its result.";
+    case Verb::kSignal: return "Emit a signal with optional positional arguments.";
+    case Verb::kTree: return "Inspect the selected scene subtree with optional depth and node limits.";
+    case Verb::kResource: return "Load a project resource and inspect its metadata.";
+    case Verb::kFile: return "Read or write a UTF-8 project file.";
+    case Verb::kExec: return "Run trusted script code in the editor or send a request to a game session.";
+    case Verb::kTxn: return "Inspect, undo or redo the edited scene history.";
+    case Verb::kWatch: return "Take a single snapshot of node and scene state.";
+    case Verb::kCreate: return "Instantiate a node and attach it to the edited scene.";
+    case Verb::kDelete: return "Remove a non-root node from the edited scene.";
+    case Verb::kSave: return "Save the edited scene to its current path or a new project path.";
+  }
+  return {};
+}
+
+std::string_view args_help(Verb verb) {
+  switch (verb) {
+    case Verb::kTree: return "Optional max_depth and max_nodes limit traversal.";
+    case Verb::kFile: return R"({"action":"read"} or {"action":"write","content":"..."}. Defaults to read.)";
+    case Verb::kExec: return R"(Use {"code":"return root.name"} on --scene or {"code":"return 1"} on --runtime.)";
+    case Verb::kTxn: return "Set action to undo, redo or status. Defaults to status.";
+    case Verb::kCreate: return R"({"parent":".","name":"Player"}. Omit parent to use the scene root or create a new root.)";
+    case Verb::kSave: return R"({"path":"res://Main.tscn"} with --scene . or pass the path as --scene.)";
+    default: return "Positional arguments as a JSON array.";
+  }
+}
+
+JsonValue locator_details(const Rule& rule, std::string_view ref) {
+  auto details = JsonValue::object();
+  details.set("confirm", JsonValue::boolean(rule.requires_confirmation(ref)));
+  if (ref == "runtime") {
+    const bool query = rule.verb == Verb::kGet;
+    if (!query) {
+      details.set("local_ops", strings(composition::local_debug_operations));
+      details.set("game_ops", strings(composition::runtime_operations));
+      details.set("args_help", text(R"(Pass {"op":"session"} to discover sessions, {"op":"status"} for game state or {"code":"return 1"} for a trusted script.)"));
+    }
+    details.set("target", text(query ? "request_id" : "session_id"));
+    details.set("usage", text(query ? "gda get --runtime REQUEST_ID"
+                                    : R"(gda exec --runtime SESSION_ID --args '{"code":"return 1"}' --confirm)"));
+    details.set("result", text(query ? "Poll a positive request ID. A completed response is consumed once."
+                                     : "Submit to a nonnegative session ID. Poll request_id with get --runtime. Local session, log and breakpoints operations return immediately."));
+  } else if (ref == "managed") {
+    details.set("target", text("scene_node_path"));
+    details.set("member_required", JsonValue::boolean(!rule.valid_member(ref, {}, {})));
+    if (rule.verb == Verb::kList) details.set("what", strings(composition::managed_kinds));
+    if (rule.verb == Verb::kCall) details.set("max_args", JsonValue::number(composition::managed_arg_limit));
+  }
+  return details;
+}
+
+JsonValue describe(const Rule& rule) {
+  auto out = JsonValue::object();
+  out.set("verb", text(rule.name));
+  out.set("ref_dimensions", strings(rule.refs));
+  out.set("members", strings(rule.members));
+  out.set("member_required", JsonValue::boolean(rule.member_required));
+  out.set("value_required", JsonValue::boolean(rule.value_required));
+  out.set("confirm", JsonValue::boolean(rule.confirm));
+  auto confirm_refs = JsonValue::array();
+  auto locators = JsonValue::object();
+  for (auto ref : rule.refs) {
+    if (rule.requires_confirmation(ref)) confirm_refs.push(text(ref));
+    if (ref == "managed" || ref == "runtime") locators.set(std::string(ref), locator_details(rule, ref));
+  }
+  if (locators.size()) out.set("locator_overrides", std::move(locators));
+  out.set("confirm_refs", std::move(confirm_refs));
+  if (rule.args != composition::Args::None) {
+    out.set("args", text(rule.args == composition::Args::Object ? "object" : "array"));
+    out.set("args_required", JsonValue::boolean(rule.args_required));
+    out.set("args_help", text(args_help(rule.verb)));
+  }
+  if (rule.accepts_member("what")) out.set("what", strings(composition::list_kinds));
+  auto flags = JsonValue::array();
+  for (const auto& flag : spec::composed_flags) {
+    if (flag.accepts(rule)) flags.push(text("--" + std::string(flag.name)));
+  }
+  out.set("flags", std::move(flags));
+  return out;
+}
+
+constexpr auto batch_help = "gda --batch reads one JSON argv array per line. Put global options outside the batch. "
+                            "Confirm each step separately. Bind a result with --as NAME, then use --memory NAME "
+                            "for an object or {\"$ref\":\"NAME\"} in --value or --args.";
+
+constexpr std::pair<std::string_view, std::string_view> management[] = {
+    {"task get", "ID [--wait SECONDS]  Fetch a submitted program without running it again."},
+    {"driver list", "List available backends."},
+    {"driver describe", "[BACKEND]  Show valid verb and locator combinations."},
+    {"driver status", "Show the default backend."},
+    {"driver use", "BACKEND  Set the default backend."},
+    {"commands", "Print the complete machine-readable grammar."},
+};
+
+JsonValue command_names() {
+  auto commands = JsonValue::array();
+  for (const auto& entry : management) commands.push(text(entry.first));
+  for (const auto& rule : composition::rules) commands.push(text(rule.name));
+  return commands;
+}
+
+}
+
+bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::string& error) {
+  error.clear();
+  out = JsonValue::object();
+  const Rule* rule = nullptr;
+  const spec::ComposedFlag* focus = nullptr;
+  const spec::GlobalFlag* global = nullptr;
+  std::vector<const spec::ComposedFlag*> selected;
+  std::vector<std::string> words;
+  std::string_view ref;
+  std::string_view member;
+  bool batch = false;
+  bool confirmed = false;
+  auto missing = JsonValue::array();
+  bool backend_seen = false;
+  auto fail = [&](std::string message) { error = std::move(message); return false; };
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const auto& token = args[i];
+    if (token == "--help") continue;
+    if (token.rfind("--", 0) != 0) {
+      words.push_back(token);
+      global = nullptr;
+      if (focus && focus->role == spec::FlagRole::Backend) focus = nullptr;
+      continue;
+    }
+    const auto eq = token.find('=');
+    const auto key = token.substr(0, eq);
+    if (key == "--batch") { batch = true; global = nullptr; continue; }
+    const spec::ComposedFlag* option = nullptr;
+    for (const auto& candidate : spec::composed_flags) {
+      if (candidate.name == key.substr(2)) option = &candidate;
+    }
+    const spec::GlobalFlag* common = nullptr;
+    for (const auto& candidate : spec::global_flags) if (candidate.name == key) common = &candidate;
+    if (!option && !common) return fail("unknown option: " + key);
+    const bool boolean = common ? common->type == spec::FlagType::kBoolean : option->role == spec::FlagRole::Confirm;
+    const bool needs_value = !boolean && eq == std::string::npos;
+    const bool absent = needs_value && (i + 1 == args.size() || args[i + 1].rfind("--", 0) == 0);
+    if (needs_value && !absent) ++i;
+    if (absent || (eq != std::string::npos && eq + 1 == token.size() && !boolean)) missing.push(text(key + " <value>"));
+    if (common || option->role == spec::FlagRole::Backend) {
+      if (common && (key != "--pretty" || args.size() == 2)) global = common;
+      if (!common) { backend_seen = true; focus = option; global = nullptr; }
+      continue;
+    }
+    global = nullptr;
+    focus = option;
+
+    for (const auto* used : selected) {
+      if (used->role == option->role) return fail("conflicting options: --" + std::string(used->name) + " and " + key);
+    }
+    selected.push_back(option);
+    if (option->role == spec::FlagRole::Ref) ref = option->name;
+    if (option->role == spec::FlagRole::Member) member = option->name;
+    if (option->role == spec::FlagRole::Confirm) {
+      confirmed = eq == std::string::npos;
+      if (!confirmed) spec::read_confirm(token.substr(eq + 1), confirmed);
+    }
+  }
+  if (batch) {
+    if (!words.empty() || !selected.empty()) return fail("batch steps belong on stdin");
+    out.set("flag", text("--batch"));
+    out.set("description", text(batch_help));
+    out.set("example", text(R"(["get","--scene",".","--property","name"])"));
+    return true;
+  }
+  if (!words.empty()) {
+    const auto& topic = words.front();
+    if (topic == "task" || topic == "driver" || topic == "commands") {
+      if (!selected.empty()) return fail("unexpected option for " + topic);
+      const std::string sub = words.size() > 1 ? words[1] : "";
+      auto usage = JsonValue::array();
+      for (const auto& entry : management) {
+        const auto path = entry.first;
+        if (path == topic + " " + sub || (sub.empty() && path.substr(0, path.find(' ')) == topic))
+          usage.push(text("gda " + std::string(path) + " " + std::string(entry.second)));
+      }
+      if (words.size() > 3 || !usage.size()) return fail("unknown help topic");
+      out.set("usage", std::move(usage));
+      if (!global) return true;
+    } else {
+      rule = composition::find_rule(topic);
+      if (!rule) return fail("unknown verb: " + topic);
+      if (words.size() != 1) return fail("unexpected argument: " + words[1]);
+    }
+  }
+  if (rule) {
+    using Role = spec::FlagRole;
+    auto available = [&](const spec::ComposedFlag& flag) {
+      return flag.accepts(*rule) && !(flag.role == Role::Member && ref == "runtime");
+    };
+    for (const auto* flag : selected) {
+      if (!available(*flag)) return fail("unsupported option for " + std::string(rule->name) + ": --" + std::string(flag->name));
+    }
+    if (!focus && !global) out = describe(*rule);
+    out.set("verb", text(rule->name));
+    out.set("operation", text(operation_help(rule->verb)));
+    auto next = JsonValue::array();
+    auto required = std::move(missing);
+    auto seen = [&](Role role) {
+      for (auto* flag : selected) if (flag->role == role) return true;
+      return false;
+    };
+    if (ref.empty()) required.push(text("<locator>"));
+    else {
+      out.set("locator", text(ref));
+      auto info = locator_details(*rule, ref);
+      for (const auto& item : info.members()) out.set(item.first, item.second);
+    }
+    if (!member.empty()) out.set("member", text(member));
+    if (member.empty() && !rule->valid_member(ref, {}, {}) && rule->members.size())
+      required.push(text("--" + std::string(*rule->members.begin())));
+    if (rule->value_required && !seen(Role::Value)) required.push(text("--value"));
+    if (rule->args_required && !seen(Role::Args)) required.push(text("--args"));
+    const bool confirm = rule->requires_confirmation(ref);
+    if (confirm && !confirmed) required.push(text("--confirm"));
+    for (const auto& flag : spec::composed_flags) {
+      if (flag.role == Role::Backend && backend_seen) continue;
+      if (!available(flag) || seen(flag.role) || (flag.role == Role::Confirm && !confirm && !ref.empty())) continue;
+      next.push(text("--" + std::string(flag.name)));
+    }
+    out.set("remaining_required", std::move(required));
+    out.set("next_flags", std::move(next));
+    std::string usage = "gda " + std::string(rule->name) + " --" + (ref.empty() ? "<locator>" : std::string(ref)) + " TARGET";
+    if (!member.empty()) usage += " --" + std::string(member) + " NAME";
+    else if (!rule->valid_member(ref, {}, {}) && rule->members.size()) usage += " --" + std::string(*rule->members.begin()) + " NAME";
+    if (rule->value_required) usage += " --value JSON";
+    if (rule->args_required) usage += " --args JSON";
+    if (confirm) usage += " --confirm";
+    if (!out.find("usage")) out.set("usage", text(usage + " [options]"));
+  }
+  if (global) {
+    out.set("flag", text(global->name));
+    out.set("description", text(global->description));
+    out.set("type", text(global->type == spec::FlagType::kBoolean ? "boolean" : "string"));
+    return true;
+  }
+  if (!focus) {
+    if (!rule) {
+      out.set("usage", text("gda <verb> --<locator> TARGET [options]"));
+      out.set("commands", command_names());
+      out.set("help", text("Append --help at any point: gda get --help | gda get --scene . --help | gda get --scene . --property --help"));
+      out.set("--batch", text(batch_help));
+    }
+    return true;
+  }
+  const auto flag = "--" + std::string(focus->name);
+  out.set("flag", text(flag));
+  const auto& option = *focus;
+  out.set("description", text(option.description));
+  if (flag == "--type-hint") out.set("choices", strings(backends::kVariantTypeNames));
+  if (flag == "--what") out.set("choices", strings(ref == "managed" ? composition::managed_kinds : composition::list_kinds));
+  if (!rule) {
+    auto verbs = JsonValue::array();
+    for (const auto& candidate : composition::rules) if (option.accepts(candidate)) verbs.push(text(candidate.name));
+    out.set("verbs", std::move(verbs));
+  } else if (option.role == spec::FlagRole::Args) {
+    out.set("args", text(rule->args == composition::Args::Array ? "array" : "object"));
+    out.set("required", JsonValue::boolean(rule->args_required));
+    out.set("args_help", text(args_help(rule->verb)));
+  } else if (option.role == spec::FlagRole::Confirm) {
+    out.set("confirm_refs", *describe(*rule).find("confirm_refs"));
+  }
+  return true;
+}
+
+JsonValue composed_manifest() {
+  auto out = JsonValue::object();
+  out.set("schema_version", JsonValue::number(1.0));
+  out.set("surface", text("composed"));
+  auto commands = command_names();
+  auto groups = strings(composition::Names{"driver", "task"});
+  auto globals = strings(composition::Names{"--batch", "--backend"});
+  for (const auto& global : spec::global_flags) globals.push(text(global.name));
+  auto flags = globals;
+  for (const auto& option : spec::composed_flags) {
+    if (option.role != spec::FlagRole::Backend) flags.push(text("--" + std::string(option.name)));
+  }
+  auto locals = JsonValue::object();
+  auto capabilities = JsonValue::object();
+  for (const auto& rule : composition::rules) {
+    auto info = describe(rule);
+    locals.set(std::string(rule.name), *info.find("flags"));
+    capabilities.set(std::string(rule.name), std::move(info));
+  }
+  out.set("capabilities", std::move(capabilities));
   out.set("commands", commands);
-
-  model::JsonValue groups = model::JsonValue::array();
-  groups.push(model::JsonValue::string("driver"));
   out.set("groups", groups);
-
-  model::JsonValue flags = model::JsonValue::array();
-  const char* const names[] = {
-      "--backend", "--scene", "--resource", "--object-id", "--memory", "--class", "--singleton",
-      "--monitor", "--group", "--logs", "--debugger", "--docs", "--process", "--property",
-      "--method", "--signal", "--what", "--value", "--args", "--type-hint", "--confirm",
-      "--timeout", "--format", "--pretty", "--raw", "--help", "--version", "--offline", "--ci",
-      "--detach", "--rollback", "--tail", "--cursor", "--reason", "--progress", "--limit",
-      "--level", "--since", "--skill-file", "--path", "--prune", "--with-csharp-runtime", "--save",
-      "--dest", "--project", "--id", "--socket", "--dir", "--target", "--after-frames", "--when",
-      "--scale", "--type", "--parent", "--props", "--extends", "--source", "--dry-run",
-      "--new-name", "--to", "--pattern", "--max-depth", "--include-properties", "--include-groups",
-      "--include-index", "--verify", "--hash", "--overwrite", "--force", "--rename", "--move",
-      "--script", "--stop", "--schema-version", "--ok", "--data", "--error", "--meta", "--warnings",
-      "--label", "--junit", "--section", "--skill", "--patch", "--scripts", "--directory", "--from",
-      "--node", "--name", "--load", "--interval", "--owner", "--groups", "--connections", "--spec",
-      "--curve", "--new-directory", "--query", "--all-projects", "--headless", "--action",
-      "--shard", "--retries", "--coverage", "--wait", "--slow", "--mode", "--event",
-      "--report-file", "--cmd", "--member",
-  };
-  for (const char* name : names) flags.push(model::JsonValue::string(name));
   out.set("flags", flags);
-  out.set("aliases", model::JsonValue::array());
-  model::JsonValue top_migrations = model::JsonValue::array();
-  model::JsonValue top_migration = model::JsonValue::object();
-  top_migration.set("from", model::JsonValue::string("--tool"));
-  top_migration.set("to", model::JsonValue::string("--backend"));
-  top_migration.set("reason", model::JsonValue::string("backend selection uses an explicit flag"));
-  top_migrations.push(top_migration);
-  model::JsonValue json_migration = model::JsonValue::object();
-  json_migration.set("from", model::JsonValue::string("--json"));
-  json_migration.set("to", model::JsonValue::string("--format json"));
-  json_migration.set("reason", model::JsonValue::string("one output format flag"));
-  top_migrations.push(json_migration);
-  out.set("flag_migrations", top_migrations);
-
-  model::JsonValue contract = model::JsonValue::object();
+  out.set("aliases", JsonValue::array());
+  out.set("flag_migrations", JsonValue::array());
+  out.set("type_hints", strings(backends::kVariantTypeNames));
+  out.set("--batch", text(batch_help));
+  auto contract = JsonValue::object();
   contract.set("commands", commands);
   contract.set("groups", groups);
   contract.set("reachable_groups", groups);
   contract.set("flags", flags);
-  contract.set("global_flags", flags);
+  contract.set("global_flags", globals);
   model::JsonValue status = model::JsonValue::array();
   status.push(model::JsonValue::string("ok"));
   status.push(model::JsonValue::string("error"));
   contract.set("status_fields", status);
   contract.set("command_paths", commands);
-  contract.set("flag_migrations", top_migrations);
+  contract.set("local_flags", locals);
   model::JsonValue envelope_keys = model::JsonValue::array();
-  const char* const envelope_names[] = {"schema_version", "ok", "command", "data", "error", "meta", "warnings"}; 
+  const char* const envelope_names[] = {"schema_version", "ok", "command", "data", "error", "meta", "warnings"};
   for (const char* name : envelope_names) envelope_keys.push(model::JsonValue::string(name));
   contract.set("envelope_keys", envelope_keys);
   contract.set("actions", commands);
   model::JsonValue exit_codes = model::JsonValue::object();
   const char* const code_names[] = {"0", "1", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "-32000", "-32602", "-32601"};
   const double code_values[] = {0, 1, 2, 2, 2, 1, 2, 2, 2, 4, 1, 2, 1, 1, 1, 1, 1, 1, 1};
-  for (std::size_t i = 0; i < 19; ++i) exit_codes.set(code_names[i], model::JsonValue::number(code_values[i]));
+  for (std::size_t i = 0; i < std::size(code_names); ++i) exit_codes.set(code_names[i], model::JsonValue::number(code_values[i]));
   contract.set("gcp_exit_codes", exit_codes);
   contract.set("envelope_version", model::JsonValue::number(1.0));
   contract.set("ipc_protocol", model::JsonValue::string("gda-ipc-v1"));
@@ -89,6 +350,4 @@ model::JsonValue composed_manifest() {
   return out;
 }
 
-}  // namespace app
-}  // namespace cli
-}  // namespace gda
+}

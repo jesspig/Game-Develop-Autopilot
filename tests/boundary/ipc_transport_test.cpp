@@ -11,6 +11,7 @@
 
 #include "core/transport/ipc_framing.hpp"
 #include "core/transport/ipc_transport.hpp"
+#include "support/source_tree.hpp"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -382,7 +383,9 @@ TEST(IpcTransportTest, RejectsWrongTokenAndAcceptsCorrectToken) {
 }
 
 
-TEST(IpcTransportTest, ToolsCallWithoutAuthIsNotDispatched) {
+TEST(IpcTransportTest, ProgramRunWithoutAuthIsNotDispatched) {
+  const auto request = gda_test::read_source("tests/contract/fixtures/program_run.json");
+  ASSERT_FALSE(request.empty());
   game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "auth-required-token", error))
@@ -401,11 +404,8 @@ TEST(IpcTransportTest, ToolsCallWithoutAuthIsNotDispatched) {
 
   const test_socket socket = connect_tcp(transport.port());
   ASSERT_NE(socket, kInvalidTestSocket);
-  const std::string tools_call =
-      game_develop_autopilot::ipc_framing::encode_length_prefixed(
-          "{\"v\":1,\"kind\":\"request\",\"id\":\"tools-1\","
-          "\"method\":\"call.start\",\"params\":{\"tool\":\"scene\"}}");
-  ASSERT_TRUE(send_all(socket, tools_call));
+  const auto frame = game_develop_autopilot::ipc_framing::encode_length_prefixed(request);
+  ASSERT_TRUE(send_all(socket, frame));
   const std::string response = recv_frame(socket);
   close_test_socket(socket);
   EXPECT_NE(response.find("\"kind\":\"auth_response\""), std::string::npos)
@@ -661,6 +661,9 @@ TEST(IpcTransportTest, PreAuthFrameAtUnauthLimitIsAccepted) {
 }
 
 TEST(IpcTransportTest, AuthenticatedConnectionAcceptsLargeFrame) {
+  auto large = gda_test::read_source("tests/contract/fixtures/program_run.json");
+  ASSERT_FALSE(large.empty());
+  large.append(200 * 1024, ' ');
   namespace ipc = game_develop_autopilot::ipc_transport;
   ipc::IpcTransport transport;
   std::string error;
@@ -693,9 +696,6 @@ TEST(IpcTransportTest, AuthenticatedConnectionAcceptsLargeFrame) {
                        game_develop_autopilot::ipc_framing::encode_length_prefixed(init)));
   EXPECT_NE(recv_frame(socket).find("\"auth_response\""), std::string::npos);
 
-  const std::string large =
-      "{\"v\":1,\"kind\":\"request\",\"id\":\"2\",\"method\":\"call.start\",\"params\":[{\"key\":\"data\",\"value\":\"" +
-      std::string(200 * 1024, 'b') + "\"}]}";
   ASSERT_TRUE(send_all(socket,
                        game_develop_autopilot::ipc_framing::encode_length_prefixed(large)));
   EXPECT_EQ(recv_frame(socket), "large-ok");
