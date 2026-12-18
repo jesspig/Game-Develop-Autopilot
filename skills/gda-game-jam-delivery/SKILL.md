@@ -1,36 +1,11 @@
 ---
 name: gda-game-jam-delivery
-description: "用 GDA 在限时内交付最小可玩版本并收尾验收；仅当用户自有工程的限时交付、砍范围或收尾时使用，不维护仓库内演练资产与任务书。"
+description: "用 GDA 限时交付 Godot 小游戏。用户要赶 Game Jam、砍功能保住可玩版本或在截止前收尾验收时使用。"
 ---
 
-# 限时交付
+# 限时交付可玩版本
 
-目标是在时限内交付可运行、可说明、可复核的最小闭环。
-
-## 时间盒
-
-1. 入口：`gda --version`、`gda commands --format json`、`gda driver list`、`gda driver status`，确认组合面与后端。
-2. 定范围：写一句话目标、三条验收条件、明确不做项。
-3. 构建：最小场景、资源、脚本；复杂参数走 `--args-file`。
-4. 验证：headless 验证；只有视觉必需时取证。
-5. 安全：高风险改动审阅、确认、读回。
-6. 收尾：整理证据路径、已知问题、下一步；不把临时输出写进仓库文档。
-
-## 交付最小集
-
-- 可运行工程或明确的可复现启动步骤；
-- 关键路径 read-back 证据；
-- 运行验证结论（成功/失败/未测）与视觉证据（如有）；
-- 失败分类记录：usage、environment、confirmation、business、unknown 各自如何处理。
-
-## 取舍规则
-
-- 时限不足时缩小功能，不跳过身份校验、read-back 与安全门。
-- 不追求全工具目录覆盖；按本轮任务需要选择动词 × 定位维度 × 能力路径。
-- 用只读动词读回结果后才写“已完成”。
-- 大输出裁剪后记录结论；不把日志全文塞进报告。
-
-## 详细资料
-
-- 时间盒、范围裁剪、不可跳过项读 [scope-and-timebox.md](references/scope-and-timebox.md)。
-- 收尾报告填写 [delivery-report.template.md](assets/delivery-report.template.md)；只写稳定结论、证据路径、未测项与残留风险，不贴临时输出。
+1. 先定截止时间、玩家目标、三条可观察的验收条件和不做项。按 [一局拾取游戏](references/scope-and-timebox.md) 安排构建、验证和裁剪顺序。
+2. 用 `gda --version`、`gda commands --format json` 核对 `surface=composed`、`aliases=[]`。用 `gda driver list`、`gda driver status` 查后端。用 `gda --backend godot --project DIR get --scene . --property name` 核对工程与场景，多实例改用 `--id` 指定唯一实例。后续沿用同一目标。
+3. 从只读基线开始，逐步审阅、按契约加 `--confirm`，写后读回。`CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发送，勿自动补确认。
+4. 默认 headless-first 跑通一局。仅在需要证明画面时取图。按 [交付报告](assets/delivery-report.template.md) 给出启动步骤、操作、实测、证据路径和缺口。缺运行证据就标未测。

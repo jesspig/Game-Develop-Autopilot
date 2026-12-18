@@ -1,21 +1,23 @@
-# Headless 运行验证
+# 松开方向键后角色仍在移动
 
-## 默认路径
+## 先区分两个现场
 
-场景、脚本、资源与启动逻辑验证优先 headless；不主动弹出编辑器窗口。
+用 `gda tree --scene .` 定位编辑场景中的 Player。用 `gda list --scene Player --property velocity` 确认角色是否有速度属性。审阅后用 `gda watch --scene Player --confirm` 获取单次编辑器快照。游戏中的速度和输入要从运行实例取证。
 
-## 观察范围
+按项目已有方式启动或连接调试会话。用 `gda exec --runtime --help` 核对 `local_ops` 和 `game_ops`，用 `gda get --runtime --help` 查取回规则。无游戏桥时改用项目测试或日志，明确标出拿不到的输入状态。
 
-先用 `gda tree --scene .` 检查编辑中的场景。用 `gda watch --scene --help` 查快照范围，审阅后用 `gda watch --scene . --confirm` 核对节点状态。另查游戏自身的日志或测试结果，避免把编辑器状态当作游戏行为。
+## 识别会话并检查动作
 
-## 驱动与读回
+以下为 Bash 示例。先在目标编辑器上查询会话，`0` 是发现时填入的非负编号。确认连接后，把 `SESSION_ID` 换成实际会话号，`move_right` 换成项目输入映射中的动作名。每次执行前审阅并单独确认。
 
-先用 `gda call --args --help` 和实例反射确认方法与签名。只调用已授权的能力，复杂参数用 `--args-file`。`exec` 执行代码前审阅整个函数体和作用对象。两者均须 `--confirm`。
+```sh
+gda exec --runtime 0 --args '{"op":"session"}' --confirm
+gda exec --runtime SESSION_ID --args '{"op":"input_status","action":"move_right"}' --confirm
+gda get --runtime REQUEST_ID
+```
 
-## 游戏运行态
+- `session` 本地完成，直接看 `data.value`。若外层 CLI 任务尚在排队或运行，先用 `gda task get ID --wait 5` 查原任务。
+- `input_status` 返回 `data.value.pending=true` 时，把正整数 `data.value.request_id` 填进 `REQUEST_ID`。仍未完成就限时查同一请求。终态只取一次，立即保留 `data.value.result` 中的动作状态与物理帧。
+- 按住和松开后分别提交一次状态查询，各自取回结果。比对 `pressed` 从真变假、`physics_frame` 推进及 `paused`。用同帧附近的游戏日志或测试对照速度变化，单次松开状态无法证明角色已经停下。
 
-先查 `gda exec --runtime --help` 与 `gda get --runtime --help`。确认调试会话与代码内容后，用 `gda exec --runtime SESSION_ID --args-file runtime.json --confirm` 提交，参数文件只放例如 `{"code":"return 1"}` 的 JSON 对象。
-
-用返回的 `request_id` 替换 `gda get --runtime REQUEST_ID` 中的占位符，不能填会话编号。仍在运行时限时轮询，终态结果只消费一次，立即记录所需字段。超时或断连不重复提交。
-
-停止、输入释放、状态切换后再核对运行状态。未获得独立运行证据时报告缺口。
+复杂参数用 `--args-file` 替代 `--args`，只放参数对象。执行脚本前审阅全部代码与作用对象。调用方法前反射签名，`call` 的参数文件放位置参数数组。
