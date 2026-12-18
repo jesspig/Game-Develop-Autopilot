@@ -388,7 +388,34 @@ TEST_F(ComposedExecLiveTest, WaitTimeoutKeepsPendingSuccess) {
   ExecFakeBus bus;
   bus.templates = {pending_template(), task_running_template()};
   EXPECT_EQ(run_get(bus, false, "0.05"), 0);
-  EXPECT_GE(bus.next, 3u);
+  std::size_t requests = 0;
+  for (const auto& write : bus.writes) {
+    gda::cli::model::JsonValue frame;
+    std::string error;
+    ASSERT_GE(write.size(), 4u);
+    ASSERT_TRUE(gda::cli::model::parse_json(write.substr(4), frame, error)) << error;
+    ASSERT_NE(frame.find("kind"), nullptr);
+    if (frame.find("kind")->as_string() == "auth") continue;
+    ASSERT_NE(frame.find("method"), nullptr);
+    EXPECT_EQ(frame.find("method")->as_string(), requests == 0 ? "program.run" : "task.get");
+    if (requests > 0) {
+      ASSERT_NE(frame.find("params"), nullptr);
+      const auto& params = frame.find("params")->items();
+      ASSERT_EQ(params.size(), 2u);
+      bool task = false, generation = false;
+      for (const auto& param : params) {
+        ASSERT_NE(param.find("key"), nullptr);
+        ASSERT_NE(param.find("value"), nullptr);
+        const auto& key = param.find("key")->as_string();
+        const auto& value = param.find("value")->as_string();
+        task |= key == "task_id" && value == "task-1";
+        generation |= key == "generation" && value == "3";
+      }
+      EXPECT_TRUE(task && generation);
+    }
+    ++requests;
+  }
+  EXPECT_GE(requests, 2u);
 }
 
 TEST_F(ComposedExecLiveTest, ProgramFailurePropagatesNonZero) {
