@@ -56,7 +56,8 @@ std::string make_traceparent() {
 }
 
 std::string build_request_frame(std::string_view method, const std::vector<RequestParam>& params,
-                                std::string_view instance_id, int timeout_millis, std::string_view id) {
+                                std::string_view instance_id, int timeout_millis, std::string_view id,
+                                std::string_view client_run_id, std::string_view client_project) {
   std::string frame = "{\"v\":1,\"kind\":\"request\",\"id\":";
   frame += quote(id);
   frame += ",\"instance_id\":";
@@ -80,6 +81,13 @@ std::string build_request_frame(std::string_view method, const std::vector<Reque
   frame += quote(make_traceparent());
   frame += "},\"deadline_ms\":";
   frame += std::to_string(timeout_millis);
+  if (!client_run_id.empty() || !client_project.empty()) {
+    frame += ",\"client\":{\"run_id\":";
+    frame += quote(client_run_id);
+    frame += ",\"project\":";
+    frame += quote(client_project);
+    frame += "}";
+  }
   frame += "}";
   return frame;
 }

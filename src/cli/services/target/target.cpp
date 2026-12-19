@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "platform/platform.hpp"
@@ -333,6 +334,23 @@ TargetResult resolve_native_target(const TargetSelector& selector, const TargetC
 
   std::vector<PluginInstanceRecord> records;
   read_plugin_instance_index(plugin_root, records);
+  std::string scoped_index_root;
+  const bool explicit_project = !selector.project.empty();
+  std::size_t scoped_begin = 0;
+  if (explicit_project) {
+    const std::string project_path = gda::cli::platform::path_absolute(selector.project);
+    scoped_index_root = gda::cli::platform::path_join(project_path, ".gda");
+    const bool same_root =
+        !plugin_root.empty() && gda::cli::platform::path_key(plugin_root) ==
+                                    gda::cli::platform::path_key(scoped_index_root);
+    if (!same_root) {
+      scoped_begin = records.size();
+      std::vector<PluginInstanceRecord> scoped_records;
+      if (read_plugin_instance_index(scoped_index_root, scoped_records)) {
+        for (const PluginInstanceRecord& record : scoped_records) records.push_back(record);
+      }
+    }
+  }
 
   if (!selector.id.empty()) return resolve_by_id(selector, context, records);
   if (!selector.socket_text.empty()) return resolve_by_socket(selector, records, cwd);
@@ -346,6 +364,20 @@ TargetResult resolve_native_target(const TargetSelector& selector, const TargetC
   }
   if (by_project.target.instance_id.empty() && by_project.target.has_record) {
     by_project.target.instance_id = by_project.target.record.instance_id;
+  }
+  if (explicit_project && scoped_begin < records.size() &&
+      by_project.target.chain != "plugin-index" && by_project.target.instance_id.empty()) {
+    const std::string project_path = gda::cli::platform::path_absolute(selector.project);
+    for (std::size_t index = scoped_begin; index < records.size(); ++index) {
+      const PluginInstanceRecord& record = records[index];
+      if (gda::cli::platform::path_key(record.project_path) !=
+          gda::cli::platform::path_key(project_path)) {
+        continue;
+      }
+      if (!live_record(record) || !record.has_native_endpoint()) continue;
+      by_project.target = resolved_target(record.native_port(), "project", "plugin-index", &record);
+      break;
+    }
   }
   return by_project;
 }

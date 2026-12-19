@@ -55,6 +55,8 @@ public:
 
 struct InvocationRequest {
   std::string request_id;
+  std::string client_run_id;
+  std::string client_project;
   std::string instance_id;
   std::int64_t generation = 0;
   std::string program;

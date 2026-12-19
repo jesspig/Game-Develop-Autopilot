@@ -1,0 +1,310 @@
+#include "services/journal/cli_operation_log.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "model/json_text.hpp"
+#include "model/json_value.hpp"
+#include "platform/platform.hpp"
+#include "platform/process.hpp"
+#include "services/target/installation.hpp"
+#include "spec/flag_types.hpp"
+#include "spec/global_flags.hpp"
+
+namespace gda {
+namespace cli {
+namespace services {
+namespace journal {
+namespace {
+
+using gda::cli::model::JsonValue;
+
+constexpr std::size_t kMaxText = 256;
+constexpr std::size_t kMaxArgv = 64;
+constexpr std::size_t kMaxArgText = 512;
+
+std::string quote(std::string_view text) {
+  std::string out;
+  json::append_string(out, text);
+  return out;
+}
+
+bool sensitive_key(std::string_view key) {
+  std::string lower;
+  for (const char ch : key) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+  for (const char* word : {"token", "password", "passwd", "secret", "auth", "key", "credential"}) {
+    if (lower.find(word) != std::string::npos) return true;
+  }
+  return false;
+}
+
+std::string redact_value(std::string_view key, std::string_view value) {
+  if (sensitive_key(key)) return "[redacted]";
+  return sanitize_log_text(value, kMaxArgText);
+}
+
+std::string command_token(const std::vector<std::string>& argv, std::size_t start) {
+  for (std::size_t index = start; index < argv.size(); ++index) {
+    const std::string& token = argv[index];
+    if (token.rfind("--", 0) == 0) {
+      const std::size_t eq = token.find('=');
+      if (eq != std::string::npos) continue;
+      gda::cli::spec::FlagType type = gda::cli::spec::FlagType::kString;
+      if (gda::cli::spec::global_flag_type(token, type) && type != gda::cli::spec::FlagType::kBoolean && index + 1 < argv.size()) {
+        ++index;
+      }
+      continue;
+    }
+    if (!token.empty() && token[0] == '-') continue;
+    return sanitize_log_text(token, kMaxArgText);
+  }
+  return std::string();
+}
+
+std::string random_hex(std::size_t bytes) {
+  std::vector<unsigned char> buffer(bytes);
+  if (!platform::crypto_random_bytes(buffer.data(), buffer.size())) return std::string();
+  constexpr char kDigits[] = "0123456789abcdef";
+  std::string out;
+  out.reserve(bytes * 2);
+  for (const unsigned char value : buffer) {
+    out.push_back(kDigits[(value >> 4) & 0xF]);
+    out.push_back(kDigits[value & 0xF]);
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string make_cli_run_id() {
+  const std::string pid = std::to_string(platform::process_current_pid());
+  const std::string millis = std::to_string(platform::clock_now_millis());
+  const std::string random = random_hex(8);
+  const std::string id = "run-" + pid + "-" + millis + "-" + random;
+  return id.size() <= 128 ? id : id.substr(0, 128);
+}
+
+std::string make_request_id(const std::string& cli_run_id, std::uint64_t sequence) {
+  const std::string prefix = cli_run_id.empty() ? std::string("cli") : cli_run_id;
+  const std::string id = prefix + "-req-" + std::to_string(sequence);
+  return id.size() <= 128 ? id : id.substr(0, 128);
+}
+
+std::string sanitize_log_text(std::string_view text, std::size_t limit) {
+  std::string out;
+  out.reserve(std::min(text.size(), limit));
+  for (const char ch : text) {
+    const unsigned char value = static_cast<unsigned char>(ch);
+    if (value < 0x20) {
+      if (out.size() + 2 > limit) break;
+      out += "\\u00";
+      constexpr char kHex[] = "0123456789abcdef";
+      out.push_back(kHex[(value >> 4) & 0xF]);
+      out.push_back(kHex[value & 0xF]);
+      continue;
+    }
+    if (out.size() >= limit) break;
+    out.push_back(ch);
+  }
+  if (text.size() > limit && out.size() >= 2) {
+    out[out.size() - 1] = '.';
+    out[out.size() - 2] = '.';
+  }
+  return out;
+}
+
+CliOperationLog& CliOperationLog::instance() {
+  static CliOperationLog log;
+  return log;
+}
+
+bool CliOperationLog::enabled() const { return enabled_; }
+
+const std::string& CliOperationLog::run_id() const { return run_id_; }
+
+const std::string& CliOperationLog::project_root() const { return project_root_; }
+
+void CliOperationLog::reset() { *this = CliOperationLog(); }
+
+bool CliOperationLog::begin(const std::string& project_root, const std::vector<std::string>& argv) {
+  reset();
+  const auto installation = services::target::executable_installation();
+  if (!installation.project_local || !installation.error.empty()) return false;
+  if (project_root.empty() ||
+      platform::path_key(project_root) != platform::path_key(installation.project_root)) {
+    return false;
+  }
+  return begin_at(project_root, argv);
+}
+
+bool CliOperationLog::begin_at(const std::string& project_root, const std::vector<std::string>& argv) {
+  reset();
+  if (project_root.empty()) return false;
+  project_root_ = project_root;
+  log_dir_ = platform::path_join(platform::path_join(project_root_, ".gda"), "logs");
+  run_id_ = make_cli_run_id();
+  if (run_id_.empty()) return false;
+  const std::string operations = platform::path_join(platform::path_join(log_dir_, "cli"), "operations");
+  run_dir_ = platform::path_join(platform::path_join(operations, "runs"), run_id_);
+  events_path_ = platform::path_join(run_dir_, "events.jsonl");
+  meta_path_ = platform::path_join(run_dir_, "meta.json");
+  latest_path_ = platform::path_join(platform::path_join(log_dir_, "cli"), "latest.json");
+  std::string error;
+  if (!platform::fs_make_directories(run_dir_, error)) return false;
+  enabled_ = true;
+  started_ms_ = platform::clock_now_millis();
+
+  JsonValue data = JsonValue::object();
+  JsonValue args = JsonValue::array();
+  for (std::size_t index = 1; index < argv.size() && index <= kMaxArgv; ++index) {
+    if (index + 1 < argv.size() && argv[index].rfind("--", 0) == 0 &&
+        argv[index].find('=') == std::string::npos) {
+      args.push(JsonValue::string(redact_value(argv[index], argv[index + 1])));
+      ++index;
+      continue;
+    }
+    const std::size_t eq = argv[index].find('=');
+    if (eq != std::string::npos && argv[index].rfind("--", 0) == 0) {
+      const std::string name = argv[index].substr(0, eq);
+      args.push(JsonValue::string(redact_value(name, argv[index].substr(eq + 1))));
+      continue;
+    }
+    args.push(JsonValue::string(sanitize_log_text(argv[index], kMaxArgText)));
+  }
+  data.set("argv", std::move(args));
+  data.set("command", JsonValue::string(argv.size() > 1 ? command_token(argv, 1) : (argv.empty() ? std::string() : sanitize_log_text(argv.front(), kMaxArgText))));
+  event("cli.command", "cli command started", "info", data);
+  write_meta(0, false);
+  return true;
+}
+
+void CliOperationLog::end(int exit_code) {
+  if (!enabled_) return;
+  exit_code_ = exit_code;
+  ended_ = true;
+  JsonValue data = JsonValue::object();
+  data.set("exit_code", JsonValue::integer(static_cast<std::int64_t>(exit_code)));
+  data.set("duration_ms", JsonValue::integer(platform::clock_now_millis() - started_ms_));
+  event("cli.result", "cli command ended", exit_code == 0 ? "info" : "error", data);
+  write_meta(exit_code, true);
+}
+
+void CliOperationLog::event(std::string_view type, std::string_view message, std::string_view severity,
+                            const std::vector<CliLogDataEntry>& data) {
+  append_event(type, message, severity, {}, {}, 0, data);
+}
+
+void CliOperationLog::event(std::string_view type, std::string_view message, std::string_view severity,
+                            const JsonValue& data) {
+  std::vector<CliLogDataEntry> entries;
+  if (data.is_object()) {
+    for (const auto& member : data.members()) {
+      entries.push_back({member.first, member.second.is_string() ? member.second.as_string() : member.second.dump_compact()});
+    }
+  }
+  append_event(type, message, severity, {}, {}, 0, entries);
+}
+
+void CliOperationLog::request_prepared(std::string_view request_id, std::string_view method, int timeout_millis) {
+  const std::vector<CliLogDataEntry> data = {{"request_id", std::string(request_id)},
+                                             {"method", std::string(method)},
+                                             {"timeout_ms", std::to_string(timeout_millis)}};
+  append_event("request.prepared", "native request prepared", "info", request_id, {}, 0, data);
+}
+
+void CliOperationLog::target_resolved(std::string_view target_project, std::string_view instance_id,
+                                      std::string_view chain, bool ok, std::string_view message) {
+  const std::vector<CliLogDataEntry> data = {{"target_project", std::string(target_project)},
+                                             {"instance_id", std::string(instance_id)},
+                                             {"chain", std::string(chain)}};
+  append_event(ok ? "target.resolved" : "target.failed", message, ok ? "info" : "error", {}, {}, 0, data);
+}
+
+void CliOperationLog::connection_failed(std::string_view message) {
+  append_event("connection.failed", message, "error", {}, {}, 0, {});
+}
+
+void CliOperationLog::auth_failed(std::string_view message) {
+  append_event("auth.failed", message, "error", {}, {}, 0, {});
+}
+
+void CliOperationLog::request_outcome(std::string_view request_id, std::string_view outcome,
+                                      bool request_sent, std::int64_t duration_ms,
+                                      std::string_view message, std::string_view task_id) {
+  std::vector<CliLogDataEntry> data = {{"outcome", std::string(outcome)},
+                                       {"request_sent", request_sent ? "true" : "false"}};
+  if (!message.empty()) data.push_back({"message", sanitize_log_text(message)});
+  append_event("request.outcome", message, outcome == "completed" ? "info" : "error", request_id,
+               task_id, duration_ms, data);
+}
+
+void CliOperationLog::append_event(std::string_view type, std::string_view message, std::string_view severity,
+                                   std::string_view request_id, std::string_view task_id,
+                                   std::int64_t duration_ms, const std::vector<CliLogDataEntry>& data) {
+  if (!enabled_) return;
+  ++seq_;
+  const std::int64_t now = platform::clock_now_millis();
+  JsonValue doc = JsonValue::object();
+  doc.set("schema_version", JsonValue::integer(static_cast<std::int64_t>(1)));
+  doc.set("kind", JsonValue::string("cli.operation"));
+  doc.set("seq", JsonValue::integer(static_cast<std::int64_t>(seq_)));
+  doc.set("ts_ms", JsonValue::integer(now));
+  doc.set("ts", JsonValue::string(platform::clock_format_iso_millis(now)));
+  doc.set("run_id", JsonValue::string(run_id_));
+  doc.set("side", JsonValue::string("cli"));
+  doc.set("severity", JsonValue::string(sanitize_log_text(severity, 32)));
+  doc.set("type", JsonValue::string(sanitize_log_text(type, 64)));
+  doc.set("message", JsonValue::string(sanitize_log_text(message)));
+  if (!request_id.empty()) doc.set("request_id", JsonValue::string(sanitize_log_text(request_id, 128)));
+  if (!task_id.empty()) doc.set("task_id", JsonValue::string(sanitize_log_text(task_id, 128)));
+  if (duration_ms > 0) doc.set("duration_ms", JsonValue::integer(duration_ms));
+  JsonValue data_value = JsonValue::object();
+  for (const auto& entry : data) {
+    data_value.set(sanitize_log_text(entry.key, 64), JsonValue::string(redact_value(entry.key, entry.value)));
+  }
+  doc.set("data", std::move(data_value));
+  std::string text = doc.dump_compact();
+  text.push_back('\n');
+  std::string existing;
+  std::string error;
+  if (platform::fs_read_file(events_path_, existing, error)) text = existing + text;
+  platform::fs_write_file(events_path_, text, error);
+  write_latest();
+}
+
+void CliOperationLog::write_meta(int exit_code, bool complete) {
+  if (!enabled_) return;
+  JsonValue doc = JsonValue::object();
+  doc.set("schema_version", JsonValue::integer(static_cast<std::int64_t>(1)));
+  doc.set("run_id", JsonValue::string(run_id_));
+  doc.set("cli_run_id", JsonValue::string(run_id_));
+  doc.set("project_root", JsonValue::string(project_root_));
+  doc.set("side", JsonValue::string("cli"));
+  doc.set("started_ms", JsonValue::integer(started_ms_));
+  doc.set("ended", JsonValue::boolean(complete));
+  doc.set("exit_code", JsonValue::integer(static_cast<std::int64_t>(exit_code)));
+  doc.set("complete", JsonValue::boolean(complete));
+  std::string error;
+  platform::fs_write_file(meta_path_, doc.dump_compact(), error);
+  write_latest();
+}
+
+void CliOperationLog::write_latest() {
+  if (!enabled_) return;
+  JsonValue doc = JsonValue::object();
+  doc.set("run_id", JsonValue::string(run_id_));
+  doc.set("project_root", JsonValue::string(project_root_));
+  doc.set("ended", JsonValue::boolean(ended_));
+  doc.set("exit_code", JsonValue::integer(static_cast<std::int64_t>(exit_code_)));
+  std::string error;
+  platform::fs_write_file(latest_path_, doc.dump_compact(), error);
+}
+
+}  // namespace journal
+}  // namespace services
+}  // namespace cli
+}  // namespace gda

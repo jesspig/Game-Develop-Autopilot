@@ -22,6 +22,7 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "platform/stdio.hpp"
+#include "services/journal/cli_operation_log.hpp"
 #include "services/session/daemon.hpp"
 #include "services/store/registry.hpp"
 #include "services/target/installation.hpp"
@@ -214,46 +215,37 @@ int run_composed_command(const std::vector<std::string>& args) {
     return platform::write_stdout(model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
   }
   const auto installation = services::target::executable_installation();
-  if (!installation.error.empty()) return usage_error(installation.error, "reinstall GDA in this project or use the global CLI for global projects");
-  if (installation.project_local) {
-    std::string requested_project;
-    if (options.option_text("project", requested_project)) {
-      const std::string requested_key = gda::cli::platform::path_key(gda::cli::platform::path_absolute(requested_project));
-      const std::string owner_key = gda::cli::platform::path_key(installation.project_root);
-      if (requested_key != owner_key) {
-        return usage_error("this project-local CLI belongs to " + installation.project_root + "; use that project's CLI or the global CLI", "use the CLI installed under the target project or explicitly select a global installation");
-      }
-    }
-  }
+  if (!installation.error.empty()) return usage_error(installation.error, "reinstall GDA into this project to repair the project installation marker");
+  services::journal::CliLogScope log_scope(installation.project_root, args);
   const auto cli_home = cli_home_path(services::target::plugin_index_root());
   const auto context = make_context(cli_home, options);
   if (!batch && !step.empty() && step[0] == "commands") {
-    if (step.size() != 1) return usage_error("unexpected commands argument", "run gda commands");
+    if (step.size() != 1) return log_scope.finish(usage_error("unexpected commands argument", "run gda commands"));
     app::write_payload(context, app::composed_manifest(), "commands", true);
-    return 0;
+    return log_scope.finish(0);
   }
   if (!batch && !step.empty() && step[0] == "task") {
     if (step.size() != 3 || step[1] != "get" || step[2].empty() || step[2].rfind("--", 0) == 0) {
-      return usage_error("expected task get ID", "run gda task --help");
+      return log_scope.finish(usage_error("expected task get ID", "run gda task --help"));
     }
-    return app::query_task(context, step[2]);
+    return log_scope.finish(app::query_task(context, step[2]));
   }
   if (!batch && !step.empty() && step[0] == "driver") {
     const std::string sub = step.size() > 1 ? step[1] : "status";
     std::vector<std::string> positional;
     if (step.size() > 2) positional.assign(step.begin() + 2, step.end());
-    return app::driver_command(context, sub, positional);
+    return log_scope.finish(app::driver_command(context, sub, positional));
   }
   std::string backend;
   if (!options.option_text("backend", backend) && !spec::backend_from_environment(backend)) {
     backend = app::default_backend(cli_home);
   }
-  if (!backends::find_backend(backend)) return usage_error("unknown backend: " + backend, "run gda driver list");
-  if (batch) return run_batch(context, backend);
+  if (!backends::find_backend(backend)) return log_scope.finish(usage_error("unknown backend: " + backend, "run gda driver list"));
+  if (batch) return log_scope.finish(run_batch(context, backend));
   app::Program program;
   const int code = append_step(context, program, std::move(step), backend);
-  if (code != 0) return code;
-  return app::execute_composed(context, std::move(program));
+  if (code != 0) return log_scope.finish(code);
+  return log_scope.finish(app::execute_composed(context, std::move(program)));
 }
 
 }  // namespace
