@@ -235,12 +235,18 @@ bool ServerContext::start() {
     gcp_instance_id_ =
         "gda-gcp-" + std::to_string(util::api_host_process_id());
     gcp_control_ = std::make_unique<gda::control::ControlService>();
+    auto *release_control = gcp_control_.get();
     gcp_sink_ = std::make_unique<GcpInvocationSink>(
         executor_, &ipc_waiters_, &queue_, &gcp_control_->jobs(),
         []() {
           ipc_transport::ipc_transport_instance().release_in_flight();
         },
-        gcp_instance_id_);
+        gcp_instance_id_,
+        [release_control](const std::string &task_id) {
+          if (release_control != nullptr) {
+            release_control->invocation().release_task(task_id);
+          }
+        });
     gcp_dispatcher_ = std::make_unique<gda::control::GcpDispatcher>(
         *gcp_control_, gcp_instance_id_, gcp_sink_.get());
     ipc_transport::ipc_transport_instance().set_connection_close_handler(
