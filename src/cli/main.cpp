@@ -54,7 +54,6 @@ gda::cli::app::CommandContext make_context(const std::string& cli_home,
   context.cwd = current_directory();
   context.plugin_root = gda::cli::services::target::plugin_index_root();
   context.cli_home = cli_home;
-  context.targets = {};
   context.pretty = options.boolean("--pretty");
   return context;
 }

@@ -189,34 +189,6 @@ const PluginInstanceRecord* find_plugin_record_by_project(const std::vector<Plug
   return preferred;
 }
 
-const PluginInstanceRecord* find_plugin_record_by_port(const std::vector<PluginInstanceRecord>& records,
-                                                       int port) {
-  std::vector<const PluginInstanceRecord*> matched;
-  for (const PluginInstanceRecord& record : records) {
-    const bool port_match = record.port == port || (record.ipc.present && record.ipc.endpoint.port == port);
-    if (port_match) matched.push_back(&record);
-  }
-  if (matched.empty()) return nullptr;
-  const PluginInstanceRecord* preferred = nullptr;
-  for (const PluginInstanceRecord* record : matched) {
-    if (cached_endpoint_alive(port) == true) {
-      if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
-    }
-  }
-  if (preferred != nullptr) return preferred;
-  for (const PluginInstanceRecord* record : matched) {
-    if (record->pid > 0 &&
-        gda::cli::platform::process_is_alive(record->pid)) {
-      if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
-    }
-  }
-  if (preferred != nullptr) return preferred;
-  for (const PluginInstanceRecord* record : matched) {
-    if (preferred == nullptr || record->started_at > preferred->started_at) preferred = record;
-  }
-  return preferred;
-}
-
 }  // namespace target
 }  // namespace services
 }  // namespace cli

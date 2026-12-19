@@ -92,11 +92,9 @@ class ScriptChannel : public gda::cli::services::session::Channel {
   void close() override {}
 };
 
-TargetContext empty_context() { return TargetContext(); }
-
 }  // namespace
 
-TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProjectAndPort) {
+TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProject) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(","pid":)" + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(,"project_path":")" + json_path(project_) +
@@ -107,8 +105,9 @@ TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProjectAndPort) {
   EXPECT_TRUE(records[0].ipc.present);
   EXPECT_EQ(records[0].native_port(), 7001);
   EXPECT_EQ(records[0].ipc.endpoint.token, "tok");
-  EXPECT_NE(find_plugin_record_by_project(records, project_), nullptr);
-  EXPECT_NE(find_plugin_record_by_port(records, 7001), nullptr);
+  const PluginInstanceRecord* found = find_plugin_record_by_project(records, project_);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(found->native_port(), 7001);
 }
 
 TEST_F(TargetTest, ResolvesPluginIndexByProject) {
@@ -117,7 +116,7 @@ TEST_F(TargetTest, ResolvesPluginIndexByProject) {
                             R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "plugin-index");
   EXPECT_EQ(result.target.source, "project");
@@ -165,7 +164,7 @@ TEST_F(TargetTest, ResolvesByIdFromThePluginIndex) {
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "id");
   EXPECT_TRUE(result.target.has_endpoint);
@@ -183,7 +182,7 @@ TEST_F(TargetTest, ResolvesSocketFromThePluginIndex) {
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.socket_text = socket_path;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "socket");
   EXPECT_TRUE(result.target.has_endpoint);
@@ -199,7 +198,7 @@ TEST_F(TargetTest, ResolvesTcpSocketFromThePluginIndex) {
   for (const char* text : {"127.0.0.1:7001", "tcp 127.0.0.1:7001"}) {
     TargetSelector selector;
     selector.socket_text = text;
-    const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+    const TargetResult result = resolve_native_target(selector, project_, root_);
     ASSERT_TRUE(result.ok) << result.failure.message;
     EXPECT_EQ(result.target.chain, "socket");
     EXPECT_TRUE(result.target.has_endpoint);
@@ -216,7 +215,7 @@ TEST_F(TargetTest, ResolvesTcpByIdFromThePluginIndex) {
                             R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "id");
   EXPECT_TRUE(result.target.has_endpoint);
@@ -233,7 +232,7 @@ TEST_F(TargetTest, RejectsTcpSocketSelectorWithoutMatchingRecord) {
                             R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.socket_text = "127.0.0.1:7999";
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.source, "socket");
@@ -251,7 +250,7 @@ TEST_F(TargetTest, RejectsUnixSocketRecordWhosePathPidDisagreesWithRecordPid) {
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.source, "id");
@@ -260,7 +259,7 @@ TEST_F(TargetTest, RejectsUnixSocketRecordWhosePathPidDisagreesWithRecordPid) {
 TEST_F(TargetTest, ReportsMissingInstanceWithChainAndSource) {
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.message, "no running Game Develop Autopilot instance for " + project_);
@@ -272,7 +271,7 @@ TEST_F(TargetTest, RejectsMultipleSelectors) {
   TargetSelector selector;
   selector.id = "a";
   selector.project = "b";
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 3);
   EXPECT_EQ(result.failure.message, "use only one of --id/--socket/--port/--project");
@@ -284,7 +283,7 @@ TEST_F(TargetTest, RejectsLegacyTransportEnvironment) {
   ASSERT_TRUE(gda::cli::platform::env_set("GDA_PORT", "6505"));
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   if (had) {
     gda::cli::platform::env_set("GDA_PORT", original);
   } else {
@@ -300,7 +299,7 @@ TEST_F(TargetTest, RejectsLegacyTransportEnvironment) {
 TEST_F(TargetTest, ReportsUnknownInstance) {
   TargetSelector selector;
   selector.id = "missing-id";
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.message,
             "unknown instance: missing-id (run 'gda driver status' to check the default backend)");
@@ -316,7 +315,7 @@ TEST_F(TargetTest, RejectsAmbiguousProject) {
   }
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_TRUE(result.failure.ambiguous);
   EXPECT_EQ(result.failure.candidates.size(), 2u);
@@ -400,7 +399,7 @@ TEST_F(TargetTest, ResolvesExplicitProjectFromThatProjectsOwnInstanceIndex) {
   ASSERT_TRUE(gda::cli::platform::fs_make_directories(own_index, error)) << error;
   TargetSelector selector;
   selector.project = target_project;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, own_index);
+  const TargetResult result = resolve_native_target(selector, project_, own_index);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.instance_id, "target-1");
   EXPECT_EQ(result.target.port, 7301);

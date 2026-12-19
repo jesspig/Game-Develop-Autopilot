@@ -14,22 +14,12 @@ namespace cli {
 namespace services {
 namespace target {
 
-struct InstanceEntry {
-  std::string id;
-  std::string project;
-  int port = 0;
-  std::int64_t pid = 0;
-  std::int64_t started_at = 0;
-};
-
 struct TargetSelector {
   std::string id;
   std::string project;
   std::string socket_text;
   bool has_port = false;
 };
-
-struct TargetContext {};
 
 struct TargetCandidate {
   std::string id;
@@ -39,8 +29,6 @@ struct TargetCandidate {
 };
 
 struct ResolvedTarget {
-  bool has_cli_instance = false;
-  InstanceEntry instance;
   int port = 0;
   std::string source;
   std::string chain;
@@ -74,8 +62,8 @@ struct TargetResult {
 bool assert_single_selector(const TargetSelector& selector, TargetFailure& failure);
 bool reject_legacy_transport_env(TargetFailure& failure);
 
-TargetResult resolve_native_target(const TargetSelector& selector, const TargetContext& context,
-                                   std::string_view cwd, std::string_view plugin_root);
+TargetResult resolve_native_target(const TargetSelector& selector, std::string_view cwd,
+                                   std::string_view plugin_root);
 
 }  // namespace target
 }  // namespace services

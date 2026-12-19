@@ -42,8 +42,6 @@ bool read_plugin_instance_index(std::string_view root, std::vector<PluginInstanc
 bool parse_plugin_instance_document(std::string_view text, PluginInstanceRecord& out);
 const PluginInstanceRecord* find_plugin_record_by_project(const std::vector<PluginInstanceRecord>& records,
                                                           std::string_view project_path);
-const PluginInstanceRecord* find_plugin_record_by_port(const std::vector<PluginInstanceRecord>& records,
-                                                       int port);
 
 }  // namespace target
 }  // namespace services

@@ -44,7 +44,6 @@ set(GDA_CORE_SOURCES
     src/util/readback_util.cpp
     src/util/scene_verify.cpp
     src/ui/gda_log_dock.cpp
-    src/core/observability/game_monitor.cpp
     src/core/observability/game_monitor.cpp)
 
 set(GDA_CORE_OBSERVABILITY_JOURNAL_SOURCES

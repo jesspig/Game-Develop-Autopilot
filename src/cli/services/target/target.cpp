@@ -252,9 +252,8 @@ bool reject_legacy_transport_env(TargetFailure& failure) {
   return false;
 }
 
-TargetResult resolve_native_target(const TargetSelector& selector, const TargetContext& context,
-                                   std::string_view cwd, std::string_view plugin_root) {
-  (void)context;
+TargetResult resolve_native_target(const TargetSelector& selector, std::string_view cwd,
+                                   std::string_view plugin_root) {
   TargetResult result;
   TargetFailure selector_failure;
   if (!assert_single_selector(selector, selector_failure)) {
