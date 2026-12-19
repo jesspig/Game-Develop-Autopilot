@@ -11,16 +11,19 @@ TEST(ErrorCursorTest, NextSeqUsesMaxReturnedWhenAvailable) {
   EXPECT_FALSE(cursor::error_seq_after(60, 60));
 }
 
-TEST(ErrorCursorTest, GroupTruncationDoesNotAdvancePastUnreturnedGroups) {
-  const int64_t next = cursor::grouped_next_seq(20, 21, false, 0, 60, 100);
-  EXPECT_EQ(next, 0);
-  EXPECT_LE(next, 5);
+TEST(ErrorCursorTest, GroupedTruncatedPageAdvancesToReturnedWindowEnd) {
+  const int64_t next = cursor::grouped_next_seq(20, 21, true, 5, 60, 100);
+  EXPECT_EQ(next, 60);
+  EXPECT_GT(next, 5);
 }
 
-TEST(ErrorCursorTest, GroupTruncationWithSinceSeqKeepsCursorAtSinceSeq) {
-  const int64_t next = cursor::grouped_next_seq(20, 21, true, 5, 60, 100);
-  EXPECT_EQ(next, 5);
-  EXPECT_LE(next, 5);
+TEST(ErrorCursorTest, GroupedWindowIsChosenOnlyWhenGroupsExceedLimit) {
+  EXPECT_TRUE(cursor::grouped_page_uses_window(20, 21));
+  EXPECT_FALSE(cursor::grouped_page_uses_window(20, 20));
+  EXPECT_FALSE(cursor::grouped_page_uses_window(-1, 21));
+  EXPECT_EQ(cursor::grouped_window_size(20, 41), 20u);
+  EXPECT_EQ(cursor::grouped_window_size(20, 7), 7u);
+  EXPECT_EQ(cursor::grouped_window_size(-1, 41), 41u);
 }
 
 TEST(ErrorCursorTest, FullGroupSetUsesReturnedMaxSeq) {
