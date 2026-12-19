@@ -187,7 +187,10 @@ int run_composed_command(const std::vector<std::string>& args) {
   }
   const auto installation = services::target::executable_installation();
   if (!installation.error.empty()) return usage_error(installation.error, "reinstall GDA into this project to repair the project installation marker");
-  services::journal::CliLogScope log_scope(installation.project_root, args);
+  std::vector<std::string> log_argv;
+  log_argv.push_back("gda");
+  log_argv.insert(log_argv.end(), args.begin(), args.end());
+  services::journal::CliLogScope log_scope(installation.project_root, log_argv);
   const auto cli_home = cli_home_path(services::target::plugin_index_root());
   const auto context = make_context(cli_home, options);
   if (!batch && !step.empty() && step[0] == "commands") {

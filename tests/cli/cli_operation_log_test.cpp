@@ -111,6 +111,62 @@ TEST(CliOperationLog, WritesRunFilesWithDesensitizedArgumentsAndOutcome) {
   log.reset();
 }
 
+TEST(CliOperationLog, RedactsValueByPropertyNameAndJsonArgs) {
+  const std::string root = gda::cli::platform::path_join(
+      temp_root(), "gda-cli-journal-redact-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                       std::to_string(gda::cli::platform::clock_now_millis()));
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(root, {"gda", "set", "--scene", "Level/Player", "--property", "api_token",
+                                  "--value", "super-secret", "--args", "{\"password\":\"hunter2\",\"visible\":true}",
+                                  "--confirm"}));
+  log.end(0);
+  const std::string run_dir = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(
+          gda::cli::platform::path_join(
+              gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "logs"), "cli"),
+          "operations"),
+      "runs");
+  std::vector<std::string> runs;
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_list_directory(run_dir, runs, error));
+  ASSERT_EQ(runs.size(), 1u);
+  const std::string events = read_file(gda::cli::platform::path_join(
+      gda::cli::platform::path_join(run_dir, runs.front()), "events.jsonl"));
+  EXPECT_FALSE(events.empty());
+  EXPECT_EQ(events.find("super-secret"), std::string::npos);
+  EXPECT_EQ(events.find("hunter2"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+  EXPECT_NE(events.find("\"command\":\"set\""), std::string::npos);
+  std::string remove_error;
+  gda::cli::platform::fs_remove_tree(root, remove_error);
+  log.reset();
+}
+
+TEST(CliOperationLog, LatestJsonStaysParseableAcrossRuns) {
+  const std::string root = gda::cli::platform::path_join(
+      temp_root(), "gda-cli-journal-latest-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                       std::to_string(gda::cli::platform::clock_now_millis()));
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  const std::string latest = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "logs"), "cli");
+  for (int index = 0; index < 4; ++index) {
+    log.reset();
+    ASSERT_TRUE(log.begin_at(root, {"gda", "driver", "status"}));
+    log.end(0);
+    JsonValue doc;
+    std::string error;
+    ASSERT_TRUE(gda::cli::model::parse_json(
+        read_file(gda::cli::platform::path_join(latest, "latest.json")), doc, error)) << error;
+    EXPECT_EQ(doc.find("run_id")->as_string(), log.run_id());
+  }
+  std::string remove_error;
+  gda::cli::platform::fs_remove_tree(root, remove_error);
+  log.reset();
+}
+
 TEST(CliOperationLog, ConnectionFailureStillWritesToOwnerProject) {
   const std::string root = gda::cli::platform::path_join(
       temp_root(), "gda-cli-journal-fail-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +

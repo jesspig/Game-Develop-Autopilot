@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "model/json_text.hpp"
+#include "model/json_parse.hpp"
 #include "model/json_value.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
@@ -45,6 +46,30 @@ bool sensitive_key(std::string_view key) {
 std::string redact_value(std::string_view key, std::string_view value) {
   if (sensitive_key(key)) return "[redacted]";
   return sanitize_log_text(value, kMaxArgText);
+}
+
+std::string redact_json_args(std::string_view text) {
+  JsonValue doc;
+  std::string error;
+  if (!model::parse_json(std::string(text), doc, error) || !doc.is_object()) return "[redacted]";
+  for (auto& member : doc.members()) {
+    if (sensitive_key(member.first)) member.second = JsonValue::string("[redacted]");
+  }
+  return sanitize_log_text(doc.dump_compact(), kMaxArgText);
+}
+
+std::string redact_argument(std::string_view name, std::string_view value, std::string_view property_key) {
+  if (sensitive_key(name)) return "[redacted]";
+  if (name == "--value" && !property_key.empty() && sensitive_key(property_key)) return "[redacted]";
+  if (name == "--args") return redact_json_args(value);
+  return sanitize_log_text(value, kMaxArgText);
+}
+
+bool write_atomically(const std::string& path, const std::string& text) {
+  const std::string temp = path + "." + std::to_string(platform::process_current_pid()) + ".tmp";
+  std::string error;
+  if (!platform::fs_write_file(temp, text, error)) return false;
+  return platform::fs_rename(temp, path, error);
 }
 
 std::string command_token(const std::vector<std::string>& argv, std::size_t start) {
@@ -160,20 +185,27 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
 
   JsonValue data = JsonValue::object();
   JsonValue args = JsonValue::array();
+  std::string property_key;
   for (std::size_t index = 1; index < argv.size() && index <= kMaxArgv; ++index) {
-    if (index + 1 < argv.size() && argv[index].rfind("--", 0) == 0 &&
-        argv[index].find('=') == std::string::npos) {
-      args.push(JsonValue::string(redact_value(argv[index], argv[index + 1])));
-      ++index;
-      continue;
+    const std::string& token = argv[index];
+    if (token.rfind("--", 0) == 0) {
+      const std::size_t eq = token.find('=');
+      if (eq != std::string::npos) {
+        const std::string name = token.substr(0, eq);
+        const std::string value = token.substr(eq + 1);
+        args.push(JsonValue::string(redact_argument(name, value, property_key)));
+        if (name == "--property") property_key = value;
+        continue;
+      }
+      if (index + 1 < argv.size()) {
+        const std::string value = argv[index + 1];
+        args.push(JsonValue::string(redact_argument(token, value, property_key)));
+        if (token == "--property") property_key = value;
+        ++index;
+        continue;
+      }
     }
-    const std::size_t eq = argv[index].find('=');
-    if (eq != std::string::npos && argv[index].rfind("--", 0) == 0) {
-      const std::string name = argv[index].substr(0, eq);
-      args.push(JsonValue::string(redact_value(name, argv[index].substr(eq + 1))));
-      continue;
-    }
-    args.push(JsonValue::string(sanitize_log_text(argv[index], kMaxArgText)));
+    args.push(JsonValue::string(sanitize_log_text(token, kMaxArgText)));
   }
   data.set("argv", std::move(args));
   data.set("command", JsonValue::string(argv.size() > 1 ? command_token(argv, 1) : (argv.empty() ? std::string() : sanitize_log_text(argv.front(), kMaxArgText))));
@@ -272,7 +304,7 @@ void CliOperationLog::append_event(std::string_view type, std::string_view messa
   std::string existing;
   std::string error;
   if (platform::fs_read_file(events_path_, existing, error)) text = existing + text;
-  platform::fs_write_file(events_path_, text, error);
+  write_atomically(events_path_, text);
   write_latest();
 }
 
@@ -288,8 +320,7 @@ void CliOperationLog::write_meta(int exit_code, bool complete) {
   doc.set("ended", JsonValue::boolean(complete));
   doc.set("exit_code", JsonValue::integer(static_cast<std::int64_t>(exit_code)));
   doc.set("complete", JsonValue::boolean(complete));
-  std::string error;
-  platform::fs_write_file(meta_path_, doc.dump_compact(), error);
+  write_atomically(meta_path_, doc.dump_compact());
   write_latest();
 }
 
@@ -300,8 +331,7 @@ void CliOperationLog::write_latest() {
   doc.set("project_root", JsonValue::string(project_root_));
   doc.set("ended", JsonValue::boolean(ended_));
   doc.set("exit_code", JsonValue::integer(static_cast<std::int64_t>(exit_code_)));
-  std::string error;
-  platform::fs_write_file(latest_path_, doc.dump_compact(), error);
+  write_atomically(latest_path_, doc.dump_compact());
 }
 
 }  // namespace journal
