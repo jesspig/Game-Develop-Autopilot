@@ -17,8 +17,6 @@ set(GDA_CORE_SOURCES
     src/composition/lifecycle.cpp
     src/composition/scripting.cpp
     src/core/mode_detector.cpp
-    src/core/observability/log_system.cpp
-    src/core/observability/log_persist.cpp
     src/core/resource_registry.cpp
     src/core/scene_dirty_tracker.cpp
     src/core/server_context.cpp
@@ -26,11 +24,7 @@ set(GDA_CORE_SOURCES
     src/core/export_guard.cpp
     src/core/editor_readiness.cpp
     src/core/editor_coords.cpp
-    src/core/observability/trace_recorder.cpp
     src/core/observability/sanitize_policy.cpp
-    src/core/observability/monitor.cpp
-    src/core/observability/monitor_env.cpp
-    src/core/observability/perf_sampler.cpp
     src/core/storage/gda_home.cpp
     src/core/storage/project_store.cpp
     src/core/storage/instance_registry.cpp
@@ -51,7 +45,7 @@ set(GDA_CORE_SOURCES
     src/util/scene_verify.cpp
     src/ui/gda_log_dock.cpp
     src/core/observability/game_monitor.cpp
-  src/core/observability/monitor_analysis.cpp)
+    src/core/observability/game_monitor.cpp)
 
 set(GDA_CORE_OBSERVABILITY_JOURNAL_SOURCES
     src/core/observability/operation_log.cpp

@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 
 import { PROJECT_ROOT } from "../lib/config";
 
@@ -16,28 +15,21 @@ function numberField(record: TraceRecord, key: string): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function traceRoot(): string {
-  const override = process.env.GDA_HOME ?? process.env.GDA_USERDATA;
-  if (override !== undefined && override.trim() !== "") return path.resolve(override);
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? os.homedir(), "game-develop-autopilot");
-  if (process.platform === "darwin") {
-    return path.join(os.homedir(), "Library", "Application Support", "game-develop-autopilot");
-  }
-  return path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "game-develop-autopilot");
-}
-
-function readTraceDirectory(directory: string, records: TraceRecord[]): void {
-  let entries: import("node:fs").Dirent[] = [];
+function readTraceRecords(): TraceRecord[] {
+  const records: TraceRecord[] = [];
+  const runsRoot = path.join(process.cwd(), ".gda", "logs", "cli", "operations", "runs");
+  let runs: import("node:fs").Dirent[] = [];
   try {
-    entries = fs.readdirSync(directory, { withFileTypes: true });
+    runs = fs.readdirSync(runsRoot, { withFileTypes: true });
   } catch {
-    return;
+    return records;
   }
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.startsWith("trace-") || !entry.name.endsWith(".jsonl")) continue;
+  for (const run of runs) {
+    if (!run.isDirectory()) continue;
+    const events = path.join(runsRoot, run.name, "events.jsonl");
     let text = "";
     try {
-      text = fs.readFileSync(path.join(directory, entry.name), "utf8");
+      text = fs.readFileSync(events, "utf8");
     } catch {
       continue;
     }
@@ -46,22 +38,6 @@ function readTraceDirectory(directory: string, records: TraceRecord[]): void {
       const record = parseObject(line);
       if (record) records.push(record);
     }
-  }
-}
-
-function readTraceRecords(): TraceRecord[] {
-  const records: TraceRecord[] = [];
-  readTraceDirectory(path.join(traceRoot(), "cli-traces"), records);
-  const projectsRoot = path.join(traceRoot(), "projects");
-  let projects: import("node:fs").Dirent[] = [];
-  try {
-    projects = fs.readdirSync(projectsRoot, { withFileTypes: true });
-  } catch {
-    projects = [];
-  }
-  for (const project of projects) {
-    if (!project.isDirectory()) continue;
-    readTraceDirectory(path.join(projectsRoot, project.name, "traces"), records);
   }
   records.sort((left, right) => {
     const wall = numberField(left, "wall_end_ms") - numberField(right, "wall_end_ms");

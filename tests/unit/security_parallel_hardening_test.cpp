@@ -1,6 +1,5 @@
 #include "core/command_queue.hpp"
 #include "core/config.hpp"
-#include "core/observability/log_system.hpp"
 
 #include "util/project_path.hpp"
 #include "util/variant_json.hpp"
@@ -14,10 +13,6 @@
 #include <vector>
 
 using game_develop_autopilot::CommandQueue;
-using game_develop_autopilot::LogCategory;
-using game_develop_autopilot::LogEntry;
-using game_develop_autopilot::LogLevel;
-using game_develop_autopilot::LogSystem;
 
 TEST(SecurityHardening, QueueCloseRejectsPending) {
   CommandQueue q(4);
@@ -131,25 +126,4 @@ TEST(SecurityHardening, VariantArrayTruncates) {
   size_t simulated = game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS + 10;
   size_t capped = std::min(simulated, game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS);
   EXPECT_EQ(capped, game_develop_autopilot::GDA_VARIANT_MAX_ARRAY_ELEMENTS);
-}
-
-TEST(SecurityHardening, LogConcurrentQueryStable) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::System, "CONCURRENT_1");
-  std::vector<std::thread> writers;
-  for (int t = 0; t < 4; ++t) {
-    writers.emplace_back([t] {
-      for (int i = 0; i < 100; ++i) LogSystem::instance().log(LogLevel::Debug, LogCategory::System, "THREAD_" + std::to_string(t) + "_" + std::to_string(i));
-    });
-  }
-  std::vector<std::vector<LogEntry>> snapshots;
-  std::thread reader([&] {
-    for (int i = 0; i < 50; ++i) snapshots.push_back(LogSystem::instance().query_recent(10));
-  });
-  for (auto &th : writers) th.join();
-  reader.join();
-  for (auto &snap : snapshots) {
-    for (auto &e : snap) {
-      EXPECT_FALSE(e.message.empty());
-    }
-  }
 }

@@ -9,21 +9,15 @@
 # api_unit_transport / api_unit_cli / api_unit_docs）。
 # ====================================================================
 set(GDA_UNIT_BUSINESS_SOURCES
-    ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/log_persist.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/editor_output_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/debugger_run_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/game_monitor.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/monitor_analysis.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resource_registry.cpp
     ${CMAKE_SOURCE_DIR}/src/core/scene_dirty_tracker.cpp
     ${CMAKE_SOURCE_DIR}/src/core/export_guard.cpp
     ${CMAKE_SOURCE_DIR}/src/core/editor_readiness.cpp
     ${CMAKE_SOURCE_DIR}/src/core/editor_coords.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/trace_recorder.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/monitor.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/perf_sampler.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/sanitize_policy.cpp
     ${CMAKE_SOURCE_DIR}/src/util/bm25_index.cpp
     ${CMAKE_SOURCE_DIR}/src/util/error_util.cpp
