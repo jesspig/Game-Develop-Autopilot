@@ -26,14 +26,6 @@ constexpr const char *kDesensitizeKey = "desensitize";
 
 namespace {
 
-std::string global_config_file_path() {
-  const std::string project = util::current_project_root_path();
-  if (!project.empty() && ProjectStore::install_state(project) == InstallScopeState::kProject) {
-    return StoragePaths::project_config_path(project);
-  }
-  return StoragePaths::global_config_path();
-}
-
 std::string project_config_file_path() {
   return StoragePaths::project_config_path(util::current_project_root_path());
 }
@@ -139,7 +131,7 @@ bool PluginConfig::save_port(int port) {
 }
 
 bool PluginConfig::load_show_time() {
-  const std::string path = global_config_file_path();
+  const std::string path = project_config_file_path();
   if (path.empty()) {
     OperationLog::instance().log(
         LogSeverity::Error, OperationCategory::System,
@@ -151,12 +143,12 @@ bool PluginConfig::load_show_time() {
 }
 
 bool PluginConfig::save_show_time(bool show) {
-  return write_config_value(global_config_file_path(), kShowTimeKey,
+  return write_config_value(project_config_file_path(), kShowTimeKey,
                              game_develop_autopilot::util::JsonValue(show));
 }
 
 bool PluginConfig::load_desensitize() {
-  const std::string path = global_config_file_path();
+  const std::string path = project_config_file_path();
   if (path.empty()) {
     OperationLog::instance().log(
         LogSeverity::Error, OperationCategory::System,
@@ -168,7 +160,7 @@ bool PluginConfig::load_desensitize() {
 }
 
 bool PluginConfig::save_desensitize(bool value) {
-  return write_config_value(global_config_file_path(), kDesensitizeKey,
+  return write_config_value(project_config_file_path(), kDesensitizeKey,
                             game_develop_autopilot::util::JsonValue(value));
 }
 

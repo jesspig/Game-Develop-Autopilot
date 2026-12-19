@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 using game_develop_autopilot::persistence::is_false_confirmation;
 using game_develop_autopilot::persistence::persistence_state;
@@ -25,34 +26,43 @@ TEST(PersistenceIntegrityTest, MemoryOnlyIsAFalseConfirmation) {
   EXPECT_FALSE(is_false_confirmation(not_applied));
 }
 
-TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedWithoutGlobalIndex) {
+TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedInsideProjectOnly) {
   const std::filesystem::path base =
       gda_test::test_temp_root() / "gda_instance_persistence_test";
+  const std::filesystem::path home = base / "user-home";
   std::error_code ec;
   std::filesystem::remove_all(base, ec);
-  std::filesystem::create_directories(base, ec);
+  const std::filesystem::path project = base / "Demo";
+  std::filesystem::create_directories(project / ".gda" / "instances", ec);
+  std::filesystem::create_directories(home, ec);
+  ASSERT_FALSE(ec);
+  {
+    std::ofstream marker(project / ".gda" / "install.json", std::ios::binary);
+    marker << "{\"schema_version\":1,\"scope\":\"project\",\"version\":\"dev\"}";
+  }
 #ifdef _WIN32
-  _putenv_s("GDA_HOME", base.u8string().c_str());
+  _putenv_s("GDA_HOME", home.u8string().c_str());
 #else
-  setenv("GDA_HOME", base.u8string().c_str(), 1);
+  setenv("GDA_HOME", home.u8string().c_str(), 1);
 #endif
 
   game_develop_autopilot::InstanceRecord record;
   record.instance_id = "persisted-instance";
   record.pid = 4242;
-  record.project_path = "C:/projects/Demo";
+  record.project_path = project.u8string();
   record.endpoints.ipc.present = true;
   record.endpoints.ipc.kind = "unix";
   record.endpoints.ipc.path = "C:/gda/run/persisted.sock";
-  record.gda_home = "C:/gda/home/.game-develop-autopilot";
+  record.gda_home = (project / ".gda").u8string();
   record.started_at = 1700000000;
   record.version = "0.4.1";
   ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(record));
 
-  const std::filesystem::path root = base / ".game-develop-autopilot";
-  const bool written = !game_develop_autopilot::ProjectStore::instance_file_paths().empty();
+  const bool written = !game_develop_autopilot::ProjectStore::instance_file_paths(
+      record.project_path).empty();
   EXPECT_EQ(persistence_state(true, written), PersistenceState::kPersisted);
-  EXPECT_FALSE(std::filesystem::exists(root / "instances.json"));
+  EXPECT_TRUE(std::filesystem::exists(project / ".gda" / "instances"));
+  EXPECT_FALSE(std::filesystem::exists(home / ".game-develop-autopilot"));
 
 #ifdef _WIN32
   _putenv_s("GDA_HOME", "");

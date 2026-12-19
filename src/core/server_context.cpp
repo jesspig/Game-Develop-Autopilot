@@ -25,7 +25,6 @@
 #include "util/json_value.hpp"
 #include "core/transport/api_token.hpp"
 #include "core/path_util.hpp"
-#include "core/storage/gda_home.hpp"
 #include "core/transport/ipc_endpoint.hpp"
 #include "core/transport/ipc_framing.hpp"
 #include "core/transport/ipc_transport.hpp"
@@ -112,11 +111,6 @@ ServerContext::~ServerContext() {
 }
 
 bool ServerContext::start() {
-  if (ProjectStore::install_state(util::api_host_project_root()) == InstallScopeState::kInvalid) {
-    last_error_ = "invalid GDA project installation marker: .gda/install.json";
-    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System, last_error_);
-    return false;
-  }
   std::string endpoint = host_ + ":" + std::to_string(port_);
   last_error_.clear();
   if (legacy_transport_env_refused_) {
@@ -128,6 +122,11 @@ bool ServerContext::start() {
         LogSeverity::Error, OperationCategory::Transport,
         "IPC control plane start rejected",
         "endpoint=" + endpoint + " msg=" + last_error_);
+    return false;
+  }
+  if (ProjectStore::install_state(util::api_host_project_root()) == InstallScopeState::kInvalid) {
+    last_error_ = "invalid GDA project installation marker: .gda/install.json";
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System, last_error_);
     return false;
   }
   try {

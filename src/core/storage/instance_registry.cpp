@@ -12,10 +12,13 @@
 #ifndef _WIN32
 #include <sys/stat.h>
 #else
-#include <aclapi.h>
 #define WIN32_LEAN_AND_MEAN
+#include <aclapi.h>
 #include <windows.h>
 #undef GetObject
+#ifdef CONNECT_DEFERRED
+#undef CONNECT_DEFERRED
+#endif
 #endif
 
 #include "core/observability/operation_log.hpp"

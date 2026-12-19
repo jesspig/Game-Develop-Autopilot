@@ -25,7 +25,6 @@ set(GDA_CORE_SOURCES
     src/core/editor_readiness.cpp
     src/core/editor_coords.cpp
     src/core/observability/sanitize_policy.cpp
-    src/core/storage/gda_home.cpp
     src/core/storage/project_store.cpp
     src/core/storage/instance_registry.cpp
     src/runtime/game_bridge.cpp

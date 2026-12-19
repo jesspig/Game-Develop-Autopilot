@@ -44,6 +44,17 @@ void unset_registry_env(const char *name) {
 #endif
 }
 
+std::filesystem::path make_registry_project(const std::filesystem::path &base) {
+  std::error_code ec;
+  const std::filesystem::path project = base / "Demo";
+  std::filesystem::create_directories(project / ".gda" / "instances", ec);
+  {
+    std::ofstream marker(project / ".gda" / "install.json", std::ios::binary);
+    marker << "{\"schema_version\":1,\"scope\":\"project\",\"version\":\"dev\"}";
+  }
+  return project;
+}
+
 InstanceRecord sample_record() {
   InstanceRecord record;
   record.instance_id = "instance-0001";
@@ -229,15 +240,18 @@ TEST(InstanceRegistryTest, WriteListRemoveRoundTrip) {
 
   InstanceRecord record = sample_record();
   record.instance_id = "instance-round-trip";
+  const std::string project_text = make_registry_project(base).u8string();
+  record.project_path = project_text;
   ASSERT_TRUE(InstanceRegistry::write(record));
 
-  const std::vector<InstanceRecord> listed = InstanceRegistry::list_all();
+  const std::vector<InstanceRecord> listed =
+      InstanceRegistry::list_all(project_text);
   ASSERT_EQ(listed.size(), 1u);
   EXPECT_EQ(listed[0].instance_id, record.instance_id);
   EXPECT_EQ(listed[0].endpoints.ipc.port, record.endpoints.ipc.port);
 
-  EXPECT_TRUE(InstanceRegistry::remove(record.instance_id));
-  EXPECT_TRUE(InstanceRegistry::list_all().empty());
+  EXPECT_TRUE(InstanceRegistry::remove(record.instance_id, project_text));
+  EXPECT_TRUE(InstanceRegistry::list_all(project_text).empty());
 
   unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
@@ -255,6 +269,7 @@ TEST(InstanceRegistryTest, WrittenRegistryFileIsOwnerOnly) {
   set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord record = sample_record();
   record.instance_id = "instance-perm-test";
+  record.project_path = make_registry_project(base).u8string();
   ASSERT_TRUE(InstanceRegistry::write(record));
 
   std::filesystem::path instance_file;
@@ -268,7 +283,7 @@ TEST(InstanceRegistryTest, WrittenRegistryFileIsOwnerOnly) {
     }
   }
   ASSERT_FALSE(instance_file.empty())
-      << "registry instance file was not written under GDA home";
+      << "registry instance file was not written under project storage";
   struct stat info {};
   ASSERT_EQ(::stat(instance_file.c_str(), &info), 0);
   EXPECT_EQ(info.st_mode & 0777, 0600);
@@ -289,6 +304,7 @@ TEST(InstanceRegistryTest, AtomicWriteLeavesNoTempFiles) {
   set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord record = sample_record();
   record.instance_id = "instance-atomic";
+  record.project_path = make_registry_project(base).u8string();
   ASSERT_TRUE(InstanceRegistry::write(record));
 
   const std::filesystem::path index =
@@ -319,18 +335,23 @@ TEST(InstanceRegistryTest, InstanceFilesAreTheOnlyTruth) {
   set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord first = sample_record();
   first.instance_id = "index-first";
+  first.project_path = make_registry_project(base).u8string();
   ASSERT_TRUE(InstanceRegistry::write(first));
   InstanceRecord second = sample_record();
   second.instance_id = "index-second";
+  second.project_path = first.project_path;
   ASSERT_TRUE(InstanceRegistry::write(second));
 
-  const std::vector<InstanceRecord> listed = InstanceRegistry::list_all();
+  const std::vector<InstanceRecord> listed =
+      InstanceRegistry::list_all(first.project_path);
   ASSERT_EQ(listed.size(), 2u);
 
   const std::filesystem::path index =
       base / ".game-develop-autopilot" / "instances.json";
   EXPECT_FALSE(std::filesystem::exists(index));
-  EXPECT_EQ(game_develop_autopilot::ProjectStore::instance_file_paths().size(), 2u);
+  EXPECT_EQ(game_develop_autopilot::ProjectStore::instance_file_paths(
+                first.project_path).size(),
+            2u);
 
   unset_registry_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
@@ -347,13 +368,15 @@ TEST(InstanceRegistryTest, RemoveDeletesInstanceFileOnly) {
   set_registry_env("GDA_HOME", base.u8string().c_str());
   InstanceRecord record = sample_record();
   record.instance_id = "remove-me";
+  const std::string project_text = make_registry_project(base).u8string();
+  record.project_path = project_text;
   ASSERT_TRUE(InstanceRegistry::write(record));
-  ASSERT_TRUE(InstanceRegistry::remove("remove-me"));
+  ASSERT_TRUE(InstanceRegistry::remove("remove-me", project_text));
 
   const std::filesystem::path index =
       base / ".game-develop-autopilot" / "instances.json";
   EXPECT_FALSE(std::filesystem::exists(index));
-  EXPECT_TRUE(InstanceRegistry::list_all().empty());
+  EXPECT_TRUE(InstanceRegistry::list_all(project_text).empty());
   EXPECT_FALSE(std::filesystem::exists(index.string() + ".tmp"));
 
   unset_registry_env("GDA_HOME");
@@ -370,10 +393,12 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
   constexpr int kWriters = 8;
   std::array<bool, kWriters> results{};
   std::vector<std::thread> writers;
+  const std::string project_text = make_registry_project(base).u8string();
   for (int index = 0; index < kWriters; ++index) {
-    writers.emplace_back([index, &results]() {
+    writers.emplace_back([index, &results, &project_text]() {
       InstanceRecord record = sample_record();
       record.instance_id = "concurrent-" + std::to_string(index);
+      record.project_path = project_text;
       results[static_cast<std::size_t>(index)] = InstanceRegistry::write(record);
     });
   }
@@ -381,7 +406,7 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
     writer.join();
   }
   std::set<std::string> ids;
-  const auto records = InstanceRegistry::list_all();
+  const auto records = InstanceRegistry::list_all(project_text);
   EXPECT_EQ(records.size(), static_cast<std::size_t>(kWriters));
   for (const auto &record : records) ids.insert(record.instance_id);
   for (int index = 0; index < kWriters; ++index) {
@@ -389,7 +414,8 @@ TEST(InstanceRegistryTest, ConcurrentWritesKeepEveryInstanceFile) {
     EXPECT_EQ(ids.count("concurrent-" + std::to_string(index)), 1u) << index;
   }
   EXPECT_FALSE(std::filesystem::exists(base / ".game-develop-autopilot" / "instances.json"));
-  EXPECT_EQ(game_develop_autopilot::ProjectStore::instance_file_paths().size(),
+  EXPECT_EQ(game_develop_autopilot::ProjectStore::instance_file_paths(
+                project_text).size(),
             static_cast<std::size_t>(kWriters));
 
   unset_registry_env("GDA_HOME");

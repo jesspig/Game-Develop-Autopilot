@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "core/config.hpp"
-#include "core/storage/gda_home.hpp"
 #include "core/path_util.hpp"
 #include "util/json_value.hpp"
 #include "util/hash_util.hpp"
@@ -18,9 +17,8 @@ namespace game_develop_autopilot {
 
 namespace {
 
-constexpr const char *kStoreProjectsDirName = "projects";
 constexpr const char *kStoreInstancesDirName = "instances";
-constexpr const char *kStoreGlobalConfigFileName = "config.json";
+constexpr const char *kStoreProjectConfigFileName = "config.json";
 constexpr std::size_t kStoreProjectNameMaxLength = 40;
 constexpr char kInstallRootDirName[] = ".gda";
 constexpr char kInstallMarkerName[] = "install.json";
@@ -74,17 +72,9 @@ std::string ProjectStore::project_dir_name(const std::string &project_name,
          project_path_hash(project_path);
 }
 
-std::string ProjectStore::root_dir() {
-  const std::string home = HomeResolver::gda_home();
-  if (home.empty()) {
-    return std::string();
-  }
-  return join_path(home, GDA_HOME_DIR_NAME);
-}
-
 InstallScopeState ProjectStore::install_state(const std::string &project_path) {
   if (project_path.empty()) {
-    return InstallScopeState::kGlobal;
+    return InstallScopeState::kInvalid;
   }
   const std::filesystem::path marker =
       to_fs_path(join_path(join_path(normalize_path_separators(project_path),
@@ -92,7 +82,7 @@ InstallScopeState ProjectStore::install_state(const std::string &project_path) {
                            kInstallMarkerName));
   std::error_code ec;
   if (!std::filesystem::exists(marker, ec) || ec) {
-    return ec ? InstallScopeState::kInvalid : InstallScopeState::kGlobal;
+    return InstallScopeState::kInvalid;
   }
   std::ifstream input(marker, std::ios::binary);
   if (!input) {
@@ -128,50 +118,17 @@ std::string ProjectStore::root_dir_for_project(const std::string &project_path) 
   if (state == InstallScopeState::kInvalid) {
     return std::string();
   }
-  if (state == InstallScopeState::kProject) {
-    return join_path(normalize_path_separators(project_path), kInstallRootDirName);
-  }
-  return root_dir();
+  return join_path(normalize_path_separators(project_path), kInstallRootDirName);
 }
 
 std::string ProjectStore::project_dir_for_path(const std::string &project_path) {
-  const InstallScopeState state = install_state(project_path);
-  if (state == InstallScopeState::kInvalid) {
-    return std::string();
-  }
-  if (state == InstallScopeState::kProject) {
-    return join_path(normalize_path_separators(project_path), kInstallRootDirName);
-  }
-  const std::string root = root_dir();
-  if (root.empty()) {
-    return std::string();
-  }
-  return join_path(join_path(root, kStoreProjectsDirName),
-                   project_dir_name(std::string(), project_path));
+  return root_dir_for_project(project_path);
 }
 
 std::string ProjectStore::project_dir(const std::string &project_name,
                                       const std::string &project_path) {
-  if (install_state(project_path) == InstallScopeState::kInvalid) {
-    return std::string();
-  }
-  if (install_state(project_path) == InstallScopeState::kProject) {
-    return root_dir_for_project(project_path);
-  }
-  const std::string root = root_dir();
-  if (root.empty()) {
-    return std::string();
-  }
-  return join_path(join_path(root, kStoreProjectsDirName),
-                   project_dir_name(project_name, project_path));
-}
-
-std::string ProjectStore::global_config_path() {
-  const std::string root = root_dir();
-  if (root.empty()) {
-    return std::string();
-  }
-  return join_path(root, kStoreGlobalConfigFileName);
+  (void)project_name;
+  return root_dir_for_project(project_path);
 }
 
 std::string ProjectStore::project_config_path(const std::string &project_path) {
@@ -179,37 +136,15 @@ std::string ProjectStore::project_config_path(const std::string &project_path) {
   if (project.empty()) {
     return std::string();
   }
-  return join_path(project, kStoreGlobalConfigFileName);
+  return join_path(project, kStoreProjectConfigFileName);
 }
 
 std::vector<std::string> ProjectStore::instance_file_paths(const std::string &project_path) {
-  if (!project_path.empty()) {
-    const InstallScopeState state = install_state(project_path);
-    if (state == InstallScopeState::kInvalid) {
-      return {};
-    }
-    if (state == InstallScopeState::kProject) {
-      return json_paths_in_dir(join_path(root_dir_for_project(project_path), kStoreInstancesDirName));
-    }
+  if (project_path.empty()) {
+    return {};
   }
-  std::vector<std::string> paths;
-  const std::string projects_dir = join_path(root_dir(), kStoreProjectsDirName);
-  std::error_code ec;
-  std::filesystem::directory_iterator projects(to_fs_path(projects_dir), ec);
-  if (ec) {
-    return paths;
-  }
-  for (const std::filesystem::directory_entry &project : projects) {
-    std::error_code project_ec;
-    if (!project.is_directory(project_ec) || project_ec) {
-      continue;
-    }
-    const std::vector<std::string> found = json_paths_in_dir(
-        join_path(normalize_path_separators(project.path().u8string()),
-                  kStoreInstancesDirName));
-    paths.insert(paths.end(), found.begin(), found.end());
-  }
-  return paths;
+  return json_paths_in_dir(
+      join_path(root_dir_for_project(project_path), kStoreInstancesDirName));
 }
 
 std::string ProjectStore::instance_dir(const std::string &project_path) {
