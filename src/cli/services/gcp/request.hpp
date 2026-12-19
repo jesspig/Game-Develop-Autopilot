@@ -26,7 +26,9 @@ struct Response {
 
 std::string make_traceparent();
 std::string build_request_frame(std::string_view method, const std::vector<RequestParam>& params,
-                                std::string_view instance_id, int timeout_millis, std::string_view id);
+                                std::string_view instance_id, int timeout_millis, std::string_view id,
+                                std::string_view client_run_id = std::string_view(),
+                                std::string_view client_project = std::string_view());
 bool parse_response(std::string_view frame, Response& out);
 bool extract_result(const Response& response, model::JsonValue& out);
 bool response_failed(const Response& response, std::string& message);

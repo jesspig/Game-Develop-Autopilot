@@ -8,7 +8,7 @@
 
 #include "core/storage/instance_registry.hpp"
 #include "core/path_util.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "util/api_host_context.hpp"
 
 #ifndef _WIN32
@@ -116,8 +116,8 @@ inline size_t cleanup_stale_for_start(const std::string &project_path,
       continue;
     }
     ++removed;
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Warning, OperationCategory::Transport,
         "removed stale instance registration " + record.instance_id +
             " (pid " + std::to_string(record.pid) + ")");
   }

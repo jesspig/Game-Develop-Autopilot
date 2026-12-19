@@ -11,6 +11,9 @@
 set(GDA_UNIT_BUSINESS_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_persist.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/observability/editor_output_log.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/observability/debugger_run_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/game_monitor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/monitor_analysis.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resource_registry.cpp

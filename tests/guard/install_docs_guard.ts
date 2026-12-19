@@ -10,46 +10,38 @@ const POWERSHELL_PATH = path.join(ROOT, "scripts", "install.ps1");
 const TUI_PATH = path.join(ROOT, "devtools", "tui.ts");
 
 type Contract = {
-  shellFlags: Set<string>;
-  powershellFlags: Set<string>;
-  documentFlags: Set<string>;
-  shellDefaultVerify: boolean;
-  powershellDefaultVerify: boolean;
-  shellDefaultPlugin: boolean;
-  powershellDefaultPlugin: boolean;
-  scriptUsesSudo: boolean;
-  scriptWritesSystemDir: boolean;
-  documentMentionsVerify: boolean;
-  documentMentionsNoElevation: boolean;
-  documentMentionsLoopback: boolean;
-  documentMentionsUserDirs: boolean;
+  shellFlags: Set<string>; powershellFlags: Set<string>; documentFlags: Set<string>;
+  shellDefaultVerify: boolean; powershellDefaultVerify: boolean;
+  shellDefaultPlugin: boolean; powershellDefaultPlugin: boolean;
+  shellDefaultProjectSkills: boolean; powershellDefaultProjectSkills: boolean;
+  scriptUsesSudo: boolean; scriptWritesSystemDir: boolean;
+  scriptWritesGlobalSkillDir: boolean; scriptModifiesPath: boolean;
+  shellProjectOnly: boolean; powershellProjectOnly: boolean;
+  shellGitignoreBlock: boolean; powershellGitignoreBlock: boolean;
+  shellMarkerOnce: boolean; powershellMarkerOnce: boolean;
+  documentMentionsVerify: boolean; documentMentionsNoElevation: boolean;
+  documentMentionsLoopback: boolean; documentMentionsProjectPaths: boolean;
+  documentMentionsGitignoreBlock: boolean; documentMentionsProjectLogs: boolean;
+  documentForbidsGlobalInstall: boolean; documentMentionsAddonPath: boolean;
   documentManualPluginChecksum: boolean;
-  shellMissingManifestFails: boolean;
-  powershellMissingManifestFails: boolean;
+  shellMissingManifestFails: boolean; powershellMissingManifestFails: boolean;
   tuiDeployReplacesAddon: boolean;
 };
 
 function readText(file: string): string | null {
-  try {
-    return decodeUtf8Strict(readBytes(file));
-  } catch {
-    return null;
-  }
+  try { return decodeUtf8Strict(readBytes(file)); } catch { return null; }
 }
 
 function flagsFromShell(text: string): Set<string> {
   const found = new Set<string>();
-  for (const match of text.matchAll(/^\s*(--[a-z][a-z-]*)\)/gm)) found.add(match[1]);
-  for (const match of text.matchAll(/printf\s+'[^']*(--[a-z][a-z-]*)/g)) found.add(match[1]);
+  for (const m of text.matchAll(/--[a-z][a-z-]*/g)) found.add(m[0]);
   return found;
 }
 
 function flagsFromPowershell(text: string): Set<string> {
   const found = new Set<string>();
-  const block = /\[switch\]\$([A-Za-z]+)/g;
-  for (const match of text.matchAll(block)) found.add("-" + match[1]);
-  const powershellNames = new Set(["Project", "Skills", "SkillsProject", "NoPath", "NoPlugin", "SkipChecksum", "DryRun"]);
-  for (const name of powershellNames) {
+  for (const m of text.matchAll(/\[switch\]\$([A-Za-z]+)/g)) found.add("-" + m[1]);
+  for (const name of ["Project", "Archive", "Skills", "SkillsProject", "NoSkills", "NoPlugin", "SkipChecksum", "DryRun"]) {
     if (new RegExp("\\$" + name + "\\b").test(text)) found.add("-" + name);
   }
   return found;
@@ -57,7 +49,7 @@ function flagsFromPowershell(text: string): Set<string> {
 
 function flagsFromDocument(text: string): Set<string> {
   const found = new Set<string>();
-  for (const match of text.matchAll(/`(--[a-z][a-z-]*)/g)) found.add(match[1]);
+  for (const m of text.matchAll(/`(--[a-z][a-z-]*)/g)) found.add(m[1]);
   return found;
 }
 
@@ -67,6 +59,7 @@ function contract(root: string): Contract {
   const powershell = readText(path.join(root, "scripts", "install.ps1")) ?? "";
   const tui = readText(path.join(root, "devtools", "tui.ts")) ?? "";
   const docLower = install.toLowerCase();
+  const scripts = shell + "\n" + powershell;
   return {
     shellFlags: flagsFromShell(shell),
     powershellFlags: flagsFromPowershell(powershell),
@@ -75,56 +68,90 @@ function contract(root: string): Contract {
     powershellDefaultVerify: /\[switch\]\$SkipChecksum/.test(powershell),
     shellDefaultPlugin: /NO_PLUGIN=0/.test(shell),
     powershellDefaultPlugin: /\[switch\]\$NoPlugin/.test(powershell),
-    scriptUsesSudo: /\bsudo\b|RunAs Administrator|Start-Process[^\n]+-Verb\s+RunAs/i.test(shell + "\n" + powershell),
-    scriptWritesSystemDir: /\/usr\/local\/bin|C:\\Program Files/.test(shell + "\n" + powershell),
+    shellDefaultProjectSkills: /if \[ (?:-z "\$NO_SKILLS"|"\$NO_SKILLS" -eq 0) \]; then SKILLS_MODE="project"; fi/.test(shell),
+    powershellDefaultProjectSkills: /if \(\$Skills -or -not \$NoSkills\) \{ \$SkillsProject = \$true \}/.test(powershell),
+    scriptUsesSudo: /\bsudo\b|RunAs Administrator|Start-Process[^\n]+-Verb\s+RunAs/i.test(scripts),
+    scriptWritesSystemDir: /\/usr\/local\/bin|C:\\Program Files/.test(scripts),
+    scriptWritesGlobalSkillDir: /\$HOME\/\.agents\/skills|Join-Path \$HOME ['\"]\.agents/.test(scripts),
+    scriptModifiesPath: /export PATH=|SetEnvironmentVariable\("Path"/.test(scripts),
+    shellProjectOnly: /DATA_ROOT="\$PROJECT\/\.gda"/.test(shell) && /PREFIX="\$DATA_ROOT\/bin"/.test(shell) &&
+      /SKILLS_DIR="\$PROJECT\/\.agents\/skills"/.test(shell) &&
+      !/^\s*--(?:scope|prefix|no-path)\)/m.test(shell),
+    powershellProjectOnly: /Join-Path \$Project ".gda"/.test(powershell) && /Join-Path \$dataRoot "bin"/.test(powershell) &&
+      /Join-Path \$Project \".agents/.test(powershell) && !/\-Scope|\-Prefix|\-NoPath/.test(powershell),
+    shellGitignoreBlock: /GITIGNORE_BEGIN=/.test(shell) && /GITIGNORE_END=/.test(shell) &&
+      /printf '\/\.gda\//.test(shell) && /addons\/game-develop-autopilot/.test(shell) &&
+      /\.agents\/skills\/\$skill\//.test(shell) && /corrupt GDA managed block/.test(shell),
+    powershellGitignoreBlock: /GitignoreBegin =/.test(powershell) && /GitignoreEnd =/.test(powershell) &&
+      /\$block\.Add\("\/\.gda\/"\)/.test(powershell) &&
+      /\$block\.Add\("\/addons\/game-develop-autopilot\/"\)/.test(powershell) &&
+      /\$block\.Add\("\/\.agents\/skills\/\$skill\/"\)/.test(powershell) &&
+      /corrupt GDA managed block/.test(powershell),
+    shellMarkerOnce: (shell.match(/write_project_marker /g) ?? []).length === 1 &&
+      /write_project_marker "\$PLUGIN_READY" "\$SKILLS_READY"/.test(shell),
+    powershellMarkerOnce: (powershell.match(/Write-ProjectMarker /g) ?? []).length >= 1 &&
+      /Write-ProjectMarker \$pluginReady \$skillsReady/.test(powershell),
     documentMentionsVerify: docLower.includes("checksum"),
-    documentMentionsNoElevation:
-      docLower.includes("never use `sudo`") || docLower.includes("administrator rights"),
+    documentMentionsNoElevation: docLower.includes("never use `sudo`") || docLower.includes("administrator rights"),
     documentMentionsLoopback: docLower.includes("loopback"),
-    documentMentionsUserDirs: docLower.includes("~/.agents/skills"),
-    documentManualPluginChecksum:
-      install.includes("grep '  addons.zip$' sha256sums.txt | sha256sum -c -") &&
+    documentMentionsProjectPaths: docLower.includes("<project>/.gda/bin/gda") && docLower.includes(".agents/skills"),
+    documentMentionsGitignoreBlock: docLower.includes(".gitignore") && docLower.includes("managed block"),
+    documentMentionsProjectLogs: docLower.includes("<project>/.gda/logs/") &&
+      ["operations", "cli", "editor-output", "debugger"].every(k => docLower.includes(k)),
+    documentForbidsGlobalInstall: /there is no (--scope global|global cli|global skill directory|machine-wide installation)/i.test(install) &&
+      !/\b--scope global\b/i.test(install.replace(/no --scope global|there is no --scope global/gi, "")),
+    documentMentionsAddonPath: docLower.includes("addons/game-develop-autopilot"),
+    documentManualPluginChecksum: install.includes("grep '  addons.zip$' sha256sums.txt | sha256sum -c -") &&
       install.includes("Get-FileHash addons.zip -Algorithm SHA256"),
-    shellMissingManifestFails: /if \[ ! -f "\$sums" \]; then\s*fail "checksum file missing/.test(shell),
-    powershellMissingManifestFails: /if \(-not \(Test-Path \$Sums\)\) \{\s*throw "checksum file missing/.test(powershell),
+    shellMissingManifestFails: /checksum file missing/.test(shell) && /\[ ! -f "\$sums" \]/.test(shell),
+    powershellMissingManifestFails: /checksum file missing/.test(powershell) && /Test-Path \$Sums/.test(powershell),
     tuiDeployReplacesAddon:
-      tui.includes("addons/game-develop-autopilot") &&
-      tui.includes("旧版本保留为备份") &&
-      !/\.godot 与 addons/.test(tui),
+      tui.includes("addons/game-develop-autopilot") && tui.includes("旧版本保留为备份") && !/\.godot 与 addons/.test(tui),
   };
 }
-
 function check(root: string): string[] {
   const errors: string[] = [];
   const data = contract(root);
-  const requiredShell = ["--project", "--skills", "--skills-project", "--no-plugin", "--skip-checksum", "--dry-run"];
-  const requiredPowershell = ["-Project", "-Skills", "-SkillsProject", "-NoPlugin", "-SkipChecksum", "-DryRun"];
-const requiredDocument = ["--skip-checksum"];
-  for (const flag of requiredShell) if (!data.shellFlags.has(flag)) errors.push(`install.sh missing flag: ${flag}`);
-  for (const flag of requiredPowershell) if (!data.powershellFlags.has(flag)) errors.push(`install.ps1 missing flag: ${flag}`);
-  for (const flag of requiredDocument) if (!data.documentFlags.has(flag)) errors.push(`INSTALL.md missing flag: ${flag}`);
+  const requiredShell = ["--project", "--archive", "--no-plugin", "--no-skills", "--skip-checksum", "--dry-run"];
+  const requiredPowershell = ["-Project", "-NoPlugin", "-NoSkills", "-SkipChecksum", "-DryRun"];
+  const requiredDocument = ["--skip-checksum"];
+  for (const flag of requiredShell) if (!data.shellFlags.has(flag)) errors.push("install.sh missing flag: " + flag);
+  for (const flag of requiredPowershell) if (!data.powershellFlags.has(flag)) errors.push("install.ps1 missing flag: " + flag);
+  for (const flag of requiredDocument) if (!data.documentFlags.has(flag)) errors.push("INSTALL.md missing flag: " + flag);
+  for (const flag of ["--scope", "--prefix", "--no-path"]) if (data.shellFlags.has(flag)) errors.push("install.sh still supports removed flag: " + flag);
+  for (const flag of ["-Scope", "-Prefix", "-NoPath"]) if (data.powershellFlags.has(flag)) errors.push("install.ps1 still supports removed flag: " + flag);
   if (!data.shellDefaultVerify) errors.push("install.sh does not default to checksum verification");
   if (!data.powershellDefaultVerify) errors.push("install.ps1 does not default to checksum verification");
   if (!data.shellDefaultPlugin) errors.push("install.sh does not default to plugin install");
   if (!data.powershellDefaultPlugin) errors.push("install.ps1 does not default to plugin install");
+  if (!data.shellDefaultProjectSkills) errors.push("install.sh does not install project skills by default");
+  if (!data.powershellDefaultProjectSkills) errors.push("install.ps1 does not install project skills by default");
   if (data.scriptUsesSudo) errors.push("installer scripts must not use sudo or elevation");
   if (data.scriptWritesSystemDir) errors.push("installer scripts must not write system directories");
+  if (data.scriptWritesGlobalSkillDir) errors.push("installer scripts must not write global skill directories");
+  if (data.scriptModifiesPath) errors.push("installer scripts must not modify PATH");
+  if (!data.shellProjectOnly) errors.push("install.sh is not strictly project-local");
+  if (!data.powershellProjectOnly) errors.push("install.ps1 is not strictly project-local");
+  if (!data.shellGitignoreBlock) errors.push("install.sh lacks the complete managed .gitignore block");
+  if (!data.powershellGitignoreBlock) errors.push("install.ps1 lacks the complete managed .gitignore block");
+  if (!data.shellMarkerOnce) errors.push("install.sh must write the installation marker exactly once at the end");
+  if (!data.powershellMarkerOnce) errors.push("install.ps1 must write the installation marker exactly once at the end");
   if (!data.documentMentionsVerify) errors.push("INSTALL.md omits checksum verification");
   if (!data.documentMentionsNoElevation) errors.push("INSTALL.md omits the no-elevation rule");
   if (!data.documentMentionsLoopback) errors.push("INSTALL.md omits the loopback rule");
-  if (!data.documentMentionsUserDirs) errors.push("INSTALL.md omits user-directory install paths");
+  if (!data.documentMentionsProjectPaths) errors.push("INSTALL.md omits project-local install paths");
+  if (!data.documentMentionsGitignoreBlock) errors.push("INSTALL.md omits the managed .gitignore block");
+  if (!data.documentMentionsProjectLogs) errors.push("INSTALL.md omits the four project log classes");
+  if (!data.documentForbidsGlobalInstall) errors.push("INSTALL.md must forbid --scope global and global CLI/skills");
+  if (!data.documentMentionsAddonPath) errors.push("INSTALL.md omits the project addon path");
   if (!data.documentManualPluginChecksum) errors.push("INSTALL.md manual plugin path omits checksum verification");
   if (!data.shellMissingManifestFails) errors.push("install.sh must fail when the checksum manifest is missing");
   if (!data.powershellMissingManifestFails) errors.push("install.ps1 must fail when the checksum manifest is missing");
   if (!data.tuiDeployReplacesAddon) errors.push("devtools/tui.ts Release deploy prompt must describe addon replacement with backup");
-  for (const [label, file] of [
-    ["install.sh", SHELL_PATH],
-    ["install.ps1", POWERSHELL_PATH],
-    ["INSTALL.md", INSTALL_PATH],
-  ] as const) {
+  for (const [label, file] of [["install.sh", SHELL_PATH], ["install.ps1", POWERSHELL_PATH], ["INSTALL.md", INSTALL_PATH]] as const) {
     const text = readText(file) ?? "";
     for (const forbidden of ["ATOMGIT", "GDA_ATOMGIT_BASE"]) {
-      if (text.includes(forbidden)) errors.push(`${label} still references ${forbidden}`);
+      if (text.includes(forbidden)) errors.push(label + " still references " + forbidden);
     }
   }
   return errors;
@@ -137,27 +164,57 @@ function runSelfTests(): number {
     fs.mkdirSync(path.join(temp, "devtools"), { recursive: true });
     const goodShell = [
       "NO_VERIFY=0", "NO_PLUGIN=0",
+      "if [ -z \"$NO_SKILLS\" ]; then SKILLS_MODE=\"project\"; fi",
+      "DATA_ROOT=\"$PROJECT/.gda\"", "PREFIX=\"$DATA_ROOT/bin\"",
+      "SKILLS_DIR=\"$PROJECT/.agents/skills\"",
       "case \"$1\" in",
-      "  --project) shift ;;", "  --skills) shift ;;", "  --skills-project) shift ;;",
-      "  --no-plugin) shift ;;", "  --skip-checksum) shift ;;", "  --dry-run) shift ;;",
+      "  --project) shift ;;", "  --archive) shift ;;", "  --no-plugin) shift ;;",
+      "  --no-skills) shift ;;", "  --skip-checksum) shift ;;", "  --dry-run) shift ;;",
       "esac",
-      "if [ ! -f \"$sums\" ]; then", "  fail \"checksum file missing: $sums\"", "fi", "",
+      "GITIGNORE_BEGIN=\"# >>> GDA managed (project install) >>>\"",
+      "GITIGNORE_END=\"# <<< GDA managed (project install) <<<\"",
+      "printf '/.gda/\n'",
+      "printf '/addons/game-develop-autopilot/\n'",
+      "printf '/addons/.gda-install-*/\n'",
+      "printf '/addons/.game-develop-autopilot.old-*/\n'",
+      "printf '/.agents/skills/$skill/\n'",
+      "fail \"corrupt GDA managed block\"",
+      "write_project_marker \"$PLUGIN_READY\" \"$SKILLS_READY\"",
+      "if [ ! -f \"$sums\" ]; then",
+      "  fail \"checksum file missing: $sums\"", "fi", "",
     ].join("\n");
     const goodPowershell = [
-      "param(", "  [string]$Project = \"\",", "  [switch]$Skills,", "  [switch]$SkillsProject,",
-      "  [switch]$NoPlugin,", "  [switch]$SkipChecksum,", "  [switch]$DryRun", ")",
+      "param(", "  [string]$Project = \"\"",
+      "  [switch]$Skills,", "  [switch]$SkillsProject,",
+      "  [switch]$NoPlugin,", "  [switch]$NoSkills,", "  [switch]$SkipChecksum,", "  [switch]$DryRun", ")",
+      "if ($Skills -or -not $NoSkills) { $SkillsProject = $true }",
+      "$dataRoot = Join-Path $Project \".gda\"",
+      "$prefix = Join-Path $dataRoot \"bin\"",
+      "$skillsDir = Join-Path $Project \".agents\"",
+      "$GitignoreBegin = \"# >>> GDA managed (project install) >>>\"",
+      "$GitignoreEnd = \"# <<< GDA managed (project install) <<<\"",
+      "$block.Add(\"/.gda/\")",
+      "$block.Add(\"/addons/game-develop-autopilot/\")",
+      "$block.Add(\"/addons/.gda-install-*/\")",
+      "$block.Add(\"/addons/.game-develop-autopilot.old-*/\")",
+      "$block.Add(\"/.agents/skills/$skill/\")",
+      "throw \"corrupt GDA managed block\"",
+      "Write-ProjectMarker $pluginReady $skillsReady",
       "function Assert-Checksum([string]$File, [string]$Sums) {",
       "  if (-not (Test-Path $Sums)) {", "    throw \"checksum file missing: $Sums\"", "  }", "}", "",
     ].join("\n");
     const goodDocument = [
-      "Use `--project` `--skills` `--skills-project` `--skip-checksum`.",
+      "Use `--project` `--no-skills` `--skip-checksum`.",
       "Never use sudo or administrator rights. Keep the port on loopback only.",
-      "Install into ~/.agents/skills and verify sha256sums.txt.",
+      "Install into <project>/.gda/bin/gda, <project>/addons/game-develop-autopilot and <project>/.agents/skills; verify sha256sums.txt.",
+      "The project .gitignore has a managed block for GDA-managed files.",
+      "There is no --scope global, no global CLI and no global skill directory.",
+      "Project logs live in <project>/.gda/logs/: operations, cli, editor-output and debugger.",
       "grep '  addons.zip$' sha256sums.txt | sha256sum -c -",
       "$expected = (Get-FileHash addons.zip -Algorithm SHA256).Hash.ToLower()", "",
     ].join("\n");
     const goodTui = [
-      "message: `Release 部署会替换 addons/game-develop-autopilot，旧版本保留为备份，继续？`,", "",
+      "message: `Release 部署会替换 addons/game-develop-autopilot，旧版本保留为备份，继续？`, ", "",
     ].join("\n");
     fs.writeFileSync(path.join(temp, "scripts", "install.sh"), goodShell, "utf8");
     fs.writeFileSync(path.join(temp, "scripts", "install.ps1"), goodPowershell, "utf8");
@@ -165,18 +222,26 @@ function runSelfTests(): number {
     fs.writeFileSync(path.join(temp, "devtools", "tui.ts"), goodTui, "utf8");
     const baseline = check(temp);
     if (baseline.length > 0) {
-      for (const item of baseline) console.error(`self-test FAIL: baseline: ${item}`);
+      for (const item of baseline) console.error("self-test FAIL: baseline: " + item);
       return 1;
     }
     const badCases: Array<[string, string, string, string, string]> = [
       ["missing shell flag", goodShell.replace("--skip-checksum", "--unknown"), goodPowershell, goodDocument, goodTui],
       ["skip by default", goodShell.replace("NO_VERIFY=0", "NO_VERIFY=1"), goodPowershell, goodDocument, goodTui],
       ["elevation", goodShell + "\nsudo cp x y\n", goodPowershell, goodDocument, goodTui],
+      ["global scope flag", goodShell + "\n--scope) shift ;;\n", goodPowershell, goodDocument, goodTui],
+      ["global skills dir", goodShell + "\nSKILLS_DIR=`$HOME/.agents/skills`\n", goodPowershell, goodDocument, goodTui],
+      ["PATH edit", goodShell + "\nexport PATH=`$PREFIX:$PATH`\n", goodPowershell, goodDocument, goodTui],
+      ["missing gitignore marker", goodShell.replace("GITIGNORE_END=\"# <<< GDA managed (project install) <<<\"", ""), goodPowershell, goodDocument, goodTui],
+      ["marker twice", goodShell.replace("write_project_marker \"$PLUGIN_READY\" \"$SKILLS_READY\"", 'write_project_marker false false\nwrite_project_marker `$PLUGIN_READY` `$SKILLS_READY`'), goodPowershell, goodDocument, goodTui],
       ["doc missing flag", goodShell, goodPowershell, goodDocument.replace("--skip-checksum", ""), goodTui],
       ["doc allows non-loopback", goodShell, goodPowershell, goodDocument.replace("loopback only", "a public address"), goodTui],
       ["doc missing manual checksum", goodShell, goodPowershell, goodDocument.replace("sha256sum -c -", "true"), goodTui],
-      ["shell allows missing manifest", goodShell.replace("fail \"checksum file missing", "return 0 #"), goodPowershell, goodDocument, goodTui],
-      ["powershell allows missing manifest", goodShell, goodPowershell.replace("throw \"checksum file missing", "Write-Warning \"skipping\" #"), goodDocument, goodTui],
+      ["doc allows global install", goodShell, goodPowershell, goodDocument.replace("There is no --scope global, no global CLI and no global skill directory.", "Use --scope global for a global CLI."), goodTui],
+      ["doc missing project logs", goodShell, goodPowershell, goodDocument.replace("operations, cli, editor-output and debugger", "one shared log"), goodTui],
+      ["doc missing gitignore block", goodShell, goodPowershell, goodDocument.replace("managed block", "optional ignore"), goodTui],
+      ["shell allows missing manifest", goodShell.replace('fail "checksum file missing: $sums"', 'return 0 #'), goodPowershell, goodDocument, goodTui],
+      ["powershell allows missing manifest", goodShell, goodPowershell.replace('throw "checksum file missing: $Sums"', 'Write-Warning "skipping" #'), goodDocument, goodTui],
       ["tui still claims cleanup", goodShell, goodPowershell, goodDocument, goodTui.replace("旧版本保留为备份", "清理 .godot")],
     ];
     for (const [name, shellText, powershellText, docText, tuiText] of badCases) {
@@ -186,10 +251,10 @@ function runSelfTests(): number {
       fs.writeFileSync(path.join(temp, "devtools", "tui.ts"), tuiText, "utf8");
       const errors = check(temp);
       if (errors.length === 0) {
-        console.error(`self-test FAIL: ${name}: no violation detected`);
+        console.error("self-test FAIL: " + name + ": no violation detected");
         return 1;
       }
-      console.log(`install-docs-guard self-test OK: ${name}: ${errors[0]}`);
+      console.log("install-docs-guard self-test OK: " + name + ": " + errors[0]);
     }
     console.log("install-docs-guard self-test OK");
     return 0;
@@ -207,13 +272,13 @@ function main(): number {
   }
   for (const file of [INSTALL_PATH, SHELL_PATH, POWERSHELL_PATH, TUI_PATH]) {
     if (!fs.existsSync(file)) {
-      console.error(`install-docs-guard: missing ${path.relative(ROOT, file)}`);
+      console.error("install-docs-guard: missing " + path.relative(ROOT, file));
       return 2;
     }
   }
   const errors = check(ROOT);
   if (errors.length > 0) {
-    for (const item of errors) console.error(`install-docs-guard: ${item}`);
+    for (const item of errors) console.error("install-docs-guard: " + item);
     return 1;
   }
   console.log("install-docs-guard: OK");

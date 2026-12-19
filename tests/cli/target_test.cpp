@@ -462,3 +462,27 @@ TEST(ProbeEndpoints, EndpointAliveUsesATtlCache) {
   clear_endpoint_alive_cache();
   EXPECT_FALSE(cached_endpoint_alive(6505));
 }
+TEST_F(TargetTest, ResolvesExplicitProjectFromThatProjectsOwnInstanceIndex) {
+  const std::int64_t pid = gda::cli::platform::process_current_pid();
+  const std::string target_project = gda::cli::platform::path_join(root_, "target-project");
+  const std::string target_index = gda::cli::platform::path_join(target_project, ".gda");
+  const std::string instances = gda::cli::platform::path_join(target_index, "instances");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(instances, error)) << error;
+  const std::string body = std::string(R"({"instance_id":"target-1","pid":)") + std::to_string(pid) +
+                           R"(,"project_path":")" + json_path(target_project) +
+                           R"(","started_at":1,"version":"0.4.1","port":7301,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7301,"token":"tok"}}})";
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(
+      gda::cli::platform::path_join(instances, "a.json"), body, error)) << error;
+  const std::string own_index = gda::cli::platform::path_join(root_, "own-index");
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(own_index, error)) << error;
+  TargetSelector selector;
+  selector.project = target_project;
+  const TargetResult result = resolve_native_target(selector, empty_context(), project_, own_index);
+  ASSERT_TRUE(result.ok) << result.failure.message;
+  EXPECT_EQ(result.target.instance_id, "target-1");
+  EXPECT_EQ(result.target.port, 7301);
+  EXPECT_TRUE(result.target.has_endpoint);
+  EXPECT_EQ(result.target.endpoint.port, 7301);
+  EXPECT_EQ(result.target.chain, "plugin-index");
+}

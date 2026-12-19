@@ -69,6 +69,8 @@ struct GcpEnvelope {
   TraceContext trace;
   std::int64_t deadline_ms = kDefaultDeadlineMs;
   std::optional<std::string> request_id;
+  std::string client_run_id;
+  std::string client_project;
   Status status = Status::pending;
   ErrorCode error = ErrorCode::none;
   std::string error_message;

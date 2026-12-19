@@ -1,6 +1,6 @@
 #include "variant_json.hpp"
 #include "core/config.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "util/input_guards.hpp"
 #include "util/owned_exception.hpp"
 #include <cctype>
@@ -1378,8 +1378,9 @@ godot::Variant deserialize_as_object(const game_develop_autopilot::util::JsonVal
   godot::StringName sn(resolved_class.c_str());
   godot::Variant obj_var = cdbs->instantiate(sn);
   if (obj_var.get_type() == godot::Variant::NIL) {
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::System,
+    game_develop_autopilot::OperationLog::instance().log(
+        game_develop_autopilot::LogSeverity::Warning,
+        game_develop_autopilot::OperationCategory::System,
         "variant_json: class instantiate failed (class=" + resolved_class +
             ")");
     return obj_var;
@@ -1973,8 +1974,9 @@ godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::Json
         if (res.is_valid()) {
           return godot::Variant(res.ptr());
         }
-        LogSystem::instance().log(
-            LogLevel::Warning, LogCategory::Resources,
+        game_develop_autopilot::OperationLog::instance().log(
+            game_develop_autopilot::LogSeverity::Warning,
+            game_develop_autopilot::OperationCategory::Resource,
             "variant_json: resource load failed (path=" +
                 to_std_string(res_path) + ", type_hint=" + type_hint + ")");
       }

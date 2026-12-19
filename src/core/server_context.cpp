@@ -1,9 +1,8 @@
 #include "server_context.hpp"
 #include "config.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "plugin_config.hpp"
 #include <version.hpp>
-#include "core/observability/monitor.hpp"
 #include <cstdlib>
 #include <chrono>
 #include <cctype>
@@ -98,12 +97,9 @@ ServerContext::ServerContext(CommandQueue &queue) : queue_(queue) {
     last_error_ = legacy_transport_env_refusal();
   }
   g_server_context_instance = this;
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
-                            "Native control plane configured on " + host_ +
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
+                            "IPC control plane configured on " + host_ +
                                 ":" + std::to_string(port_));
-  monitor::lifecycle("server_configure",
-                     monitor::build_attrs({{"host", host_},
-                                           {"port", std::to_string(port_)}}));
 }
 
 ServerContext::~ServerContext() {
@@ -118,48 +114,45 @@ ServerContext::~ServerContext() {
 bool ServerContext::start() {
   if (ProjectStore::install_state(util::api_host_project_root()) == InstallScopeState::kInvalid) {
     last_error_ = "invalid GDA project installation marker: .gda/install.json";
-    LogSystem::instance().log(LogLevel::Error, LogCategory::System, last_error_);
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System, last_error_);
     return false;
   }
   std::string endpoint = host_ + ":" + std::to_string(port_);
   last_error_.clear();
   if (legacy_transport_env_refused_) {
     last_error_ = legacy_transport_env_refusal();
-    LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                              "Native control plane start rejected: " +
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::Transport,
+                              "IPC control plane start rejected: " +
                                   last_error_);
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::Transport,
-        "Native control plane start rejected",
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::Transport,
+        "IPC control plane start rejected",
         "endpoint=" + endpoint + " msg=" + last_error_);
-    monitor::error_event("server_start_failed", "server", last_error_);
     return false;
   }
   try {
     if (!is_loopback_host(host_)) {
       last_error_ = "refusing non-loopback listen address '" + host_ +
                     "': remote listening requires application authentication";
-      LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                                "Native control plane start rejected: " +
+      OperationLog::instance().log(LogSeverity::Error, OperationCategory::Transport,
+                                "IPC control plane start rejected: " +
                                     last_error_);
-      LogSystem::instance().log_detailed(
-          LogLevel::Error, LogCategory::Transport,
-          "Native control plane start rejected",
+      OperationLog::instance().log_detailed(
+          LogSeverity::Error, OperationCategory::Transport,
+          "IPC control plane start rejected",
           "endpoint=" + endpoint + " msg=" + last_error_);
-      monitor::error_event("server_start_failed", "server", last_error_);
       return false;
     }
 
     const auto reject_start = [this, &endpoint](const std::string &reason) {
       last_error_ = reason;
-      LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                                "Native control plane start rejected: " +
+      OperationLog::instance().log(LogSeverity::Error, OperationCategory::Transport,
+                                "IPC control plane start rejected: " +
                                     last_error_);
-      LogSystem::instance().log_detailed(
-          LogLevel::Error, LogCategory::Transport,
-          "Native control plane start rejected",
+      OperationLog::instance().log_detailed(
+          LogSeverity::Error, OperationCategory::Transport,
+          "IPC control plane start rejected",
           "endpoint=" + endpoint + " msg=" + last_error_);
-      monitor::error_event("server_start_failed", "server", last_error_);
       return false;
     };
 
@@ -182,14 +175,13 @@ bool ServerContext::start() {
           util::api_host_project_root(), util::api_host_process_id());
       if (conflict.conflict) {
         last_error_ = InstanceGuard::conflict_message(conflict);
-        LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                                  "Native control plane start rejected: " +
+        OperationLog::instance().log(LogSeverity::Error, OperationCategory::Transport,
+                                  "IPC control plane start rejected: " +
                                       last_error_);
-        LogSystem::instance().log_detailed(
-            LogLevel::Error, LogCategory::Transport,
-            "Native control plane start rejected", "endpoint=" + endpoint +
+        OperationLog::instance().log_detailed(
+            LogSeverity::Error, OperationCategory::Transport,
+            "IPC control plane start rejected", "endpoint=" + endpoint +
                                                        " msg=" + last_error_);
-        monitor::error_event("server_start_failed", "server", last_error_);
         return false;
       }
     }
@@ -204,8 +196,8 @@ bool ServerContext::start() {
       std::string ipc_error;
       if (ipc_transport::ipc_transport_instance().listen_tcp(
               "127.0.0.1", 0, ipc_token_, ipc_error)) {
-        LogSystem::instance().log(
-            LogLevel::Info, LogCategory::Transport,
+        OperationLog::instance().log(
+            LogSeverity::Info, OperationCategory::Transport,
             "IPC transport listening on tcp 127.0.0.1:" +
                 std::to_string(
                     ipc_transport::ipc_transport_instance().port()));
@@ -232,7 +224,7 @@ bool ServerContext::start() {
       std::string ipc_error;
       if (ipc_transport::ipc_transport_instance().listen_unix(
               socket_path, ipc_token_, ipc_error)) {
-        LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
+        OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
                                   "IPC transport listening: " + socket_path);
       } else {
         return reject_start("IPC transport unavailable: " + ipc_error);
@@ -358,25 +350,21 @@ bool ServerContext::start() {
       gcp_dispatcher_->set_instance_id(instance_id_);
     }
 
-    LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
-                              "Native control plane started on " + host_ +
+    OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
+                              "IPC control plane started on " + host_ +
                                   ":" + std::to_string(port_));
-    monitor::lifecycle("server_start",
-                       monitor::build_attrs({{"host", host_},
-                                             {"port", std::to_string(port_)}}));
     return true;
   } catch (const std::exception &e) {
     last_error_ = "transport start failed: " + std::string(typeid(e).name()) +
                   ": " + std::string(e.what());
-    LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                              "Native control plane start failed: " +
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::Transport,
+                              "IPC control plane start failed: " +
                                   last_error_);
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::Transport,
-        "Native control plane start failed",
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::Transport,
+        "IPC control plane start failed",
         "endpoint=" + endpoint + " msg=" + last_error_);
     rollback_start();
-    monitor::error_event("server_start_failed", "server", last_error_);
     return false;
   } catch (...) {
     std::string detail = "non-std exception";
@@ -387,15 +375,14 @@ bool ServerContext::start() {
     } catch (...) {
     }
     last_error_ = "transport start failed: " + detail;
-    LogSystem::instance().log(LogLevel::Error, LogCategory::Transport,
-                              "Native control plane start failed: " +
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::Transport,
+                              "IPC control plane start failed: " +
                                   last_error_);
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::Transport,
-        "Native control plane start failed",
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::Transport,
+        "IPC control plane start failed",
         "endpoint=" + endpoint + " msg=" + last_error_);
     rollback_start();
-    monitor::error_event("server_start_failed", "server", last_error_);
     return false;
   }
 }
@@ -444,7 +431,7 @@ bool ServerContext::write_instance_record() {
   record.started_at = started_at;
   record.version = GDA_VERSION;
   if (!InstanceRegistry::write(record)) {
-    LogSystem::instance().log(LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
                               "Instance registry write failed for instance " +
                                   record.instance_id);
     return false;
@@ -458,7 +445,7 @@ void ServerContext::remove_instance_record() {
     return;
   }
   if (!InstanceRegistry::remove(instance_id_, util::api_host_project_root())) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::System,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::System,
                               "Instance registry entry removal failed: " +
                                   instance_id_);
   }
@@ -478,19 +465,16 @@ void ServerContext::stop() {
     return;
   }
   running_ = false;
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
-                            "Native control plane stopping");
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
+                            "IPC control plane stopping");
   ipc_waiters_.join();
   gcp_dispatcher_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
   remove_instance_record();
   ipc_token_.clear();
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
-                            "Native control plane stopped");
-  monitor::lifecycle("server_stop",
-                     monitor::build_attrs({{"host", host_},
-                                           {"port", std::to_string(port_)}}));
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
+                            "IPC control plane stopped");
 }
 
 int ServerContext::get_port() const { return port_; }

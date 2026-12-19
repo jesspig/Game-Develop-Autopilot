@@ -203,6 +203,7 @@ set(GDA_CONTRACT_SERVER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/transport/ipc_framing.cpp
     ${CMAKE_SOURCE_DIR}/src/core/transport/api_token.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/job_service.cpp

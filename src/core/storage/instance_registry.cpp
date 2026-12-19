@@ -18,7 +18,7 @@
 #undef GetObject
 #endif
 
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "core/path_util.hpp"
 #include "core/storage/project_store.hpp"
 
@@ -74,7 +74,7 @@ bool restrict_file_to_owner(const std::string &path) {
 #endif
 bool write_registry_file(const std::string &path, const std::string &content) {
   if (!write_file_atomically(path, content, true)) {
-    LogSystem::instance().log(LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
                               "Instance registry write failed: " + path);
     return false;
   }
@@ -85,8 +85,8 @@ bool write_registry_file(const std::string &path, const std::string &content) {
       ::chmod(to_fs_path(path).c_str(), S_IRUSR | S_IWUSR) == 0;
 #endif
   if (!hardened) {
-    LogSystem::instance().log(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(
+        LogSeverity::Error, OperationCategory::System,
         "Instance registry permission hardening failed; removing file: " + path);
     std::error_code remove_ec;
     std::filesystem::remove(to_fs_path(path), remove_ec);
@@ -311,13 +311,13 @@ bool record_from_json_text(const std::string &json_text, InstanceRecord &out) {
 bool InstanceRegistry::write(const InstanceRecord &record) {
   const std::string dir = ProjectStore::instance_dir(record.project_path);
   if (dir.empty()) {
-    LogSystem::instance().log(LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
                                "Instance registry write rejected: GDA home "
                                "directory is unresolved");
     return false;
   }
   if (record.instance_id.empty()) {
-    LogSystem::instance().log(LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
                                "Instance registry write rejected: empty "
                                "instance id");
     return false;
@@ -325,8 +325,8 @@ bool InstanceRegistry::write(const InstanceRecord &record) {
   std::error_code ec;
   std::filesystem::create_directories(to_fs_path(dir), ec);
   if (ec) {
-    LogSystem::instance().log(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(
+        LogSeverity::Error, OperationCategory::System,
         "Instance registry directory creation failed: " + dir);
     return false;
   }
@@ -372,13 +372,13 @@ std::vector<InstanceRecord> InstanceRegistry::list_all(const std::string &projec
   for (const std::string &path : ProjectStore::instance_file_paths(project_path)) {
     std::string content;
     if (!read_registry_file(path, content)) {
-      LogSystem::instance().log(LogLevel::Warning, LogCategory::System,
+      OperationLog::instance().log(LogSeverity::Warning, OperationCategory::System,
                                  "Instance registry entry unreadable: " + path);
       continue;
     }
     InstanceRecord record;
     if (!record_from_json_text(content, record)) {
-      LogSystem::instance().log(LogLevel::Warning, LogCategory::System,
+      OperationLog::instance().log(LogSeverity::Warning, OperationCategory::System,
                                  "Instance registry entry malformed: " + path);
       continue;
     }

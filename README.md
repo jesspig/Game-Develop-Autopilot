@@ -42,7 +42,7 @@ Requires **Godot 4.7+** and a graphical editor session.
        -Version 0.4.1 -Project (Get-Location).Path
      ```
 
-   By default the script installs the `gda` CLI and plugin inside the current Godot project, with project-local skill books, without changing `PATH`. Use `--scope global` for an explicit global CLI; see [INSTALL.md](INSTALL.md) for scope details.
+   The script installs the `gda` CLI to `.gda/bin/`, the plugin to `addons/game-develop-autopilot/` and skill books to `.agents/skills/` inside the current Godot project. It does not change `PATH` or install anything globally; GDA has no global installation scope. It also adds a managed block to the project `.gitignore` so its own files stay untracked. If no Godot project is found, stop. See [INSTALL.md](INSTALL.md) for manual and source-build paths.
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
 3. **Open a scene** and run the following commands with the resolved CLI path. For a project install that is `.gda/bin/gda` on macOS/Linux and `.gda/bin/gda.exe` on Windows; examples below write `gda` for that path. The first three explain how to select a target. The last one reads its name from Godot.
 
@@ -74,6 +74,7 @@ Review each target and its arguments before adding `--confirm`. Only `get`, `lis
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.
+- [Project logs](docs/wiki/observability.md) — per-project plugin/CLI operations, editor output segments, and debugger/game run segments under `.gda/logs/`.
 - [Composition checks](docs/wiki/tool_surface_baseline.md) — discovery, confirmation, execution, and read-back.
 - [Skills](docs/wiki/modules/skills.md) — [install from the matching source tree](INSTALL.md#b3--install-skill-books).
 

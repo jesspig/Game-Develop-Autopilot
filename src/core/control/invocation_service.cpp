@@ -7,6 +7,7 @@
 
 #include "core/control/control_types.hpp"
 #include "core/export_guard.hpp"
+#include "core/observability/operation_log.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
 namespace gda {
@@ -136,6 +137,18 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
     return reject(id, gcp::ErrorCode::task_not_found, "no job service", owner);
   }
   const TaskKey key{instance_id, generation, task_id};
+  {
+    game_develop_autopilot::util::JsonValue data(
+        game_develop_autopilot::util::JsonValue::object_tag);
+    data["instance_id"] = game_develop_autopilot::util::JsonValue(instance_id);
+    data["generation"] = game_develop_autopilot::util::JsonValue(generation);
+    data["task_id"] = game_develop_autopilot::util::JsonValue(task_id);
+    game_develop_autopilot::OperationLog::instance().log_typed(
+        game_develop_autopilot::LogSeverity::Info,
+        game_develop_autopilot::OperationCategory::Operation,
+        "operation.cancel_requested", "control", "task cancel requested",
+        std::move(data));
+  }
   if (!deps_.jobs->exists(key)) {
     return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
   }

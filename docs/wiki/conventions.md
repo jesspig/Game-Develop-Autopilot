@@ -1,9 +1,9 @@
 ---
 type: wiki
 title: "工程约定"
-description: "日志类别、命令行与协议信封、版本来源、源文件登记与组合约束的工程契约约定。"
+description: "日志分段与分类、命令行与协议信封、版本来源、源文件登记与组合约束的工程契约约定。"
 tags: [wiki, conventions]
-timestamp: 2026-12-15T00:20:20+08:00
+timestamp: 2026-12-19T15:30:00+08:00
 resource: docs/wiki/conventions.md
 ---
 
@@ -11,11 +11,13 @@ resource: docs/wiki/conventions.md
 
 组合计划的验证见[行为验收](tool_surface_baseline.md)，测试分层见[测试体系](tests.md)。
 
-## 日志类别
+## 日志分段与分类
 
-- 日志类别共 5 类：`System`、`Transport`、`Tools`、`Resources`、`Prompts`。每条日志必属其一。
-- 界面过滤额外提供的 `All` 项不算类别。
-- 本页不规定日志正文格式。
+项目日志按三类用途分开存储：操作日志（插件侧与 CLI 侧各自独立记录）、编辑器输出日志、调试器日志；目录布局、关联字段与读取示例见[项目级分段日志](observability.md)。旧版单一 `sessions/` 事件流和跨类别混写的口径不再适用。
+
+插件侧操作日志的子类别为 `operation`、`transport`、`system`、`resource`；它们不是日志类型，也不是编辑器输出或调试器日志的类别。界面按日志类型切换视图，不再把类别当作跨流过滤项。
+
+本页不规定日志正文格式或每段内部字段的全部扩展。
 
 ## 命令行信封
 

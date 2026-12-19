@@ -3,12 +3,13 @@
 #include "core/config.hpp"
 #include "core/editor_coords.hpp"
 #include "core/observability/game_monitor.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/debugger_run_log.hpp"
 #include "gda_protocol.hpp"
 #include "runtime/error_cursor.hpp"
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
 #include "util/error_util.hpp"
+#include "util/project_path.hpp"
 #include "util/input_guards.hpp"
 #include "util/json_godot.hpp"
 #include "util/variant_json.hpp"
@@ -273,18 +274,65 @@ public:
                   const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>>
                       &p_script_backtraces) override {
     (void)p_editor_notify;
-    (void)p_script_backtraces;
-    push_game_error(util::to_std(p_file), util::to_std(p_function), p_line,
-                    util::to_std(p_code), util::to_std(p_rationale),
-                    p_error_type == ENGINE_ERROR_TYPE_ERR_WARNING, {});
+    const std::string file = util::to_std(p_file);
+    const std::string function = util::to_std(p_function);
+    const std::string code = util::to_std(p_code);
+    const std::string rationale = util::to_std(p_rationale);
+    const bool warning = p_error_type == ENGINE_ERROR_TYPE_ERR_WARNING;
+    push_game_error(file, function, p_line, code, rationale, warning, {});
+    JV data(JV::object_tag);
+    data["file"] = JV(file);
+    data["function"] = JV(function);
+    data["line"] = JV(static_cast<int64_t>(p_line));
+    data["code"] = JV(code);
+    data["rationale"] = JV(rationale);
+    data["error_type"] = JV(static_cast<int64_t>(p_error_type));
+    data["warning"] = JV(warning);
+    if (p_script_backtraces.size() > 0) {
+      JV traces(JV::array_tag);
+      for (int64_t trace_index = 0; trace_index < p_script_backtraces.size(); ++trace_index) {
+        const godot::Ref<godot::ScriptBacktrace> trace = p_script_backtraces[trace_index];
+        if (trace.is_null()) continue;
+        JV trace_item(JV::object_tag);
+        trace_item["language"] = JV(util::to_std(trace->get_language_name()));
+        trace_item["formatted"] = JV(util::to_std(trace->format()));
+        JV frames(JV::array_tag);
+        const int32_t frame_count = trace->get_frame_count();
+        for (int32_t frame_index = 0; frame_index < frame_count; ++frame_index) {
+          JV frame(JV::object_tag);
+          frame["function"] = JV(util::to_std(trace->get_frame_function(frame_index)));
+          frame["file"] = JV(util::to_std(trace->get_frame_file(frame_index)));
+          frame["line"] = JV(static_cast<int64_t>(trace->get_frame_line(frame_index)));
+          frames.PushBack(std::move(frame));
+        }
+        trace_item["frames"] = std::move(frames);
+        traces.PushBack(std::move(trace_item));
+      }
+      data["script_backtraces"] = std::move(traces);
+    }
+    std::string message = rationale.empty() ? code : rationale;
+    if (message.empty()) {
+      message = warning ? "game warning" : "game error";
+    }
+    auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+    if (!run_log.active()) {
+      run_log.initialize(util::current_project_root_path());
+    }
+    run_log.log_error(message, std::move(data), warning);
   }
 
   void _log_message(const godot::String &p_message, bool p_error) override {
+    const std::string text = util::to_std(p_message);
     if (p_error) {
-      push_game_error("", "", 0, util::to_std(p_message), "", false, {});
+      push_game_error("", "", 0, text, "", false, {});
     } else {
-      push_game_output(util::to_std(p_message), 0);
+      push_game_output(text, 0);
     }
+    auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+    if (!run_log.active()) {
+      run_log.initialize(util::current_project_root_path());
+    }
+    run_log.log_message(p_error, text);
   }
 };
 
@@ -1846,10 +1894,29 @@ void send_ready_message(bool scene_ready) {
   body["csharp_supported"] = JV(csharp_supported());
   body["csharp_bridge"] =
       JV(csharp_bridge_present() ? std::string("present") : std::string("missing"));
+  auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+  if (!run_log.active()) {
+    run_log.initialize(util::current_project_root_path());
+  }
+  const std::string run_id = run_log.run_id();
+  if (!run_id.empty()) {
+    body["debugger_run_id"] = JV(run_id);
+  }
   append_activity_fields(body);
+  {
+    JV data(JV::object_tag);
+    data["scene_ready"] = JV(scene_ready);
+    if (!run_id.empty()) {
+      data["debugger_run_id"] = JV(run_id);
+    }
+    run_log.log_event("info", "game.ready", std::string("game bridge ready (scene_ready=") +
+            (scene_ready ? "true)" : "false)"), std::move(data));
+  }
   godot::Array payload;
   payload.push_back(godot::String(body.Dump().c_str()));
-  dbg->send_message(gda_string(GDA_MSG_READY), payload);
+  if (dbg->is_active()) {
+    dbg->send_message(gda_string(GDA_MSG_READY), payload);
+  }
 }
 
 constexpr size_t GDA_MAX_TWEENS = 256;
@@ -2678,6 +2745,10 @@ void send_response(int64_t request_id, JV body) {
 void register_listener() {
   if (g_registered)
     return;
+  auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+  if (!run_log.active()) {
+    run_log.initialize(util::current_project_root_path());
+  }
   static bool class_registered = false;
   if (!class_registered) {
     godot::ClassDB::register_class<GameBridgeListener>();
@@ -2698,18 +2769,14 @@ void register_listener() {
   if (auto *dbg = godot::EngineDebugger::get_singleton()) {
     const godot::StringName capture_name(gda_string(GDA_PREFIX));
     if (dbg->has_capture(capture_name)) {
-      LogSystem::instance().log(
-          LogLevel::Error, LogCategory::System,
-          "game bridge: failed to register 'gda' message capture");
+      run_log.log_event("error", "game.bridge", "game bridge: failed to register gda message capture", JV(JV::object_tag));
       return;
     }
     dbg->register_message_capture(
         capture_name,
         godot::Callable(g_listener.ptr(), godot::StringName("on_gda_message")));
     if (!dbg->has_capture(capture_name)) {
-      LogSystem::instance().log(
-          LogLevel::Error, LogCategory::System,
-          "game bridge: failed to register 'gda' message capture");
+      run_log.log_event("error", "game.bridge", "game bridge: failed to register gda message capture", JV(JV::object_tag));
       return;
     }
     if (auto *os = godot::OS::get_singleton()) {
@@ -2735,14 +2802,10 @@ void register_listener() {
           godot::Callable(g_listener.ptr(),
                           godot::StringName("on_process_frame")));
     }
-    LogSystem::instance().log(
-        LogLevel::Info, LogCategory::System,
-        std::string("game bridge ready sent (scene_ready=") +
-            (scene_ready_now ? "true" : "false") + ", deferred=" +
-            ((!scene_ready_now && tree != nullptr) ? "true" : "false") + ")");
-    LogSystem::instance().log(
-        LogLevel::Info, LogCategory::System,
-        "Game bridge listener registered (gda message capture + game logger)");
+    JV ready_data(JV::object_tag);
+    ready_data["scene_ready"] = JV(scene_ready_now);
+    ready_data["deferred"] = JV(!scene_ready_now && tree != nullptr);
+    run_log.log_event("info", "game.bridge.ready", "Game bridge listener registered", std::move(ready_data));
   }
 }
 
@@ -2766,8 +2829,8 @@ void unregister_listener() {
   g_logger.unref();
   g_listener.unref();
   g_registered = false;
-  LogSystem::instance().log(LogLevel::Info, LogCategory::System,
-                            "Game bridge listener unregistered");
+  game_develop_autopilot::DebuggerRunLog::instance().log_event(
+      "info", "game.bridge.unregistered", "Game bridge listener unregistered", JV(JV::object_tag));
 }
 
 } // namespace game_bridge

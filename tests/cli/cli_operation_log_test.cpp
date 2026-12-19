@@ -1,0 +1,171 @@
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+#include "core/protocol/gcp_envelope.hpp"
+#include "model/json_parse.hpp"
+#include "model/json_value.hpp"
+#include "platform/platform.hpp"
+#include "platform/process.hpp"
+#include "services/gcp/request.hpp"
+#include "services/journal/cli_operation_log.hpp"
+
+namespace {
+
+using gda::cli::model::JsonValue;
+
+std::string temp_root() {
+  std::string configured;
+  if (gda::cli::platform::env_get_non_empty("GDA_TEST_TMPDIR", configured)) {
+    return gda::cli::platform::path_absolute(configured);
+  }
+  std::string current;
+  std::string error;
+  if (!gda::cli::platform::fs_current_directory(current, error)) return std::string(".");
+  return gda::cli::platform::path_absolute(gda::cli::platform::path_join(current, "gda_test_tmp"));
+}
+
+std::string read_file(const std::string& path) {
+  std::string text;
+  std::string error;
+  if (!gda::cli::platform::fs_read_file(path, text, error)) return std::string();
+  return text;
+}
+
+std::string json_escape(const std::string& text) {
+  std::string out;
+  for (const char ch : text) {
+    if (ch == '\\' || ch == '"') out.push_back('\\');
+    out.push_back(ch);
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST(CliOperationLog, WritesRunFilesWithDesensitizedArgumentsAndOutcome) {
+  const std::string root = gda::cli::platform::path_join(
+      temp_root(), "gda-cli-journal-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                       std::to_string(gda::cli::platform::clock_now_millis()));
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(root, {"gda", "--project", root, "get", "--token", "super-secret"}));
+  const std::string run_id = log.run_id();
+  ASSERT_FALSE(run_id.empty());
+  log.target_resolved(root, "inst-1", "plugin-index", true, "target ok");
+  const std::string request_id = gda::cli::services::journal::make_request_id(run_id, 1);
+  ASSERT_LE(request_id.size(), 128u);
+  EXPECT_NE(request_id.find(run_id), std::string::npos);
+  log.request_prepared(request_id, "program.run", 30000);
+  log.request_outcome(request_id, "completed", true, 12, "ok");
+  log.end(0);
+  const std::string run_dir = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(
+          gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "logs"), "cli"),
+      "operations");
+  const std::string run = gda::cli::platform::path_join(gda::cli::platform::path_join(run_dir, "runs"), run_id);
+  const std::string events = read_file(gda::cli::platform::path_join(run, "events.jsonl"));
+  EXPECT_EQ(events.find("super-secret"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+  EXPECT_NE(events.find("\"command\":\"get\""), std::string::npos);
+  EXPECT_NE(events.find("cli.operation"), std::string::npos);
+  EXPECT_NE(events.find(request_id), std::string::npos);
+  EXPECT_NE(events.find("inst-1"), std::string::npos);
+  EXPECT_NE(events.find("target ok"), std::string::npos);
+  std::size_t cursor = 0;
+  bool saw_command = false;
+  bool saw_result = false;
+  while (cursor < events.size()) {
+    const std::size_t end = events.find('\n', cursor);
+    const std::string line = events.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    if (line.empty()) break;
+    JsonValue doc;
+    std::string error;
+    ASSERT_TRUE(gda::cli::model::parse_json(line, doc, error)) << error << " line: " << line;
+    EXPECT_EQ(doc.find("schema_version")->as_number(), 1);
+    EXPECT_EQ(doc.find("kind")->as_string(), "cli.operation");
+    EXPECT_EQ(doc.find("side")->as_string(), "cli");
+    EXPECT_EQ(doc.find("run_id")->as_string(), run_id);
+    EXPECT_FALSE(doc.find("ts")->as_string().empty());
+    EXPECT_TRUE(doc.find("data")->is_object());
+    const std::string type = doc.find("type")->as_string();
+    saw_command |= type == "cli.command";
+    saw_result |= type == "cli.result";
+    cursor = end == std::string::npos ? events.size() : end + 1;
+  }
+  EXPECT_TRUE(saw_command);
+  EXPECT_TRUE(saw_result);
+  const std::string meta = read_file(gda::cli::platform::path_join(run, "meta.json"));
+  EXPECT_NE(meta.find("\"complete\":true"), std::string::npos);
+  EXPECT_NE(meta.find("\"exit_code\":0"), std::string::npos);
+  const std::string latest = read_file(gda::cli::platform::path_join(
+      gda::cli::platform::path_join(
+          gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "logs"), "cli"),
+      "latest.json"));
+  EXPECT_NE(latest.find(run_id), std::string::npos);
+  EXPECT_NE(latest.find("\"ended\":true"), std::string::npos);
+  std::string remove_error;
+  gda::cli::platform::fs_remove_tree(root, remove_error);
+  log.reset();
+}
+
+TEST(CliOperationLog, ConnectionFailureStillWritesToOwnerProject) {
+  const std::string root = gda::cli::platform::path_join(
+      temp_root(), "gda-cli-journal-fail-" + std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                       std::to_string(gda::cli::platform::clock_now_millis()));
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(root, {"gda", "get", "--password=hunter2"}));
+  log.connection_failed("cannot connect");
+  log.end(2);
+  const std::string project = json_escape(root);
+  const std::string dir = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "logs"), "cli");
+  const std::string latest = read_file(gda::cli::platform::path_join(dir, "latest.json"));
+  EXPECT_NE(latest.find(project), std::string::npos);
+  std::string error;
+  std::vector<std::string> runs;
+  ASSERT_TRUE(gda::cli::platform::fs_list_directory(
+      gda::cli::platform::path_join(gda::cli::platform::path_join(dir, "operations"), "runs"), runs, error));
+  ASSERT_EQ(runs.size(), 1u);
+  const std::string events = read_file(gda::cli::platform::path_join(
+      gda::cli::platform::path_join(
+          gda::cli::platform::path_join(gda::cli::platform::path_join(dir, "operations"), "runs"), runs.front()),
+      "events.jsonl"));
+  EXPECT_NE(events.find("connection.failed"), std::string::npos);
+  EXPECT_EQ(events.find("hunter2"), std::string::npos);
+  std::string remove_error;
+  gda::cli::platform::fs_remove_tree(root, remove_error);
+  log.reset();
+}
+
+TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
+  const std::string frame = gda::cli::services::gcp::build_request_frame(
+      "program.run", {}, "inst-1", 5000, "id-1", "run-1", "C:/owner");
+  JsonValue doc;
+  std::string error;
+  ASSERT_TRUE(gda::cli::model::parse_json(frame, doc, error)) << error;
+  const JsonValue* client = doc.find("client");
+  ASSERT_NE(client, nullptr);
+  ASSERT_NE(client->find("run_id"), nullptr);
+  EXPECT_EQ(client->find("run_id")->as_string(), "run-1");
+  ASSERT_NE(client->find("project"), nullptr);
+  EXPECT_EQ(client->find("project")->as_string(), "C:/owner");
+  const std::string legacy = gda::cli::services::gcp::build_request_frame("hello", {}, "inst-1", 1000, "id-2");
+  JsonValue legacy_doc;
+  ASSERT_TRUE(gda::cli::model::parse_json(legacy, legacy_doc, error));
+  EXPECT_EQ(legacy_doc.find("client"), nullptr);
+}
+TEST(GcpEnvelopeClient, EnvelopeCarriesClientIdentity) {
+  gda::gcp::GcpEnvelope envelope;
+  envelope.client_run_id = "run-42";
+  envelope.client_project = "C:/owner";
+  EXPECT_EQ(envelope.client_run_id, "run-42");
+  EXPECT_EQ(envelope.client_project, "C:/owner");
+  gda::gcp::GcpEnvelope legacy;
+  EXPECT_TRUE(legacy.client_run_id.empty());
+  EXPECT_TRUE(legacy.client_project.empty());
+}

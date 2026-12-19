@@ -19,3 +19,5 @@
 | confirmation | `CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发出。逐步审阅并获准再加 `--confirm`，非交互时停止。 |
 | business | 已发送且返回明确执行错误，查 `error.results`（如有）定位失败步，读回受影响对象。 |
 | unknown | 发送状态不明、断连或读回矛盾时查原任务与目标状态，不因可重试标志重复提交。 |
+
+操作失败但返回不完整、或需要核对实际步骤与耗时，直接读工程 `.gda/logs/` 的分段文件：先看 `.gda/logs/operations/latest.json` 与 `.gda/logs/cli/latest.json` 定位插件会话段和 CLI 运行段，再用返回的 `request_id` 在 `.gda/logs/operations/sessions/<id>/events.jsonl` 与 `.gda/logs/cli/operations/runs/<id>/events.jsonl` 里筛选 `operation.step`、`operation.finished` 或 `operation.failed`，在 `data.result` 看步骤摘要。CLI 超时而插件仍完成属正常，两边分别判断；控制台原始文本在 `.gda/logs/editor-output/segments/<id>/output.log`，调试器与游戏错误在 `.gda/logs/debugger/runs/<id>/events.jsonl`。脚本可直接读取这些文件，无需预加载或打开面板；敏感字段默认脱敏，分享前自查。

@@ -248,6 +248,10 @@ bool GcpDispatcher::encode(const gcp::GcpEnvelope &envelope, std::string &out) {
   if (envelope.request_id.has_value()) {
     doc["request_id"] = JsonValue(*envelope.request_id);
   }
+  JsonValue client(JsonValue::object_tag);
+  client["run_id"] = JsonValue(envelope.client_run_id);
+  client["project"] = JsonValue(envelope.client_project);
+  doc["client"] = std::move(client);
   doc["status"] = JsonValue(gcp::to_string(envelope.status));
   doc["error"] = JsonValue(gcp::error_numeric(envelope.error));
   doc["error_message"] = JsonValue(envelope.error_message);
@@ -321,6 +325,11 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
   std::string request_id;
   if (read_string(doc, "request_id", request_id)) {
     out.request_id = request_id;
+  }
+  const JsonValue *client = doc.Find("client");
+  if (client != nullptr && client->IsObject()) {
+    read_string(*client, "run_id", out.client_run_id);
+    read_string(*client, "project", out.client_project);
   }
   std::string status;
   if (read_string(doc, "status", status) &&
@@ -481,6 +490,8 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
   if (method == "program.run") {
     InvocationRequest invocation;
     invocation.request_id = request.id;
+    invocation.client_run_id = request.client_run_id;
+    invocation.client_project = request.client_project;
     invocation.instance_id = request.instance_id;
     invocation.program = request.params.front().value;
     invocation.traceparent = request.trace.traceparent;

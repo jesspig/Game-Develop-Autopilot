@@ -51,4 +51,10 @@ set(GDA_CORE_SOURCES
     src/util/scene_verify.cpp
     src/ui/gda_log_dock.cpp
     src/core/observability/game_monitor.cpp
-    src/core/observability/monitor_analysis.cpp)
+  src/core/observability/monitor_analysis.cpp)
+
+set(GDA_CORE_OBSERVABILITY_JOURNAL_SOURCES
+    src/core/observability/operation_log.cpp
+    src/core/observability/editor_output_log.cpp
+    src/core/observability/debugger_run_log.cpp)
+list(APPEND GDA_CORE_SOURCES ${GDA_CORE_OBSERVABILITY_JOURNAL_SOURCES})
