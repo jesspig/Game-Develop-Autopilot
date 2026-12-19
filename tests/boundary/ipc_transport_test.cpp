@@ -419,6 +419,43 @@ TEST(IpcTransportTest, ProgramRunWithoutAuthIsNotDispatched) {
   transport.stop();
 }
 
+TEST(IpcTransportTest, AuthFrameAndRequestInSamePumpAreDispatched) {
+  game_develop_autopilot::ipc_transport::IpcTransport transport;
+  std::string error;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "secret-token", error)) << error;
+  std::atomic<bool> running{true};
+  std::atomic<int> handled{0};
+  transport.set_line_handler([&](std::uint64_t connection_id, const std::string &) {
+    handled.fetch_add(1);
+    transport.queue_line(connection_id,
+                         "{\"v\":1,\"kind\":\"response\",\"id\":\"req-1\",\"status\":\"ok\"}");
+  });
+  std::thread pump([&]() {
+    while (running.load()) {
+      transport.pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
+
+  const test_socket socket = connect_tcp(transport.port());
+  ASSERT_NE(socket, kInvalidTestSocket);
+  const std::string auth =
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(
+          "{\"v\":1,\"kind\":\"auth\",\"id\":\"auth-1\",\"params\":{\"gda_token\":\"secret-token\"}}");
+  const std::string request =
+      game_develop_autopilot::ipc_framing::encode_length_prefixed(
+          "{\"v\":1,\"kind\":\"request\",\"id\":\"req-1\",\"method\":\"hello\"}");
+  ASSERT_TRUE(send_all(socket, auth + request));
+  for (int attempt = 0; attempt < 400 && handled.load() == 0; ++attempt) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_GE(handled.load(), 1);
+  close_test_socket(socket);
+  running.store(false);
+  pump.join();
+  transport.stop();
+}
+
 TEST(IpcTransportTest, RejectsEmptyTokenOnTcpListen) {
   game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;

@@ -838,9 +838,16 @@ void IpcTransport::service_connections() {
       continue;
     }
     std::string frame;
-    while (ipc_framing::extract_next_frame(connection.buffer,
-                                           connection.read_offset, limit, frame)) {
-      if (!authenticated) {
+    while (true) {
+      const bool frame_authenticated =
+          connection.state == ConnectionState::kAuthenticated;
+      const std::size_t frame_limit =
+          ipc_framing::max_frame_bytes(frame_authenticated);
+      if (!ipc_framing::extract_next_frame(connection.buffer,
+                                           connection.read_offset, frame_limit, frame)) {
+        break;
+      }
+      if (!frame_authenticated) {
         connection.state = ConnectionState::kHandshaking;
         if (!authenticate(connection.id, frame)) {
           ++connection.auth_failures;
