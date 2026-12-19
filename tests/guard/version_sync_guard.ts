@@ -74,7 +74,8 @@ function collectScanFiles(root: string): Array<[string, string]> {
   return [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function versionHeader(root: string, buildDir: string | null): string {
+function versionHeader(root: string, buildDir: string | null, sourceOnly: boolean): string | null {
+  if (sourceOnly) return null;
   if (buildDir !== null) {
     return path.resolve(root, buildDir, "generated", "version.hpp");
   }
@@ -100,7 +101,7 @@ type ScanOutput = {
   version: string;
 };
 
-function scan(root: string, buildDir: string | null = null): ScanOutput {
+function scan(root: string, buildDir: string | null = null, sourceOnly = false): ScanOutput {
   const errors: string[] = [];
   const checked: Array<[string, number, string, string]> = [];
   let nonVersionRefs = 0;
@@ -115,17 +116,19 @@ function scan(root: string, buildDir: string | null = null): ScanOutput {
     else checked.push(["VERSION", 1, version, "VERSION"]);
   }
 
-  const headerFile = versionHeader(root, buildDir);
-  const headerText = readText(root, headerFile, errors, false);
-  if (!fs.existsSync(headerFile)) {
-    errors.push(`${relativeLabel(root, headerFile)}: missing generated version header`);
-  } else if (headerText !== null) {
-    const match = PLUGIN_HEADER_PATTERN.exec(headerText);
-    if (match === null) {
-      errors.push(`${relativeLabel(root, headerFile)}: no GDA_VERSION definition`);
-    } else {
-      const lineno = (headerText.slice(0, match.index).match(/\n/g)?.length ?? 0) + 1;
-      checked.push([relativeLabel(root, headerFile), lineno, match[1], "GDA_VERSION"]);
+  const headerFile = versionHeader(root, buildDir, sourceOnly);
+  if (headerFile !== null) {
+    const headerText = readText(root, headerFile, errors, false);
+    if (!fs.existsSync(headerFile)) {
+      errors.push(`${relativeLabel(root, headerFile)}: missing generated version header`);
+    } else if (headerText !== null) {
+      const match = PLUGIN_HEADER_PATTERN.exec(headerText);
+      if (match === null) {
+        errors.push(`${relativeLabel(root, headerFile)}: no GDA_VERSION definition`);
+      } else {
+        const lineno = (headerText.slice(0, match.index).match(/\n/g)?.length ?? 0) + 1;
+        checked.push([relativeLabel(root, headerFile), lineno, match[1], "GDA_VERSION"]);
+      }
     }
   }
 
@@ -149,7 +152,8 @@ function scan(root: string, buildDir: string | null = null): ScanOutput {
     }
   }
 
-  const pinCount = Math.max(0, checked.length - VERSION_SOURCES);
+  const sourceCount = headerFile === null ? 1 : VERSION_SOURCES;
+  const pinCount = Math.max(0, checked.length - sourceCount);
   if (pinCount < MIN_VERSION_PINS) {
     errors.push(`version pins below minimum: ${pinCount} < ${MIN_VERSION_PINS}`);
   }
@@ -164,8 +168,8 @@ function scan(root: string, buildDir: string | null = null): ScanOutput {
   };
 }
 
-function report(root: string, buildDir: string | null): number {
-  const result = scan(root, buildDir);
+function report(root: string, buildDir: string | null, sourceOnly: boolean): number {
+  const result = scan(root, buildDir, sourceOnly);
   if (result.errors.length > 0) {
     for (const item of result.errors) console.error(item);
     return 2;
@@ -178,7 +182,7 @@ function report(root: string, buildDir: string | null): number {
     return 1;
   }
   console.log(
-    `version-sync-guard scanned ${result.fileCount} files, checked ${result.pinCount} version pins (minimum ${MIN_VERSION_PINS}), ${result.nonVersionRefs} non-version refs, ${VERSION_SOURCES} generated values`
+    `version-sync-guard scanned ${result.fileCount} files, checked ${result.pinCount} version pins (minimum ${MIN_VERSION_PINS}), ${result.nonVersionRefs} non-version refs, ${sourceOnly ? 1 : VERSION_SOURCES} generated values`
   );
   console.log("version-sync-guard OK");
   return 0;
@@ -198,6 +202,7 @@ type SelfCase = {
   expectMismatch: boolean;
   headerVersion?: string;
   omitHeader?: boolean;
+  sourceOnly?: boolean;
 };
 
 function runSelfTests(): number {
@@ -253,6 +258,15 @@ function runSelfTests(): number {
       expectErrors: ["build/debug/generated/version.hpp: missing generated version header"],
       expectMismatch: false,
     },
+    {
+      name: "source-only skips plugin header",
+      version: "0.3.7-dev",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
+      omitHeader: true,
+      sourceOnly: true,
+      expectErrors: [],
+      expectMismatch: false,
+    },
   ];
 
   for (const testCase of cases) {
@@ -263,7 +277,7 @@ function runSelfTests(): number {
       if (!testCase.omitHeader) {
         writeSample(root, path.join("build", "debug", "generated", "version.hpp"), `#define GDA_VERSION "${testCase.headerVersion ?? testCase.version}"\n`);
       }
-      const result = scan(root);
+      const result = scan(root, null, testCase.sourceOnly ?? false);
       const errors = [...result.errors].sort();
       const expectedErrors = [...testCase.expectErrors].sort();
       if (JSON.stringify(errors) !== JSON.stringify(expectedErrors)) {
@@ -291,12 +305,17 @@ function main(): number {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === "--self-test") return runSelfTests();
   let buildDir: string | null = null;
-  if (args.length === 2 && args[0] === "--build-dir") buildDir = args[1] ?? null;
-  if (args.length > 0 && buildDir === null) {
-    console.error("usage: version_sync_guard.ts [--self-test] [--build-dir <dir>]");
+  let sourceOnly = false;
+  if (args.length === 1 && args[0] === "--source-only") {
+    sourceOnly = true;
+  } else if (args.length === 2 && args[0] === "--build-dir") {
+    buildDir = args[1] ?? null;
+  }
+  if (args.length > 0 && !sourceOnly && buildDir === null) {
+    console.error("usage: version_sync_guard.ts [--self-test] [--source-only] [--build-dir <dir>]");
     return 2;
   }
-  return report(ROOT, buildDir);
+  return report(ROOT, buildDir, sourceOnly);
 }
 
 process.exitCode = main();

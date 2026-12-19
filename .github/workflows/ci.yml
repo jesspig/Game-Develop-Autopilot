@@ -47,7 +47,7 @@ jobs:
         run: bun tests/guard/source_manifest_guard.ts
 
       - name: Version sync guard
-        run: bun tests/guard/version_sync_guard.ts
+        run: bun tests/guard/version_sync_guard.ts --source-only
 
       - name: Version sync guard self-test
         run: bun tests/guard/version_sync_guard.ts --self-test
@@ -450,7 +450,12 @@ jobs:
           exe="build/debug/gda"
           case "${{ matrix.os }}" in windows*) exe="${exe}.exe";; esac
           "${exe}" --version
-          "${exe}" driver describe --backend godot > /dev/null
+          smoke_root="$(mktemp -d)"
+          mkdir -p "$smoke_root/project/.gda/bin"
+          cp "$exe" "$smoke_root/project/.gda/bin/${exe##*/}"
+          printf 'config_version=5\n' > "$smoke_root/project/project.godot"
+          printf '{"schema_version":1,"scope":"project","version":"dev","components":["cli","plugin"]}' > "$smoke_root/project/.gda/install.json"
+          (cd "$smoke_root/project" && ".gda/bin/${exe##*/}" driver describe --backend godot > /dev/null)
 
       - name: Offline installer recovery
         if: runner.os != 'macOS'

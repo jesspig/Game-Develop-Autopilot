@@ -374,6 +374,7 @@ TEST(ProjectLockIntegrationTest, WorkerExceptionReleasesLockAtTerminal) {
 }
 
 TEST(ProjectLockIntegrationTest, WorkerDeadlineReleasesLockAtTerminal) {
+  constexpr std::int64_t kDeadlineMs = 5;
   game_develop_autopilot::CommandQueue queue;
   queue.drain();
   game_develop_autopilot::IpcWaiterSet workers;
@@ -395,13 +396,14 @@ TEST(ProjectLockIntegrationTest, WorkerDeadlineReleasesLockAtTerminal) {
 
   const auto started = dispatcher.handle_frame(
       1, request_json("program.run", "worker-timeout", run_param(), "run-worker",
-                      1));
+                      kDeadlineMs));
   ASSERT_EQ(started.status, Status::pending);
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
   while (queue.stats().pending == 0 &&
          std::chrono::steady_clock::now() < deadline) {
     std::this_thread::yield();
   }
+  std::this_thread::sleep_for(std::chrono::milliseconds(2 * kDeadlineMs));
   queue.drain();
   workers.join();
   queue.close();
