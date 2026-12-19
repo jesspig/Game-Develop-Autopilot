@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 
 const exe = process.argv[2];
 if (!exe) {
@@ -12,11 +12,19 @@ mkdirSync(tempRoot, { recursive: true });
 const root = mkdtempSync(join(tempRoot, "gda-cli-entry-"));
 const env = { ...process.env };
 delete env.GDA_BACKEND;
-env.GDA_HOME = root;
-env.GDA_USERDATA = root;
-env.GDA_CLI_HOME = join(root, "cli-home");
+delete env.GDA_HOME;
+delete env.GDA_USERDATA;
+delete env.GDA_CLI_HOME;
 
-mkdirSync(env.GDA_CLI_HOME);
+const project = join(root, "project");
+const data = join(project, ".gda");
+const cliExe = join(data, "bin", basename(exe));
+const cliHome = join(data, "cli");
+mkdirSync(join(data, "bin"), { recursive: true });
+mkdirSync(cliHome, { recursive: true });
+writeFileSync(join(project, "project.godot"), "config_version=5\n");
+writeFileSync(join(data, "install.json"), JSON.stringify({ schema_version: 1, scope: "project", version: "dev", components: ["cli", "plugin"] }));
+copyFileSync(exe, cliExe);
 
 interface Result {
   code: number;
@@ -25,8 +33,8 @@ interface Result {
 }
 
 async function run(args: string[], extraEnv: Record<string, string> = {}, input = ""): Promise<Result> {
-  const proc = Bun.spawn([exe, ...args], {
-    cwd: root,
+  const proc = Bun.spawn([cliExe, ...args], {
+    cwd: project,
     env: { ...env, ...extraEnv },
     stdin: new Blob([input]),
     stdout: "pipe",
@@ -189,7 +197,7 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
       r.err.includes("gda driver status") &&
       !r.err.includes("gda start") &&
       !r.err.includes("gda list"),
-    { GDA_HOME: join(root, "no-instance-home"), GDA_USERDATA: join(root, "no-instance-userdata") },
+    {},
   ],
   [
     "call without confirm exits 4",
@@ -219,8 +227,8 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
     "driver use godot succeeds",
     ["driver", "use", "godot"],
     (r) => r.code === 0 && r.out.includes("godot") &&
-      JSON.parse(readFileSync(join(root, "cli-home", "config.json"), "utf8")).default_backend === "godot" &&
-      !existsSync(join(root, "cli-home", "config.json.lock")),
+      JSON.parse(readFileSync(join(cliHome, "config.json"), "utf8")).default_backend === "godot" &&
+      !existsSync(join(cliHome, "config.json.lock")),
     {},
   ],
   [
@@ -276,12 +284,12 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
 let failed = 0;
 try {
   const preview = await run(["driver", "use", "godot", "--help"]);
-  if (preview.code !== 0 || JSON.parse(preview.out).command !== "help" || existsSync(join(root, "cli-home", "config.json"))) {
+  if (preview.code !== 0 || JSON.parse(preview.out).command !== "help" || existsSync(join(cliHome, "config.json"))) {
     throw new Error("driver help must not write configuration");
   }
-  writeFileSync(join(root, "args.json"), JSON.stringify(["hello world", 1]));
-  writeFileSync(join(root, "options.json"), JSON.stringify({ max_depth: 2 }));
-  writeFileSync(join(root, "invalid.json"), "{");
+  writeFileSync(join(project, "args.json"), JSON.stringify(["hello world", 1]));
+  writeFileSync(join(project, "options.json"), JSON.stringify({ max_depth: 2 }));
+  writeFileSync(join(project, "invalid.json"), "{");
   const get = ["get", "--scene", ".", "--as", "root"];
   const call = ["call", "--memory", "root", "--method", "example", "--args-file", "args.json"];
   const batch = (...steps: string[][]) => steps.map((step) => JSON.stringify(step)).join("\n");

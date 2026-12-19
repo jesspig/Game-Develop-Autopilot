@@ -8,7 +8,6 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "services/journal/cli_operation_log.hpp"
-#include "services/session/daemon.hpp"
 #include "services/session/socket_channel.hpp"
 
 namespace gda {
@@ -55,48 +54,7 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   }
   std::string response_text;
   bool have_response = false;
-  thread_local services::session::DaemonConnection daemon_connection;
-  thread_local std::string daemon_connection_key;
-  thread_local std::string daemon_failed_key;
   if (!factory) {
-    std::string daemon_env;
-    const bool daemon_disabled =
-        platform::env_get_non_empty("GDA_DAEMON", daemon_env) && daemon_env == "0";
-    services::session::DaemonInfo daemon_info;
-    if (!daemon_disabled &&
-        services::session::daemon_load_info(services::session::daemon_default_info_path(),
-                                            daemon_info) &&
-        daemon_info.instance_id == instance_id &&
-        services::session::daemon_is_alive(daemon_info)) {
-      const std::string daemon_key =
-          std::to_string(daemon_info.port) + ":" + daemon_info.instance_id;
-      if (daemon_key != daemon_failed_key) {
-        if (daemon_connection_key != daemon_key) {
-          daemon_connection.close();
-          daemon_connection_key = daemon_key;
-          std::string open_error;
-          if (!daemon_connection.open(daemon_info, open_error)) {
-            daemon_failed_key = daemon_key;
-          }
-        }
-        if (daemon_connection.connected()) {
-          std::string daemon_error;
-          const auto delivery = daemon_connection.request(frame, request_timeout, response_text, daemon_error);
-          if (delivery == services::session::DaemonDelivery::Replied) {
-            have_response = true;
-            call.request_sent = true;
-          } else {
-            daemon_failed_key = daemon_key;
-            if (delivery == services::session::DaemonDelivery::Unknown) {
-              call.request_sent = true;
-              call.message = daemon_error;
-              call.suggestion = "Check the task or editor state before retrying.";
-              return finish("response_failed");
-            }
-          }
-        }
-      }
-    }
   }
   if (!have_response) {
     std::unique_ptr<services::session::Channel> channel;

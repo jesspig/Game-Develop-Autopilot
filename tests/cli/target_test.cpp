@@ -127,25 +127,6 @@ TEST_F(TargetTest, ResolvesPluginIndexByProject) {
   EXPECT_EQ(result.target.instance_id, "p1");
 }
 
-TEST_F(TargetTest, ResolvesCliRegistryWhenThePluginIndexMisses) {
-  TargetContext context;
-  context.find_live_by_project = [this](std::string_view, InstanceEntry& out) {
-    out.id = "cli-1";
-    out.project = project_;
-    out.port = 7100;
-    out.pid = gda::cli::platform::process_current_pid();
-    out.started_at = 0;
-    return true;
-  };
-  TargetSelector selector;
-  selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_TRUE(result.ok) << result.failure.message;
-  EXPECT_EQ(result.target.chain, "cli-registry");
-  EXPECT_EQ(result.target.source, "project");
-  EXPECT_EQ(result.target.port, 7100);
-  EXPECT_EQ(result.target.instance_id, "cli-1");
-}
 
 TEST_F(TargetTest, NonLoopbackHostRecordHasNoNativeEndpoint) {
   const std::string body = std::string(R"({"instance_id":"p1","pid":)") + std::to_string(gda::cli::platform::process_current_pid()) +
@@ -158,26 +139,6 @@ TEST_F(TargetTest, NonLoopbackHostRecordHasNoNativeEndpoint) {
   EXPECT_FALSE(records[0].ipc.present);
 }
 
-TEST_F(TargetTest, DeadNewestPluginRecordDoesNotShadowLiveCliRegistry) {
-  write_record("a.json", std::string(R"({"instance_id":"p-dead","pid":999999,)") +
-                             R"("project_path":")" + json_path(project_) +
-                             R"(","started_at":99,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
-  TargetContext context;
-  context.find_live_by_project = [this](std::string_view, InstanceEntry& out) {
-    out.id = "cli-1";
-    out.project = project_;
-    out.port = 7100;
-    out.pid = gda::cli::platform::process_current_pid();
-    out.started_at = 0;
-    return true;
-  };
-  TargetSelector selector;
-  selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_TRUE(result.ok) << result.failure.message;
-  EXPECT_EQ(result.target.chain, "cli-registry");
-  EXPECT_EQ(result.target.port, 7100);
-}
 
 TEST_F(TargetTest, AliveOlderPreferredOverDeadNewerInPluginIndex) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
@@ -211,28 +172,6 @@ TEST_F(TargetTest, ResolvesByIdFromThePluginIndex) {
   EXPECT_EQ(result.target.endpoint.path, socket_path);
 }
 
-TEST_F(TargetTest, ResolvesByIdFromTheCliRegistry) {
-  const std::int64_t pid = gda::cli::platform::process_current_pid();
-  std::int64_t start = 0;
-  ASSERT_TRUE(gda::cli::platform::process_start_time_millis(pid, start));
-  TargetContext context;
-  context.find_by_id = [pid, start](std::string_view id, InstanceEntry& out) {
-    if (id != "cli-9") return false;
-    out.id = "cli-9";
-    out.project = "irrelevant";
-    out.port = 7101;
-    out.pid = pid;
-    out.started_at = start;
-    return true;
-  };
-  TargetSelector selector;
-  selector.id = "cli-9";
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_TRUE(result.ok) << result.failure.message;
-  EXPECT_EQ(result.target.chain, "id");
-  EXPECT_EQ(result.target.port, 7101);
-  EXPECT_EQ(result.target.instance_id, "cli-9");
-}
 
 TEST_F(TargetTest, ResolvesSocketFromThePluginIndex) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
@@ -325,7 +264,7 @@ TEST_F(TargetTest, ReportsMissingInstanceWithChainAndSource) {
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.message, "no running Game Develop Autopilot instance for " + project_);
-  EXPECT_EQ(result.failure.chain, "plugin-index,cli-registry");
+  EXPECT_EQ(result.failure.chain, "plugin-index");
   EXPECT_EQ(result.failure.source, "project");
 }
 
@@ -367,23 +306,6 @@ TEST_F(TargetTest, ReportsUnknownInstance) {
             "unknown instance: missing-id (run 'gda driver status' to check the default backend)");
 }
 
-TEST_F(TargetTest, ReportsStaleInstance) {
-  TargetContext context;
-  context.find_by_id = [](std::string_view, InstanceEntry& out) {
-    out.id = "cli-dead";
-    out.port = 7000;
-    out.pid = 2147483646;
-    out.started_at = 0;
-    return true;
-  };
-  TargetSelector selector;
-  selector.id = "cli-dead";
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_FALSE(result.ok);
-  EXPECT_EQ(result.failure.message,
-            "stale instance cli-dead (pid 2147483646) is no longer running; run 'gda driver status' to check the "
-            "default backend.");
-}
 
 TEST_F(TargetTest, RejectsAmbiguousProject) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();

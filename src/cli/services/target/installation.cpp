@@ -14,7 +14,6 @@ namespace services {
 namespace target {
 namespace {
 
-constexpr char kGlobalRootName[] = ".game-develop-autopilot";
 constexpr char kProjectRootName[] = ".gda";
 constexpr char kMarkerName[] = "install.json";
 
@@ -22,8 +21,8 @@ bool valid_scope_marker(std::string_view project, InstallState& state) {
   const std::string data_root = platform::path_join(std::string(project), kProjectRootName);
   const std::string marker = platform::path_join(data_root, kMarkerName);
   if (!platform::fs_exists(marker)) {
-    state = InstallState::kGlobal;
-    return true;
+    state = InstallState::kInvalid;
+    return false;
   }
   state = InstallState::kInvalid;
   if (!platform::fs_exists(platform::path_join(std::string(project), "project.godot"))) return false;
@@ -46,18 +45,12 @@ bool valid_scope_marker(std::string_view project, InstallState& state) {
   return true;
 }
 
-std::string global_index_root() {
-  std::string home;
-  if (!platform::env_get_non_empty("GDA_HOME", home)) home = platform::env_home_directory();
-  if (home.empty()) return std::string();
-  return platform::path_join(home, kGlobalRootName);
-}
-
 }  // namespace
 
 InstallState project_install_state(std::string_view project_root) {
-  InstallState state = InstallState::kGlobal;
-  if (project_root.empty() || !valid_scope_marker(project_root, state)) return InstallState::kInvalid;
+  if (project_root.empty()) return InstallState::kInvalid;
+  InstallState state = InstallState::kInvalid;
+  if (!valid_scope_marker(project_root, state)) return InstallState::kInvalid;
   return state;
 }
 
@@ -86,7 +79,7 @@ InstallationContext inspect_executable(std::string_view exe) {
   const bool layout = platform::path_filename(bin) == "bin" &&
                       platform::path_filename(data) == kProjectRootName && !project.empty();
   if (!layout) {
-    context.root = global_index_root();
+    context.error = "GDA CLI must run from a project-local .gda/bin/gda executable; install GDA into the Godot project first";
     return context;
   }
   const InstallState state = project_install_state(project);
@@ -100,7 +93,6 @@ InstallationContext inspect_executable(std::string_view exe) {
     context.project_root = project;
     return context;
   }
-  context.root = global_index_root();
   return context;
 }
 
@@ -108,7 +100,7 @@ InstallationContext executable_installation() {
   std::string exe;
   if (!platform::process_executable_path(exe)) {
     InstallationContext context;
-    context.root = global_index_root();
+    context.error = "unable to resolve the GDA CLI executable path";
     return context;
   }
   return inspect_executable(exe);
@@ -125,7 +117,7 @@ std::string local_project_root_for_index(std::string_view plugin_root) {
 
 std::string plugin_index_root() {
   const InstallationContext context = executable_installation();
-  if (!context.error.empty()) return std::string();
+  if (!context.error.empty() || !context.project_local) return std::string();
   return context.root;
 }
 
@@ -134,9 +126,7 @@ std::string cli_home_for_plugin_root(std::string_view plugin_root) {
   if (context.project_local && platform::path_key(plugin_root) == platform::path_key(context.root)) {
     return platform::path_join(context.root, "cli");
   }
-  std::string home;
-  if (platform::env_get_non_empty("GDA_CLI_HOME", home)) return platform::path_absolute(home);
-  return platform::path_join(plugin_root, "cli");
+  return std::string();
 }
 
 }  // namespace target

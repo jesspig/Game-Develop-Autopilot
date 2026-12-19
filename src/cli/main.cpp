@@ -23,8 +23,6 @@
 #include "platform/process.hpp"
 #include "platform/stdio.hpp"
 #include "services/journal/cli_operation_log.hpp"
-#include "services/session/daemon.hpp"
-#include "services/store/registry.hpp"
 #include "services/target/installation.hpp"
 #include "services/target/plugin_index.hpp"
 #include "services/update/apply.hpp"
@@ -44,33 +42,6 @@ std::string current_directory() {
   return cwd;
 }
 
-gda::cli::services::target::TargetContext build_target_context(const std::string& cli_home) {
-  gda::cli::services::target::TargetContext context;
-  context.find_by_id = [cli_home](std::string_view id, gda::cli::services::target::InstanceEntry& out) {
-    gda::cli::services::store::RegistryEntry entry;
-    if (!gda::cli::services::store::registry_find_by_id(cli_home, id, entry)) return false;
-    out.id = entry.id;
-    out.project = entry.project;
-    out.port = entry.instance_port > 0 ? entry.instance_port : entry.port;
-    out.pid = entry.pid;
-    std::int64_t started = 0;
-    if (gda::cli::platform::clock_parse_iso_millis(entry.started_at, started)) out.started_at = started;
-    return true;
-  };
-  context.find_live_by_project = [cli_home](std::string_view project,
-                                            gda::cli::services::target::InstanceEntry& out) {
-    gda::cli::services::store::RegistryEntry entry;
-    if (!gda::cli::services::store::registry_find_live_by_project(cli_home, project, entry)) return false;
-    out.id = entry.id;
-    out.project = entry.project;
-    out.port = entry.instance_port > 0 ? entry.instance_port : entry.port;
-    out.pid = entry.pid;
-    std::int64_t started = 0;
-    if (gda::cli::platform::clock_parse_iso_millis(entry.started_at, started)) out.started_at = started;
-    return true;
-  };
-  return context;
-}
 
 std::string cli_home_path(const std::string& plugin_root) {
   return gda::cli::services::target::cli_home_for_plugin_root(plugin_root);
@@ -83,7 +54,7 @@ gda::cli::app::CommandContext make_context(const std::string& cli_home,
   context.cwd = current_directory();
   context.plugin_root = gda::cli::services::target::plugin_index_root();
   context.cli_home = cli_home;
-  context.targets = build_target_context(cli_home);
+  context.targets = {};
   context.pretty = options.boolean("--pretty");
   return context;
 }
@@ -270,11 +241,6 @@ int main(int argc, char** argv) {
     std::string executable;
     gda::cli::platform::process_executable_path(executable);
     return gda::cli::services::update::apply_update(flags, plugin_root, executable, 0);
-  }
-  if (!args.empty() &&
-      (args[0] == "--gda-daemon-run" || args[0] == "--gda-daemon-start" ||
-       args[0] == "--gda-daemon-stop" || args[0] == "--gda-daemon-status")) {
-    return gda::cli::services::session::daemon_main_command(args);
   }
 
   {

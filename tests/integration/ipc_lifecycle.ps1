@@ -14,7 +14,7 @@ function Send-Frame($Stream, [string]$Text) {
     $Stream.ReadExactly($reply, 0, $size)
     [Text.Encoding]::UTF8.GetString($reply) | ConvertFrom-Json
 }
-$envs = @{ GDA_FORCE_HEADLESS = "1"; GDA_DAEMON = "0" }
+$envs = @{ GDA_FORCE_HEADLESS = "1" }
 foreach ($name in 'GDA_HOME', 'APPDATA', 'LOCALAPPDATA') {
     $envs[$name] = (New-Item -ItemType Directory "$out/$name").FullName
 }

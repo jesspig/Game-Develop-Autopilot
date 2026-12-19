@@ -36,15 +36,6 @@ TargetFailure transport_failure(const std::string& message, const std::string& s
   return failure;
 }
 
-std::string join_chain(const std::vector<std::string>& levels) {
-  std::string chain;
-  for (std::size_t index = 0; index < levels.size(); ++index) {
-    if (index > 0) chain.push_back(',');
-    chain += levels[index];
-  }
-  return chain;
-}
-
 bool socket_matches_owner(const PluginInstanceRecord& record) {
   if (!record.ipc.present) return false;
   if (record.ipc.endpoint.kind != session::EndpointKind::kUnix) return true;
@@ -89,8 +80,8 @@ bool live_record(const PluginInstanceRecord& record) {
   return record.pid > 0 && gda::cli::platform::process_is_alive(record.pid);
 }
 
-TargetResult resolve_by_id(const TargetSelector& selector, const TargetContext& context,
-                           const std::vector<PluginInstanceRecord>& records) {
+TargetResult resolve_by_id(const TargetSelector& selector,
+                          const std::vector<PluginInstanceRecord>& records) {
   TargetResult result;
   for (const PluginInstanceRecord& record : records) {
     if (record.instance_id != selector.id) continue;
@@ -100,27 +91,10 @@ TargetResult resolve_by_id(const TargetSelector& selector, const TargetContext& 
     result.target = resolved_target(record.native_port(), "id", "id", &record);
     return result;
   }
-  InstanceEntry entry;
-  if (context.find_by_id == nullptr || !context.find_by_id(selector.id, entry)) {
-    result.failure = transport_failure(
-        "unknown instance: " + selector.id + " (run 'gda driver status' to check the default backend)", std::string());
-    result.failure.source = "id";
-    result.failure.chain = join_chain({"id", "plugin-index", "cli-registry"});
-    return result;
-  }
-  TargetFailure freshness;
-  if (!assert_instance_fresh(entry, freshness)) {
-    result.failure = freshness;
-    result.failure.source = "id";
-    result.failure.chain = join_chain({"id", "cli-registry"});
-    return result;
-  }
-  const PluginInstanceRecord* record = find_plugin_record_by_port(records, entry.port);
-  result.ok = true;
-  result.target = resolved_target(entry.port, "id", "id", record);
-  result.target.has_cli_instance = true;
-  result.target.instance = entry;
-  if (result.target.instance_id.empty()) result.target.instance_id = entry.id;
+  result.failure = transport_failure(
+      "unknown instance: " + selector.id + " (run 'gda driver status' to check the default backend)", std::string());
+  result.failure.source = "id";
+  result.failure.chain = "id";
   return result;
 }
 
@@ -204,7 +178,7 @@ TargetResult resolve_by_socket(const TargetSelector& selector, const std::vector
   return result;
 }
 
-TargetResult resolve_by_project(const TargetSelector& selector, const TargetContext& context,
+TargetResult resolve_by_project(const TargetSelector& selector,
                                 const std::vector<PluginInstanceRecord>& records, std::string_view cwd) {
   TargetResult result;
   const bool scoped = !selector.project.empty();
@@ -217,22 +191,11 @@ TargetResult resolve_by_project(const TargetSelector& selector, const TargetCont
     result.target = resolved_target(record->native_port(), source, "plugin-index", record);
     return result;
   }
-  if (context.find_live_by_project != nullptr) {
-    InstanceEntry entry;
-    if (context.find_live_by_project(project_path, entry)) {
-      result.ok = true;
-      result.target = resolved_target(entry.port, source, "cli-registry", record);
-      result.target.has_cli_instance = true;
-      result.target.instance = entry;
-      if (result.target.instance_id.empty()) result.target.instance_id = entry.id;
-      return result;
-    }
-  }
   result.failure = transport_failure(
       "no running Game Develop Autopilot instance for " + project_path,
       "open the editor with the plugin enabled, then run 'gda driver status' to check the default backend.");
   result.failure.source = source;
-  result.failure.chain = join_chain({"plugin-index", "cli-registry"});
+  result.failure.chain = "plugin-index";
   return result;
 }
 
@@ -289,32 +252,9 @@ bool reject_legacy_transport_env(TargetFailure& failure) {
   return false;
 }
 
-bool assert_instance_fresh(const InstanceEntry& entry, TargetFailure& failure) {
-  if (!gda::cli::platform::process_is_alive(entry.pid)) {
-    failure = transport_failure(
-        "stale instance " + entry.id + " (pid " + std::to_string(entry.pid) +
-            ") is no longer running; run 'gda driver status' to check the default backend.",
-        std::string());
-    return false;
-  }
-  if (entry.started_at > 0) {
-    std::int64_t observed = 0;
-    if (gda::cli::platform::process_start_time_millis(entry.pid, observed)) {
-      if (!matches_process_identity(entry.pid, std::to_string(entry.started_at), entry.pid,
-                                    std::to_string(observed))) {
-        failure = transport_failure(
-            "stale instance " + entry.id + " (pid " + std::to_string(entry.pid) +
-                ") no longer matches its recorded start time; refusing to pin a reused pid.",
-            std::string());
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 TargetResult resolve_native_target(const TargetSelector& selector, const TargetContext& context,
                                    std::string_view cwd, std::string_view plugin_root) {
+  (void)context;
   TargetResult result;
   TargetFailure selector_failure;
   if (!assert_single_selector(selector, selector_failure)) {
@@ -336,7 +276,6 @@ TargetResult resolve_native_target(const TargetSelector& selector, const TargetC
   read_plugin_instance_index(plugin_root, records);
   std::string scoped_index_root;
   const bool explicit_project = !selector.project.empty();
-  std::size_t scoped_begin = 0;
   if (explicit_project) {
     const std::string project_path = gda::cli::platform::path_absolute(selector.project);
     scoped_index_root = gda::cli::platform::path_join(project_path, ".gda");
@@ -344,7 +283,6 @@ TargetResult resolve_native_target(const TargetSelector& selector, const TargetC
         !plugin_root.empty() && gda::cli::platform::path_key(plugin_root) ==
                                     gda::cli::platform::path_key(scoped_index_root);
     if (!same_root) {
-      scoped_begin = records.size();
       std::vector<PluginInstanceRecord> scoped_records;
       if (read_plugin_instance_index(scoped_index_root, scoped_records)) {
         for (const PluginInstanceRecord& record : scoped_records) records.push_back(record);
@@ -352,32 +290,18 @@ TargetResult resolve_native_target(const TargetSelector& selector, const TargetC
     }
   }
 
-  if (!selector.id.empty()) return resolve_by_id(selector, context, records);
+  if (!selector.id.empty()) return resolve_by_id(selector, records);
   if (!selector.socket_text.empty()) return resolve_by_socket(selector, records, cwd);
 
-  TargetResult by_project = resolve_by_project(selector, context, records, cwd);
+  TargetResult by_project = resolve_by_project(selector, records, cwd);
   if (!by_project.ok) return by_project;
-  if (by_project.target.chain == "plugin-index" || by_project.target.chain == "cli-registry") {
+  if (by_project.target.chain == "plugin-index") {
     TargetResult scoped = by_project;
     check_project_ambiguity(selector, records, cwd, scoped);
     if (!scoped.ok) return scoped;
   }
   if (by_project.target.instance_id.empty() && by_project.target.has_record) {
     by_project.target.instance_id = by_project.target.record.instance_id;
-  }
-  if (explicit_project && scoped_begin < records.size() &&
-      by_project.target.chain != "plugin-index" && by_project.target.instance_id.empty()) {
-    const std::string project_path = gda::cli::platform::path_absolute(selector.project);
-    for (std::size_t index = scoped_begin; index < records.size(); ++index) {
-      const PluginInstanceRecord& record = records[index];
-      if (gda::cli::platform::path_key(record.project_path) !=
-          gda::cli::platform::path_key(project_path)) {
-        continue;
-      }
-      if (!live_record(record) || !record.has_native_endpoint()) continue;
-      by_project.target = resolved_target(record.native_port(), "project", "plugin-index", &record);
-      break;
-    }
   }
   return by_project;
 }
