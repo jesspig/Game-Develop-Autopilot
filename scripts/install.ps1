@@ -1,14 +1,10 @@
 param(
   [string]$Version = "",
-  [string]$Prefix = "",
   [string]$Archive = "",
   [string]$Project = "",
-  [ValidateSet("project","global")]
-  [string]$Scope = "",
   [switch]$Skills,
   [switch]$SkillsProject,
   [switch]$NoSkills,
-  [switch]$NoPath,
   [switch]$NoPlugin,
   [switch]$SkipChecksum,
   [switch]$DryRun
@@ -16,37 +12,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 $GithubBase = if ($env:GDA_GITHUB_BASE) { $env:GDA_GITHUB_BASE.TrimEnd("/") } else { "https://github.com/jesspig/Game-Develop-Autopilot/releases" }
+$GitignoreBegin = "# >>> GDA managed (project install) >>>"
+$GitignoreEnd = "# <<< GDA managed (project install) <<<"
+$GdaSkills = @("gda-blender-modeling", "gda-bootstrap", "gda-command-composition", "gda-game-jam-delivery", "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations")
 
-if ($Skills -and $SkillsProject) {
-  throw "--skills and --skills-project are mutually exclusive"
-}
 if ($NoSkills -and ($Skills -or $SkillsProject)) {
-  throw "-NoSkills cannot be combined with -Skills or -SkillsProject"
+  throw "-NoSkills cannot be combined with -SkillsProject"
 }
-if ([string]::IsNullOrEmpty($Scope)) {
-  $Scope = if ($Prefix -ne "") { "global" } else { "project" }
-}
-$dataRoot = ""
-function Write-ProjectMarker([bool]$PluginReady, [bool]$SkillsReady) {
-  if ($Scope -ne "project") { return }
-  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-  if (-not (Test-Path (Join-Path $dataRoot ".gitignore") -PathType Leaf)) {
-    [IO.File]::WriteAllText((Join-Path $dataRoot ".gitignore"), "*`n", $utf8NoBom)
-  }
-  if (-not (Test-Path (Join-Path $dataRoot ".gdignore") -PathType Leaf)) {
-    New-Item -ItemType File -Force -Path (Join-Path $dataRoot ".gdignore") | Out-Null
-  }
-  $marker = [ordered]@{
-    schema_version = 1
-    scope = "project"
-    version = $Version
-    components = [ordered]@{ cli = $true; plugin = $PluginReady; skills = $SkillsReady }
-  }
-  $markerTmp = Join-Path $dataRoot "install.json.new-$PID"
-  [IO.File]::WriteAllText($markerTmp, (($marker | ConvertTo-Json -Depth 3) + [Environment]::NewLine), $utf8NoBom)
-  Move-Item -Force $markerTmp (Join-Path $dataRoot "install.json")
-}
-
+if ($Skills -or -not $NoSkills) { $SkillsProject = $true }
 if ($SkipChecksum) {
   Write-Warning "-SkipChecksum is deprecated and has no effect; checksum verification is mandatory"
 }
@@ -80,8 +53,102 @@ function Get-Platform {
   throw "unsupported Windows architecture: $arch"
 }
 
+$projectInput = $Project
+$projectSource = ""
+if (-not [string]::IsNullOrEmpty($env:GDA_PROJECT) -and [string]::IsNullOrEmpty($Project)) {
+  $Project = $env:GDA_PROJECT
+  $projectInput = $Project
+}
+if (-not [string]::IsNullOrEmpty($Project)) {
+  $resolved = Get-Item -LiteralPath $Project -ErrorAction SilentlyContinue
+  if ($null -eq $resolved -or -not (Test-Path (Join-Path $resolved.FullName "project.godot") -PathType Leaf)) {
+    throw "not a Godot project (project.godot missing): $projectInput"
+  }
+  $Project = $resolved.FullName
+  $projectSource = "explicit"
+} else {
+  $Project = Find-ProjectRoot (Get-Location).Path
+  if ($null -ne $Project) {
+    $projectSource = if ((Get-Location).Path -eq $Project) { "cwd" } else { "parent" }
+  }
+}
+if ([string]::IsNullOrEmpty($Project)) {
+  throw "no Godot project found; run inside a project or pass -Project <dir>. No files were changed."
+}
+$dataRoot = Join-Path $Project ".gda"
+$prefix = Join-Path $dataRoot "bin"
+$cacheRoot = Join-Path $dataRoot "cache"
+
+function Write-ProjectMarker([bool]$PluginReady, [bool]$SkillsReady) {
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  if (-not (Test-Path (Join-Path $dataRoot ".gitignore") -PathType Leaf)) {
+    [IO.File]::WriteAllText((Join-Path $dataRoot ".gitignore"), "*`n", $utf8NoBom)
+  }
+  if (-not (Test-Path (Join-Path $dataRoot ".gdignore") -PathType Leaf)) {
+    New-Item -ItemType File -Force -Path (Join-Path $dataRoot ".gdignore") | Out-Null
+  }
+  $marker = [ordered]@{
+    schema_version = 1
+    scope = "project"
+    version = $Version
+    components = [ordered]@{ cli = $true; plugin = $PluginReady; skills = $SkillsReady }
+  }
+  $markerTmp = Join-Path $dataRoot "install.json.new-$PID"
+  [IO.File]::WriteAllText($markerTmp, (($marker | ConvertTo-Json -Depth 3) + [Environment]::NewLine), $utf8NoBom)
+  Move-Item -Force $markerTmp (Join-Path $dataRoot "install.json")
+}
+
+function Update-Gitignore {
+  $file = Join-Path $Project ".gitignore"
+  if ((Test-Path $file) -and -not (Test-Path $file -PathType Leaf)) {
+    throw "cannot update ${file}: not a regular file"
+  }
+  $lines = if (Test-Path $file -PathType Leaf) { @(Get-Content -LiteralPath $file) } else { @() }
+  $begin = 0
+  $end = 0
+  $inside = $false
+  $body = New-Object System.Collections.Generic.List[string]
+  foreach ($line in $lines) {
+    if ($line -ceq $GitignoreBegin) {
+      if ($end -gt 0) { throw "corrupt GDA managed block in ${file}: end marker before begin marker" }
+      $begin++
+      $inside = $true
+      continue
+    }
+    if ($line -ceq $GitignoreEnd) {
+      if ($begin -eq 0) { throw "corrupt GDA managed block in ${file}: end marker without begin marker" }
+      $end++
+      $inside = $false
+      continue
+    }
+    if (-not $inside) { $body.Add($line) }
+  }
+  if ($begin -ne $end -or $begin -gt 1) {
+    throw "corrupt GDA managed block in ${file}: expected one matched begin/end pair, found $begin/$end"
+  }
+  while ($body.Count -gt 0 -and [string]::IsNullOrEmpty($body[$body.Count - 1])) { $body.RemoveAt($body.Count - 1) }
+  $block = New-Object System.Collections.Generic.List[string]
+  foreach ($line in $body) { $block.Add($line) }
+  $block.Add($GitignoreBegin)
+  $block.Add("/.gda/")
+  $block.Add("/addons/game-develop-autopilot/")
+  $block.Add("/addons/.gda-install-*/")
+  $block.Add("/addons/.game-develop-autopilot.old-*/")
+  if (-not $NoSkills) {
+    foreach ($skill in $GdaSkills) {
+      if (Test-Path (Join-Path $Project ".agents/skills/$skill/SKILL.md") -PathType Leaf) {
+        $block.Add("/.agents/skills/$skill/")
+      }
+    }
+  }
+  $block.Add($GitignoreEnd)
+  $tmp = "$file.gda-install-tmp-$PID"
+  [IO.File]::WriteAllLines($tmp, $block.ToArray(), $utf8NoBom)
+  Move-Item -Force $tmp $file
+}
+
 function Write-UpdateManifest([string]$File) {
-  $manifestDir = Join-Path $dataRoot "cache\manifests"
+  $manifestDir = Join-Path $dataRoot "cache/manifests"
   New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
   $digest = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
   $size = (Get-Item $File).Length
@@ -105,9 +172,7 @@ function Write-UpdateManifest([string]$File) {
 
 function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
   if ([string]::IsNullOrEmpty($Name)) { $Name = $asset }
-  if (-not (Test-Path $Sums)) {
-    throw "checksum file missing: $Sums"
-  }
+  if (-not (Test-Path $Sums)) { throw "checksum file missing: $Sums" }
   $line = Get-Content $Sums | Where-Object {
     $parts = $_ -split '\s+'
     $parts.Count -ge 2 -and ($parts[0] -eq $Name -or $parts[-1] -eq $Name)
@@ -122,56 +187,6 @@ function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
   if ($expected.ToLower() -ne $actual) { throw "checksum mismatch for $Name" }
 }
 
-$projectInput = $Project
-$projectSource = ""
-if ($Scope -eq "project") {
-  if (-not [string]::IsNullOrEmpty($Prefix)) {
-    throw "-Prefix cannot be combined with -Scope project"
-  }
-  if ([string]::IsNullOrEmpty($Project)) {
-    $Project = Find-ProjectRoot (Get-Location).Path
-    if ($null -ne $Project) { $projectSource = "cwd" }
-  }
-  if ([string]::IsNullOrEmpty($Project)) {
-    throw "no Godot project found; run inside a project, pass -Project <dir>, or explicitly choose -Scope global. No files were changed."
-  }
-  $dataRoot = Join-Path $Project ".gda"
-  $Prefix = Join-Path $dataRoot "bin"
-  if (-not $NoSkills -and -not $Skills -and -not $SkillsProject) { $SkillsProject = $true }
-} else {
-  $dataRoot = Join-Path $HOME ".game-develop-autopilot"
-  if ($Prefix -eq "") { $Prefix = Join-Path $dataRoot "bin" }
-}
-$cacheRoot = Join-Path $dataRoot "cache"
-if ($Scope -eq "project") {
-  $existing = Get-Item -LiteralPath $Project -ErrorAction SilentlyContinue
-  if ($null -eq $existing -or -not (Test-Path (Join-Path $existing.FullName "project.godot") -PathType Leaf)) {
-    throw "not a Godot project (project.godot missing): $projectInput"
-  }
-  $Project = $existing.FullName
-  $projectSource = if ($projectSource -eq "cwd") { "cwd" } else { "explicit" }
-}
-if ([string]::IsNullOrEmpty($Project) -and $env:GDA_PROJECT) {
-  $Project = $env:GDA_PROJECT
-  $projectInput = $Project
-}
-if (-not [string]::IsNullOrEmpty($Project)) {
-  $resolved = Get-Item -LiteralPath $Project -ErrorAction SilentlyContinue
-  if ($null -eq $resolved -or -not (Test-Path (Join-Path $resolved.FullName "project.godot") -PathType Leaf)) {
-    throw "not a Godot project (project.godot missing): $projectInput"
-  }
-  $Project = $resolved.FullName
-  $projectSource = "explicit"
-} elseif (-not $NoPlugin -or $SkillsProject) {
-  $Project = Find-ProjectRoot (Get-Location).Path
-  if ($null -ne $Project) {
-    $projectSource = if ((Get-Location).Path -eq $Project) { "cwd" } else { "parent" }
-  }
-}
-if ($SkillsProject -and [string]::IsNullOrEmpty($Project)) {
-  throw "-SkillsProject requires a Godot project; pass -Project <dir>"
-}
-
 if ($Version -eq "") { $Version = $env:GDA_VERSION }
 if ($Version -eq "") {
   if ($Archive -ne "") {
@@ -184,8 +199,7 @@ if ($Version -eq "") {
     $Version = Resolve-Latest
   }
 }
-$Version = $Version.Trim()
-$Version = $Version -replace '^v', ''
+$Version = $Version.Trim() -replace '^v', ''
 
 $platformInfo = Get-Platform
 $platform = $platformInfo.Platform
@@ -196,6 +210,7 @@ $sumsPath = Join-Path $cacheDir "sha256sums.txt"
 $assetPath = Join-Path $cacheDir $asset
 $pluginSums = $sumsPath
 $assetTag = ""
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 if ($Archive -ne "") {
   $source = if (Test-Path $Archive -PathType Container) { Join-Path $Archive $asset } else { $Archive }
@@ -252,33 +267,30 @@ if ($Archive -ne "") {
 }
 
 if ($DryRun) {
-  $targetLabel = Join-Path $Prefix "gda.exe"
-  Write-Output "[dry-run] install gda $Version to $targetLabel"
-  if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
+  Write-Output "[dry-run] install gda $Version to $(Join-Path $prefix 'gda.exe')"
+  if (-not $NoPlugin) {
     Write-Output "[dry-run] verify addons.zip and extract to $(Join-Path $Project 'addons\game-develop-autopilot') (plugin)"
   } else {
     Write-Output "[dry-run] plugin skipped"
   }
-  if ($Skills) {
-    Write-Output "[dry-run] copy skills/ to $(Join-Path $HOME '.agents\skills')"
-  } elseif ($SkillsProject) {
+  if ($SkillsProject) {
     Write-Output "[dry-run] copy skills/ to $(Join-Path $Project '.agents\skills')"
   } else {
     Write-Output "[dry-run] skills skipped"
   }
+  Write-Output "[dry-run] initialize project installation at $dataRoot"
   exit 0
 }
 
 $unpack = Join-Path $cacheDir "unpacked"
-
 if (Test-Path $unpack) { Remove-Item -Recurse -Force $unpack }
 New-Item -ItemType Directory -Force -Path $unpack | Out-Null
 Expand-Archive -Path $assetPath -DestinationPath $unpack -Force
 $bin = Get-ChildItem $unpack -Recurse -File | Where-Object { $_.Name -eq "gda.exe" -or $_.Name -eq "gda" } | Select-Object -First 1
 if (-not $bin) { throw "no gda binary in $unpack" }
 
-New-Item -ItemType Directory -Force -Path $Prefix | Out-Null
-$target = Join-Path $Prefix "gda.exe"
+New-Item -ItemType Directory -Force -Path $prefix | Out-Null
+$target = Join-Path $prefix "gda.exe"
 $tmp = "$target.new-$PID"
 $old = ""
 Copy-Item -Force $bin.FullName $tmp
@@ -296,31 +308,11 @@ try {
   }
   throw "failed to install new binary; previous version was restored"
 }
-
-if (-not $NoPath -and $Scope -ne "project") {
-  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-  $parts = @($userPath -split ";" | Where-Object { $_ -ne "" })
-  $prefixKey = $Prefix.TrimEnd([char[]]@("\", "/")).ToLowerInvariant()
-  $alreadyPresent = @($parts | Where-Object { $_.TrimEnd([char[]]@("\", "/")).ToLowerInvariant() -eq $prefixKey }).Count -gt 0
-  if (-not $alreadyPresent) {
-    $newPath = (($parts + $Prefix) -join ";")
-    [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
-    Write-Output "updated user Path: $newPath"
-  } else {
-    Write-Output "user Path already contains $Prefix"
-  }
-}
-
 Write-Output "installed gda $Version to $target"
-if ($Scope -eq "project") {
-  Write-ProjectMarker $false $false
-  Write-Output "initialized project installation at $dataRoot"
-}
-if (-not [string]::IsNullOrEmpty($Project)) {
-  Write-Output "project: $Project ($projectSource)"
-}
+Write-Output "project: $Project ($projectSource)"
 
-if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
+$pluginReady = $false
+if (-not $NoPlugin) {
   $pluginZip = Join-Path $cacheDir "addons.zip"
   if ((Test-Path $Archive -PathType Container) -and (Test-Path (Join-Path $Archive "addons.zip") -PathType Leaf)) {
     Copy-Item -Force (Join-Path $Archive "addons.zip") $pluginZip
@@ -343,9 +335,11 @@ if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
   if (-not (Test-Path (Join-Path $addonSource "game-develop-autopilot.gdextension") -PathType Leaf)) {
     throw "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
   }
-  $addonTarget = Join-Path $Project "addons\game-develop-autopilot"
+  $addonsRoot = Join-Path $Project "addons"
+  New-Item -ItemType Directory -Force -Path $addonsRoot | Out-Null
+  $addonTarget = Join-Path $addonsRoot "game-develop-autopilot"
   $id = [guid]::NewGuid().ToString("N")
-  $stage = Join-Path (Split-Path $addonTarget -Parent) ".gda-install-$id"
+  $stage = Join-Path $addonsRoot ".gda-install-$id"
   New-Item -ItemType Directory -Path $stage -Force | Out-Null
   $candidate = Join-Path $stage "plugin"
   try {
@@ -359,7 +353,7 @@ if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
     }
     $addonBackup = ""
     if (Test-Path -LiteralPath $addonTarget -PathType Container) {
-    $addonBackup = Join-Path (Split-Path $addonTarget -Parent) ".game-develop-autopilot.old-$(Get-Date -Format yyyyMMddHHmmss)-$id"
+      $addonBackup = Join-Path $addonsRoot ".game-develop-autopilot.old-$(Get-Date -Format yyyyMMddHHmmss)-$id"
       [IO.Directory]::Move($addonTarget, $addonBackup)
     }
     try {
@@ -374,19 +368,15 @@ if (-not [string]::IsNullOrEmpty($Project) -and -not $NoPlugin) {
   } finally {
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
   }
+  $pluginReady = $true
   Write-Output "installed plugin to $addonTarget"
-} elseif (-not [string]::IsNullOrEmpty($Project)) {
-  Write-Output "plugin: skipped (-NoPlugin)"
 } else {
-  Write-Output "plugin: skipped (no project.godot found; pass -Project <dir>)"
+  Write-Output "plugin: skipped (-NoPlugin)"
 }
 
-if ($Skills -or $SkillsProject) {
-  if ($SkillsProject) {
-    $skillsDir = Join-Path $Project ".agents\skills"
-  } else {
-    $skillsDir = Join-Path $HOME ".agents\skills"
-  }
+$skillsReady = $false
+if ($SkillsProject) {
+  $skillsDir = Join-Path $Project ".agents\skills"
   $scriptDir = if ([string]::IsNullOrEmpty($PSCommandPath)) { "" } else { Split-Path $PSCommandPath -Parent }
   $skillsSource = if ($scriptDir -eq "") { "" } else { Join-Path (Split-Path $scriptDir -Parent) "skills" }
   $unpackedSkills = Join-Path $unpack "skills"
@@ -416,15 +406,16 @@ if ($Skills -or $SkillsProject) {
   if (-not (Test-Path (Join-Path $skillsDir "gda-bootstrap\SKILL.md") -PathType Leaf)) {
     throw "skills install did not produce $(Join-Path $skillsDir 'gda-bootstrap\SKILL.md')"
   }
+  $skillsReady = $true
   Write-Output "installed skills to $skillsDir"
 } else {
   Write-Output "skills: skipped"
 }
 
-if ($Scope -eq "project") {
-  Write-ProjectMarker ((-not $NoPlugin) -and -not [string]::IsNullOrEmpty($Project)) ([bool]($Skills -or $SkillsProject))
-}
-
+Write-ProjectMarker $pluginReady $skillsReady
+Update-Gitignore
+Write-Output "updated GDA managed block in $(Join-Path $Project '.gitignore')"
+Write-Output "initialized project installation at $dataRoot"
 Write-Output "next: $target --version"
 Write-Output "next: $target commands --format json"
 Write-Output "next: $target driver status"

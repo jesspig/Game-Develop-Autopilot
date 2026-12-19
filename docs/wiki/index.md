@@ -21,6 +21,7 @@ resource: []
 | [build.md](build.md) |
 | [tests.md](tests.md) |
 | [conventions.md](conventions.md) |
+| [observability.md](observability.md) |
 | [agent_text_governance.md](agent_text_governance.md) |
 | [计划执行与失败处理](tool_base_design.md) |
 | [组合操作](tool_surface_conventions.md) |

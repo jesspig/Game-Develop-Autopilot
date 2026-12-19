@@ -4,23 +4,24 @@
 > `https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/INSTALL.md`.
 > Follow the agent flow below before running any command.
 
-Game Develop Autopilot (GDA) provides a CLI, an editor plugin and optional skill books:
+Game Develop Autopilot (GDA) is installed per Godot project and is non-invasive:
 
-- **Editor plugin** — a GDExtension that runs inside the Godot editor and makes the project reachable from the CLI. It is installed per Godot project.
-- **`gda` CLI** — discovers the plugin's local instance and runs operations as composed commands that print a JSON envelope. The default installation places it inside each Godot project; an explicit global installation remains available.
-- **Skill books** — optional Agent Skills that teach an AI client the GDA calling protocol. Project installations include project-local skills by default; global installation and scope choices remain available.
+- **Editor plugin** — a GDExtension at `<project>/addons/game-develop-autopilot` that makes the project reachable from the CLI.
+- **`gda` CLI** — a local executable at `<project>/.gda/bin/gda` (`.gda/bin/gda.exe` on Windows). It discovers the plugin and runs composed commands that print a JSON envelope. There is no global CLI and no `PATH` change.
+- **Skill books** — project-local Agent Skills at `<project>/.agents/skills` that teach an AI client the GDA calling protocol.
+- **`.gitignore`** — the installer adds a managed block to the project `.gitignore` so GDA-managed files stay untracked. It ignores `.gda/`, `addons/game-develop-autopilot/`, installer temporary/backup files and the installed skill directories, and never ignores unrelated user files.
 
-GDA does **not** install Godot itself. A Godot 4.7+ editor must already be available.
+GDA does **not** install Godot itself. A Godot 4.7+ editor must already be available. GDA has no global CLI, global skills, or machine-wide installation scope: if no Godot project is found, stop.
 
 ---
 
 ## 中文速览
 
-- 推荐路径：在 Godot 工程根目录执行一键脚本，默认将 CLI、插件和技能书安装到当前项目，无需修改 PATH，也不写入全局 GDA 目录。全局安装需显式指定 `--scope global`。
-- 全局技能目录：`~/.agents/skills`（Windows：`%USERPROFILE%\.agents\skills`）。
-- 项目级技能目录：`<project>/.agents/skills`。
-- 项目安装默认带项目内技能书，可用 `--no-skills` 跳过或显式选择全局技能；Agent 应在安装前确认范围，并推荐项目级。
-- 未找到 Godot 工程时默认安装失败且不写入文件；传入 `--project <工程目录>` 或明确选择全局安装。
+- 唯一安装形态：在 Godot 工程根目录安装 CLI 到 `.gda/bin/`、插件到 `addons/game-develop-autopilot/`、项目技能到 `.agents/skills/`；不使用全局 CLI/全局技能，不修改 `PATH`。
+- 没有 Godot 工程时停止；不要扫描相邻目录或代用户新建工程。
+- 项目根 `.gitignore` 会加入 GDA 托管块，精确忽略上述 GDA 文件、安装临时/备份与 7 个项目技能目录；不忽略用户其他文件。GDA 自己的文件都不提交；是否提交 `.gitignore` 改动由用户决定。
+- 日志全部位于 `<project>/.gda/logs/`，并被 `.gitignore` 忽略：插件侧操作日志、CLI 侧操作日志、编辑器输出面板分段、调试器/游戏运行分段。读取方法见[日志](docs/wiki/observability.md)。
+- 多项目按目标项目位置使用各自的 `.gda/bin/gda[.exe]`；已安装的 CLI 可用 `--project` 指向另一个已安装 GDA 且运行插件的项目，此时 CLI 侧日志留在 CLI 所属项目，插件侧日志写在目标项目。
 - 在图形编辑器中打开场景。用 `gda get --scene --help` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
 - 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 [CLI 参考](docs/wiki/modules/cli.md)。
 - 技能书为 25 个 Markdown 文件（7 册技能书的 SKILL.md + 18 篇 references/assets 下的 .md 文件），无 recipes 目录。
@@ -52,25 +53,17 @@ You are installing GDA into a Godot project on this machine.
 1. If the current working directory contains `project.godot`, use the current directory.
 2. Otherwise, walk up from the current directory and use the nearest ancestor containing `project.godot`.
 3. Otherwise, use an absolute path explicitly supplied by the user.
-4. Otherwise, **stop and ask** for the absolute path. Do not guess, do not scan sibling directories, and do not create a new project.
+4. Otherwise, **stop and report that no Godot project was found**. Do not guess, scan sibling directories, install globally, or create a new project.
 
-Resolve the path and confirm the file is a regular file, not a directory.
+Resolve the path and confirm `project.godot` is a regular file, not a directory.
 
 ### Step 2 — Find Godot
 
 Run `godot --version` or `godot4 --version`. If neither is on `PATH`, run the editor executable by its full path with `--version`. Do not install Godot yourself.
 
-### Step 3 — Ask about skill books
+### Step 3 — Confirm project-local placement
 
-Confirm the installation scope before installing. The recommended default is a project installation, including project-local skill books.
-
-> Install GDA and its skill books inside this project (`<project>/.agents/skills`), install the CLI globally for use across projects, or skip skill books?
-
-- Project (default): omit `--scope` (or pass `--scope project`); skills go to `<project>/.agents/skills` unless `--no-skills` is supplied.
-- Global tools: pass `--scope global`; add `--skills` only when the user also wants global skills in `~/.agents/skills`.
-- A global CLI with project-only skills is valid: combine `--scope global` with `--skills-project`.
-
-Never silently overwrite another scope. In non-interactive sessions without an explicit choice, use project scope inside a Godot project; outside one, stop and report rather than installing globally.
+Explain that the CLI, plugin and skill books go inside this project, and that the installer adds a GDA-managed block to the project `.gitignore`. Use `--no-skills` only when the user explicitly asks to skip skill books. Do not switch to another project or another install scope without a new instruction.
 
 ### Step 4 — Install
 
@@ -94,7 +87,8 @@ Run the verification commands in [Verify the installation](#verify-the-installat
 - Verify the installation with read-only scene and class queries. Do not pass `--confirm` during installation.
 - Do not hand-write HTTP requests; use the CLI commands over the local IPC endpoint instead.
 - Do not use `--headless` for installation verification. The plugin disables the UI and IPC registration when the editor has no drawable window.
-- Modify only `addons/game-develop-autopilot`, the project `.gda/` directory, and the selected skill directory. Do not rewrite Godot project files or user-level GDA configuration.
+- Modify only the project `.gitignore`, `addons/game-develop-autopilot`, the project `.gda/` directory, and the project `.agents/skills` directories. Do not rewrite Godot project files, user-level GDA configuration, or other projects.
+- Leave the `.gitignore` change in the working tree; whether to commit it is the user's decision. Never commit GDA-managed files themselves.
 - If a step fails, report the command, exit code, and the relevant output. Do not silently skip a failed check.
 - If the user asked for a specific release, pin `--version <version>`; otherwise use the latest release.
 
@@ -103,10 +97,12 @@ Run the verification commands in [Verify the installation](#verify-the-installat
 Include:
 
 - Which install path was used (one-click, manual release, or source build).
-- Installed CLI version and path.
+- Installed CLI version and path under `<project>/.gda/bin/`.
 - Project path and plugin path.
-- Skill scope and skill directory, or “skipped”.
+- Installed skill directory, or “skipped”.
+- The GDA-managed `.gitignore` block and the fact that committing it is the user's decision.
 - The selected backend from `gda driver status` and the result of a read command such as `gda get --scene . --property name`.
+- Where the four log classes live under `<project>/.gda/logs/`.
 - Every command that failed, with its exit code.
 - Any remaining risk (for example, the release predates 0.3.3 and cannot install the plugin).
 
@@ -148,31 +144,30 @@ notepad $script
 1. Resolves the latest GitHub Release, or uses `--version` when supplied.
 2. Downloads the `gda` binary for the current OS and CPU.
 3. Verifies it against the release's `sha256sums.txt`.
-4. Defaults to project scope: installs the CLI to `<project>/.gda/bin`, with cache and installation metadata under `<project>/.gda/`. It never edits `PATH` in project scope.
-5. Detects the Godot project from `--project`, `GDA_PROJECT`, the current directory, or the nearest ancestor with `project.godot`.
+4. Installs the CLI to `<project>/.gda/bin` with cache and installation metadata under `<project>/.gda/`. It never edits `PATH`.
+5. Detects the Godot project from `--project`, `GDA_PROJECT`, the current directory, or the nearest ancestor with `project.godot`. If none is found, it fails without writing files.
 6. Installs the plugin into `<project>/addons/game-develop-autopilot` unless `--no-plugin` is set.
-7. Installs project-local skill books into `<project>/.agents/skills` unless `--no-skills`, `--skills`, or `--skills-project` overrides that choice.
-
-If no project is found, the default command fails without writing anything. Choose `--scope global` explicitly for a machine-wide CLI; a global CLI still installs the plugin into its target project. Legacy explicit `--prefix` defaults to global scope for compatibility.
+7. Installs project-local skill books into `<project>/.agents/skills` unless `--no-skills` is supplied.
+8. Adds a managed block to the project `.gitignore` for GDA-managed paths. It does not ignore unrelated user files, and GDA does not commit that change.
 
 ### Flags
 
 | Flag | Meaning |
 |---|---|
 | `--version <version>` | Install a specific release; accepts `0.4.1` or `v0.4.1` |
-| `--scope project\|global` | Installation scope. Default is `project`; `global` is explicit and keeps the existing user-directory layout |
-| `--prefix <dir>` | CLI install directory for global/custom installation; not allowed with project scope |
-| `--archive <path>` | Use a local release asset or a directory containing it |
 | `--project <dir>` | Godot project directory; must contain `project.godot` |
-| `--skills` | Install skill books globally to `~/.agents/skills` |
-| `--no-skills` | Skip skill books even when project scope would install them locally |
-| `--skills-project` | Install skill books only into `<project>/.agents/skills` |
+| `--archive <path>` | Use a local release asset or a directory containing it |
+| `--skills` | Install skill books into `<project>/.agents/skills` (same project-local placement; kept as a script flag) |
+| `--skills-project` | Install skill books into `<project>/.agents/skills` |
+| `--no-skills` | Skip skill books |
 | `--no-plugin` | Install the CLI only; skip the plugin even if a project is found |
-| `--no-path` | Do not modify the user `PATH` |
+| `--no-path` | Accepted for compatibility; project installation never modifies `PATH` |
 | `--skip-checksum` | Allow a listed asset to be absent from `sha256sums.txt`; a missing or undownloadable checksum manifest still fails, and mismatches still fail |
 | `--dry-run` | Print the planned actions without installing |
 
-PowerShell uses the same names with `-Version`, `-Prefix`, `-Archive`, `-Project`, `-Scope`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-NoPath`, `-SkipChecksum`, and `-DryRun`. `--no-path` is accepted but project scope never touches `PATH`.
+PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-NoPath`, `-SkipChecksum`, and `-DryRun`.
+
+There is no `--scope global`, no global CLI, no global skill directory and no machine-wide installation. A second project gets its own `.gda/bin/gda[.exe]`, plugin and skills. An already installed CLI can also target another project with `--project` when that project has GDA installed and its plugin is running: the CLI side logs stay in the project that owns the CLI, while the plugin side logs are written in the target project.
 
 ### Version compatibility
 
@@ -184,7 +179,7 @@ PowerShell uses the same names with `-Version`, `-Prefix`, `-Archive`, `-Project
 
 ## Option B — Manual install from GitHub Releases
 
-Use this path when the one-click script is unavailable, when you need a specific version, or when the CLI cannot download the plugin archive.
+Use this path when the one-click script is unavailable, when you need a specific version, or when the CLI cannot download the plugin archive. All destinations are inside the target Godot project.
 
 ### B1 — Install the `gda` CLI
 
@@ -224,31 +219,31 @@ $actual = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
 if ($expected -ne $actual) { throw "checksum mismatch: $asset" }
 ```
 
-Extract and install:
+Extract and install into the project:
 
 ```bash
 # macOS / Linux
 tar -xzf gda-<version>-<platform>.tar.gz
 chmod +x gda
-mkdir -p ~/.game-develop-autopilot/bin
-mv gda ~/.game-develop-autopilot/bin/gda
-export PATH="$HOME/.game-develop-autopilot/bin:$PATH"
-gda --version
+mkdir -p "<project>/.gda/bin"
+mv gda "<project>/.gda/bin/gda"
+"<project>/.gda/bin/gda" --version
 ```
 
 ```powershell
 # Windows PowerShell
 Expand-Archive -Path gda-<version>-windows-x64.zip -DestinationPath $env:TEMP\gda-cli -Force
-New-Item -ItemType Directory -Force -Path "$HOME\.game-develop-autopilot\bin" | Out-Null
-Move-Item -Force "$env:TEMP\gda-cli\gda.exe" "$HOME\.game-develop-autopilot\bin\gda.exe"
-$env:Path = "$HOME\.game-develop-autopilot\bin;$env:Path"
-gda --version
+New-Item -ItemType Directory -Force -Path "<project>\.gda\bin" | Out-Null
+Move-Item -Force "$env:TEMP\gda-cli\gda.exe" "<project>\.gda\bin\gda.exe"
+& "<project>\.gda\bin\gda.exe" --version
 ```
+
+No `PATH` edit is needed; use the resolved project-local path for every command.
 
 macOS: clear the quarantine attribute only after the checksum matches:
 
 ```bash
-xattr -d com.apple.quarantine ~/.game-develop-autopilot/bin/gda
+xattr -d com.apple.quarantine "<project>/.gda/bin/gda"
 ```
 
 Windows: if SmartScreen marked the downloaded ZIP, right-click the ZIP, choose Properties, and unblock it before extracting.
@@ -294,19 +289,36 @@ xattr -dr com.apple.quarantine "<project>/addons/game-develop-autopilot"
 
 ### B3 — Install skill books
 
-Download and extract the [0.4.1 source archive](https://github.com/jesspig/Game-Develop-Autopilot/archive/refs/tags/0.4.1.zip). Run one command from the extracted directory containing both `scripts/` and `skills/`. The release CLI archive contains only the executable. The local script installs the CLI and plugin as well as the selected skill books.
+Download and extract the [0.4.1 source archive](https://github.com/jesspig/Game-Develop-Autopilot/archive/refs/tags/0.4.1.zip). Run one command from the extracted directory containing both `scripts/` and `skills/`. The release CLI archive contains only the executable. The local script installs the CLI and plugin as well as the selected project-local skill books.
 
 ```bash
-# Global tools and shared skills / 全局工具与全局技能
-bash scripts/install.sh --version 0.4.1 --scope global --project "<project>" --skills
-
-# Project-only (the default) / 仅当前项目（默认）
+# Project-local skills (the only supported placement)
 bash scripts/install.sh --version 0.4.1 --project "<project>" --skills-project
 ```
 
-On Windows use `scripts/install.ps1 -Version 0.4.1 -Scope global -Project "<project>" -Skills` for global tools and skills, or omit `-Scope` with `-Project "<project>" -SkillsProject` for the project-local default. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`.
+On Windows use `scripts/install.ps1 -Version 0.4.1 -Project "<project>" -SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`. There is no global skill directory.
 
-Project installations include local skills by default. A global skill copy works inside a project installation because the skill resolves the target project's CLI first. Do not install both copies unless needed; some clients may discover duplicate skills.
+### B4 — Add the GDA-managed `.gitignore` block
+
+If you installed manually, add a managed block to the project root `.gitignore` so GDA files stay untracked. Keep existing entries untouched and do not ignore unrelated user files:
+
+```gitignore
+# >>> GDA managed: project-local install
+.gda/
+addons/game-develop-autopilot/
+.gda-install-backup/
+.gda-install-tmp/
+.agents/skills/gda-bootstrap/
+.agents/skills/gda-editor/
+.agents/skills/gda-godot/
+.agents/skills/gda-e2e/
+.agents/skills/gda-game-run/
+.agents/skills/gda-jam/
+.agents/skills/gda-troubleshooting/
+# <<< GDA managed: project-local install
+```
+
+The block ignores `.gda/` (including all four log classes), the plugin, installer temporary/backup paths and the installed skill directories. GDA does not commit its own files; whether to commit the `.gitignore` change is the user's decision.
 
 ---
 
@@ -355,22 +367,22 @@ Alternatively, deploy the built addon directly into an existing Godot project:
 bun run gda-dev-tools deploy --release --project "<project>"
 ```
 
-Verify the same files listed in B2.
+Verify the same files listed in B2, then add the `.gitignore` block from B4 and install the project-local CLI below.
 
 ### C3 — Install the CLI from the local build
 
-The CLI is a single C++ binary; build the `gda_cli` target and put it on `PATH`:
+The CLI is a single C++ binary. Build the `gda_cli` target and copy it into the project:
 
 ```bash
 cmake --preset release -DGDA_ENABLE_TESTS=OFF
 cmake --build --preset release --target gda_cli
-mkdir -p ~/.game-develop-autopilot/bin
-cp build/release/gda ~/.game-develop-autopilot/bin/gda
-chmod +x ~/.game-develop-autopilot/bin/gda
-gda --version
+mkdir -p "<project>/.gda/bin"
+cp build/release/gda "<project>/.gda/bin/gda"
+chmod +x "<project>/.gda/bin/gda"
+"<project>/.gda/bin/gda" --version
 ```
 
-On Windows the binary is `build\release\gda.exe`; copy it to `%USERPROFILE%\.game-develop-autopilot\bin\gda.exe` and run `gda.exe --version`.
+On Windows the binary is `build\release\gda.exe`; copy it to `<project>\.gda\bin\gda.exe` and run `gda.exe --version` from that path. Never copy it to a user bin directory or add it to `PATH`.
 
 To upgrade, follow the [upgrade procedure](#upgrade) and keep the CLI and plugin on the same release.
 
@@ -388,7 +400,7 @@ A source build contains only the host platform library. Use the release pipeline
 
 ## Connect through the CLI
 
-In a project installation the executable is `<project>/.gda/bin/gda.exe` on Windows and `<project>/.gda/bin/gda` on macOS/Linux. The examples below write `gda` for that resolved executable path; project commands do not require a `PATH` entry. Use the full local path, quote it when it contains spaces, and do not substitute a global CLI when the project installation is damaged.
+The executable is `<project>/.gda/bin/gda.exe` on Windows and `<project>/.gda/bin/gda` on macOS/Linux. The examples below write `gda` for that resolved executable path; project commands do not require a `PATH` entry. Use the full local path, quote it when it contains spaces, and do not substitute another same-named command.
 
 1. Open your project in a **graphical** Godot editor session. The CLI does not start or stop editors.
 2. Explore the CLI locally.
@@ -401,15 +413,16 @@ In a project installation the executable is `<project>/.gda/bin/gda.exe` on Wind
    gda driver status
    ```
 
-   The help commands narrow the syntax from a verb to a target option. `gda commands --format json` gives automation the full grammar. `gda driver status` identifies the selected backend. These local checks can succeed even if the editor is unreachable. The resolved path must be the project executable, not a same-named global command.
-
+   The help commands narrow the syntax from a verb to a target option. `gda commands --format json` gives automation the full grammar. `gda driver status` identifies the selected backend. These local checks can succeed even if the editor is unreachable. The resolved path must be the target project executable.
 3. Open a scene and verify its root name.
 
    ```bash
    gda get --scene . --property name
    ```
 
-   Compare the returned name with the root in the scene tree. If multiple editors of the same project are open, select one with `--id`. A project-local CLI only accepts its own project; `--project` pointing elsewhere is rejected. The plugin publishes `endpoints.ipc` in `<project>/.gda/instances/*.json` for project installations, or `<gda_home>/projects/<project>/instances/*.json` for global installations.
+   Compare the returned name with the root in the scene tree. If multiple editors of the same project are open, select one with `--id`. The plugin publishes `endpoints.ipc` in `<project>/.gda/instances/*.json` for project installations.
+
+For a second project, use that project's own CLI. An installed CLI may also pass `--project <other-project>` when the target has GDA installed and its plugin is running; CLI-side logs stay in the CLI-owning project and plugin-side logs stay in the target project.
 
 The IPC endpoint is chosen and published by the plugin, not by the CLI. Never hardcode an endpoint from documentation or from another project; re-read the connection record after every editor restart.
 
@@ -419,7 +432,7 @@ Do not use `--headless` for this check. The plugin disables the UI and IPC insta
 
 ## Verify the installation
 
-Run these in order, using the resolved CLI path from the table above:
+Run these in order, using the resolved CLI path from the project:
 
 ```bash
 gda --version
@@ -436,8 +449,32 @@ Expected:
 - `gda driver status` reports the selected backend; the loopback IPC endpoint details (`endpoints.ipc`) are in the per-instance registration file.
 - `gda list --class Node2D --what methods` returns reflected members from the live instance.
 - `gda get --scene . --property name` returns the root name of the open scene.
+- The project `.gitignore` contains the GDA managed block, and no GDA-managed path is tracked.
 
 If the read-only scene check cannot connect, open the project and a scene in the graphical editor and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
+
+---
+
+## Project logs
+
+All logs live under `<project>/.gda/logs/` and are ignored by the `.gitignore` managed block. They are written independently on each side:
+
+- `operations/sessions/<plugin-session-id>/` with `meta.json`, `events.jsonl` and `operations/latest.json`: plugin-side operation log (requests, validation, start, steps, results, failures, cancellation, timeout, timing, `request_id`/`task_id`/`trace`, plus plugin-visible connection errors and plugin system/control-plane diagnostics).
+- `cli/operations/runs/<cli-run-id>/` with `meta.json`, `events.jsonl` and `cli/latest.json`: CLI-side operation log (command intent, target resolution, connect/auth, send/wait, response/failure/timeout, exit code). Compare `request_id` with the plugin side; CLI timeout with plugin completion is normal.
+- `editor-output/segments/<segment-id>/` with `meta.json`, `output.log` and `editor-output/latest.json`: raw editor output panel text, segmented by game start or panel clear. Clearing starts a new segment without deleting old ones; panel text may include forwarded game output.
+- `debugger/runs/<run-id>/` with `meta.json`, `events.jsonl` and `debugger/latest.json`: debugger/game run log, only while a game runs, segmented per run; stdout/stderr, `debugger.error`, `game.ready` and lifecycle events. `debugger/sessions/<editor-session>.json` links editor sessions to game runs.
+
+Read the latest pointer or a segment directly, for example:
+
+```bash
+cat .gda/logs/operations/latest.json
+cat .gda/logs/cli/latest.json
+tail -n 50 .gda/logs/operations/sessions/<plugin-session-id>/events.jsonl
+tail -n 80 .gda/logs/editor-output/segments/<segment-id>/output.log
+tail -n 80 .gda/logs/debugger/runs/<run-id>/events.jsonl
+```
+
+See [项目级分段日志](docs/wiki/observability.md) for the full layout, fields and filtering examples.
 
 ---
 
@@ -452,34 +489,35 @@ curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.
 
 Project installs update only this project:
 
-- Replaces `<project>/.gda/bin/gda[.exe]`, `<project>/.gda/cache/`, metadata and project-local skill books; it does not update a global CLI, global skills, or other projects.
+- Replaces `<project>/.gda/bin/gda[.exe]`, `<project>/.gda/cache/`, metadata and project-local skill books; it does not update another project or any global location.
 - Replaces `<project>/addons/game-develop-autopilot`; the existing installer keeps the previous release in a hidden backup alongside addons.
-- Back up edited skill files before updating. Reinstall from the matching release so skills and CLI stay aligned; a local toolkit must not silently fall back to the global version.
+- Back up edited skill files before updating. Reinstall from the matching release so skills and CLI stay aligned.
+- Keeps historical logs under `<project>/.gda/logs/`; check the new `latest.json` pointers after the upgrade.
+- Keep the `.gitignore` managed block; do not commit GDA-managed files.
 - Restart the editor and re-read the connection record in `<project>/.gda/instances/`.
-
-A global installation uses `--scope global` and replaces the CLI under `~/.game-develop-autopilot/bin`. Upgrades never cross scopes automatically.
 
 ---
 
 ## Uninstall
 
 1. Stop the editor for the project.
-2. Remove the plugin:
+2. Save any logs you need from `<project>/.gda/logs/` first; uninstall deletes them with `.gda/`.
+3. Remove the plugin:
    ```text
    <project>/addons/game-develop-autopilot
    ```
-3. Remove the CLI, configuration and cache for the installed scope:
+4. Remove the project-local CLI, cache, instances, metadata and all logs:
    ```text
    <project>/.gda/
-   ~/.game-develop-autopilot/
    ```
-4. Remove skill books for the scope you installed:
+5. Remove the installed GDA skill directories:
    ```text
-   ~/.agents/skills/gda-*
    <project>/.agents/skills/gda-*
    ```
-5. Remove any scripts or notes that hardcode a legacy port or IPC endpoint.
-6. Remove `~/.game-develop-autopilot/bin` from the user `PATH` if you added it.
+6. Remove the GDA managed block from the project `.gitignore`. Decide separately whether to commit that `.gitignore` change; do not commit GDA-managed files.
+7. Remove any scripts or notes that hardcode a legacy port or IPC endpoint. No `PATH` entry was added by GDA.
+
+To uninstall from more than one project, repeat these steps in each project. There is no global CLI, global skill directory or user-level GDA install to remove.
 
 ---
 
@@ -487,9 +525,9 @@ A global installation uses `--scope global` and replaces the CLI under `~/.game-
 
 | Symptom | Check | Fix |
 |---|---|---|
-| `gda: command not found` | Installation scope and actual executable | For project scope use `<project>/.gda/bin/gda` (`.exe` on Windows); no `PATH` change is needed. For an explicit global install use `~/.game-develop-autopilot/bin/gda` or add it to `PATH`. |
+| `gda: command not found` | Resolved executable path | Use `<project>/.gda/bin/gda` (`.exe` on Windows); no `PATH` change is needed. Do not substitute another installed CLI. |
 | Project CLI reports an invalid installation marker | `<project>/.gda/install.json` and `.gda/bin/gda[.exe]` | Reinstall the matching release into this project. Do not fall back to a global CLI or write data to the user directory. |
-| Global CLI cannot find a project-local instance | CLI path and project scope | Run the executable under the target project `.gda/bin/`. Project CLI data and instance records are intentionally isolated from global storage. |
+| CLI cannot find a project-local instance | Target project and graphical editor state | Use the target project's CLI or pass `--project` to an installed CLI only when the target has GDA installed and its plugin is running. Open the project in a graphical editor; no fallback to another project's storage exists. |
 | Download fails with 404 | Release tag and asset name | Use the one-click script or `releases/latest`; the script tries both `v<version>` and `<version>` tags. |
 | `checksum mismatch` | Downloaded archive and `sha256sums.txt` | Delete the cached archive and retry. Do not bypass the mismatch. |
 | `addons.zip is not listed in sha256sums.txt` | Release version | Releases 0.3.2 and older are not supported for plugin install; upgrade to 0.3.3+ or build from source. |
@@ -497,11 +535,12 @@ A global installation uses `--scope global` and replaces the CLI under `~/.game-
 | Plugin missing | `addons/game-develop-autopilot/game-develop-autopilot.gdextension` | Re-run the one-click script with `--project "<project>"`, or extract `addons.zip` manually (B2). |
 | GDExtension load error | Godot output panel and the library file name | Confirm the library matches the OS/CPU, clear the macOS quarantine attribute, and re-extract `addons.zip`. |
 | `godot: command not found` | `godot --version` | Install a Godot 4.7+ editor or put it on `PATH`; the CLI does not locate or launch the editor executable. |
-| macOS refuses to run `gda` | Quarantine attribute | Verify the checksum first, then `xattr -d com.apple.quarantine ~/.game-develop-autopilot/bin/gda`. |
+| macOS refuses to run `gda` | Quarantine attribute | Verify the checksum first, then `xattr -d com.apple.quarantine "<project>/.gda/bin/gda"`. |
 | Windows SmartScreen warning | Zone identifier on the ZIP | Unblock the ZIP before extracting. |
 | Stale endpoint or legacy port field | Per-instance registration file | Re-read the IPC connection record; do not hardcode a port. |
 | Skill books are unavailable | Local `skills/gda-bootstrap/SKILL.md` | Run the installer from the extracted source archive as described in [B3](#b3--install-skill-books). |
 | Headless editor has no IPC endpoint | Editor has no drawable window | Use a graphical editor session; `GDA_FORCE_HEADLESS` and headless mode disable the plugin UI and IPC registration. |
+| Logs missing after a panel clear | `editor-output/segments/` and other log roots | Clearing starts a new editor-output segment; older segments stay in `.gda/logs/`. Check the relevant `latest.json` pointer. |
 
 ---
 
@@ -512,5 +551,6 @@ A global installation uses `--scope global` and replaces the CLI under `~/.game-
 - Keep installation checks read-only. Review the target and arguments before confirming each step of a [batch plan](docs/wiki/modules/cli.md).
 - Verify downloaded archives against `sha256sums.txt` before installing.
 - Prefer the official GitHub Releases. If you use a mirror, set `GDA_GITHUB_BASE` only to a source you trust.
-- The CLI and plugin are installed in user directories; do not run the installers as root or administrator.
-- The plugin does not install Godot or modify project files other than `addons/game-develop-autopilot`.
+- All GDA files are installed inside the Godot project; do not run the installers as root or administrator and never elevate to install.
+- The plugin does not install Godot or modify project files other than `addons/game-develop-autopilot`, `.gda/`, project skills and the managed `.gitignore` block. Whether to commit the `.gitignore` change is the user's decision.
+- Logs may contain project content and raw panel text. Save and share them deliberately; structured sensitive values are redacted by default, but raw output text is not guaranteed to be redacted.
