@@ -140,11 +140,11 @@ std::string ProjectStore::project_config_path(const std::string &project_path) {
 }
 
 std::vector<std::string> ProjectStore::instance_file_paths(const std::string &project_path) {
-  if (project_path.empty()) {
+  const std::string root = root_dir_for_project(project_path);
+  if (root.empty()) {
     return {};
   }
-  return json_paths_in_dir(
-      join_path(root_dir_for_project(project_path), kStoreInstancesDirName));
+  return json_paths_in_dir(join_path(root, kStoreInstancesDirName));
 }
 
 std::string ProjectStore::instance_dir(const std::string &project_path) {

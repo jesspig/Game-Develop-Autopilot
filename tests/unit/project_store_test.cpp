@@ -44,6 +44,22 @@ std::filesystem::path make_project(const std::filesystem::path &base,
   return project;
 }
 
+class ScopedCurrentDirectory {
+ public:
+  ScopedCurrentDirectory() : original_(std::filesystem::current_path()) {}
+
+  ~ScopedCurrentDirectory() {
+    std::error_code ec;
+    std::filesystem::current_path(original_, ec);
+  }
+
+  ScopedCurrentDirectory(const ScopedCurrentDirectory&) = delete;
+  ScopedCurrentDirectory& operator=(const ScopedCurrentDirectory&) = delete;
+
+ private:
+  std::filesystem::path original_;
+};
+
 } // namespace
 
 TEST(ProjectStoreTest, SameNameDifferentPathYieldsDifferentDirectory) {
@@ -193,4 +209,54 @@ TEST(ProjectStoreTest, InvalidProjectMarkerNeverFallsBackToGlobalStorage) {
   EXPECT_FALSE(std::filesystem::exists(home / ".game-develop-autopilot"));
   unset_store_env("GDA_HOME");
   std::filesystem::remove_all(base, ec);
+}
+
+TEST(ProjectStoreTest, MalformedMarkerDocumentsAreRejected) {
+  const std::filesystem::path base =
+      gda_test::test_temp_root() / "gda_project_store_marker_contents_test";
+  std::error_code ec;
+  std::filesystem::remove_all(base, ec);
+  const std::filesystem::path project = make_project(base, "Marker");
+  const std::filesystem::path marker = project / ".gda" / "install.json";
+
+  for (const char* content : {"{broken", "", "[]", "\"text\"", "null", "{}"}) {
+    { std::ofstream out(marker, std::ios::binary | std::ios::trunc); out << content; }
+    const std::string text = project.u8string();
+    EXPECT_EQ(ProjectStore::install_state(text), InstallScopeState::kInvalid) << content;
+    EXPECT_TRUE(ProjectStore::root_dir_for_project(text).empty()) << content;
+    EXPECT_TRUE(ProjectStore::instance_file_paths(text).empty()) << content;
+  }
+  std::filesystem::remove_all(base, ec);
+}
+
+TEST(ProjectStoreTest, InvalidProjectPathsNeverScanCurrentDirectoryInstances) {
+  const std::filesystem::path trap =
+      gda_test::test_temp_root() / "gda_project_store_cwd_trap";
+  std::error_code ec;
+  std::filesystem::remove_all(trap, ec);
+  const std::filesystem::path instances = trap / "instances";
+  std::filesystem::create_directories(instances, ec);
+  ASSERT_FALSE(ec);
+  { std::ofstream(instances / "x.json", std::ios::binary) << "{}"; }
+
+  const std::filesystem::path missing_marker = trap / "missing-marker";
+  std::filesystem::create_directories(missing_marker, ec);
+  ASSERT_FALSE(ec);
+  const std::filesystem::path broken_marker = trap / "broken-marker";
+  std::filesystem::create_directories(broken_marker / ".gda", ec);
+  ASSERT_FALSE(ec);
+  { std::ofstream(broken_marker / ".gda" / "install.json", std::ios::binary) << "{broken"; }
+
+  {
+    ScopedCurrentDirectory scoped;
+    std::filesystem::current_path(trap, ec);
+    ASSERT_FALSE(ec);
+    ASSERT_TRUE(std::filesystem::exists(instances / "x.json"));
+
+    EXPECT_TRUE(ProjectStore::instance_file_paths().empty());
+    EXPECT_TRUE(ProjectStore::instance_file_paths("").empty());
+    EXPECT_TRUE(ProjectStore::instance_file_paths(missing_marker.u8string()).empty());
+    EXPECT_TRUE(ProjectStore::instance_file_paths(broken_marker.u8string()).empty());
+  }
+  std::filesystem::remove_all(trap, ec);
 }

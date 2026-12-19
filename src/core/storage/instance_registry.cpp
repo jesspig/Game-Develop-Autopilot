@@ -315,8 +315,8 @@ bool InstanceRegistry::write(const InstanceRecord &record) {
   const std::string dir = ProjectStore::instance_dir(record.project_path);
   if (dir.empty()) {
     OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
-                               "Instance registry write rejected: GDA home "
-                               "directory is unresolved");
+                               "Instance registry write rejected: project "
+                               "storage path unavailable; reinstall the plugin");
     return false;
   }
   if (record.instance_id.empty()) {
