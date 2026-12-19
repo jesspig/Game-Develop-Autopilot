@@ -11,7 +11,7 @@
 
 #include "util/json_value.hpp"
 
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "core/transport/api_token.hpp"
 #include "core/transport/ipc_framing.hpp"
@@ -584,8 +584,8 @@ void IpcTransport::queue_line(std::uint64_t connection_id, std::string text) {
   std::lock_guard<std::mutex> lock(outbox_mutex_);
   if (outbox_bytes_ > kMaxIpcOutboxBytes ||
       frame_size > kMaxIpcOutboxBytes - outbox_bytes_) {
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Warning, OperationCategory::Transport,
         "IPC outbox reached the " +
             std::to_string(kMaxIpcOutboxBytes) +
             " byte limit; dropping a " + std::to_string(frame.size()) +
@@ -701,8 +701,8 @@ void IpcTransport::drain_outbox() {
           connection.write_buffer.size() - connection.write_offset;
       if (entry.second.size() > kMaxIpcWriteBufferBytes ||
           pending_bytes > kMaxIpcWriteBufferBytes - entry.second.size()) {
-        LogSystem::instance().log(
-            LogLevel::Warning, LogCategory::Transport,
+        OperationLog::instance().log(
+            LogSeverity::Warning, OperationCategory::Transport,
             "IPC connection " + std::to_string(connection.id) +
                 " reached the " + std::to_string(kMaxIpcWriteBufferBytes) +
                 " byte write buffer limit; closing the connection");

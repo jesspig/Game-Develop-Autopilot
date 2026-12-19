@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "core/path_util.hpp"
 
 namespace game_develop_autopilot {
@@ -168,7 +168,7 @@ std::string HomeResolver::gda_home() {
   const std::string resolved =
       resolve_override(override_home, fallback_candidates, probe);
   if (resolved.empty()) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::System,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::System,
                                "Unable to resolve the GDA home directory");
   }
   return resolved;

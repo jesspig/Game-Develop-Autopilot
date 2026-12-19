@@ -1,7 +1,6 @@
 #include "game_bridge.hpp"
 
 #include "core/config.hpp"
-#include "core/observability/log_system.hpp"
 #include "runtime/gda_protocol.hpp"
 #include "runtime/game_node_count.hpp"
 #include "util/error_util.hpp"

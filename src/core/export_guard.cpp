@@ -1,9 +1,9 @@
 #include "export_guard.hpp"
 
+#include <chrono>
 #include <mutex>
 #include <vector>
 
-#include "core/observability/trace_recorder.hpp"
 
 namespace game_develop_autopilot {
 
@@ -27,6 +27,12 @@ void unregister_state(ExportState *state) {
 }
 } // namespace
 
+int64_t monotonic_now_ns() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
 ExportState::ExportState() { register_state(this); }
 
 ExportState::~ExportState() { unregister_state(this); }
@@ -42,7 +48,7 @@ ExportState::Scope::~Scope() { owner_.release(); }
 void ExportState::acquire() {
   std::lock_guard<std::mutex> lock(mutex_);
   if (active_scopes_ == 0) {
-    began_ns_ = TraceRecorder::monotonic_now_ns();
+    began_ns_ = monotonic_now_ns();
   }
   ++active_scopes_;
 }
@@ -100,7 +106,7 @@ bool ExportGuard::is_exporting() {
   }
   const std::vector<ExportState *> &states =
       controlled.empty() ? g_registry : controlled;
-  return scan_states(states, TraceRecorder::monotonic_now_ns()).exporting;
+  return scan_states(states, monotonic_now_ns()).exporting;
 }
 
 void ExportGuard::_export_begin(const godot::PackedStringArray &, bool,

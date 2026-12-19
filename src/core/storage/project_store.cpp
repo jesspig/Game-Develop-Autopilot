@@ -11,8 +11,8 @@
 #include "core/config.hpp"
 #include "core/storage/gda_home.hpp"
 #include "core/path_util.hpp"
-#include "core/observability/trace_recorder.hpp"
 #include "util/json_value.hpp"
+#include "util/hash_util.hpp"
 
 namespace game_develop_autopilot {
 
@@ -57,7 +57,7 @@ std::string ProjectStore::sanitize_project_name(const std::string &project_name)
 
 std::string ProjectStore::project_path_hash(const std::string &project_path) {
   const std::string normalized = normalize_path_separators(project_path);
-  const std::string digest = TraceRecorder::fnv1a_hex(normalized);
+  const std::string digest = util::fnv1a64_hex(normalized);
   if (digest.size() <= static_cast<std::size_t>(GDA_PROJECT_HASH_LENGTH)) {
     return digest;
   }

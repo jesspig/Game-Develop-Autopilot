@@ -13,7 +13,7 @@
 #include "core/path_util.hpp"
 #include "core/storage/project_store.hpp"
 #include "core/storage/storage_paths.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "util/project_path.hpp"
 
 namespace game_develop_autopilot {
@@ -72,8 +72,8 @@ util::JsonValue read_config_value(const std::string &path, const char *key) {
   util::JsonValue::Object doc;
   std::string error;
   if (read_config_object(path, doc, error) == ConfigReadStatus::kParseFailed) {
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::System, "Plugin config read failed",
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::System, "Plugin config read failed",
         std::string("key=") + key + " path=" + path + " reason=" + error);
   }
   const auto it = doc.find(key);
@@ -83,8 +83,8 @@ util::JsonValue read_config_value(const std::string &path, const char *key) {
 bool write_config_value(const std::string &path, const char *key,
                         const game_develop_autopilot::util::JsonValue &value) {
   if (path.empty()) {
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::System,
         "Plugin config write rejected: storage path unavailable",
         std::string("key=") + key);
     return false;
@@ -93,8 +93,8 @@ bool write_config_value(const std::string &path, const char *key,
   if (dir.empty() ||
       godot::DirAccess::make_dir_recursive_absolute(
           godot::String::utf8(dir.c_str())) != godot::OK) {
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::System,
         "Plugin config directory creation failed",
         std::string("path=") + path);
     return false;
@@ -104,15 +104,15 @@ bool write_config_value(const std::string &path, const char *key,
   const ConfigReadStatus status = read_config_object(path, doc, error);
   std::string content;
   if (!PluginConfig::merge_value(status, doc, key, value, content)) {
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::System,
         "Plugin config parse failed, refusing to overwrite",
         std::string("path=") + path + " reason=" + error);
     return false;
   }
   if (!write_file_atomically(path, content)) {
-    LogSystem::instance().log_detailed(
-        LogLevel::Error, LogCategory::System, "Plugin config write failed",
+    OperationLog::instance().log_detailed(
+        LogSeverity::Error, OperationCategory::System, "Plugin config write failed",
         std::string("path=") + path + " reason=atomic write failed");
     return false;
   }
@@ -124,8 +124,8 @@ bool write_config_value(const std::string &path, const char *key,
 int PluginConfig::load_port() {
   const std::string path = project_config_file_path();
   if (path.empty()) {
-    LogSystem::instance().log(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(
+        LogSeverity::Error, OperationCategory::System,
         "Plugin config path unavailable for port lookup");
     return -1;
   }
@@ -141,8 +141,8 @@ bool PluginConfig::save_port(int port) {
 bool PluginConfig::load_show_time() {
   const std::string path = global_config_file_path();
   if (path.empty()) {
-    LogSystem::instance().log(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(
+        LogSeverity::Error, OperationCategory::System,
         "Plugin config path unavailable for show_time lookup");
     return true;
   }
@@ -158,8 +158,8 @@ bool PluginConfig::save_show_time(bool show) {
 bool PluginConfig::load_desensitize() {
   const std::string path = global_config_file_path();
   if (path.empty()) {
-    LogSystem::instance().log(
-        LogLevel::Error, LogCategory::System,
+    OperationLog::instance().log(
+        LogSeverity::Error, OperationCategory::System,
         "Plugin config path unavailable for desensitize lookup");
     return true;
   }
