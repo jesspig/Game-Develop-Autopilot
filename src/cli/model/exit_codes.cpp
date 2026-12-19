@@ -22,6 +22,7 @@ constexpr GcpMapping kGcpMappings[] = {
     {14, ExitCode::kToolFailure},   {15, ExitCode::kTransport},
     {16, ExitCode::kToolFailure},   {17, ExitCode::kToolFailure},
     {18, ExitCode::kToolFailure},   {19, ExitCode::kToolFailure},
+    {20, ExitCode::kTransport},
     {-32000, ExitCode::kToolFailure}, {-32602, ExitCode::kToolFailure},
     {-32601, ExitCode::kToolFailure},
 };

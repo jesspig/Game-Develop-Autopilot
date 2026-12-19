@@ -32,6 +32,7 @@ enum class ErrorCode {
   task_not_found = 14,
   backpressure_exceeded = 15,
   digest_mismatch = 16,
+  project_busy = 20,
 };
 
 enum class TaskState {

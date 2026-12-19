@@ -20,6 +20,7 @@ set(GDA_CORE_SOURCES
     src/core/resource_registry.cpp
     src/core/scene_dirty_tracker.cpp
     src/core/server_context.cpp
+    src/core/control/project_operation_lock.cpp
     src/core/plugin_config.cpp
     src/core/export_guard.cpp
     src/core/editor_readiness.cpp

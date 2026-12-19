@@ -45,7 +45,10 @@ bool pending_task_from_result(const model::JsonValue& result, PendingTask& out, 
       task_id->as_string().empty()) {
     return false;
   }
-  if (!pending_envelope && state->as_string() != "running" && state->as_string() != "pending") return false;
+  if (!pending_envelope && state->as_string() != "running" &&
+      state->as_string() != "pending" && state->as_string() != "blocked") {
+    return false;
+  }
   out.task_id = task_id->as_string();
   const model::JsonValue* generation = result.find("generation");
   if (generation != nullptr && generation->is_number()) {

@@ -548,6 +548,11 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
       return fail(request, gcp::ErrorCode::task_not_found, "task not found",
                   DispatchState::validation_failed);
     }
+    if (record->state == gcp::TaskState::succeeded ||
+        record->state == gcp::TaskState::failed ||
+        record->state == gcp::TaskState::cancelled) {
+      service_.invocation().release_task(task_id);
+    }
     return complete(request, gcp::Status::ok, task_json(*record).Dump());
   }
 

@@ -73,6 +73,8 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
   return result;
 }
 
+bool InvocationService::release_task(const std::string &) { return false; }
+
 void InvocationService::set_ledger(RequestLedger *ledger) { ledger_ = ledger; }
 
 RequestLedger &InvocationService::ledger() {

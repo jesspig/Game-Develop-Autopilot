@@ -2,11 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <mutex>
 #include <string>
 
 #include "core/control/request_ledger.hpp"
 #include "core/control/control_types.hpp"
 #include "core/control/job_service.hpp"
+#include "core/control/project_operation_lock.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
 namespace gda {
@@ -112,6 +115,9 @@ public:
   void set_ledger(RequestLedger *ledger);
   RequestLedger &ledger();
 
+  bool release_task(const std::string &task_id);
+  ProjectOperationLock &project_lock();
+
 private:
   std::int64_t now_ms() const;
   InvocationResult reject(const std::string &request_id, gcp::ErrorCode code,
@@ -122,6 +128,9 @@ private:
   InvocationDeps deps_;
   RequestLedger *ledger_ = nullptr;
   RequestLedger owned_ledger_;
+  ProjectOperationLock owned_project_lock_;
+  std::mutex pending_locks_mutex_;
+  std::map<std::string, std::string> pending_locks_;
 };
 
 } // namespace control
