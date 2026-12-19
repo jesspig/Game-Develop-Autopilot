@@ -13,6 +13,7 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "services/target/installation.hpp"
+#include "spec/composed_tokens.hpp"
 #include "spec/flag_types.hpp"
 #include "spec/global_flags.hpp"
 
@@ -48,21 +49,85 @@ std::string redact_value(std::string_view key, std::string_view value) {
   return sanitize_log_text(value, kMaxArgText);
 }
 
+void redact_json_tree(JsonValue& value) {
+  if (value.is_object()) {
+    for (auto& member : value.members()) {
+      if (sensitive_key(member.first)) member.second = JsonValue::string("[redacted]");
+      else redact_json_tree(member.second);
+    }
+    return;
+  }
+  if (value.is_array()) {
+    for (auto& item : value.items()) redact_json_tree(item);
+  }
+}
+
 std::string redact_json_args(std::string_view text) {
   JsonValue doc;
   std::string error;
-  if (!model::parse_json(std::string(text), doc, error) || !doc.is_object()) return "[redacted]";
-  for (auto& member : doc.members()) {
-    if (sensitive_key(member.first)) member.second = JsonValue::string("[redacted]");
+  if (!model::parse_json(std::string(text), doc, error) || (!doc.is_object() && !doc.is_array())) {
+    return "[redacted]";
   }
+  redact_json_tree(doc);
   return sanitize_log_text(doc.dump_compact(), kMaxArgText);
 }
 
-std::string redact_argument(std::string_view name, std::string_view value, std::string_view property_key) {
+std::string redact_json_value(std::string_view text) {
+  JsonValue doc;
+  std::string error;
+  if (model::parse_json(std::string(text), doc, error) && (doc.is_object() || doc.is_array())) {
+    redact_json_tree(doc);
+    return sanitize_log_text(doc.dump_compact(), kMaxArgText);
+  }
+  return sanitize_log_text(text, kMaxArgText);
+}
+
+std::string redact_argument(std::string_view name, std::string_view value, bool sensitive_property) {
   if (sensitive_key(name)) return "[redacted]";
-  if (name == "--value" && !property_key.empty() && sensitive_key(property_key)) return "[redacted]";
+  if (name == "--value") return sensitive_property ? std::string("[redacted]") : redact_json_value(value);
   if (name == "--args") return redact_json_args(value);
   return sanitize_log_text(value, kMaxArgText);
+}
+
+bool takes_separate_value(std::string_view name) {
+  if (name.rfind("--", 0) != 0) return false;
+  if (name == "--batch") return false;
+  const std::string_view key = name.substr(2);
+  for (const auto& flag : gda::cli::spec::composed_flags) {
+    if (flag.name == key) return flag.role != gda::cli::spec::FlagRole::Confirm;
+  }
+  gda::cli::spec::FlagType type = gda::cli::spec::FlagType::kString;
+  if (gda::cli::spec::global_flag_type(name, type)) return type != gda::cli::spec::FlagType::kBoolean;
+  return true;
+}
+
+struct LogArgument {
+  std::string name;
+  std::string value;
+  bool paired = false;
+};
+
+std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv) {
+  std::vector<LogArgument> tokens;
+  for (std::size_t index = 1; index < argv.size() && index <= kMaxArgv; ++index) {
+    const std::string& token = argv[index];
+    if (token.rfind("--", 0) == 0) {
+      const std::size_t eq = token.find('=');
+      if (eq != std::string::npos) {
+        tokens.push_back({token.substr(0, eq), token.substr(eq + 1), true});
+        continue;
+      }
+      if (takes_separate_value(token) && index + 1 < argv.size()) {
+        tokens.push_back({token, argv[index + 1], true});
+        ++index;
+        continue;
+      }
+      tokens.push_back({token, {}, false});
+      continue;
+    }
+    tokens.push_back({std::string(), token, false});
+  }
+  return tokens;
 }
 
 bool write_atomically(const std::string& path, const std::string& text) {
@@ -184,30 +249,32 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
   started_ms_ = platform::clock_now_millis();
 
   JsonValue data = JsonValue::object();
-  JsonValue args = JsonValue::array();
-  std::string property_key;
-  for (std::size_t index = 1; index < argv.size() && index <= kMaxArgv; ++index) {
-    const std::string& token = argv[index];
-    if (token.rfind("--", 0) == 0) {
-      const std::size_t eq = token.find('=');
-      if (eq != std::string::npos) {
-        const std::string name = token.substr(0, eq);
-        const std::string value = token.substr(eq + 1);
-        args.push(JsonValue::string(redact_argument(name, value, property_key)));
-        if (name == "--property") property_key = value;
-        continue;
-      }
-      if (index + 1 < argv.size()) {
-        const std::string value = argv[index + 1];
-        args.push(JsonValue::string(redact_argument(token, value, property_key)));
-        if (token == "--property") property_key = value;
-        ++index;
-        continue;
-      }
+  const std::vector<LogArgument> tokens = tokenize_arguments(argv);
+  bool saw_property = false;
+  bool sensitive_property = false;
+  for (const auto& token : tokens) {
+    if (token.name == "--property" && token.paired) {
+      saw_property = true;
+      if (sensitive_key(token.value)) sensitive_property = true;
     }
-    args.push(JsonValue::string(sanitize_log_text(token, kMaxArgText)));
+  }
+  const bool redact_values = !saw_property || sensitive_property;
+  JsonValue args = JsonValue::array();
+  JsonValue flags = JsonValue::array();
+  for (const auto& token : tokens) {
+    if (token.name.empty()) {
+      args.push(JsonValue::string(sanitize_log_text(token.value, kMaxArgText)));
+      continue;
+    }
+    flags.push(JsonValue::string(sanitize_log_text(token.name, 64)));
+    if (token.paired) {
+      args.push(JsonValue::string(redact_argument(token.name, token.value, redact_values)));
+    } else {
+      args.push(JsonValue::string(sanitize_log_text(token.name, kMaxArgText)));
+    }
   }
   data.set("argv", std::move(args));
+  data.set("flags", std::move(flags));
   data.set("command", JsonValue::string(argv.size() > 1 ? command_token(argv, 1) : (argv.empty() ? std::string() : sanitize_log_text(argv.front(), kMaxArgText))));
   event("cli.command", "cli command started", "info", data);
   write_meta(0, false);

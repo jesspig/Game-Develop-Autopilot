@@ -42,6 +42,36 @@ std::string json_escape(const std::string& text) {
   return out;
 }
 
+std::string case_root(const char* label) {
+  static int counter = 0;
+  ++counter;
+  return gda::cli::platform::path_join(
+      temp_root(), std::string("gda-cli-journal-") + label + "-" +
+                       std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                       std::to_string(gda::cli::platform::clock_now_millis()) + "-" +
+                       std::to_string(counter));
+}
+
+std::string events_for(const std::vector<std::string>& argv, const char* label) {
+  const std::string root = case_root(label);
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  log.reset();
+  if (!log.begin_at(root, argv)) return std::string();
+  log.end(0);
+  const std::string dir = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(
+          gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "logs"), "cli"),
+      "operations");
+  const std::string events = read_file(gda::cli::platform::path_join(
+      gda::cli::platform::path_join(gda::cli::platform::path_join(dir, "runs"), log.run_id()),
+      "events.jsonl"));
+  std::string remove_error;
+  gda::cli::platform::fs_remove_tree(root, remove_error);
+  log.reset();
+  return events;
+}
+
 }  // namespace
 
 TEST(CliOperationLog, WritesRunFilesWithDesensitizedArgumentsAndOutcome) {
@@ -196,6 +226,87 @@ TEST(CliOperationLog, ConnectionFailureStillWritesToOwnerProject) {
   std::string remove_error;
   gda::cli::platform::fs_remove_tree(root, remove_error);
   log.reset();
+}
+
+TEST(CliOperationLog, RedactsValueInAnyLegalFlagOrder) {
+  struct Case {
+    std::vector<std::string> argv;
+    const char* secret;
+  };
+  const std::vector<Case> cases = {
+      {{"gda", "set", "--scene", ".", "--value", "SecretAlpha", "--property", "api_token", "--confirm"},
+       "SecretAlpha"},
+      {{"gda", "set", "--confirm", "--value", "SecretBeta", "--property=api_token"}, "SecretBeta"},
+      {{"gda", "set", "--value=SecretGamma", "--property", "api_token", "--confirm"}, "SecretGamma"},
+      {{"gda", "set", "--property", "name", "--value", "VisibleName", "--property", "api_token",
+        "--value", "SecretDelta", "--confirm"},
+       "SecretDelta"},
+  };
+  for (const auto& item : cases) {
+    const std::string events = events_for(item.argv, "order");
+    ASSERT_FALSE(events.empty());
+    EXPECT_EQ(events.find(item.secret), std::string::npos) << item.secret;
+    EXPECT_NE(events.find("[redacted]"), std::string::npos);
+    EXPECT_NE(events.find("flags"), std::string::npos);
+  }
+}
+
+TEST(CliOperationLog, RedactsUnknownSensitiveOptionAndDoesNotSwallowBooleanFlags) {
+  const std::string events = events_for(
+      {"gda", "get", "--confirm", "--scene", ".", "--token", "SecretAfterConfirm"}, "unknown");
+  ASSERT_FALSE(events.empty());
+  EXPECT_EQ(events.find("SecretAfterConfirm"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+  EXPECT_NE(events.find("--confirm"), std::string::npos);
+  EXPECT_NE(events.find(R"cmd("command":"get")cmd"), std::string::npos);
+
+  const std::string batch = events_for({"gda", "--batch", "get", "--token", "SecretBatch"}, "batch");
+  ASSERT_FALSE(batch.empty());
+  EXPECT_EQ(batch.find("SecretBatch"), std::string::npos);
+  EXPECT_NE(batch.find(R"cmd("command":"get")cmd"), std::string::npos);
+  EXPECT_NE(batch.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, KeepsNonSensitiveValueWhenPropertyIsKnown) {
+  const std::string events = events_for(
+      {"gda", "set", "--scene", ".", "--property", "position", "--value", "[1,2]", "--confirm"}, "plain");
+  ASSERT_FALSE(events.empty());
+  EXPECT_NE(events.find("[1,2]"), std::string::npos);
+  EXPECT_EQ(events.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, RedactsNestedSensitiveJsonKeysRecursively) {
+  const std::string events = events_for(
+      {"gda", "call", "--scene", ".", "--method", "run", "--args",
+       R"item({"items":[{"api_token":"NestedSecretOne"},{"config":{"PASSWORD":"NestedSecretTwo"}}],"visible":true,"list":[{"secret":"NestedSecretThree"}]})item",
+       "--confirm"},
+      "nested");
+  ASSERT_FALSE(events.empty());
+  EXPECT_EQ(events.find("NestedSecretOne"), std::string::npos);
+  EXPECT_EQ(events.find("NestedSecretTwo"), std::string::npos);
+  EXPECT_EQ(events.find("NestedSecretThree"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+  EXPECT_NE(events.find("visible"), std::string::npos);
+
+  const std::string array = events_for(
+      {"gda", "call", "--scene", ".", "--method", "run", "--args", R"arr([{"token":"ArraySecret"}])arr",
+       "--confirm"},
+      "array");
+  ASSERT_FALSE(array.empty());
+  EXPECT_EQ(array.find("ArraySecret"), std::string::npos);
+
+  const std::string value = events_for(
+      {"gda", "set", "--scene", ".", "--property", "config", "--value", R"val({"api_token":"ValueSecret"})val",
+       "--confirm"},
+      "value");
+  ASSERT_FALSE(value.empty());
+  EXPECT_EQ(value.find("ValueSecret"), std::string::npos);
+
+  const std::string invalid = events_for(
+      {"gda", "call", "--scene", ".", "--method", "run", "--args", "not-json", "--confirm"}, "invalid");
+  ASSERT_FALSE(invalid.empty());
+  EXPECT_EQ(invalid.find("not-json"), std::string::npos);
+  EXPECT_NE(invalid.find("[redacted]"), std::string::npos);
 }
 
 TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {

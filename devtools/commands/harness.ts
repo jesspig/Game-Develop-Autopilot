@@ -15,9 +15,9 @@ function numberField(record: TraceRecord, key: string): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function readTraceRecords(): TraceRecord[] {
+function readTraceRecords(projectRoot: string = process.cwd()): TraceRecord[] {
   const records: TraceRecord[] = [];
-  const runsRoot = path.join(process.cwd(), ".gda", "logs", "cli", "operations", "runs");
+  const runsRoot = path.join(projectRoot, ".gda", "logs", "cli", "operations", "runs");
   let runs: import("node:fs").Dirent[] = [];
   try {
     runs = fs.readdirSync(runsRoot, { withFileTypes: true });
@@ -74,7 +74,8 @@ type Dimensions = {
 };
 
 export type CoverageTraceRecord = Dimensions & {
-  kind: "tool_call";
+  kind: "tool_call" | "cli.operation";
+  run_id?: string;
   ok: boolean | null;
   request_sent?: boolean;
   wall_end_ms: number;
@@ -170,6 +171,98 @@ function parseObject(text: string): TraceRecord | undefined {
   }
 }
 
+function parseStringArray(value: unknown): string[] {
+  let parsed: unknown = value;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter((item): item is string => typeof item === "string");
+}
+
+function cliData(record: TraceRecord): TraceRecord {
+  const value = record.data;
+  return value && typeof value === "object" && !Array.isArray(value) ? value as TraceRecord : {};
+}
+
+function cliString(data: TraceRecord, key: string): string {
+  const value = data[key];
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "true" : "false";
+  return "";
+}
+
+function cliBoolean(data: TraceRecord, key: string): boolean | undefined {
+  const value = data[key];
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return undefined;
+}
+
+const refFlags = new Set([
+  "scene", "managed", "runtime", "singleton", "object-id", "resource", "group", "memory", "class",
+]);
+const memberFlags = new Set(["method", "property", "signal", "what"]);
+
+function firstFlag(flags: string[], names: Set<string>): string {
+  for (const flag of flags) {
+    const name = flag.split("=")[0].replace(/^--/, "");
+    if (names.has(name)) return name;
+  }
+  return "";
+}
+
+function cliCoverageRecords(records: TraceRecord[], startedAtMs?: number): CoverageTraceRecord[] {
+  const runs = new Map<string, TraceRecord[]>();
+  records.forEach((record, index) => {
+    if (record.kind !== "cli.operation" || typeof record.verb === "string") return;
+    const key = stringField(record, "run_id") || "single-" + String(index);
+    const group = runs.get(key);
+    if (group) group.push(record);
+    else runs.set(key, [record]);
+  });
+  const scoped: CoverageTraceRecord[] = [];
+  for (const group of runs.values()) {
+    const command = group.find((record) => record.type === "cli.command");
+    if (!command) continue;
+    const commandData = cliData(command);
+    const flags = parseStringArray(commandData.flags);
+    const chain = [...new Set(group
+      .filter((record) => record.type === "target.resolved" || record.type === "target.failed")
+      .map((record) => cliString(cliData(record), "chain"))
+      .filter((value) => value !== ""))];
+    const outcomes = group.filter((record) => record.type === "request.outcome");
+    let ok: boolean | null = null;
+    let requestSent: boolean | undefined;
+    if (outcomes.length > 0) {
+      ok = outcomes.every((record) => cliString(cliData(record), "outcome") === "completed");
+      const sent = outcomes.map((record) => cliBoolean(cliData(record), "request_sent"));
+      requestSent = sent.includes(true) ? true : sent.every((value) => value === false) ? false : undefined;
+    }
+    let wallEndMs = 0;
+    for (const record of group) wallEndMs = Math.max(wallEndMs, numberField(record, "ts_ms"));
+    if (startedAtMs !== undefined && wallEndMs < startedAtMs) continue;
+    scoped.push({
+      ...dimensions({ verb: cliString(commandData, "command") }),
+      kind: "cli.operation",
+      run_id: stringField(command, "run_id"),
+      locator: firstFlag(flags, refFlags),
+      capability: firstFlag(flags, memberFlags),
+      safety: flags.some((flag) => flag.replace(/^--/, "") === "confirm") ? "confirmed" : "unconfirmed",
+      chain,
+      request_sent: requestSent,
+      ok,
+      wall_end_ms: wallEndMs,
+    });
+  }
+  return scoped;
+}
+
 function dimensions(record: TraceRecord): Dimensions {
   const { chain, headless } = record;
   return {
@@ -188,6 +281,20 @@ export function readRoundCoverageRecords(
 ): CoverageTraceRecord[] {
   const scoped: CoverageTraceRecord[] = [];
   for (const record of records) {
+    if (record.kind === "cli.operation") {
+      if (typeof record.verb !== "string") continue;
+      const wall_end_ms = numberField(record, "wall_end_ms");
+      if (startedAtMs !== undefined && wall_end_ms < startedAtMs) continue;
+      scoped.push({
+        ...dimensions(record),
+        kind: "cli.operation",
+        ...(typeof record.run_id === "string" ? { run_id: record.run_id } : {}),
+        ok: typeof record.ok === "boolean" ? record.ok : null,
+        request_sent: typeof record.request_sent === "boolean" ? record.request_sent : undefined,
+        wall_end_ms,
+      });
+      continue;
+    }
     if (record.kind !== "tool_call") continue;
     const wall_end_ms = numberField(record, "wall_end_ms");
     if (startedAtMs !== undefined && wall_end_ms < startedAtMs) continue;
@@ -202,6 +309,8 @@ export function readRoundCoverageRecords(
       wall_end_ms,
     });
   }
+  scoped.push(...cliCoverageRecords(records, startedAtMs));
+  scoped.sort((left, right) => left.wall_end_ms - right.wall_end_ms);
   return scoped;
 }
 
@@ -277,6 +386,7 @@ export function computeCoverage(
 
 export type CoverageDeps = {
   cliRecords?: TraceRecord[];
+  projectRoot?: string;
 };
 
 export function runHarnessCoverage(
@@ -294,7 +404,10 @@ export function runHarnessCoverage(
       return 1;
     }
   } else {
-    records = readRoundCoverageRecords(deps.cliRecords ?? readTraceRecords(), roundStartMs);
+    records = readRoundCoverageRecords(
+      deps.cliRecords ?? readTraceRecords(deps.projectRoot ?? process.cwd()),
+      roundStartMs,
+    );
   }
   const traceText = records.map((record) => JSON.stringify(record) + "\n").join("");
   const evidencePath = path.join(roundDir, "evidence.md");
