@@ -23,7 +23,8 @@ constexpr char kSuggestion[] =
 NativeCall native_call(const services::session::Endpoint& endpoint, std::string method,
                        const std::vector<services::gcp::RequestParam>& params, std::string instance_id,
                        int timeout_millis, const ChannelFactory& factory, int auth_timeout_millis,
-                       std::string_view client_run_id, std::string_view client_project) {
+                       std::string_view client_run_id, std::string_view client_project,
+                       const services::session::SessionRetryPolicy& retry_policy) {
   const int auth_timeout = auth_timeout_millis > 0 ? auth_timeout_millis : 1000;
   NativeCall call;
   std::string error;
@@ -53,54 +54,73 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
     return finish("request_failed");
   }
   std::string response_text;
-  bool have_response = false;
-  if (!factory) {
-  }
-  if (!have_response) {
-    std::unique_ptr<services::session::Channel> channel;
+  const int attempts = retry_policy.max_attempts > 0 ? retry_policy.max_attempts : 1;
+  std::unique_ptr<services::session::Channel> channel;
+  std::unique_ptr<services::session::Session> session;
+  services::session::SessionError session_error;
+  bool connection_failed = false;
+  bool authenticated = false;
+  for (int attempt = 0; attempt < attempts; ++attempt) {
+    session.reset();
+    channel.reset();
+    session_error = services::session::SessionError();
+    error.clear();
     if (factory) {
       channel = factory(endpoint, auth_timeout * 5, error);
-      if (!channel) {
-        call.message =
-            "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
-        call.suggestion = kSuggestion;
-        journal.connection_failed(call.message);
-        return finish("request_failed");
-      }
     } else {
       std::unique_ptr<services::session::SocketChannel> socket(new services::session::SocketChannel());
-      if (!socket->connect(endpoint, auth_timeout * 5, error)) {
-        call.message =
-            "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
-        call.suggestion = kSuggestion;
-        journal.connection_failed(call.message);
-        return finish("request_failed");
+      if (socket->connect(endpoint, auth_timeout * 5, error)) {
+        channel.reset(socket.release());
       }
-      channel.reset(socket.release());
     }
-    services::session::SessionLimits limits;
-    limits.auth_timeout_millis = auth_timeout;
-    limits.request_timeout_millis = request_timeout;
-    services::session::Session session(*channel, endpoint, limits);
-    services::session::SessionError session_error;
-    if (!session.authenticate(session_error)) {
-      call.message = session_error.message;
-      call.suggestion = session_error.suggestion;
-      call.request_sent = session_error.request_sent;
-      journal.auth_failed(call.message);
-      return finish("auth_failed");
+    if (!channel) {
+      connection_failed = true;
+      session_error.failed = true;
+      session_error.retryable = true;
+      session_error.message =
+          "native IPC connection failed (" + services::session::endpoint_label(endpoint) + "): " + error;
+      session_error.suggestion = kSuggestion;
+    } else {
+      connection_failed = false;
+      services::session::SessionLimits limits;
+      limits.auth_timeout_millis = auth_timeout;
+      limits.request_timeout_millis = request_timeout;
+      session.reset(new services::session::Session(*channel, endpoint, limits));
+      if (session->authenticate(session_error)) {
+        authenticated = true;
+        break;
+      }
     }
-    if (!session.request(frame, id, response_text, session_error)) {
-      call.message = session_error.message;
-      call.suggestion = session_error.suggestion;
-      call.request_sent = session_error.request_sent;
-      const bool timeout = session_error.message.find("timed out") != std::string::npos ||
-                           session_error.message.find("timeout") != std::string::npos;
-      return finish(timeout ? "timeout" : "response_failed");
+    if (attempt + 1 < attempts &&
+        services::session::should_retry_before_send(session_error)) {
+      const int delay =
+          retry_policy.backoff_millis > 0 ? retry_policy.backoff_millis * (attempt + 1) : 0;
+      if (retry_policy.sleep_fn) retry_policy.sleep_fn(delay);
+      continue;
     }
-    call.request_sent = true;
-    session.close();
+    break;
   }
+  if (!authenticated) {
+    call.message = session_error.message;
+    call.suggestion = session_error.suggestion;
+    call.request_sent = session_error.request_sent;
+    if (connection_failed) {
+      journal.connection_failed(call.message);
+    } else {
+      journal.auth_failed(call.message);
+    }
+    return finish(connection_failed ? "request_failed" : "auth_failed");
+  }
+  if (!session->request(frame, id, response_text, session_error)) {
+    call.message = session_error.message;
+    call.suggestion = session_error.suggestion;
+    call.request_sent = session_error.request_sent;
+    const bool timeout = session_error.message.find("timed out") != std::string::npos ||
+                         session_error.message.find("timeout") != std::string::npos;
+    return finish(timeout ? "timeout" : "response_failed");
+  }
+  call.request_sent = true;
+  session->close();
   services::gcp::Response response;
   if (!services::gcp::parse_response(response_text, response)) {
     call.message = "the native IPC server returned a frame that is not valid JSON.";

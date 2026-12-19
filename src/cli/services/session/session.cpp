@@ -50,6 +50,16 @@ std::string endpoint_label(const Endpoint& endpoint) {
   return "socket " + endpoint.path;
 }
 
+void default_retry_sleep(int millis) {
+  gda::cli::platform::sleep_millis(millis);
+}
+
+SessionRetryPolicy::SessionRetryPolicy() : sleep_fn(default_retry_sleep) {}
+
+bool should_retry_before_send(const SessionError& error) {
+  return error.failed && error.retryable && !error.request_sent;
+}
+
 std::string encode_frame(std::string_view payload) {
   std::string frame;
   const std::uint32_t size = static_cast<std::uint32_t>(payload.size());
@@ -232,6 +242,21 @@ bool Session::request(std::string_view request_json, std::string_view request_id
       return false;
     }
     if (string_field(parsed, "kind") == "auth_response") continue;
+    if (string_field(parsed, "kind") == "response" &&
+        string_field(parsed, "status") == "error") {
+      const double overload_code = number_field(parsed, "error");
+      if (overload_code == 15 || overload_code == 20) {
+        const std::string detail = string_field(parsed, "error_message");
+        error.failed = true;
+        error.retryable = true;
+        error.request_sent = true;
+        error.message = "native IPC server rejected the request (" +
+                        (detail.empty() ? std::string("capacity exceeded") : detail) +
+                        "). The request " + std::string(request_id) +
+                        " had already been sent; the result is unknown and it was not retried.";
+        return false;
+      }
+    }
     std::string id = string_field(parsed, "id");
     if (id.empty()) continue;
     if (id.rfind("r-", 0) == 0) id = id.substr(2);

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "app/native.hpp"
+#include "model/exit_codes.hpp"
 #include "platform/net.hpp"
 #include "services/session/session.hpp"
 #include "services/session/socket_channel.hpp"
@@ -273,11 +274,13 @@ class NativeResponseChannel : public Channel {
  public:
   std::string response_template;
   std::vector<std::string> script;
+  int request_writes = 0;
 
   bool write_all(std::string_view bytes, std::string& error) override {
     error.clear();
     const std::string text(bytes);
     if (text.find("\"kind\":\"request\"") == std::string::npos) return true;
+    ++request_writes;
     std::string response = response_template;
     const std::string id = request_id_from(text);
     const std::size_t placeholder = response.find("{id}");
@@ -318,4 +321,168 @@ TEST(NativeCall, MarksRequestSentWhenResultIsMalformed) {
   EXPECT_FALSE(call.ok);
   EXPECT_TRUE(call.request_sent);
   EXPECT_NE(call.message.find("malformed"), std::string::npos);
+}
+
+namespace {
+
+constexpr char kAuthBusy[] =
+    R"({"v":1,"kind":"auth_response","id":"auth-1","status":"error","error":7,"error_message":"busy"})";
+constexpr char kSuccessTemplate[] =
+    R"({"v":1,"kind":"response","id":"r-{id}","status":"ok","params":[{"key":"result","value":"{}"}]})";
+constexpr char kBackpressureTemplate[] =
+    R"({"v":1,"kind":"response","id":"r-{id}","status":"error","error":15,"error_message":"too many in-flight IPC requests","params":[]})";
+
+struct RetryState {
+  int calls = 0;
+  int connection_failures = 0;
+  int auth_failures = 0;
+  std::vector<int> sleeps;
+};
+
+gda::cli::app::ChannelFactory retry_factory(RetryState* state) {
+  return [state](const Endpoint&, int, std::string& error) -> std::unique_ptr<Channel> {
+    ++state->calls;
+    if (state->connection_failures > 0) {
+      --state->connection_failures;
+      error = "connection refused";
+      return nullptr;
+    }
+    std::unique_ptr<NativeResponseChannel> channel(new NativeResponseChannel());
+    if (state->auth_failures > 0) {
+      --state->auth_failures;
+      channel->script.push_back(frame_of(kAuthBusy));
+    } else {
+      channel->script.push_back(frame_of(kAuthOk));
+      channel->response_template = kSuccessTemplate;
+    }
+    return channel;
+  };
+}
+
+gda::cli::services::session::SessionRetryPolicy deterministic_policy(RetryState* state) {
+  gda::cli::services::session::SessionRetryPolicy policy;
+  policy.max_attempts = 3;
+  policy.backoff_millis = 10;
+  policy.sleep_fn = [state](int millis) { state->sleeps.push_back(millis); };
+  return policy;
+}
+
+gda::cli::app::NativeCall run_retry_call(RetryState* state, const gda::cli::services::session::SessionRetryPolicy& policy) {
+  return gda::cli::app::native_call(tcp_endpoint(), "program.run",
+      {{"program", R"({})"}}, "instance-1", 100, retry_factory(state), 30, "", "", policy);
+}
+
+}  // namespace
+
+TEST(SessionRetryPolicy, OnlyRetriesWhenFailureIsRetryableAndNotSent) {
+  SessionError error;
+  error.failed = true;
+  error.retryable = true;
+  EXPECT_TRUE(should_retry_before_send(error));
+  error.request_sent = true;
+  EXPECT_FALSE(should_retry_before_send(error));
+  error.request_sent = false;
+  error.retryable = false;
+  EXPECT_FALSE(should_retry_before_send(error));
+}
+
+TEST(NativeCallRetry, RetriesPreSendConnectionFailuresThenSucceeds) {
+  RetryState state;
+  state.connection_failures = 2;
+  const gda::cli::services::session::SessionRetryPolicy policy = deterministic_policy(&state);
+  const gda::cli::app::NativeCall call = run_retry_call(&state, policy);
+  EXPECT_TRUE(call.ok) << call.message;
+  EXPECT_EQ(state.calls, 3);
+  ASSERT_EQ(state.sleeps.size(), 2u);
+  EXPECT_EQ(state.sleeps[0], 10);
+  EXPECT_EQ(state.sleeps[1], 20);
+  EXPECT_TRUE(call.request_sent);
+}
+
+TEST(NativeCallRetry, GivesUpAfterBoundedPreSendRetries) {
+  RetryState state;
+  state.connection_failures = 3;
+  const gda::cli::services::session::SessionRetryPolicy policy = deterministic_policy(&state);
+  const gda::cli::app::NativeCall call = run_retry_call(&state, policy);
+  EXPECT_FALSE(call.ok);
+  EXPECT_EQ(state.calls, 3);
+  ASSERT_EQ(state.sleeps.size(), 2u);
+  EXPECT_EQ(state.sleeps[0], 10);
+  EXPECT_EQ(state.sleeps[1], 20);
+  EXPECT_FALSE(call.request_sent);
+  EXPECT_EQ(call.exit_code, gda::cli::model::exit_value(gda::cli::model::ExitCode::kTransport));
+  EXPECT_NE(call.message.find("connection failed"), std::string::npos);
+}
+
+TEST(NativeCallRetry, RetriesAuthFailuresBeforeSendingRequest) {
+  RetryState state;
+  state.auth_failures = 2;
+  const gda::cli::services::session::SessionRetryPolicy policy = deterministic_policy(&state);
+  const gda::cli::app::NativeCall call = run_retry_call(&state, policy);
+  EXPECT_TRUE(call.ok) << call.message;
+  EXPECT_EQ(state.calls, 3);
+  ASSERT_EQ(state.sleeps.size(), 2u);
+  EXPECT_TRUE(call.request_sent);
+}
+
+TEST(NativeCallRetry, DoesNotRetryAfterRequestWasSent) {
+  RetryState state;
+  gda::cli::app::ChannelFactory factory = [&state](const Endpoint&, int, std::string&) -> std::unique_ptr<Channel> {
+    ++state.calls;
+    std::unique_ptr<ScriptChannel> channel(new ScriptChannel());
+    channel->script.push_back(frame_of(kAuthOk));
+    return channel;
+  };
+  const gda::cli::services::session::SessionRetryPolicy policy = deterministic_policy(&state);
+  const gda::cli::app::NativeCall call = gda::cli::app::native_call(
+      tcp_endpoint(), "program.run", {{"program", R"({})"}}, "instance-1", 100,
+      factory, 30, "", "", policy);
+  EXPECT_FALSE(call.ok);
+  EXPECT_EQ(state.calls, 1);
+  EXPECT_TRUE(state.sleeps.empty());
+  EXPECT_TRUE(call.request_sent);
+  EXPECT_NE(call.message.find("timed out"), std::string::npos);
+}
+
+TEST(NativeCallRetry, ReportsInFlightBackpressureWithoutResending) {
+  RetryState state;
+  gda::cli::app::ChannelFactory factory = [&state](const Endpoint&, int, std::string&) -> std::unique_ptr<Channel> {
+    ++state.calls;
+    std::unique_ptr<NativeResponseChannel> channel(new NativeResponseChannel());
+    channel->script.push_back(frame_of(kAuthOk));
+    channel->response_template = kBackpressureTemplate;
+    return channel;
+  };
+  const gda::cli::services::session::SessionRetryPolicy policy = deterministic_policy(&state);
+  const gda::cli::app::NativeCall call = gda::cli::app::native_call(
+      tcp_endpoint(), "program.run", {{"program", R"({})"}}, "instance-1", 100,
+      factory, 30, "", "", policy);
+  EXPECT_FALSE(call.ok);
+  EXPECT_EQ(state.calls, 1);
+  EXPECT_TRUE(state.sleeps.empty());
+  EXPECT_TRUE(call.request_sent);
+  EXPECT_EQ(call.exit_code, gda::cli::model::exit_value(gda::cli::model::ExitCode::kTransport));
+  EXPECT_NE(call.message.find("in-flight"), std::string::npos);
+}
+
+TEST(NativeCallRetry, SurfacesMismatchedBackpressureFrameWithoutResending) {
+  RetryState state;
+  gda::cli::app::ChannelFactory factory = [&state](const Endpoint&, int, std::string&) -> std::unique_ptr<Channel> {
+    ++state.calls;
+    std::unique_ptr<ScriptChannel> channel(new ScriptChannel());
+    channel->script.push_back(frame_of(kAuthOk));
+    channel->script.push_back(frame_of(
+        R"({"v":1,"kind":"response","id":"gcp-backpressure","status":"error","error":15,"error_message":"too many in-flight IPC requests","request_id":"unknown","params":[]})"));
+    return channel;
+  };
+  const gda::cli::services::session::SessionRetryPolicy policy = deterministic_policy(&state);
+  const gda::cli::app::NativeCall call = gda::cli::app::native_call(
+      tcp_endpoint(), "program.run", {{"program", R"({})"}}, "instance-1", 100,
+      factory, 30, "", "", policy);
+  EXPECT_FALSE(call.ok);
+  EXPECT_EQ(state.calls, 1);
+  EXPECT_TRUE(state.sleeps.empty());
+  EXPECT_TRUE(call.request_sent);
+  EXPECT_EQ(call.exit_code, gda::cli::model::exit_value(gda::cli::model::ExitCode::kTransport));
+  EXPECT_NE(call.message.find("in-flight"), std::string::npos);
 }
