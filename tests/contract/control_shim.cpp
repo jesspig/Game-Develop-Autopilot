@@ -60,10 +60,11 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
 }
 
 InvocationResult InvocationService::cancel(const std::string &instance_id,
-                                           std::int64_t generation,
-                                           const std::string &task_id,
-                                           const LedgerOwner &,
-                                           const std::string &) {
+                                            std::int64_t generation,
+                                            const std::string &task_id,
+                                            const LedgerOwner &,
+                                            const std::string &,
+                                            const TaskOwner &) {
   (void)instance_id;
   (void)generation;
   InvocationResult result;
@@ -72,6 +73,8 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
   result.error_message = task_id;
   return result;
 }
+
+bool InvocationService::release_task(const std::string &) { return false; }
 
 void InvocationService::set_ledger(RequestLedger *ledger) { ledger_ = ledger; }
 

@@ -8,6 +8,7 @@
 #include "runtime/error_cursor.hpp"
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
+#include "runtime/response_binding.hpp"
 #include "util/error_util.hpp"
 #include "util/project_path.hpp"
 #include "util/input_guards.hpp"
@@ -65,23 +66,15 @@ namespace game_bridge {
 
 namespace {
 
-struct ResponseBinding {
-  std::string op;
-  bool is_cancel = false;
-};
-
 std::mutex g_response_binding_mtx;
-std::unordered_map<int64_t, ResponseBinding> g_response_bindings;
-constexpr size_t kMaxResponseBindings = 512;
+response_binding::Registry g_response_bindings;
 
-void record_response_binding(int64_t request_id, const std::string &op,
+bool record_response_binding(int64_t request_id, const std::string &op,
                              bool is_cancel) {
   if (request_id == 0)
-    return;
+    return true;
   std::lock_guard<std::mutex> lock(g_response_binding_mtx);
-  if (g_response_bindings.size() > kMaxResponseBindings)
-    g_response_bindings.clear();
-  g_response_bindings[request_id] = ResponseBinding{op, is_cancel};
+  return g_response_bindings.record(request_id, op, is_cancel);
 }
 
 } // namespace
@@ -2258,7 +2251,17 @@ public:
       if (cancel_p->IsBool())
         is_cancel = cancel_p->GetBool();
     }
-    record_response_binding(request_id, op, is_cancel);
+    if (!record_response_binding(request_id, op, is_cancel)) {
+      JV body = error_result(
+          "too many in-flight requests (limit " +
+          std::to_string(response_binding::kDefaultMaxResponseBindings) + ")");
+      body[GDA_FIELD_OK] = JV(false);
+      body[GDA_FIELD_OP] = JV(op);
+      if (is_cancel)
+        body[GDA_FIELD_IS_CANCEL] = JV(true);
+      send_response(request_id, std::move(body));
+      return true;
+    }
 
     JV params(JV::object_tag);
     if (auto *params_p = request.Find(GDA_FIELD_PARAMS)) {
@@ -2553,66 +2556,44 @@ JV error_entry_json(const GameErrorEntry &e) {
 
 JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
                           bool has_since_seq) {
-  struct Group {
-    size_t count = 0;
-    size_t first_index = 0;
-    size_t last_index = 0;
-    size_t sample = 0;
-  };
-  std::unordered_map<std::string, size_t> index_by_key;
-  std::vector<Group> groups;
-  std::deque<GameErrorEntry> snapshot;
+  std::vector<error_cursor::GroupedErrorItem> items;
   int64_t current = 0;
   {
     std::lock_guard<std::mutex> lock(g_buffer_mtx);
     current = static_cast<int64_t>(g_error_seq);
-    if (has_since_seq) {
-      for (const GameErrorEntry &e : g_error_buffer) {
-        if (error_cursor::error_seq_after(static_cast<int64_t>(e.seq),
-                                          since_seq)) {
-          snapshot.push_back(e);
-        }
-      }
-    } else {
-      snapshot = g_error_buffer;
+    items.reserve(g_error_buffer.size());
+    for (const GameErrorEntry &e : g_error_buffer) {
+      if (has_since_seq &&
+          !error_cursor::error_seq_after(static_cast<int64_t>(e.seq),
+                                         since_seq))
+        continue;
+      error_cursor::GroupedErrorItem item;
+      item.seq = static_cast<int64_t>(e.seq);
+      item.key = e.file + "\n" + e.func + "\n" +
+                 std::to_string(e.line) + "\n" + e.error;
+      item.file = e.file;
+      item.func = e.func;
+      item.line = static_cast<int64_t>(e.line);
+      item.error = e.error;
+      item.descr = e.descr;
+      item.is_warning = e.is_warning;
+      item.hr = e.hr;
+      item.min = e.min;
+      item.sec = e.sec;
+      item.msec = e.msec;
+      item.stack = e.stack;
+      items.push_back(std::move(item));
     }
   }
-  for (size_t i = 0; i < snapshot.size(); i++) {
-    const GameErrorEntry &e = snapshot[i];
-    const std::string key = e.file + "\n" + e.func + "\n" +
-                            std::to_string(e.line) + "\n" + e.error;
-    auto it = index_by_key.find(key);
-    if (it == index_by_key.end()) {
-      Group group;
-      group.count = 1;
-      group.first_index = i;
-      group.last_index = i;
-      group.sample = i;
-      index_by_key.emplace(key, groups.size());
-      groups.push_back(group);
-    } else {
-      Group &group = groups[it->second];
-      group.count++;
-      group.last_index = i;
-    }
-  }
-  std::vector<size_t> order(groups.size());
-  for (size_t i = 0; i < order.size(); i++)
-    order[i] = i;
-  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-    return groups[a].count > groups[b].count;
-  });
-  if (group_limit >= 0 &&
-      static_cast<size_t>(group_limit) < order.size())
-    order.resize(static_cast<size_t>(group_limit));
+  const auto page =
+      error_cursor::page_grouped_errors(items, group_limit, current);
   JV arr(JV::array_tag);
-  int64_t max_returned = 0;
-  for (size_t gi : order) {
-    const GameErrorEntry &sample = snapshot[groups[gi].sample];
-    const GameErrorEntry &first = snapshot[groups[gi].first_index];
-    const GameErrorEntry &last = snapshot[groups[gi].last_index];
+  for (const auto &group : page.groups) {
+    const auto &sample = items[group.sample_index];
+    const auto &first = items[group.first_index];
+    const auto &last = items[group.last_index];
     JV item(JV::object_tag);
-    item["count"] = JV(static_cast<int64_t>(groups[gi].count));
+    item["count"] = JV(static_cast<int64_t>(group.count));
     char first_buf[16];
     snprintf(first_buf, sizeof(first_buf), "%02d:%02d:%02d.%03d", first.hr,
              first.min, first.sec, first.msec);
@@ -2623,14 +2604,11 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
     item["last_time"] = JV(std::string(last_buf));
     item["file"] = JV(sample.file);
     item["func"] = JV(sample.func);
-    item["line"] = JV(static_cast<int64_t>(sample.line));
+    item["line"] = JV(sample.line);
     item["error"] = JV(sample.error);
     item["descr"] = JV(sample.descr);
     item["is_warning"] = JV(sample.is_warning);
-    const int64_t group_last_seq = static_cast<int64_t>(last.seq);
-    item["last_seq"] = JV(group_last_seq);
-    if (group_last_seq > max_returned)
-      max_returned = group_last_seq;
+    item["last_seq"] = JV(group.last_seq);
     JV stack(JV::array_tag);
     for (size_t j = 0; j < sample.stack.size() && j < 8; j++)
       stack.PushBack(JV(sample.stack[j]));
@@ -2640,9 +2618,9 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
   JV r(JV::object_tag);
   r["grouped"] = JV(true);
   r["groups"] = std::move(arr);
-  r["total_errors"] = JV(static_cast<int64_t>(snapshot.size()));
-  r["total_groups"] = JV(static_cast<int64_t>(groups.size()));
-  r["next_seq"] = JV(error_cursor::next_error_seq(max_returned, current));
+  r["total_errors"] = JV(static_cast<int64_t>(page.total_errors));
+  r["total_groups"] = JV(static_cast<int64_t>(page.total_groups));
+  r["next_seq"] = JV(page.next_seq);
   return bridge_ok_result(std::move(r));
 }
 
@@ -2714,12 +2692,13 @@ void send_response(int64_t request_id, JV body) {
   body[GDA_FIELD_REQUEST_ID] = JV(request_id);
   {
     std::lock_guard<std::mutex> lock(g_response_binding_mtx);
-    auto it = g_response_bindings.find(request_id);
-    if (it != g_response_bindings.end()) {
+    auto *binding = g_response_bindings.find(request_id);
+    if (binding != nullptr) {
       if (!body.Contains(GDA_FIELD_OP))
-        body[GDA_FIELD_OP] = JV(it->second.op);
-      if (it->second.is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
+        body[GDA_FIELD_OP] = JV(binding->op);
+      if (binding->is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
         body[GDA_FIELD_IS_CANCEL] = JV(true);
+      g_response_bindings.erase(request_id);
     }
   }
   std::string serialized = body.Dump();

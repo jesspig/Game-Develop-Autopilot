@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -37,6 +38,18 @@ struct SessionError {
   bool request_sent = false;
   bool retryable = false;
 };
+
+void default_retry_sleep(int millis);
+
+struct SessionRetryPolicy {
+  int max_attempts = 3;
+  int backoff_millis = 50;
+  std::function<void(int)> sleep_fn;
+
+  SessionRetryPolicy();
+};
+
+bool should_retry_before_send(const SessionError& error);
 
 class Channel {
  public:

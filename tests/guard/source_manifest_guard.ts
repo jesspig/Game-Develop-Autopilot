@@ -36,7 +36,6 @@ const COMMENT_PATTERN = /#[^\n]*/g;
 const CMAKE_SOURCE_PREFIX = "${CMAKE_SOURCE_DIR}/";
 const REVERSE_EXEMPT = new Set([
   "src/core/mode_detector.cpp",
-  "src/core/observability/monitor_env.cpp",
   "src/main.cpp",
   "src/runtime/game_bridge.cpp",
   "src/runtime/game_bridge_eval.cpp",

@@ -161,11 +161,10 @@ notepad $script
 | `--skills-project` | Install skill books into `<project>/.agents/skills` |
 | `--no-skills` | Skip skill books |
 | `--no-plugin` | Install the CLI only; skip the plugin even if a project is found |
-| `--no-path` | Accepted for compatibility; project installation never modifies `PATH` |
 | `--skip-checksum` | Allow a listed asset to be absent from `sha256sums.txt`; a missing or undownloadable checksum manifest still fails, and mismatches still fail |
 | `--dry-run` | Print the planned actions without installing |
 
-PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-NoPath`, `-SkipChecksum`, and `-DryRun`.
+PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-SkipChecksum`, and `-DryRun`.
 
 There is no `--scope global`, no global CLI, no global skill directory and no machine-wide installation. A second project gets its own `.gda/bin/gda[.exe]`, plugin and skills. An already installed CLI can also target another project with `--project` when that project has GDA installed and its plugin is running: the CLI side logs stay in the project that owns the CLI, while the plugin side logs are written in the target project.
 
@@ -281,6 +280,26 @@ A missing `sha256sums.txt` entry or a checksum mismatch must fail the install; d
 <project>/addons/game-develop-autopilot/libgame-develop-autopilot.dylib  # macOS
 ```
 
+### B2a — Create the project installation marker
+
+The CLI and the editor plugin both require a valid project marker. Create it after B1 and B2, replacing `<version>` with the installed release:
+
+```bash
+mkdir -p "<project>/.gda"
+cat > "<project>/.gda/install.json" <<'JSON'
+{"schema_version":1,"scope":"project","version":"<version>","components":["cli","plugin"]}
+JSON
+```
+
+```powershell
+New-Item -ItemType Directory -Force -Path "<project>\.gda" | Out-Null
+@'
+{"schema_version":1,"scope":"project","version":"<version>","components":["cli","plugin"]}
+'@ | Set-Content -NoNewline -Encoding utf8 "<project>\.gda\install.json"
+```
+
+A missing, malformed, or non-project marker makes the CLI and the plugin fail with an explicit reinstall hint. Neither falls back to a user-wide installation.
+
 macOS may quarantine the downloaded ZIP or library. If Godot cannot load the plugin, clear it after verifying:
 
 ```bash
@@ -383,6 +402,8 @@ chmod +x "<project>/.gda/bin/gda"
 ```
 
 On Windows the binary is `build\release\gda.exe`; copy it to `<project>\.gda\bin\gda.exe` and run `gda.exe --version` from that path. Never copy it to a user bin directory or add it to `PATH`.
+
+Create the same marker described in [B2a](#b2a--create-the-project-installation-marker) after copying the binary; a source-built CLI is rejected without it.
 
 To upgrade, follow the [upgrade procedure](#upgrade) and keep the CLI and plugin on the same release.
 

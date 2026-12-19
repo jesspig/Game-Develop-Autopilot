@@ -164,6 +164,16 @@ bool framing_overflow_ahead(const std::string &buffer, std::size_t offset,
   }
   return false;
 }
+
+bool framing_overflow_next(const std::string &buffer, std::size_t offset,
+                           std::size_t max_frame_bytes) {
+  std::size_t size = 0;
+  if (!parse_frame_header(buffer, offset, size)) {
+    return false;
+  }
+  return size > max_frame_bytes;
+}
+
 std::string encode_length_prefixed(const std::string &payload) {
   const std::uint32_t size = static_cast<std::uint32_t>(payload.size());
   std::string frame;

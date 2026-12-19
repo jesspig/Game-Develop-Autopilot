@@ -36,6 +36,7 @@ enum class ErrorCode {
   missing_parameter = 17,
   invalid_type = 18,
   unknown_parameter = 19,
+  project_busy = 20,
 };
 
 struct ErrorCodeEntry {
@@ -62,6 +63,7 @@ inline constexpr ErrorCodeEntry kErrorCodeTable[] = {
     {ErrorCode::missing_parameter, 17, "missing_parameter", cli_exit::tool_failure},
     {ErrorCode::invalid_type, 18, "invalid_type", cli_exit::tool_failure},
     {ErrorCode::unknown_parameter, 19, "unknown_parameter", cli_exit::tool_failure},
+    {ErrorCode::project_busy, 20, "project_busy", cli_exit::transport},
 };
 
 inline const ErrorCodeEntry *error_code_entry(ErrorCode code) {

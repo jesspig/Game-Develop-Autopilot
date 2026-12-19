@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { ROOT, decodeUtf8Strict, readBytes } from "./guard_support";
+import { projectLocalCli } from "./project_cli";
 
 type TokenKind = "word" | "number" | "string" | "punct";
 type Token = { kind: TokenKind; value: string };
@@ -32,13 +33,25 @@ function loadCliContract(root: string): CliContractData {
   if (!fs.existsSync(executable)) {
     throw new Error("CLI executable not found: " + executable + " (build it, pass --exe, or set " + CLI_CONTRACT_FILE_ENV + ")");
   }
-  const result = Bun.spawnSync([executable, "commands", "--json"], {
-    env: { ...process.env, GDA_CLI_CONTRACT: "1" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (result.exitCode !== 0) throw new Error("gda commands --json failed: " + result.stderr.toString().trim());
-  const parsed = JSON.parse(result.stdout.toString()) as { data?: { contract?: CliContractData } };
+  const cli = projectLocalCli(executable);
+  let stdout = "";
+  let stderr = "";
+  let exitCode = 1;
+  try {
+    const result = Bun.spawnSync([cli.executable, "commands", "--json"], {
+      cwd: cli.cwd,
+      env: { ...process.env, GDA_CLI_CONTRACT: "1" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    stdout = result.stdout.toString();
+    stderr = result.stderr.toString();
+    exitCode = result.exitCode;
+  } finally {
+    cli.cleanup();
+  }
+  if (exitCode !== 0) throw new Error("gda commands --json failed: " + stderr.trim());
+  const parsed = JSON.parse(stdout) as { data?: { contract?: CliContractData } };
   const contract = parsed.data?.contract;
   if (contract === undefined) throw new Error("the CLI did not emit a contract block");
   return contract;

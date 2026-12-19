@@ -97,12 +97,13 @@ const TaskRecord *JobService::const_find(const TaskKey &key) const {
 TaskRecord JobService::create(const std::string &instance_id,
                               std::int64_t generation,
                               const std::string &task_id, std::int64_t ttl_ms,
-                              std::int64_t now_ms) {
+                              std::int64_t now_ms, const TaskOwner &owner) {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord record;
   record.key.instance_id = instance_id;
   record.key.generation = generation;
   record.key.task_id = task_id.empty() ? make_task_id() : task_id;
+  record.owner = owner;
   record.state = gcp::TaskState::pending;
   record.cancel_stage = gcp::CancelStage::requested;
   record.created_at_ms = now_ms;
@@ -130,9 +131,10 @@ TaskRecord JobService::create(
     const std::string &instance_id, std::int64_t generation,
     const std::string &task_id, std::int64_t ttl_ms, std::int64_t now_ms,
     const std::string &kind, std::int64_t request_id,
-    const std::string &detail, std::int64_t deadline_ms) {
+    const std::string &detail, std::int64_t deadline_ms,
+    const TaskOwner &owner) {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
-  TaskRecord record = create(instance_id, generation, task_id, ttl_ms, now_ms);
+  TaskRecord record = create(instance_id, generation, task_id, ttl_ms, now_ms, owner);
   record.kind = kind;
   record.request_id = request_id;
   record.detail = detail;
@@ -146,6 +148,24 @@ TaskRecord JobService::create(
 bool JobService::exists(const TaskKey &key) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   return const_find(key) != nullptr;
+}
+
+bool JobService::is_owner(const TaskRecord &record,
+                          const TaskOwner &viewer) const {
+  const TaskOwner &held = record.owner;
+  if (held.connection_id == 0 && held.client_run_id.empty() &&
+      held.request_id.empty()) {
+    return true;
+  }
+  return held.connection_id == viewer.connection_id &&
+         held.client_run_id == viewer.client_run_id;
+}
+
+bool JobService::is_owner(const TaskKey &key,
+                          const TaskOwner &viewer) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  const TaskRecord *found = const_find(key);
+  return found != nullptr && is_owner(*found, viewer);
 }
 
 bool JobService::bind_request(const TaskKey &key, std::int64_t request_id) {
@@ -348,8 +368,15 @@ std::size_t JobService::expire(std::int64_t now_ms) {
 }
 
 std::vector<TaskRecord> JobService::list(const std::string &instance_id,
+                                          std::int64_t generation,
+                                          std::int64_t now_ms) const {
+  return list(instance_id, generation, now_ms, nullptr);
+}
+
+std::vector<TaskRecord> JobService::list(const std::string &instance_id,
                                          std::int64_t generation,
-                                         std::int64_t now_ms) const {
+                                         std::int64_t now_ms,
+                                         const TaskOwner *viewer) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (now_ms > 0) {
     const_cast<JobService *>(this)->expire(now_ms);
@@ -358,6 +385,9 @@ std::vector<TaskRecord> JobService::list(const std::string &instance_id,
   for (const std::pair<const std::string, TaskRecord> &item : tasks_) {
     if (item.second.key.instance_id != instance_id ||
         item.second.key.generation != generation) {
+      continue;
+    }
+    if (viewer != nullptr && !is_owner(item.second, *viewer)) {
       continue;
     }
     out.push_back(item.second);

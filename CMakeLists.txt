@@ -104,12 +104,18 @@ set_target_properties(game-develop-autopilot PROPERTIES
 
 gda_apply_job_pools(game-develop-autopilot)
 
+set_source_files_properties(
+    src/runtime/game_bridge.cpp
+    src/runtime/game_bridge_eval.cpp
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
 target_include_directories(game-develop-autopilot PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_BINARY_DIR}/generated)
 
 target_link_libraries(game-develop-autopilot PRIVATE godot-cpp)
 if(WIN32)
+    target_compile_definitions(game-develop-autopilot PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(game-develop-autopilot PRIVATE ws2_32)
 endif()
 if(MSVC)

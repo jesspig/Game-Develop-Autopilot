@@ -1,5 +1,7 @@
 #include "composition/engine.hpp"
 
+#include "composition/operation_chain.hpp"
+
 #include <chrono>
 #include <cstdint>
 #include <godot_cpp/classes/display_server.hpp>
@@ -24,7 +26,7 @@ util::JsonValue execute(const util::JsonValue &program) {
   using Verb = gda::composition::Verb;
   using Clock = std::chrono::steady_clock;
   std::vector<godot::Variant> keep_alive;
-  Json::Array chain;
+  OperationChain chain;
   const auto *display = godot::DisplayServer::get_singleton();
   const bool headless = display && display->get_name() == "headless";
   return run_program(program, [&](const Json &step) -> Json {
@@ -69,9 +71,7 @@ util::JsonValue execute(const util::JsonValue &program) {
         break;
       }
     }
-    if (chain.size() < 32) {
-      chain.emplace_back(name);
-    }
+    chain.append(name);
     const auto *ok_value = result.Find("ok");
     const bool ok = ok_value && ok_value->IsBool() && ok_value->GetBool();
     Json data(Json::object_tag);
@@ -107,11 +107,10 @@ util::JsonValue execute(const util::JsonValue &program) {
         data["error_code"] = code->GetString();
       }
     }
-    if (chain.size() < 32) {
+    if (!chain.empty()) {
       Json chain_array(Json::array_tag);
-      for (const auto &entry : chain) {
-        chain_array.PushBack(entry);
-      }
+      for (const auto &entry : chain.entries())
+        chain_array.PushBack(Json(entry));
       data["chain"] = std::move(chain_array);
     }
     const std::int64_t elapsed_ms = static_cast<std::int64_t>(

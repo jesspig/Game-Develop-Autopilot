@@ -36,7 +36,7 @@ class InstallationTest : public ::testing::Test {
 TEST_F(InstallationTest, RejectsMissingMalformedAndWrongScopeMarkers) {
   const std::string project = gda::cli::platform::path_join(root_, "godot");
   touch(gda::cli::platform::path_join(project, "project.godot"), "config_version=5");
-  EXPECT_EQ(project_install_state(project), InstallState::kGlobal);
+  EXPECT_EQ(project_install_state(project), InstallState::kInvalid);
   EXPECT_EQ(project_install_state(""), InstallState::kInvalid);
   const std::string marker = gda::cli::platform::path_join(project, ".gda/install.json");
   touch(marker, "{broken");
@@ -65,7 +65,7 @@ TEST_F(InstallationTest, BindsExecutableOwnerAndRejectsInvalidMarker) {
   touch(exe, "binary");
   InstallationContext context = inspect_executable(exe);
   EXPECT_FALSE(context.project_local);
-  EXPECT_TRUE(context.error.empty());
+  EXPECT_FALSE(context.error.empty());
   touch(gda::cli::platform::path_join(project, ".gda/install.json"), R"({"schema_version":1,"scope":"project"})");
   context = inspect_executable(exe);
   EXPECT_TRUE(context.project_local);
@@ -76,6 +76,16 @@ TEST_F(InstallationTest, BindsExecutableOwnerAndRejectsInvalidMarker) {
   context = inspect_executable(exe);
   EXPECT_FALSE(context.error.empty());
   EXPECT_FALSE(context.project_local);
+}
+
+TEST_F(InstallationTest, RejectsExecutableOutsideProjectLayout) {
+  const std::string exe = gda::cli::platform::path_join(root_, "build/gda.exe");
+  touch(exe, "binary");
+  const InstallationContext context = inspect_executable(exe);
+  EXPECT_FALSE(context.project_local);
+  EXPECT_TRUE(context.root.empty());
+  EXPECT_FALSE(context.error.empty());
+  EXPECT_TRUE(plugin_index_root().empty() || !context.project_local);
 }
 
 TEST_F(InstallationTest, ReadsProjectLocalInstanceIndexWithoutProjectDirectory) {

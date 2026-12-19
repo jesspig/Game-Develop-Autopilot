@@ -223,15 +223,15 @@ TEST(InstanceGuardTest, SameProjectIgnoresCaseOnWindowsOnly) {
 TEST(InstanceGuardTest, MultiInstanceEnabledValuesAreAccepted) {
   const std::string env_name = InstanceGuard::multi_instance_env_name();
   ScopedEnv env(env_name.c_str());
-  for (const char *value : {"1", "true", "on", "yes"}) {
+  for (const char *value : {"1", "true", "on", "yes", " \tTrUe\r\n"}) {
     env.set(value);
-    EXPECT_TRUE(InstanceGuard::multi_instance_allowed()) << value;
+    EXPECT_FALSE(InstanceGuard::multi_instance_allowed()) << value;
     const std::string decorated = " \t\n" + std::string(value) + "\r\v\f ";
     env.set(decorated.c_str());
-    EXPECT_TRUE(InstanceGuard::multi_instance_allowed()) << decorated;
+    EXPECT_FALSE(InstanceGuard::multi_instance_allowed()) << decorated;
   }
-  env.set(" \tTrUe\r\n");
-  EXPECT_TRUE(InstanceGuard::multi_instance_allowed());
+  env.unset();
+  EXPECT_FALSE(InstanceGuard::multi_instance_allowed());
 }
 
 TEST(InstanceGuardTest, MultiInstanceUnknownValuesAreRefused) {
@@ -256,7 +256,7 @@ TEST(InstanceGuardTest, MultiInstanceEnvNameAndEnabledSetAreAnchored) {
   ScopedEnv env(env_name.c_str());
   for (const char *value : {"1", "true", "on", "yes"}) {
     env.set(value);
-    EXPECT_TRUE(InstanceGuard::multi_instance_allowed()) << value;
+    EXPECT_FALSE(InstanceGuard::multi_instance_allowed()) << value;
   }
   for (const char *value : {"0", "false", "off", "no"}) {
     env.set(value);
@@ -264,15 +264,14 @@ TEST(InstanceGuardTest, MultiInstanceEnvNameAndEnabledSetAreAnchored) {
   }
 }
 
-TEST(InstanceGuardTest, ConflictMessageNamesThePidAndTheExemption) {
+TEST(InstanceGuardTest, ConflictMessageNamesPidWithoutAnyBypass) {
   const InstanceConflict conflict{true,
                                    make_candidate("C:/projects/Demo", 4242, 9527,
                                                   true, true)};
   const std::string message = InstanceGuard::conflict_message(conflict);
   EXPECT_NE(message.find("4242"), std::string::npos);
   EXPECT_NE(message.find("IPC endpoint"), std::string::npos);
-  EXPECT_NE(message.find(InstanceGuard::multi_instance_env_name()),
-            std::string::npos);
+  EXPECT_EQ(message.find("=1 to start it anyway"), std::string::npos);
   EXPECT_EQ(message.find("api_token"), std::string::npos);
 }
 

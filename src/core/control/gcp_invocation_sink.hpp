@@ -26,14 +26,16 @@ public:
 
   GcpInvocationSink(composition::Executor executor,
                     IpcWaiterSet *waiters, CommandQueue *queue,
-                    gda::control::JobService *jobs,
-                    std::function<void()> release_in_flight,
-                    std::string instance_id)
+                     gda::control::JobService *jobs,
+                     std::function<void()> release_in_flight,
+                     std::string instance_id,
+                     std::function<void(const std::string &)> release_task = {})
       : executor_(std::move(executor)),
         waiters_(waiters),
         queue_(queue),
         jobs_(jobs),
         release_in_flight_(std::move(release_in_flight)),
+        release_task_(std::move(release_task)),
         instance_id_(std::move(instance_id)) {}
 
   gda::control::InvocationResult
@@ -116,7 +118,11 @@ public:
               "operation plan received", "", plan_data);
     const std::string task_id = jobs_->make_task_id();
     jobs_->create(request.instance_id, request.generation, task_id, 0,
-                  gda::control::SystemClock().now_ms());
+                  gda::control::SystemClock().now_ms(),
+                  gda::control::TaskOwner{request.connection_id,
+                                          request.client_run_id,
+                                          request.client_project,
+                                          request.request_id});
     const std::string instance_id = request.instance_id;
     const std::int64_t generation = request.generation;
     const gda::control::TaskKey key{instance_id, generation, task_id};
@@ -141,9 +147,15 @@ public:
     const std::string request_id = request.request_id;
     bool spawned = false;
     auto released = std::make_shared<std::atomic<bool>>(false);
-    auto release_once = [release = release_in_flight_, released]() {
-      if (!released->exchange(true, std::memory_order_acq_rel) && release) {
-        release();
+    auto release_once = [release = release_in_flight_,
+                         release_task = release_task_, released, task_id]() {
+      if (!released->exchange(true, std::memory_order_acq_rel)) {
+        if (release) {
+          release();
+        }
+        if (release_task) {
+          release_task(task_id);
+        }
       }
     };
     OperationContext worker_context{request_id, task_id, trace_ids.trace_id,
@@ -439,6 +451,7 @@ private:
   CommandQueue *queue_;
   gda::control::JobService *jobs_;
   std::function<void()> release_in_flight_;
+  std::function<void(const std::string &)> release_task_;
   std::string instance_id_;
 };
 

@@ -25,6 +25,7 @@
     "digest_mismatch": 16,
     "missing_parameter": 17,
     "invalid_type": 18,
-    "unknown_parameter": 19
+    "unknown_parameter": 19,
+    "project_busy": 20
   }
 }

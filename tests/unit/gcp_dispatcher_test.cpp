@@ -358,11 +358,12 @@ TEST(GcpDispatcherTest, ProductionCancelStopsQueuedWorkAndReleasesOnce) {
   ASSERT_TRUE(record);
   EXPECT_EQ(record->state, gcp::TaskState::cancelled);
   EXPECT_EQ(record->cancel_stage, gcp::CancelStage::completed);
-  for (const std::string method : {"task.get"}) {
-    auto result = dispatcher.handle_frame(10, fixture::make_request_json(
-        method, method, "inst-1", {{"task_id", key.task_id}}));
-    EXPECT_NE(result.response_text.find("cancelled"), std::string::npos);
-  }
+  const auto foreign = dispatcher.handle_frame(10, fixture::make_request_json(
+      "task.get", "foreign-get", "inst-1", {{"task_id", key.task_id}}));
+  EXPECT_EQ(foreign.error, gcp::ErrorCode::task_not_found);
+  const auto owned = dispatcher.handle_frame(9, fixture::make_request_json(
+      "task.get", "owned-get", "inst-1", {{"task_id", key.task_id}}));
+  EXPECT_NE(owned.response_text.find("cancelled"), std::string::npos);
   EXPECT_EQ(service.jobs().expire(record->updated_at_ms + record->ttl_ms), 1u);
 }
 

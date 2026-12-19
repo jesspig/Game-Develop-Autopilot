@@ -29,16 +29,14 @@ struct EndpointTable {
   IpcEndpointEntry ipc;
 };
 
-enum class InstallScopeState { kGlobal, kProject, kInvalid };
+enum class InstallScopeState { kProject, kInvalid };
 
 class ProjectStore {
 public:
-  static std::string root_dir();
   static InstallScopeState install_state(const std::string &project_path);
   static std::string root_dir_for_project(const std::string &project_path);
   static std::string project_dir(const std::string &project_name,
                                  const std::string &project_path);
-  static std::string global_config_path();
   static std::string project_config_path(const std::string &project_path);
   static std::vector<std::string> instance_file_paths(const std::string &project_path = "");
   static std::string instance_dir(const std::string &project_path);

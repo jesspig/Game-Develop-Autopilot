@@ -18,7 +18,7 @@ const run = mkdtempSync(join(evidence, "runtime-input-"));
 console.log("fixture", relative(process.cwd(), run));
 const project = join(run, "fixture");
 const addon = join(project, "addons/game-develop-autopilot");
-const env: Record<string, string> = { ...process.env as Record<string, string>, GDA_FORCE_HEADLESS: "1", GDA_DAEMON: "0",
+const env: Record<string, string> = { ...process.env as Record<string, string>, GDA_FORCE_HEADLESS: "1",
   GDA_HOME: join(run, "home"), APPDATA: join(run, "app"), LOCALAPPDATA: join(run, "local"),
   XDG_DATA_HOME: join(run, "data"), XDG_CONFIG_HOME: join(run, "config"), XDG_CACHE_HOME: join(run, "cache") };
 for (const dir of [project, env.GDA_HOME, env.APPDATA, env.LOCALAPPDATA, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME]) {

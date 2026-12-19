@@ -25,7 +25,6 @@
 #include "util/json_value.hpp"
 #include "core/transport/api_token.hpp"
 #include "core/path_util.hpp"
-#include "core/storage/gda_home.hpp"
 #include "core/transport/ipc_endpoint.hpp"
 #include "core/transport/ipc_framing.hpp"
 #include "core/transport/ipc_transport.hpp"
@@ -112,11 +111,6 @@ ServerContext::~ServerContext() {
 }
 
 bool ServerContext::start() {
-  if (ProjectStore::install_state(util::api_host_project_root()) == InstallScopeState::kInvalid) {
-    last_error_ = "invalid GDA project installation marker: .gda/install.json";
-    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System, last_error_);
-    return false;
-  }
   std::string endpoint = host_ + ":" + std::to_string(port_);
   last_error_.clear();
   if (legacy_transport_env_refused_) {
@@ -128,6 +122,11 @@ bool ServerContext::start() {
         LogSeverity::Error, OperationCategory::Transport,
         "IPC control plane start rejected",
         "endpoint=" + endpoint + " msg=" + last_error_);
+    return false;
+  }
+  if (ProjectStore::install_state(util::api_host_project_root()) == InstallScopeState::kInvalid) {
+    last_error_ = "invalid GDA project installation marker: .gda/install.json";
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System, last_error_);
     return false;
   }
   try {
@@ -236,12 +235,18 @@ bool ServerContext::start() {
     gcp_instance_id_ =
         "gda-gcp-" + std::to_string(util::api_host_process_id());
     gcp_control_ = std::make_unique<gda::control::ControlService>();
+    auto *release_control = gcp_control_.get();
     gcp_sink_ = std::make_unique<GcpInvocationSink>(
         executor_, &ipc_waiters_, &queue_, &gcp_control_->jobs(),
         []() {
           ipc_transport::ipc_transport_instance().release_in_flight();
         },
-        gcp_instance_id_);
+        gcp_instance_id_,
+        [release_control](const std::string &task_id) {
+          if (release_control != nullptr) {
+            release_control->invocation().release_task(task_id);
+          }
+        });
     gcp_dispatcher_ = std::make_unique<gda::control::GcpDispatcher>(
         *gcp_control_, gcp_instance_id_, gcp_sink_.get());
     ipc_transport::ipc_transport_instance().set_connection_close_handler(

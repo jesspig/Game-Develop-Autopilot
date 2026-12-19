@@ -1,5 +1,6 @@
 #include "composition/lifecycle.hpp"
 
+#include "composition/lifecycle_compensation.hpp"
 #include "util/project_path.hpp"
 #include "util/scene_path.hpp"
 
@@ -13,6 +14,7 @@
 
 #include <utility>
 #include <vector>
+#include <cstdint>
 
 namespace game_develop_autopilot::composition {
 namespace lifecycle_detail {
@@ -102,10 +104,31 @@ Json create(EditorInterface *editor, Node *root, const std::string &type, const 
     manager->add_do_method(node, "set_owner", root);
     manager->add_do_reference(node);
     manager->add_undo_method(parent, "remove_child", node);
+    const int history_id = manager->get_object_history_id(root);
+    auto *history = manager->get_history_undo_redo(history_id);
+    const uint64_t version_before = history ? history->get_version() : 0;
     manager->commit_action();
-    if (godot::ObjectDB::get_instance(id) != node || editor->get_edited_scene_root() != root ||
-        node->get_parent() != parent || node->get_owner() != root)
+    const uint64_t version_after = history ? history->get_version() : 0;
+    const bool node_alive = godot::ObjectDB::get_instance(id) == node;
+    if (!node_alive || editor->get_edited_scene_root() != root ||
+        (node_alive &&
+         (node->get_parent() != parent || node->get_owner() != root))) {
+      const bool committed =
+          lifecycle_compensation::action_committed(version_before, version_after);
+      if (committed && history)
+        history->undo();
+      const bool alive_after = godot::ObjectDB::get_instance(id) == node;
+      const auto plan = lifecycle_compensation::plan_create_compensation(
+          committed, alive_after, alive_after && node->get_parent() != nullptr);
+      if (plan.detach_from_parent) {
+        Node *current_parent = node->get_parent();
+        if (current_parent)
+          current_parent->remove_child(node);
+      }
+      if (plan.queue_free && !node->is_queued_for_deletion())
+        node->queue_free();
       return failure("editor did not attach and own the node");
+    }
   }
   return success(describe(root, node));
 }
@@ -123,25 +146,65 @@ Json remove_node(EditorUndoRedoManager *manager, Node *root, Node *node) {
   }
   if (!visible) return failure("cannot delete an internal node");
   Json removed = describe(root, node);
+  const int index = node->get_index();
+  const auto parent_id = parent->get_instance_id();
   std::vector<Node *> subtree{node};
   for (size_t i = 0; i < subtree.size(); ++i) {
     Node *current = subtree[i];
     const int count = current->get_child_count(true);
     for (int j = 0; j < count; ++j) subtree.push_back(current->get_child(j, true));
   }
+  std::vector<std::pair<Node *, Node *>> owners;
   manager->create_action("Delete " + String(node->get_name()), godot::UndoRedo::MERGE_DISABLE, root);
   manager->add_do_method(parent, "remove_child", node);
   manager->add_undo_method(parent, "add_child", node);
-  manager->add_undo_method(parent, "move_child", node, node->get_index());
+  manager->add_undo_method(parent, "move_child", node, index);
   for (Node *child : subtree) {
     Node *owner = child->get_owner();
-    if (owner && owner->is_ancestor_of(node)) manager->add_undo_method(child, "set_owner", owner);
+    if (owner && owner->is_ancestor_of(node)) {
+      owners.emplace_back(child, owner);
+      manager->add_undo_method(child, "set_owner", owner);
+    }
   }
   manager->add_undo_reference(node);
   const auto id = node->get_instance_id();
+  const int history_id = manager->get_object_history_id(root);
+  auto *history = manager->get_history_undo_redo(history_id);
+  const uint64_t version_before = history ? history->get_version() : 0;
   manager->commit_action();
-  if (godot::ObjectDB::get_instance(id) != node || node->get_parent())
+  const uint64_t version_after = history ? history->get_version() : 0;
+  if (godot::ObjectDB::get_instance(id) != node || node->get_parent()) {
+    const bool committed =
+        lifecycle_compensation::action_committed(version_before, version_after);
+    bool restored_by_undo = false;
+    if (committed && history && history->undo()) {
+      restored_by_undo = godot::ObjectDB::get_instance(id) == node &&
+                         node->get_parent() == parent &&
+                         node->get_index() == index;
+    }
+    const bool node_alive = godot::ObjectDB::get_instance(id) == node;
+    const auto plan = lifecycle_compensation::plan_delete_compensation(
+        committed, restored_by_undo, node_alive);
+    if (plan.restore_scene && !node->is_queued_for_deletion()) {
+      auto *live_parent = godot::ObjectDB::get_instance(parent_id);
+      if (live_parent == parent) {
+        if (node->get_parent() != parent) {
+          Node *current_parent = node->get_parent();
+          if (current_parent)
+            current_parent->remove_child(node);
+          parent->add_child(node);
+        }
+        if (node->get_index() != index)
+          parent->move_child(node, index);
+        for (const auto &entry : owners) {
+          if (godot::ObjectDB::get_instance(entry.first->get_instance_id()) ==
+              entry.first)
+            entry.first->set_owner(entry.second);
+        }
+      }
+    }
     return failure("editor did not detach the node for undo");
+  }
   return success(std::move(removed));
 }
 

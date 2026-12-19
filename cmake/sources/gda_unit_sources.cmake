@@ -9,21 +9,15 @@
 # api_unit_transport / api_unit_cli / api_unit_docs）。
 # ====================================================================
 set(GDA_UNIT_BUSINESS_SOURCES
-    ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/log_persist.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/editor_output_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/debugger_run_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/game_monitor.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/monitor_analysis.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resource_registry.cpp
     ${CMAKE_SOURCE_DIR}/src/core/scene_dirty_tracker.cpp
     ${CMAKE_SOURCE_DIR}/src/core/export_guard.cpp
     ${CMAKE_SOURCE_DIR}/src/core/editor_readiness.cpp
     ${CMAKE_SOURCE_DIR}/src/core/editor_coords.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/trace_recorder.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/monitor.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/perf_sampler.cpp
     ${CMAKE_SOURCE_DIR}/src/core/observability/sanitize_policy.cpp
     ${CMAKE_SOURCE_DIR}/src/util/bm25_index.cpp
     ${CMAKE_SOURCE_DIR}/src/util/error_util.cpp
@@ -32,7 +26,6 @@ set(GDA_UNIT_BUSINESS_SOURCES
     ${CMAKE_SOURCE_DIR}/src/util/variant_json.cpp
     ${CMAKE_SOURCE_DIR}/src/util/skill_gen.cpp
     ${CMAKE_SOURCE_DIR}/src/util/skill_content_generated.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/storage/gda_home.cpp
     ${CMAKE_SOURCE_DIR}/src/core/storage/project_store.cpp
     ${CMAKE_SOURCE_DIR}/src/core/storage/instance_registry.cpp
     ${CMAKE_SOURCE_DIR}/tests/support/config_loader.cpp
@@ -45,7 +38,6 @@ set(GDA_UNIT_BUSINESS_SOURCES
 # API 基座自带的 测试用例（tests/unit 下的 glob 已自动收集，此处显式登记
 # 便于评审核对；tests/CMakeLists.txt 汇入时去重，不会重复编译）。
 set(GDA_UNIT_API_BASE_TESTS
-    ${CMAKE_SOURCE_DIR}/tests/unit/gda_home_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/project_store_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/instance_registry_test.cpp)
 

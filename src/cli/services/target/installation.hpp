@@ -8,7 +8,7 @@ namespace cli {
 namespace services {
 namespace target {
 
-enum class InstallState { kGlobal, kProject, kInvalid };
+enum class InstallState { kProject, kInvalid };
 
 struct InstallationContext {
   bool project_local = false;

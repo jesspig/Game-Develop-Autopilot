@@ -12,10 +12,13 @@
 #ifndef _WIN32
 #include <sys/stat.h>
 #else
-#include <aclapi.h>
 #define WIN32_LEAN_AND_MEAN
+#include <aclapi.h>
 #include <windows.h>
 #undef GetObject
+#ifdef CONNECT_DEFERRED
+#undef CONNECT_DEFERRED
+#endif
 #endif
 
 #include "core/observability/operation_log.hpp"
@@ -312,8 +315,8 @@ bool InstanceRegistry::write(const InstanceRecord &record) {
   const std::string dir = ProjectStore::instance_dir(record.project_path);
   if (dir.empty()) {
     OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
-                               "Instance registry write rejected: GDA home "
-                               "directory is unresolved");
+                               "Instance registry write rejected: project "
+                               "storage path unavailable; reinstall the plugin");
     return false;
   }
   if (record.instance_id.empty()) {

@@ -46,6 +46,12 @@ jobs:
       - name: Source manifest guard
         run: bun tests/guard/source_manifest_guard.ts
 
+      - name: Version sync guard
+        run: bun tests/guard/version_sync_guard.ts
+
+      - name: Version sync guard self-test
+        run: bun tests/guard/version_sync_guard.ts --self-test
+
       - name: Install docs guard
         run: bun tests/guard/install_docs_guard.ts
 

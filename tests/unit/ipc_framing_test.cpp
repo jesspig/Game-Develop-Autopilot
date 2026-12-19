@@ -69,3 +69,13 @@ TEST(IpcFramingTest, WireBufferFitsMaximumFramePlusPrefix) {
   EXPECT_LE(encoded.size(),
             game_develop_autopilot::ipc_framing::max_wire_buffer_bytes());
 }
+
+TEST(IpcFramingTest, OverflowNextChecksOnlyTheFrameAtOffset) {
+  namespace framing = game_develop_autopilot::ipc_framing;
+  const std::string small = framing::encode_length_prefixed("a");
+  const std::string large = framing::encode_length_prefixed(std::string(200, 'x'));
+  EXPECT_FALSE(framing::framing_overflow_next(small + large, 0, 100));
+  EXPECT_TRUE(framing::framing_overflow_next(small + large, small.size(), 100));
+  EXPECT_FALSE(framing::framing_overflow_next(small + large, small.size(), 300));
+  EXPECT_FALSE(framing::framing_overflow_next(small, small.size(), 10));
+}

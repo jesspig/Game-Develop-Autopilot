@@ -9,6 +9,7 @@
 #include "core/export_guard.hpp"
 #include "core/observability/operation_log.hpp"
 #include "core/protocol/gcp_envelope.hpp"
+#include "util/api_host_context.hpp"
 
 namespace gda {
 namespace control {
@@ -34,7 +35,13 @@ bool ExportGuardProbe::exporting() const {
 }
 
 InvocationService::InvocationService(InvocationDeps deps)
-    : deps_(deps), ledger_(deps.ledger) {}
+    : deps_(deps), ledger_(deps.ledger) {
+  if (!deps_.project_root_provider) {
+    deps_.project_root_provider = []() {
+      return game_develop_autopilot::util::api_host_project_root();
+    };
+  }
+}
 
 void InvocationService::set_clock(Clock *clock) { deps_.clock = clock; }
 
@@ -103,6 +110,7 @@ void InvocationService::finalize(InvocationResult &result,
 }
 
 InvocationResult InvocationService::invoke(const InvocationRequest &request) {
+  std::lock_guard<std::mutex> dispatch_lock(invoke_mutex_);
   const LedgerOwner owner = request.connection_id == 0
       ? LedgerOwner{}
       : LedgerOwner{request.connection_id, request.instance_id, request.generation};
@@ -114,24 +122,114 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
     return reject(request.request_id, gcp::ErrorCode::export_in_progress,
                   "export in progress", owner);
   }
+  const std::string project = deps_.project_root_provider
+      ? deps_.project_root_provider()
+      : std::string();
+  std::string lock_project;
+  if (!project.empty()) {
+    ProjectLockOwner lock_owner;
+    lock_owner.request_id = request.request_id;
+    lock_owner.client_run_id = request.client_run_id;
+    lock_owner.client_project = request.client_project;
+    lock_owner.connection_id = request.connection_id;
+    lock_owner.pid = game_develop_autopilot::util::api_host_process_id();
+    const ProjectLockResult acquired =
+        owned_project_lock_.acquire(project, lock_owner, now_ms());
+    if (acquired.status != ProjectLockStatus::kAcquired) {
+      game_develop_autopilot::util::JsonValue data(
+          game_develop_autopilot::util::JsonValue::object_tag);
+      data["project_root"] = game_develop_autopilot::util::JsonValue(project);
+      data["holder"] = game_develop_autopilot::util::JsonValue(
+          acquired.holder.describe());
+      game_develop_autopilot::OperationLog::instance().log_typed(
+          game_develop_autopilot::LogSeverity::Warning,
+          game_develop_autopilot::OperationCategory::Operation,
+          "operation.lock.busy", "control", "project operation is busy",
+          std::move(data));
+      return reject(request.request_id, gcp::ErrorCode::project_busy,
+                    "project operation busy: " + acquired.holder.describe(), owner);
+    }
+    game_develop_autopilot::util::JsonValue data(
+        game_develop_autopilot::util::JsonValue::object_tag);
+    data["project_root"] = game_develop_autopilot::util::JsonValue(project);
+    data["owner"] = game_develop_autopilot::util::JsonValue(
+        acquired.holder.describe());
+    game_develop_autopilot::OperationLog::instance().log_typed(
+        game_develop_autopilot::LogSeverity::Info,
+        game_develop_autopilot::OperationCategory::Operation,
+        "operation.lock.acquired", "control", "project operation lock acquired",
+        std::move(data));
+    lock_project = project;
+  }
   InvocationResult result = deps_.sink->dispatch(request);
+  if (!lock_project.empty()) {
+    if (result.status == gcp::Status::pending && !result.task_id.empty()) {
+      owned_project_lock_.bind_task(lock_project, request.request_id,
+                                    result.task_id);
+      std::lock_guard<std::mutex> lock(pending_locks_mutex_);
+      pending_locks_[result.task_id] = PendingLock{lock_project, request.request_id};
+    } else {
+      owned_project_lock_.release(lock_project, request.request_id);
+      game_develop_autopilot::util::JsonValue data(
+          game_develop_autopilot::util::JsonValue::object_tag);
+      data["project_root"] = game_develop_autopilot::util::JsonValue(lock_project);
+      game_develop_autopilot::OperationLog::instance().log_typed(
+          game_develop_autopilot::LogSeverity::Info,
+          game_develop_autopilot::OperationCategory::Operation,
+          "operation.lock.released", "control", "project operation lock released",
+          std::move(data));
+    }
+  }
   if (request.deferred && result.status == gcp::Status::pending &&
       !result.task_id.empty() && deps_.jobs != nullptr) {
     const TaskKey key{request.instance_id, request.generation, result.task_id};
     if (!deps_.jobs->exists(key)) {
       deps_.jobs->create(request.instance_id, request.generation,
-                         result.task_id, 0, now_ms());
+                         result.task_id, 0, now_ms(), TaskOwner{
+                             request.connection_id, request.client_run_id,
+                             request.client_project, request.request_id});
     }
   }
   finalize(result, request.request_id, owner);
   return result;
 }
 
+bool InvocationService::release_task(const std::string &task_id) {
+  std::lock_guard<std::mutex> dispatch_lock(invoke_mutex_);
+  PendingLock pending;
+  {
+    std::lock_guard<std::mutex> lock(pending_locks_mutex_);
+    const auto found = pending_locks_.find(task_id);
+    if (found == pending_locks_.end()) return false;
+    pending = found->second;
+    pending_locks_.erase(found);
+  }
+  const bool released =
+      owned_project_lock_.release(pending.project, pending.request_id);
+  if (released) {
+    game_develop_autopilot::util::JsonValue data(
+        game_develop_autopilot::util::JsonValue::object_tag);
+    data["project_root"] = game_develop_autopilot::util::JsonValue(pending.project);
+    data["task_id"] = game_develop_autopilot::util::JsonValue(task_id);
+    game_develop_autopilot::OperationLog::instance().log_typed(
+        game_develop_autopilot::LogSeverity::Info,
+        game_develop_autopilot::OperationCategory::Operation,
+        "operation.lock.released", "control", "project operation lock released",
+        std::move(data));
+  }
+  return released;
+}
+
+ProjectOperationLock &InvocationService::project_lock() {
+  return owned_project_lock_;
+}
+
 InvocationResult InvocationService::cancel(const std::string &instance_id,
                                            std::int64_t generation,
                                            const std::string &task_id,
                                            const LedgerOwner &owner,
-                                           const std::string &request_id) {
+                                           const std::string &request_id,
+                                           const TaskOwner &task_owner) {
   const auto &id = request_id.empty() ? task_id : request_id;
   if (deps_.jobs == nullptr) {
     return reject(id, gcp::ErrorCode::task_not_found, "no job service", owner);
@@ -152,7 +250,12 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
   if (!deps_.jobs->exists(key)) {
     return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
   }
+  if (!deps_.jobs->is_owner(key, task_owner)) {
+    return reject(id, gcp::ErrorCode::task_not_found,
+                  "task is owned by another caller", owner);
+  }
   if (deps_.jobs->stop_execution(key, now_ms())) {
+    release_task(task_id);
     InvocationResult result;
     result.task_id = task_id;
     result.payload = "cancelled";

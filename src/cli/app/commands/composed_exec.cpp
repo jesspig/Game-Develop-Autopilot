@@ -45,7 +45,10 @@ bool pending_task_from_result(const model::JsonValue& result, PendingTask& out, 
       task_id->as_string().empty()) {
     return false;
   }
-  if (!pending_envelope && state->as_string() != "running" && state->as_string() != "pending") return false;
+  if (!pending_envelope && state->as_string() != "running" &&
+      state->as_string() != "pending" && state->as_string() != "blocked") {
+    return false;
+  }
   out.task_id = task_id->as_string();
   const model::JsonValue* generation = result.find("generation");
   if (generation != nullptr && generation->is_number()) {
@@ -145,14 +148,12 @@ static int execute_request(const CommandContext& context, const std::string& com
                            const std::string& method, services::gcp::RequestParam param,
                            const ChannelFactory& factory) {
   const target::TargetResult resolution =
-      target::resolve_native_target(selector_from(*context.options), context.targets,
-                                    context.cwd, context.plugin_root);
+      target::resolve_native_target(selector_from(*context.options), context.cwd,
+                                    context.plugin_root);
   services::journal::CliOperationLog& journal = services::journal::CliOperationLog::instance();
   std::string requested_project;
   if (context.options != nullptr) context.options->option_text("project", requested_project);
-  const std::string resolved_project = resolution.target.instance.project.empty()
-                                           ? resolution.target.record.project_path
-                                           : resolution.target.instance.project;
+  const std::string resolved_project = resolution.target.record.project_path;
   const std::string target_project = resolution.ok ? resolved_project : requested_project;
   journal.target_resolved(target_project,
                           resolution.ok ? native_identity(resolution.target) : std::string(),

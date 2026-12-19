@@ -9,15 +9,19 @@
 #include <utility>
 #include <vector>
 
-#include "core/observability/trace_recorder.hpp"
+#include <chrono>
 
 using game_develop_autopilot::ExportGuard;
 using game_develop_autopilot::ExportState;
-using game_develop_autopilot::TraceRecorder;
 
 namespace {
 
 constexpr int64_t kThirtyOneMinutesNs = 31LL * 60 * 1000000000LL;
+
+int64_t now_ns() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 template <typename ScopeT, typename = void>
 struct HasDisarmInterface : std::false_type {};
@@ -94,16 +98,16 @@ TEST(ExportStateTest, HeldMsNeverNegativeAndNeverBeforeStamp) {
   EXPECT_EQ(state.held_ms(0), 0);
   {
     ExportState::Scope scope(state);
-    const int64_t now = TraceRecorder::monotonic_now_ns();
+    const int64_t now = now_ns();
     EXPECT_EQ(state.held_ms(0), 0);
     EXPECT_GE(state.held_ms(now), 0);
   }
-  EXPECT_EQ(state.held_ms(TraceRecorder::monotonic_now_ns()), 0);
+  EXPECT_EQ(state.held_ms(now_ns()), 0);
 }
 
 TEST(ExportGuardScanTest, ScanDoesNotResetLongRunningExport) {
   ExportState state;
-  const int64_t before = TraceRecorder::monotonic_now_ns();
+  const int64_t before = now_ns();
   {
     ExportState::Scope scope(state);
     const int64_t long_now = before + kThirtyOneMinutesNs;
@@ -129,7 +133,7 @@ TEST(ExportGuardScanTest, ScanReportsEveryActiveInstanceWithoutMutation) {
   ExportState idle;
   ExportState first;
   ExportState second;
-  const int64_t before = TraceRecorder::monotonic_now_ns();
+  const int64_t before = now_ns();
   ExportState::Scope first_scope(first);
   ExportState::Scope second_scope(second);
 

@@ -2,11 +2,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <mutex>
 #include <string>
+#include <utility>
 
 #include "core/control/request_ledger.hpp"
 #include "core/control/control_types.hpp"
 #include "core/control/job_service.hpp"
+#include "core/control/project_operation_lock.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 
 namespace gda {
@@ -88,6 +93,7 @@ struct InvocationDeps {
   JobService *jobs = nullptr;
   bool desensitize = true;
   RequestLedger *ledger = nullptr;
+  std::function<std::string()> project_root_provider;
 };
 
 class InvocationService {
@@ -98,11 +104,15 @@ public:
   InvocationResult cancel(const std::string &instance_id,
                           std::int64_t generation, const std::string &task_id,
                           const LedgerOwner &owner = {},
-                          const std::string &request_id = {});
+                          const std::string &request_id = {},
+                          const TaskOwner &task_owner = {});
 
   void set_clock(Clock *clock);
   void set_export_probe(ExportProbe *probe);
   void set_sink(InvocationSink *sink);
+  void set_project_root_provider(std::function<std::string()> provider) {
+    deps_.project_root_provider = std::move(provider);
+  }
   void set_desensitize(bool enabled);
 
   std::int64_t record_error(const std::string &request_id);
@@ -112,7 +122,14 @@ public:
   void set_ledger(RequestLedger *ledger);
   RequestLedger &ledger();
 
-private:
+  bool release_task(const std::string &task_id);
+  ProjectOperationLock &project_lock();
+
+ private:
+  struct PendingLock {
+    std::string project;
+    std::string request_id;
+  };
   std::int64_t now_ms() const;
   InvocationResult reject(const std::string &request_id, gcp::ErrorCode code,
                           const std::string &message, const LedgerOwner &owner);
@@ -122,6 +139,10 @@ private:
   InvocationDeps deps_;
   RequestLedger *ledger_ = nullptr;
   RequestLedger owned_ledger_;
+  ProjectOperationLock owned_project_lock_;
+  std::mutex invoke_mutex_;
+  std::mutex pending_locks_mutex_;
+  std::map<std::string, PendingLock> pending_locks_;
 };
 
 } // namespace control

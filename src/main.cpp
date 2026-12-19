@@ -26,7 +26,6 @@
 #include "core/transport/ipc_transport.hpp"
 #include "core/editor_readiness.hpp"
 #include "core/export_guard.hpp"
-#include "core/storage/gda_home.hpp"
 #include "core/observability/debugger_run_log.hpp"
 #include "core/observability/editor_output_log.hpp"
 #include "core/observability/operation_log.hpp"
@@ -124,13 +123,6 @@ godot::String GameDevelopAutopilotPlugin::_get_unsaved_status(
 
 void GameDevelopAutopilotPlugin::_enter_tree() {
   game_develop_autopilot::sanitize_policy::initialize();
-  game_develop_autopilot::HomeResolver::set_data_dir_provider([]() {
-    auto *os = godot::OS::get_singleton();
-    if (!os) {
-      return std::string();
-    }
-    return std::string(os->get_data_dir().utf8().get_data());
-  });
   game_develop_autopilot::util::set_scheme_globalize_provider(
       [](const std::string &p) {
         auto *settings = godot::ProjectSettings::get_singleton();
