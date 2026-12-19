@@ -858,12 +858,12 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
   }
   game_develop_autopilot::OperationLog &log = game_develop_autopilot::OperationLog::instance();
   std::vector<game_develop_autopilot::OperationEvent> entries;
-  size_t next_index = log.next_sequence();
+  std::uint64_t next_index = log.next_sequence();
   if (auto *s = args.Find("since_index")) {
     if (!s->IsInt() || s->GetInt() < 0)
       return util::error_json(
           "invalid parameter: since_index must be a non-negative integer");
-    entries = log.query_from(static_cast<size_t>(s->GetInt()), &next_index);
+    entries = log.query_from(static_cast<std::uint64_t>(s->GetInt()), &next_index);
     entries.erase(std::remove_if(entries.begin(), entries.end(),
                                  [&query](const auto &e) {
                                    return !plugin_log_matches(e, query);
