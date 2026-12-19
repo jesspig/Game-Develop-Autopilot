@@ -104,8 +104,14 @@ Json create(EditorInterface *editor, Node *root, const std::string &type, const 
     manager->add_undo_method(parent, "remove_child", node);
     manager->commit_action();
     if (godot::ObjectDB::get_instance(id) != node || editor->get_edited_scene_root() != root ||
-        node->get_parent() != parent || node->get_owner() != root)
+        node->get_parent() != parent || node->get_owner() != root) {
+      const int history_id = manager->get_object_history_id(root);
+      auto *history = manager->get_history_undo_redo(history_id);
+      if (history && history->has_undo()) history->undo();
+      if (godot::ObjectDB::get_instance(id) == node && !node->get_parent())
+        node->queue_free();
       return failure("editor did not attach and own the node");
+    }
   }
   return success(describe(root, node));
 }
@@ -140,8 +146,12 @@ Json remove_node(EditorUndoRedoManager *manager, Node *root, Node *node) {
   manager->add_undo_reference(node);
   const auto id = node->get_instance_id();
   manager->commit_action();
-  if (godot::ObjectDB::get_instance(id) != node || node->get_parent())
+  if (godot::ObjectDB::get_instance(id) != node || node->get_parent()) {
+    const int history_id = manager->get_object_history_id(root);
+    auto *history = manager->get_history_undo_redo(history_id);
+    if (history && history->has_undo()) history->undo();
     return failure("editor did not detach the node for undo");
+  }
   return success(std::move(removed));
 }
 

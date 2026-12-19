@@ -69,7 +69,8 @@ util::JsonValue execute(const util::JsonValue &program) {
         break;
       }
     }
-    if (chain.size() < 32) {
+    const bool did_append = chain.size() < 32;
+    if (did_append) {
       chain.emplace_back(name);
     }
     const auto *ok_value = result.Find("ok");
@@ -107,7 +108,7 @@ util::JsonValue execute(const util::JsonValue &program) {
         data["error_code"] = code->GetString();
       }
     }
-    if (chain.size() < 32) {
+    if (!chain.empty()) {
       Json chain_array(Json::array_tag);
       for (const auto &entry : chain) {
         chain_array.PushBack(entry);
