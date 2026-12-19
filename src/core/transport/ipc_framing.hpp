@@ -37,6 +37,9 @@ bool extract_next_frame(const std::string &buffer, std::size_t &offset,
 bool framing_overflow_ahead(const std::string &buffer, std::size_t offset,
                             std::size_t max_frame_bytes);
 
+bool framing_overflow_next(const std::string &buffer, std::size_t offset,
+                           std::size_t max_frame_bytes);
+
 std::string encode_length_prefixed(const std::string &payload);
 
 } // namespace ipc_framing

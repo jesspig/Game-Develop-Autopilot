@@ -826,23 +826,21 @@ void IpcTransport::service_connections() {
       close_connection(connection);
       continue;
     }
-    const bool authenticated =
-        connection.state == ConnectionState::kAuthenticated;
-    const std::size_t limit = ipc_framing::max_frame_bytes(authenticated);
-    if (ipc_framing::framing_overflow_ahead(connection.buffer,
-                                            connection.read_offset, limit)) {
-      if (!authenticated) {
-        ++stats_.unauthenticated_rejected;
-      }
-      close_connection(connection);
-      continue;
-    }
     std::string frame;
     while (true) {
       const bool frame_authenticated =
           connection.state == ConnectionState::kAuthenticated;
       const std::size_t frame_limit =
           ipc_framing::max_frame_bytes(frame_authenticated);
+      if (ipc_framing::framing_overflow_next(connection.buffer,
+                                             connection.read_offset,
+                                             frame_limit)) {
+        if (!frame_authenticated) {
+          ++stats_.unauthenticated_rejected;
+        }
+        close_connection(connection);
+        break;
+      }
       if (!ipc_framing::extract_next_frame(connection.buffer,
                                            connection.read_offset, frame_limit, frame)) {
         break;
