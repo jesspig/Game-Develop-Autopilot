@@ -72,6 +72,7 @@ struct ResponseBinding {
 
 std::mutex g_response_binding_mtx;
 std::unordered_map<int64_t, ResponseBinding> g_response_bindings;
+std::deque<int64_t> g_response_binding_order;
 constexpr size_t kMaxResponseBindings = 512;
 
 void record_response_binding(int64_t request_id, const std::string &op,
@@ -79,9 +80,14 @@ void record_response_binding(int64_t request_id, const std::string &op,
   if (request_id == 0)
     return;
   std::lock_guard<std::mutex> lock(g_response_binding_mtx);
-  if (g_response_bindings.size() > kMaxResponseBindings)
-    g_response_bindings.clear();
+  if (g_response_bindings.find(request_id) == g_response_bindings.end())
+    g_response_binding_order.push_back(request_id);
   g_response_bindings[request_id] = ResponseBinding{op, is_cancel};
+  while (g_response_bindings.size() > kMaxResponseBindings) {
+    const int64_t oldest = g_response_binding_order.front();
+    g_response_binding_order.pop_front();
+    g_response_bindings.erase(oldest);
+  }
 }
 
 } // namespace
@@ -2642,7 +2648,8 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
   r["groups"] = std::move(arr);
   r["total_errors"] = JV(static_cast<int64_t>(snapshot.size()));
   r["total_groups"] = JV(static_cast<int64_t>(groups.size()));
-  r["next_seq"] = JV(error_cursor::next_error_seq(max_returned, current));
+  r["next_seq"] = JV(error_cursor::grouped_next_seq(
+      group_limit, groups.size(), has_since_seq, since_seq, max_returned, current));
   return bridge_ok_result(std::move(r));
 }
 
@@ -2720,6 +2727,11 @@ void send_response(int64_t request_id, JV body) {
         body[GDA_FIELD_OP] = JV(it->second.op);
       if (it->second.is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
         body[GDA_FIELD_IS_CANCEL] = JV(true);
+      g_response_bindings.erase(it);
+      const auto order = std::find(g_response_binding_order.begin(),
+                                   g_response_binding_order.end(), request_id);
+      if (order != g_response_binding_order.end())
+        g_response_binding_order.erase(order);
     }
   }
   std::string serialized = body.Dump();
