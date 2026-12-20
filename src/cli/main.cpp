@@ -22,8 +22,8 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 #include "platform/stdio.hpp"
-#include "services/session/daemon.hpp"
-#include "services/store/registry.hpp"
+#include "services/journal/cli_operation_log.hpp"
+#include "services/target/installation.hpp"
 #include "services/target/plugin_index.hpp"
 #include "services/update/apply.hpp"
 #include "spec/composed_tokens.hpp"
@@ -42,40 +42,9 @@ std::string current_directory() {
   return cwd;
 }
 
-gda::cli::services::target::TargetContext build_target_context(const std::string& cli_home) {
-  gda::cli::services::target::TargetContext context;
-  context.find_by_id = [cli_home](std::string_view id, gda::cli::services::target::InstanceEntry& out) {
-    gda::cli::services::store::RegistryEntry entry;
-    if (!gda::cli::services::store::registry_find_by_id(cli_home, id, entry)) return false;
-    out.id = entry.id;
-    out.project = entry.project;
-    out.port = entry.instance_port > 0 ? entry.instance_port : entry.port;
-    out.pid = entry.pid;
-    std::int64_t started = 0;
-    if (gda::cli::platform::clock_parse_iso_millis(entry.started_at, started)) out.started_at = started;
-    return true;
-  };
-  context.find_live_by_project = [cli_home](std::string_view project,
-                                            gda::cli::services::target::InstanceEntry& out) {
-    gda::cli::services::store::RegistryEntry entry;
-    if (!gda::cli::services::store::registry_find_live_by_project(cli_home, project, entry)) return false;
-    out.id = entry.id;
-    out.project = entry.project;
-    out.port = entry.instance_port > 0 ? entry.instance_port : entry.port;
-    out.pid = entry.pid;
-    std::int64_t started = 0;
-    if (gda::cli::platform::clock_parse_iso_millis(entry.started_at, started)) out.started_at = started;
-    return true;
-  };
-  return context;
-}
 
 std::string cli_home_path(const std::string& plugin_root) {
-  std::string home;
-  if (gda::cli::platform::env_get_non_empty("GDA_CLI_HOME", home)) {
-    return gda::cli::platform::path_absolute(home);
-  }
-  return gda::cli::platform::path_join(plugin_root, "cli");
+  return gda::cli::services::target::cli_home_for_plugin_root(plugin_root);
 }
 
 gda::cli::app::CommandContext make_context(const std::string& cli_home,
@@ -85,7 +54,6 @@ gda::cli::app::CommandContext make_context(const std::string& cli_home,
   context.cwd = current_directory();
   context.plugin_root = gda::cli::services::target::plugin_index_root();
   context.cli_home = cli_home;
-  context.targets = build_target_context(cli_home);
   context.pretty = options.boolean("--pretty");
   return context;
 }
@@ -216,35 +184,41 @@ int run_composed_command(const std::vector<std::string>& args) {
   if (options.boolean("--version")) {
     return platform::write_stdout(model::version_envelope_line(GDA_VERSION)) ? 0 : 3;
   }
+  const auto installation = services::target::executable_installation();
+  if (!installation.error.empty()) return usage_error(installation.error, "reinstall GDA into this project to repair the project installation marker");
+  std::vector<std::string> log_argv;
+  log_argv.push_back("gda");
+  log_argv.insert(log_argv.end(), args.begin(), args.end());
+  services::journal::CliLogScope log_scope(installation.project_root, log_argv);
   const auto cli_home = cli_home_path(services::target::plugin_index_root());
   const auto context = make_context(cli_home, options);
   if (!batch && !step.empty() && step[0] == "commands") {
-    if (step.size() != 1) return usage_error("unexpected commands argument", "run gda commands");
+    if (step.size() != 1) return log_scope.finish(usage_error("unexpected commands argument", "run gda commands"));
     app::write_payload(context, app::composed_manifest(), "commands", true);
-    return 0;
+    return log_scope.finish(0);
   }
   if (!batch && !step.empty() && step[0] == "task") {
     if (step.size() != 3 || step[1] != "get" || step[2].empty() || step[2].rfind("--", 0) == 0) {
-      return usage_error("expected task get ID", "run gda task --help");
+      return log_scope.finish(usage_error("expected task get ID", "run gda task --help"));
     }
-    return app::query_task(context, step[2]);
+    return log_scope.finish(app::query_task(context, step[2]));
   }
   if (!batch && !step.empty() && step[0] == "driver") {
     const std::string sub = step.size() > 1 ? step[1] : "status";
     std::vector<std::string> positional;
     if (step.size() > 2) positional.assign(step.begin() + 2, step.end());
-    return app::driver_command(context, sub, positional);
+    return log_scope.finish(app::driver_command(context, sub, positional));
   }
   std::string backend;
   if (!options.option_text("backend", backend) && !spec::backend_from_environment(backend)) {
     backend = app::default_backend(cli_home);
   }
-  if (!backends::find_backend(backend)) return usage_error("unknown backend: " + backend, "run gda driver list");
-  if (batch) return run_batch(context, backend);
+  if (!backends::find_backend(backend)) return log_scope.finish(usage_error("unknown backend: " + backend, "run gda driver list"));
+  if (batch) return log_scope.finish(run_batch(context, backend));
   app::Program program;
   const int code = append_step(context, program, std::move(step), backend);
-  if (code != 0) return code;
-  return app::execute_composed(context, std::move(program));
+  if (code != 0) return log_scope.finish(code);
+  return log_scope.finish(app::execute_composed(context, std::move(program)));
 }
 
 }  // namespace
@@ -269,11 +243,6 @@ int main(int argc, char** argv) {
     std::string executable;
     gda::cli::platform::process_executable_path(executable);
     return gda::cli::services::update::apply_update(flags, plugin_root, executable, 0);
-  }
-  if (!args.empty() &&
-      (args[0] == "--gda-daemon-run" || args[0] == "--gda-daemon-start" ||
-       args[0] == "--gda-daemon-stop" || args[0] == "--gda-daemon-status")) {
-    return gda::cli::services::session::daemon_main_command(args);
   }
 
   {

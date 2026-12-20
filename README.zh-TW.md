@@ -34,18 +34,18 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
    - macOS/Linux：
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-       | bash -s -- --version 0.4.1 --project "$PWD"
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+       | bash -s -- --version 0.4.2 --project "$PWD"
      ```
 
    - Windows PowerShell：
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
-       -Version 0.4.1 -Project (Get-Location).Path
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1))) `
+       -Version 0.4.2 -Project (Get-Location).Path
      ```
 
-   `gda` CLI + `addons/game-develop-autopilot` · [技能書](INSTALL.md#b3--install-skill-books)
+   安裝會將 `gda` CLI 放在 `.gda/bin/`、外掛放在 `addons/game-develop-autopilot/`、技能書放在 `.agents/skills/`，全部位於目前 Godot 專案內；不修改 `PATH`，也沒有全域安裝模式。並會在專案 `.gitignore` 加入 GDA 托管區塊；找不到 Godot 專案時停止。詳見 [INSTALL.md](INSTALL.md)。
 2. **開啟你的專案**——在圖形化編輯器工作階段中，外掛會登錄專案並啟動本機 IPC 端點（Windows 為迴環 TCP，POSIX 為 Unix socket）。無頭/命令列編輯器工作階段不會提供專案。
 3. 開啟場景，執行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 讀取根節點名稱。
 4. **提出需求**——例如「建立一個能跑能跳的玩家角色，接著試玩並修正看起來不對的地方」。

@@ -28,7 +28,6 @@ namespace game_develop_autopilot {
 namespace {
 
 constexpr const char *kMultiInstanceEnvName = "GDA_ALLOW_MULTI_INSTANCE";
-constexpr const char *kMultiInstanceEnabledValues[] = {"1", "true", "on", "yes"};
 
 enum class PortProbe { kFree, kOccupied, kUnknown };
 
@@ -62,47 +61,6 @@ bool start_socket_library() { return true; }
 
 void stop_socket_library() {}
 #endif
-
-bool is_ascii_flag_space(unsigned char ch) {
-  return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' ||
-         ch == '\v' || ch == '\f';
-}
-
-std::string normalize_flag_value(const char *raw) {
-  if (raw == nullptr) {
-    return std::string();
-  }
-  size_t begin = 0;
-  size_t end = std::strlen(raw);
-  while (begin < end &&
-         is_ascii_flag_space(static_cast<unsigned char>(raw[begin]))) {
-    ++begin;
-  }
-  while (end > begin &&
-         is_ascii_flag_space(static_cast<unsigned char>(raw[end - 1]))) {
-    --end;
-  }
-  std::string value;
-  value.reserve(end - begin);
-  for (size_t index = begin; index < end; ++index) {
-    unsigned char ch = static_cast<unsigned char>(raw[index]);
-    if (ch >= 'A' && ch <= 'Z') {
-      ch = static_cast<unsigned char>(ch - 'A' + 'a');
-    }
-    value.push_back(static_cast<char>(ch));
-  }
-  return value;
-}
-
-bool parse_multi_instance_flag(const char *raw) {
-  const std::string value = normalize_flag_value(raw);
-  for (const char *enabled : kMultiInstanceEnabledValues) {
-    if (value == enabled) {
-      return true;
-    }
-  }
-  return false;
-}
 
 std::string normalize_project_path(const std::string &path) {
   return trim_path_trailing_separators(path);
@@ -276,7 +234,7 @@ bool port_is_in_use(int port, const std::string &host) {
 }
 
 bool InstanceGuard::multi_instance_allowed() {
-  return parse_multi_instance_flag(std::getenv(kMultiInstanceEnvName));
+  return false;
 }
 
 std::string InstanceGuard::multi_instance_env_name() {
@@ -324,7 +282,7 @@ InstanceGuard::evaluate(const std::vector<InstanceCandidate> &candidates,
 InstanceConflict InstanceGuard::detect(const std::string &current_project_path,
                                        int current_pid) {
   std::vector<InstanceCandidate> candidates;
-  for (const InstanceRecord &record : InstanceRegistry::list_all()) {
+  for (const InstanceRecord &record : InstanceRegistry::list_all(current_project_path)) {
     if (current_pid > 0 && record.pid == current_pid) {
       continue;
     }
@@ -355,10 +313,9 @@ std::string InstanceGuard::conflict_message(const InstanceConflict &conflict) {
          "); its native IPC endpoint is reachable, so a second instance on the "
          "same project is refused because Godot loads the plugin through a "
          "shared temporary copy and the editor can die without any message; "
-         "close the other editor for this project, or set " +
-         multi_instance_env_name() +
-         "=1 to start it anyway (the editor may still crash while the other "
-         "instance is running)";
+         "close the other editor for this project; same-project multi-instance "
+         "is not supported (" + kMultiInstanceEnvName +
+         " is no longer honored)";
 }
 
 } // namespace game_develop_autopilot

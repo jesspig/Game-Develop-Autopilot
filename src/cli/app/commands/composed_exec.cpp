@@ -9,6 +9,7 @@
 #include "model/exit_codes.hpp"
 #include "model/json_parse.hpp"
 #include "platform/platform.hpp"
+#include "services/journal/cli_operation_log.hpp"
 
 namespace gda {
 namespace cli {
@@ -44,7 +45,10 @@ bool pending_task_from_result(const model::JsonValue& result, PendingTask& out, 
       task_id->as_string().empty()) {
     return false;
   }
-  if (!pending_envelope && state->as_string() != "running" && state->as_string() != "pending") return false;
+  if (!pending_envelope && state->as_string() != "running" &&
+      state->as_string() != "pending" && state->as_string() != "blocked") {
+    return false;
+  }
   out.task_id = task_id->as_string();
   const model::JsonValue* generation = result.find("generation");
   if (generation != nullptr && generation->is_number()) {
@@ -144,8 +148,18 @@ static int execute_request(const CommandContext& context, const std::string& com
                            const std::string& method, services::gcp::RequestParam param,
                            const ChannelFactory& factory) {
   const target::TargetResult resolution =
-      target::resolve_native_target(selector_from(*context.options), context.targets,
-                                    context.cwd, context.plugin_root);
+      target::resolve_native_target(selector_from(*context.options), context.cwd,
+                                    context.plugin_root);
+  services::journal::CliOperationLog& journal = services::journal::CliOperationLog::instance();
+  std::string requested_project;
+  if (context.options != nullptr) context.options->option_text("project", requested_project);
+  const std::string resolved_project = resolution.target.record.project_path;
+  const std::string target_project = resolution.ok ? resolved_project : requested_project;
+  journal.target_resolved(target_project,
+                          resolution.ok ? native_identity(resolution.target) : std::string(),
+                          resolution.failure.chain.empty() ? resolution.target.chain : resolution.failure.chain,
+                          resolution.ok,
+                          resolution.ok ? "native target resolved" : resolution.failure.message);
   if (!resolution.ok) {
     return report_failure(context, command, resolution.failure.message,
                           resolution.failure.suggestion, resolution.failure.exit_code, false, true);
@@ -158,7 +172,8 @@ static int execute_request(const CommandContext& context, const std::string& com
   const NativeCall call = native_call(resolution.target.endpoint, method, {std::move(param)},
                                       native_identity(resolution.target),
                                       request_timeout_millis(*context.options), factory,
-                                      auth_timeout_millis(*context.options));
+                                      auth_timeout_millis(*context.options),
+                                      journal.run_id(), journal.project_root());
   if (!call.ok) {
     return report_failure(context, command, call.message, call.suggestion,
                           call.exit_code, call.request_sent, true);

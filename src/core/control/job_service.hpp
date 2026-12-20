@@ -22,8 +22,16 @@ struct TaskKey {
   std::string task_id;
 };
 
+struct TaskOwner {
+  std::uint64_t connection_id = 0;
+  std::string client_run_id;
+  std::string client_project;
+  std::string request_id;
+};
+
 struct TaskRecord {
   TaskKey key;
+  TaskOwner owner;
   gcp::TaskState state = gcp::TaskState::pending;
   int progress = 0;
   std::string progress_message;
@@ -50,14 +58,16 @@ public:
 
   TaskRecord create(const std::string &instance_id, std::int64_t generation,
                     const std::string &task_id = std::string(),
-                    std::int64_t ttl_ms = 0, std::int64_t now_ms = 0);
+                    std::int64_t ttl_ms = 0, std::int64_t now_ms = 0,
+                    const TaskOwner &owner = {});
 
   TaskRecord create(const std::string &instance_id, std::int64_t generation,
                     const std::string &task_id, std::int64_t ttl_ms,
                     std::int64_t now_ms, const std::string &kind,
-                    std::int64_t request_id,
-                    const std::string &detail = std::string(),
-                    std::int64_t deadline_ms = 0);
+                     std::int64_t request_id,
+                     const std::string &detail = std::string(),
+                     std::int64_t deadline_ms = 0,
+                     const TaskOwner &owner = {});
 
   bool bind_request(const TaskKey &key, std::int64_t request_id);
   std::optional<TaskRecord> find_by_request(std::int64_t request_id) const;
@@ -65,6 +75,8 @@ public:
   bool erase(const TaskKey &key);
 
   bool exists(const TaskKey &key) const;
+  bool is_owner(const TaskKey &key, const TaskOwner &viewer) const;
+  bool is_owner(const TaskRecord &record, const TaskOwner &viewer) const;
   std::optional<TaskRecord> get(const TaskKey &key,
                                 std::int64_t now_ms = 0) const;
 
@@ -86,6 +98,9 @@ public:
   std::vector<TaskRecord> list(const std::string &instance_id,
                                std::int64_t generation,
                                std::int64_t now_ms = 0) const;
+  std::vector<TaskRecord> list(const std::string &instance_id,
+                               std::int64_t generation, std::int64_t now_ms,
+                               const TaskOwner *viewer) const;
 
   void set_generation(const std::string &instance_id, std::int64_t generation);
   std::int64_t generation(const std::string &instance_id) const;

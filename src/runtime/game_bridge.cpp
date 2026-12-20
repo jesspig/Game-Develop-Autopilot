@@ -3,12 +3,14 @@
 #include "core/config.hpp"
 #include "core/editor_coords.hpp"
 #include "core/observability/game_monitor.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/debugger_run_log.hpp"
 #include "gda_protocol.hpp"
 #include "runtime/error_cursor.hpp"
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
+#include "runtime/response_binding.hpp"
 #include "util/error_util.hpp"
+#include "util/project_path.hpp"
 #include "util/input_guards.hpp"
 #include "util/json_godot.hpp"
 #include "util/variant_json.hpp"
@@ -64,23 +66,15 @@ namespace game_bridge {
 
 namespace {
 
-struct ResponseBinding {
-  std::string op;
-  bool is_cancel = false;
-};
-
 std::mutex g_response_binding_mtx;
-std::unordered_map<int64_t, ResponseBinding> g_response_bindings;
-constexpr size_t kMaxResponseBindings = 512;
+response_binding::Registry g_response_bindings;
 
-void record_response_binding(int64_t request_id, const std::string &op,
+bool record_response_binding(int64_t request_id, const std::string &op,
                              bool is_cancel) {
   if (request_id == 0)
-    return;
+    return true;
   std::lock_guard<std::mutex> lock(g_response_binding_mtx);
-  if (g_response_bindings.size() > kMaxResponseBindings)
-    g_response_bindings.clear();
-  g_response_bindings[request_id] = ResponseBinding{op, is_cancel};
+  return g_response_bindings.record(request_id, op, is_cancel);
 }
 
 } // namespace
@@ -273,18 +267,65 @@ public:
                   const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>>
                       &p_script_backtraces) override {
     (void)p_editor_notify;
-    (void)p_script_backtraces;
-    push_game_error(util::to_std(p_file), util::to_std(p_function), p_line,
-                    util::to_std(p_code), util::to_std(p_rationale),
-                    p_error_type == ENGINE_ERROR_TYPE_ERR_WARNING, {});
+    const std::string file = util::to_std(p_file);
+    const std::string function = util::to_std(p_function);
+    const std::string code = util::to_std(p_code);
+    const std::string rationale = util::to_std(p_rationale);
+    const bool warning = p_error_type == ENGINE_ERROR_TYPE_ERR_WARNING;
+    push_game_error(file, function, p_line, code, rationale, warning, {});
+    JV data(JV::object_tag);
+    data["file"] = JV(file);
+    data["function"] = JV(function);
+    data["line"] = JV(static_cast<int64_t>(p_line));
+    data["code"] = JV(code);
+    data["rationale"] = JV(rationale);
+    data["error_type"] = JV(static_cast<int64_t>(p_error_type));
+    data["warning"] = JV(warning);
+    if (p_script_backtraces.size() > 0) {
+      JV traces(JV::array_tag);
+      for (int64_t trace_index = 0; trace_index < p_script_backtraces.size(); ++trace_index) {
+        const godot::Ref<godot::ScriptBacktrace> trace = p_script_backtraces[trace_index];
+        if (trace.is_null()) continue;
+        JV trace_item(JV::object_tag);
+        trace_item["language"] = JV(util::to_std(trace->get_language_name()));
+        trace_item["formatted"] = JV(util::to_std(trace->format()));
+        JV frames(JV::array_tag);
+        const int32_t frame_count = trace->get_frame_count();
+        for (int32_t frame_index = 0; frame_index < frame_count; ++frame_index) {
+          JV frame(JV::object_tag);
+          frame["function"] = JV(util::to_std(trace->get_frame_function(frame_index)));
+          frame["file"] = JV(util::to_std(trace->get_frame_file(frame_index)));
+          frame["line"] = JV(static_cast<int64_t>(trace->get_frame_line(frame_index)));
+          frames.PushBack(std::move(frame));
+        }
+        trace_item["frames"] = std::move(frames);
+        traces.PushBack(std::move(trace_item));
+      }
+      data["script_backtraces"] = std::move(traces);
+    }
+    std::string message = rationale.empty() ? code : rationale;
+    if (message.empty()) {
+      message = warning ? "game warning" : "game error";
+    }
+    auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+    if (!run_log.active()) {
+      run_log.initialize(util::current_project_root_path());
+    }
+    run_log.log_error(message, std::move(data), warning);
   }
 
   void _log_message(const godot::String &p_message, bool p_error) override {
+    const std::string text = util::to_std(p_message);
     if (p_error) {
-      push_game_error("", "", 0, util::to_std(p_message), "", false, {});
+      push_game_error("", "", 0, text, "", false, {});
     } else {
-      push_game_output(util::to_std(p_message), 0);
+      push_game_output(text, 0);
     }
+    auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+    if (!run_log.active()) {
+      run_log.initialize(util::current_project_root_path());
+    }
+    run_log.log_message(p_error, text);
   }
 };
 
@@ -1846,10 +1887,29 @@ void send_ready_message(bool scene_ready) {
   body["csharp_supported"] = JV(csharp_supported());
   body["csharp_bridge"] =
       JV(csharp_bridge_present() ? std::string("present") : std::string("missing"));
+  auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+  if (!run_log.active()) {
+    run_log.initialize(util::current_project_root_path());
+  }
+  const std::string run_id = run_log.run_id();
+  if (!run_id.empty()) {
+    body["debugger_run_id"] = JV(run_id);
+  }
   append_activity_fields(body);
+  {
+    JV data(JV::object_tag);
+    data["scene_ready"] = JV(scene_ready);
+    if (!run_id.empty()) {
+      data["debugger_run_id"] = JV(run_id);
+    }
+    run_log.log_event("info", "game.ready", std::string("game bridge ready (scene_ready=") +
+            (scene_ready ? "true)" : "false)"), std::move(data));
+  }
   godot::Array payload;
   payload.push_back(godot::String(body.Dump().c_str()));
-  dbg->send_message(gda_string(GDA_MSG_READY), payload);
+  if (dbg->is_active()) {
+    dbg->send_message(gda_string(GDA_MSG_READY), payload);
+  }
 }
 
 constexpr size_t GDA_MAX_TWEENS = 256;
@@ -2191,7 +2251,17 @@ public:
       if (cancel_p->IsBool())
         is_cancel = cancel_p->GetBool();
     }
-    record_response_binding(request_id, op, is_cancel);
+    if (!record_response_binding(request_id, op, is_cancel)) {
+      JV body = error_result(
+          "too many in-flight requests (limit " +
+          std::to_string(response_binding::kDefaultMaxResponseBindings) + ")");
+      body[GDA_FIELD_OK] = JV(false);
+      body[GDA_FIELD_OP] = JV(op);
+      if (is_cancel)
+        body[GDA_FIELD_IS_CANCEL] = JV(true);
+      send_response(request_id, std::move(body));
+      return true;
+    }
 
     JV params(JV::object_tag);
     if (auto *params_p = request.Find(GDA_FIELD_PARAMS)) {
@@ -2486,66 +2556,44 @@ JV error_entry_json(const GameErrorEntry &e) {
 
 JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
                           bool has_since_seq) {
-  struct Group {
-    size_t count = 0;
-    size_t first_index = 0;
-    size_t last_index = 0;
-    size_t sample = 0;
-  };
-  std::unordered_map<std::string, size_t> index_by_key;
-  std::vector<Group> groups;
-  std::deque<GameErrorEntry> snapshot;
+  std::vector<error_cursor::GroupedErrorItem> items;
   int64_t current = 0;
   {
     std::lock_guard<std::mutex> lock(g_buffer_mtx);
     current = static_cast<int64_t>(g_error_seq);
-    if (has_since_seq) {
-      for (const GameErrorEntry &e : g_error_buffer) {
-        if (error_cursor::error_seq_after(static_cast<int64_t>(e.seq),
-                                          since_seq)) {
-          snapshot.push_back(e);
-        }
-      }
-    } else {
-      snapshot = g_error_buffer;
+    items.reserve(g_error_buffer.size());
+    for (const GameErrorEntry &e : g_error_buffer) {
+      if (has_since_seq &&
+          !error_cursor::error_seq_after(static_cast<int64_t>(e.seq),
+                                         since_seq))
+        continue;
+      error_cursor::GroupedErrorItem item;
+      item.seq = static_cast<int64_t>(e.seq);
+      item.key = e.file + "\n" + e.func + "\n" +
+                 std::to_string(e.line) + "\n" + e.error;
+      item.file = e.file;
+      item.func = e.func;
+      item.line = static_cast<int64_t>(e.line);
+      item.error = e.error;
+      item.descr = e.descr;
+      item.is_warning = e.is_warning;
+      item.hr = e.hr;
+      item.min = e.min;
+      item.sec = e.sec;
+      item.msec = e.msec;
+      item.stack = e.stack;
+      items.push_back(std::move(item));
     }
   }
-  for (size_t i = 0; i < snapshot.size(); i++) {
-    const GameErrorEntry &e = snapshot[i];
-    const std::string key = e.file + "\n" + e.func + "\n" +
-                            std::to_string(e.line) + "\n" + e.error;
-    auto it = index_by_key.find(key);
-    if (it == index_by_key.end()) {
-      Group group;
-      group.count = 1;
-      group.first_index = i;
-      group.last_index = i;
-      group.sample = i;
-      index_by_key.emplace(key, groups.size());
-      groups.push_back(group);
-    } else {
-      Group &group = groups[it->second];
-      group.count++;
-      group.last_index = i;
-    }
-  }
-  std::vector<size_t> order(groups.size());
-  for (size_t i = 0; i < order.size(); i++)
-    order[i] = i;
-  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-    return groups[a].count > groups[b].count;
-  });
-  if (group_limit >= 0 &&
-      static_cast<size_t>(group_limit) < order.size())
-    order.resize(static_cast<size_t>(group_limit));
+  const auto page =
+      error_cursor::page_grouped_errors(items, group_limit, current);
   JV arr(JV::array_tag);
-  int64_t max_returned = 0;
-  for (size_t gi : order) {
-    const GameErrorEntry &sample = snapshot[groups[gi].sample];
-    const GameErrorEntry &first = snapshot[groups[gi].first_index];
-    const GameErrorEntry &last = snapshot[groups[gi].last_index];
+  for (const auto &group : page.groups) {
+    const auto &sample = items[group.sample_index];
+    const auto &first = items[group.first_index];
+    const auto &last = items[group.last_index];
     JV item(JV::object_tag);
-    item["count"] = JV(static_cast<int64_t>(groups[gi].count));
+    item["count"] = JV(static_cast<int64_t>(group.count));
     char first_buf[16];
     snprintf(first_buf, sizeof(first_buf), "%02d:%02d:%02d.%03d", first.hr,
              first.min, first.sec, first.msec);
@@ -2556,14 +2604,11 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
     item["last_time"] = JV(std::string(last_buf));
     item["file"] = JV(sample.file);
     item["func"] = JV(sample.func);
-    item["line"] = JV(static_cast<int64_t>(sample.line));
+    item["line"] = JV(sample.line);
     item["error"] = JV(sample.error);
     item["descr"] = JV(sample.descr);
     item["is_warning"] = JV(sample.is_warning);
-    const int64_t group_last_seq = static_cast<int64_t>(last.seq);
-    item["last_seq"] = JV(group_last_seq);
-    if (group_last_seq > max_returned)
-      max_returned = group_last_seq;
+    item["last_seq"] = JV(group.last_seq);
     JV stack(JV::array_tag);
     for (size_t j = 0; j < sample.stack.size() && j < 8; j++)
       stack.PushBack(JV(sample.stack[j]));
@@ -2573,9 +2618,9 @@ JV collect_errors_grouped(int64_t group_limit, int64_t since_seq,
   JV r(JV::object_tag);
   r["grouped"] = JV(true);
   r["groups"] = std::move(arr);
-  r["total_errors"] = JV(static_cast<int64_t>(snapshot.size()));
-  r["total_groups"] = JV(static_cast<int64_t>(groups.size()));
-  r["next_seq"] = JV(error_cursor::next_error_seq(max_returned, current));
+  r["total_errors"] = JV(static_cast<int64_t>(page.total_errors));
+  r["total_groups"] = JV(static_cast<int64_t>(page.total_groups));
+  r["next_seq"] = JV(page.next_seq);
   return bridge_ok_result(std::move(r));
 }
 
@@ -2647,12 +2692,13 @@ void send_response(int64_t request_id, JV body) {
   body[GDA_FIELD_REQUEST_ID] = JV(request_id);
   {
     std::lock_guard<std::mutex> lock(g_response_binding_mtx);
-    auto it = g_response_bindings.find(request_id);
-    if (it != g_response_bindings.end()) {
+    auto *binding = g_response_bindings.find(request_id);
+    if (binding != nullptr) {
       if (!body.Contains(GDA_FIELD_OP))
-        body[GDA_FIELD_OP] = JV(it->second.op);
-      if (it->second.is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
+        body[GDA_FIELD_OP] = JV(binding->op);
+      if (binding->is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
         body[GDA_FIELD_IS_CANCEL] = JV(true);
+      g_response_bindings.erase(request_id);
     }
   }
   std::string serialized = body.Dump();
@@ -2678,6 +2724,10 @@ void send_response(int64_t request_id, JV body) {
 void register_listener() {
   if (g_registered)
     return;
+  auto &run_log = game_develop_autopilot::DebuggerRunLog::instance();
+  if (!run_log.active()) {
+    run_log.initialize(util::current_project_root_path());
+  }
   static bool class_registered = false;
   if (!class_registered) {
     godot::ClassDB::register_class<GameBridgeListener>();
@@ -2698,18 +2748,14 @@ void register_listener() {
   if (auto *dbg = godot::EngineDebugger::get_singleton()) {
     const godot::StringName capture_name(gda_string(GDA_PREFIX));
     if (dbg->has_capture(capture_name)) {
-      LogSystem::instance().log(
-          LogLevel::Error, LogCategory::System,
-          "game bridge: failed to register 'gda' message capture");
+      run_log.log_event("error", "game.bridge", "game bridge: failed to register gda message capture", JV(JV::object_tag));
       return;
     }
     dbg->register_message_capture(
         capture_name,
         godot::Callable(g_listener.ptr(), godot::StringName("on_gda_message")));
     if (!dbg->has_capture(capture_name)) {
-      LogSystem::instance().log(
-          LogLevel::Error, LogCategory::System,
-          "game bridge: failed to register 'gda' message capture");
+      run_log.log_event("error", "game.bridge", "game bridge: failed to register gda message capture", JV(JV::object_tag));
       return;
     }
     if (auto *os = godot::OS::get_singleton()) {
@@ -2735,14 +2781,10 @@ void register_listener() {
           godot::Callable(g_listener.ptr(),
                           godot::StringName("on_process_frame")));
     }
-    LogSystem::instance().log(
-        LogLevel::Info, LogCategory::System,
-        std::string("game bridge ready sent (scene_ready=") +
-            (scene_ready_now ? "true" : "false") + ", deferred=" +
-            ((!scene_ready_now && tree != nullptr) ? "true" : "false") + ")");
-    LogSystem::instance().log(
-        LogLevel::Info, LogCategory::System,
-        "Game bridge listener registered (gda message capture + game logger)");
+    JV ready_data(JV::object_tag);
+    ready_data["scene_ready"] = JV(scene_ready_now);
+    ready_data["deferred"] = JV(!scene_ready_now && tree != nullptr);
+    run_log.log_event("info", "game.bridge.ready", "Game bridge listener registered", std::move(ready_data));
   }
 }
 
@@ -2766,8 +2808,8 @@ void unregister_listener() {
   g_logger.unref();
   g_listener.unref();
   g_registered = false;
-  LogSystem::instance().log(LogLevel::Info, LogCategory::System,
-                            "Game bridge listener unregistered");
+  game_develop_autopilot::DebuggerRunLog::instance().log_event(
+      "info", "game.bridge.unregistered", "Game bridge listener unregistered", JV(JV::object_tag));
 }
 
 } // namespace game_bridge

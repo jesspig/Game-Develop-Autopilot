@@ -525,6 +525,14 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
   std::filesystem::create_directories(dir, ec);
   ScopedEnv home_env("GDA_HOME", home.string());
 
+  const std::filesystem::path project = home / "WorkProject";
+  std::filesystem::create_directories(project / ".gda" / "instances", ec);
+  {
+    std::ofstream marker(project / ".gda" / "install.json", std::ios::binary);
+    marker << "{\"schema_version\":1,\"scope\":\"project\",\"version\":\"dev\"}";
+  }
+  const std::string project_text = project.u8string();
+
   const std::string path = owned_socket_path(dir, 999999, "dddddddd");
   game_develop_autopilot::ipc_transport::IpcTransport transport;
   std::string error;
@@ -535,7 +543,7 @@ TEST(IpcOwnershipTest, DeadPidCleanupRemovesOnlyItsOwnSocket) {
   dead.instance_id = "gda-dead-owner";
   dead.port = 9527;
   dead.pid = 999999;
-  dead.project_path = kWorkProject;
+  dead.project_path = project_text;
   dead.endpoints.ipc.kind = "unix";
   dead.endpoints.ipc.path = path;
   dead.endpoints.ipc.token = kTestCredential;
@@ -590,8 +598,15 @@ TEST(IpcOwnershipTest, RegistryRoundTripsOwnershipFields) {
   std::error_code ec;
   std::filesystem::create_directories(home, ec);
   ScopedEnv home_env("GDA_HOME", home.string());
+  const std::filesystem::path project = home / "WorkProject";
+  std::filesystem::create_directories(project / ".gda" / "instances", ec);
+  {
+    std::ofstream marker(project / ".gda" / "install.json", std::ios::binary);
+    marker << "{\"schema_version\":1,\"scope\":\"project\",\"version\":\"dev\"}";
+  }
+  const std::string project_text = project.u8string();
   game_develop_autopilot::InstanceRecord record = make_record(
-      "gda-owner", 9527, 4242, kWorkProject);
+      "gda-owner", 9527, 4242, project_text);
   record.endpoints.ipc.kind = "tcp";
   record.endpoints.ipc.host = "127.0.0.1";
   record.endpoints.ipc.port = 12345;
@@ -602,12 +617,12 @@ TEST(IpcOwnershipTest, RegistryRoundTripsOwnershipFields) {
   record.endpoints.ipc.present = true;
   ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(record));
   const std::vector<game_develop_autopilot::InstanceRecord> records =
-      game_develop_autopilot::InstanceRegistry::list_all();
+      game_develop_autopilot::InstanceRegistry::list_all(project_text);
   ASSERT_EQ(records.size(), 1u);
   EXPECT_EQ(records.front().endpoints.ipc.dev, 12u);
   EXPECT_EQ(records.front().endpoints.ipc.ino, 34u);
   EXPECT_EQ(records.front().endpoints.ipc.pid, 4242);
   EXPECT_EQ(records.front().endpoints.ipc.created_at, 987654);
-  game_develop_autopilot::InstanceRegistry::remove(record.instance_id);
+  game_develop_autopilot::InstanceRegistry::remove(record.instance_id, project_text);
   std::filesystem::remove_all(home, ec);
 }

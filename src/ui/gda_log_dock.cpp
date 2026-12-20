@@ -1,22 +1,16 @@
 #include "gda_log_dock.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cctype>
 #include <chrono>
-#include <cstddef>
-#include <cstdio>
-#include <ctime>
-#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
-#include "core/observability/log_persist.hpp"
-#include "core/observability/monitor.hpp"
-#include "core/plugin_config.hpp"
-#include "core/observability/trace_recorder.hpp"
-#include "util/input_guards.hpp"
-
 #include <godot_cpp/classes/editor_interface.hpp>
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/h_box_container.hpp>
 #include <godot_cpp/classes/h_flow_container.hpp>
@@ -26,22 +20,79 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include "core/observability/debugger_run_log.hpp"
+#include "core/observability/editor_output_log.hpp"
+#include "core/observability/operation_log.hpp"
+#include "core/path_util.hpp"
+#include "util/input_guards.hpp"
+
 namespace game_develop_autopilot {
 
-static const char *LEVEL_ICON_NAMES[4] = {"Debug", "Popup", "StatusWarning",
-                                          "StatusError"};
+using Json = util::JsonValue;
 
-static const char *LEVEL_TOOLTIPS[4] = {"Toggle visibility of debug messages.",
-                                        "Toggle visibility of info messages.",
-                                        "Toggle visibility of warnings.",
-                                        "Toggle visibility of errors."};
+static const char *LEVEL_ICON_NAMES[4] = {"Debug", "Popup", "StatusWarning", "StatusError"};
+static const char *LEVEL_TOOLTIPS[4] = {"Toggle debug messages.", "Toggle info messages.", "Toggle warnings.", "Toggle errors."};
+static constexpr int POLL_INTERVAL_MS = 250;
 
-static constexpr int POLL_INTERVAL_MS = 200;
-static constexpr size_t POLL_MAX_ENTRIES = 512;
+namespace {
 
-GdaLogDock::GdaLogDock() : log_system(&LogSystem::instance()) {
-  set_title("GDA Log");
-  show_time_ = PluginConfig::load_show_time();
+std::string lower_ascii(std::string text) {
+  for (char &c : text) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  return text;
+}
+
+int severity_index(const std::string &text) {
+  const std::string s = lower_ascii(text);
+  if (s == "debug") return 0;
+  if (s == "warning" || s == "warn") return 2;
+  if (s == "error") return 3;
+  return 1;
+}
+
+LogSeverity severity_from_index(int idx) {
+  switch (idx) {
+  case 0: return LogSeverity::Debug;
+  case 2: return LogSeverity::Warning;
+  case 3: return LogSeverity::Error;
+  default: return LogSeverity::Info;
+  }
+}
+
+std::string read_whole_file(const std::string &path) {
+  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+  if (!in) return std::string();
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+std::string latest_events_file(const std::string &runs_dir) {
+  std::error_code ec;
+  std::filesystem::directory_iterator it(to_fs_path(runs_dir), ec);
+  if (ec) return std::string();
+  std::vector<std::string> names;
+  for (const auto &entry : it) {
+    std::error_code entry_ec;
+    if (!entry.is_directory(entry_ec) || entry_ec) continue;
+    names.push_back(entry.path().filename().u8string());
+  }
+  if (names.empty()) return std::string();
+  std::sort(names.begin(), names.end());
+  return join_path(join_path(runs_dir, names.back()), "events.jsonl");
+}
+
+std::string logs_root_from_modules() {
+  const std::string ops = OperationLog::instance().log_root();
+  if (!ops.empty()) return parent_dir(ops, 1);
+  const std::string editor = EditorOutputLog::instance().log_root();
+  if (!editor.empty()) return parent_dir(editor, 1);
+  return std::string();
+}
+
+} // namespace
+
+GdaLogDock::GdaLogDock() {
+  set_title("GDA Logs");
   set_icon_name("Node");
   set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
   set_closable(true);
@@ -71,16 +122,14 @@ GdaLogDock::GdaLogDock() : log_system(&LogSystem::instance()) {
   clear_button = memnew(godot::Button);
   clear_button->set_theme_type_variation("BottomPanelButton");
   clear_button->set_focus_mode(godot::Control::FOCUS_ACCESSIBILITY);
-  clear_button->set_tooltip_text("Clear all messages");
+  clear_button->set_tooltip_text("Clear the displayed view only; recorded log files are kept.");
   bottom_hf->add_child(clear_button);
 
   collapse_button = memnew(godot::Button);
   collapse_button->set_theme_type_variation("BottomPanelButton");
   collapse_button->set_focus_mode(godot::Control::FOCUS_ACCESSIBILITY);
   collapse_button->set_toggle_mode(true);
-  collapse_button->set_tooltip_text(
-      "Collapse consecutive identical messages into one entry. Shows number of "
-      "occurrences.");
+  collapse_button->set_tooltip_text("Collapse consecutive identical operation messages.");
   bottom_hf->add_child(collapse_button);
 
   detail_button = memnew(godot::Button);
@@ -89,44 +138,16 @@ GdaLogDock::GdaLogDock() : log_system(&LogSystem::instance()) {
   detail_button->set_toggle_mode(true);
   detail_button->set_pressed(false);
   detail_button->set_text("Detail");
-  detail_button->set_tooltip_text(
-      "Show the detail line under each message when available.");
+  detail_button->set_tooltip_text("Show structured fields under each record.");
   bottom_hf->add_child(detail_button);
 
   open_logs_button = memnew(godot::Button);
   open_logs_button->set_theme_type_variation("BottomPanelButton");
   open_logs_button->set_focus_mode(godot::Control::FOCUS_ACCESSIBILITY);
   open_logs_button->set_text("Open Logs");
-  std::string log_tooltip = "Open the GDA log directory.";
-  const std::string log_dir_path = LogPersist::instance().log_dir();
-  if (!log_dir_path.empty()) {
-    log_tooltip = "Open the GDA log directory: " + log_dir_path;
-  }
-  open_logs_button->set_tooltip_text(godot::String::utf8(log_tooltip.c_str()));
+  const std::string root = logs_root_from_modules();
+  open_logs_button->set_tooltip_text(root.empty() ? "Open the project GDA log directory." : godot::String::utf8((std::string("Open the GDA log directory: ") + root).c_str()));
   bottom_hf->add_child(open_logs_button);
-
-  open_traces_button = memnew(godot::Button);
-  open_traces_button->set_theme_type_variation("BottomPanelButton");
-  open_traces_button->set_focus_mode(godot::Control::FOCUS_ACCESSIBILITY);
-  open_traces_button->set_text("Open Traces");
-  std::string trace_tooltip = "Open the GDA trace directory.";
-  const std::string trace_dir_path = LogPersist::instance().trace_dir();
-  if (!trace_dir_path.empty()) {
-    trace_tooltip = "Open the GDA trace directory: " + trace_dir_path;
-  }
-  open_traces_button->set_tooltip_text(
-      godot::String::utf8(trace_tooltip.c_str()));
-  bottom_hf->add_child(open_traces_button);
-
-  trace_button = memnew(godot::Button);
-  trace_button->set_theme_type_variation("BottomPanelButton");
-  trace_button->set_focus_mode(godot::Control::FOCUS_ACCESSIBILITY);
-  trace_button->set_toggle_mode(true);
-  trace_button->set_pressed(false);
-  trace_button->set_text("Trace");
-  trace_button->set_tooltip_text(
-      "Show trace events instead of human log lines.");
-  bottom_hf->add_child(trace_button);
 
   search_box = memnew(godot::LineEdit);
   search_box->set_custom_minimum_size(godot::Vector2(150, 0));
@@ -135,15 +156,13 @@ GdaLogDock::GdaLogDock() : log_system(&LogSystem::instance()) {
   search_box->set_clear_button_enabled(true);
   bottom_hf->add_child(search_box);
 
-  category_filter = memnew(godot::OptionButton);
-  category_filter->add_item("All");
-  category_filter->add_item("System");
-  category_filter->add_item("Transport");
-  category_filter->add_item("Tools");
-  category_filter->add_item("Resources");
-  category_filter->add_item("Prompts");
-  category_filter->select(0);
-  bottom_hf->add_child(category_filter);
+  view_selector = memnew(godot::OptionButton);
+  view_selector->add_item("Operations: Plugin");
+  view_selector->add_item("Operations: CLI");
+  view_selector->add_item("Editor Output");
+  view_selector->add_item("Debugger Runs");
+  view_selector->select(0);
+  bottom_hf->add_child(view_selector);
 
   auto *filter_box = memnew(godot::HBoxContainer);
   bottom_hf->add_child(filter_box);
@@ -158,47 +177,21 @@ GdaLogDock::GdaLogDock() : log_system(&LogSystem::instance()) {
     filter_box->add_child(filter_buttons[i]);
   }
 
-  search_box->connect("text_changed",
-                      callable_mp(this, &GdaLogDock::_on_search_changed));
+  search_box->connect("text_changed", callable_mp(this, &GdaLogDock::_on_search_changed));
   for (int i = 0; i < 4; i++) {
-    filter_buttons[i]->connect(
-        "toggled", callable_mp(this, &GdaLogDock::_on_filter_toggled).bind(i));
+    filter_buttons[i]->connect("toggled", callable_mp(this, &GdaLogDock::_on_filter_toggled).bind(i));
   }
-  category_filter->connect(
-      "item_selected", callable_mp(this, &GdaLogDock::_on_category_changed));
+  view_selector->connect("item_selected", callable_mp(this, &GdaLogDock::_on_view_changed));
   clear_button->connect("pressed", callable_mp(this, &GdaLogDock::_on_clear));
-  collapse_button->connect(
-      "toggled", callable_mp(this, &GdaLogDock::_on_collapse_toggled));
-  detail_button->connect(
-      "toggled", callable_mp(this, &GdaLogDock::_on_detail_toggled));
-  open_logs_button->connect("pressed",
-                            callable_mp(this, &GdaLogDock::_on_open_logs));
-  open_traces_button->connect("pressed",
-                              callable_mp(this, &GdaLogDock::_on_open_traces));
-  trace_button->connect("toggled",
-                        callable_mp(this, &GdaLogDock::_on_trace_toggled));
-  log_display->connect("meta_clicked",
-                       callable_mp(this, &GdaLogDock::_on_meta_clicked));
+  collapse_button->connect("toggled", callable_mp(this, &GdaLogDock::_on_collapse_toggled));
+  detail_button->connect("toggled", callable_mp(this, &GdaLogDock::_on_detail_toggled));
+  open_logs_button->connect("pressed", callable_mp(this, &GdaLogDock::_on_open_logs));
 
   _update_theme();
   _rebuild_log();
 }
 
 void GdaLogDock::_bind_methods() {}
-
-godot::String GdaLogDock::format_hms(std::chrono::system_clock::time_point tp) {
-  std::time_t t = std::chrono::system_clock::to_time_t(tp);
-  std::tm tm{};
-#ifdef _WIN32
-  localtime_s(&tm, &t);
-#else
-  localtime_r(&t, &tm);
-#endif
-  char buf[16];
-  std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d", tm.tm_hour, tm.tm_min,
-                tm.tm_sec);
-  return godot::String(buf);
-}
 
 void GdaLogDock::_notification(int p_what) {
   switch (p_what) {
@@ -211,42 +204,22 @@ void GdaLogDock::_notification(int p_what) {
 
 void GdaLogDock::_update_theme() {
   auto *editor = godot::EditorInterface::get_singleton();
-  if (!editor)
-    return;
+  if (!editor) return;
   auto theme = editor->get_editor_theme();
-  if (theme.is_null())
-    return;
-
+  if (theme.is_null()) return;
   const godot::StringName editor_icons("EditorIcons");
   const godot::StringName editor_fonts("EditorFonts");
   const godot::StringName editor_type("Editor");
-
-  theme_cache.error_color = theme->has_color("error_color", editor_type)
-                                ? theme->get_color("error_color", editor_type)
-                                : godot::Color(1, 0.3, 0.3);
-  theme_cache.warning_color =
-      theme->has_color("warning_color", editor_type)
-          ? theme->get_color("warning_color", editor_type)
-          : godot::Color(1, 0.85, 0.4);
-  theme_cache.info_color = theme->has_color("font_color", editor_type)
-                               ? theme->get_color("font_color", editor_type)
-                               : godot::Color(0.9, 0.9, 0.9);
+  theme_cache.error_color = theme->has_color("error_color", editor_type) ? theme->get_color("error_color", editor_type) : godot::Color(1, 0.3, 0.3);
+  theme_cache.warning_color = theme->has_color("warning_color", editor_type) ? theme->get_color("warning_color", editor_type) : godot::Color(1, 0.85, 0.4);
+  theme_cache.info_color = theme->has_color("font_color", editor_type) ? theme->get_color("font_color", editor_type) : godot::Color(0.9, 0.9, 0.9);
   theme_cache.debug_color = theme_cache.info_color * godot::Color(1, 1, 1, 0.6);
-
-  if (theme->has_font("output_source", editor_fonts))
-    log_display->add_theme_font_override(
-        "normal_font", theme->get_font("output_source", editor_fonts));
-  if (theme->has_font("output_source_bold", editor_fonts))
-    log_display->add_theme_font_override(
-        "bold_font", theme->get_font("output_source_bold", editor_fonts));
-  if (theme->has_font("output_source_italic", editor_fonts))
-    log_display->add_theme_font_override(
-        "italics_font", theme->get_font("output_source_italic", editor_fonts));
-  if (theme->has_font("output_source_mono", editor_fonts))
-    log_display->add_theme_font_override(
-        "mono_font", theme->get_font("output_source_mono", editor_fonts));
+  if (theme->has_font("output_source", editor_fonts)) log_display->add_theme_font_override("normal_font", theme->get_font("output_source", editor_fonts));
+  if (theme->has_font("output_source_bold", editor_fonts)) log_display->add_theme_font_override("bold_font", theme->get_font("output_source_bold", editor_fonts));
+  if (theme->has_font("output_source_italic", editor_fonts)) log_display->add_theme_font_override("italics_font", theme->get_font("output_source_italic", editor_fonts));
+  if (theme->has_font("output_source_mono", editor_fonts)) log_display->add_theme_font_override("mono_font", theme->get_font("output_source_mono", editor_fonts));
   if (theme->has_font_size("output_source_size", editor_fonts)) {
-    int fs = theme->get_font_size("output_source_size", editor_fonts);
+    const int fs = theme->get_font_size("output_source_size", editor_fonts);
     log_display->add_theme_font_size_override("normal_font_size", fs);
     log_display->add_theme_font_size_override("bold_font_size", fs);
     log_display->add_theme_font_size_override("italics_font_size", fs);
@@ -254,362 +227,257 @@ void GdaLogDock::_update_theme() {
   }
   log_display->add_theme_constant_override("text_highlight_h_padding", 0);
   log_display->add_theme_constant_override("text_highlight_v_padding", 0);
-
-  if (theme->has_icon("Clear", editor_icons))
-    clear_button->set_button_icon(theme->get_icon("Clear", editor_icons));
-  if (theme->has_icon("CombineLines", editor_icons))
-    collapse_button->set_button_icon(
-        theme->get_icon("CombineLines", editor_icons));
-  if (theme->has_icon("Search", editor_icons))
-    search_box->set_right_icon(theme->get_icon("Search", editor_icons));
-
+  if (theme->has_icon("Clear", editor_icons)) clear_button->set_button_icon(theme->get_icon("Clear", editor_icons));
+  if (theme->has_icon("CombineLines", editor_icons)) collapse_button->set_button_icon(theme->get_icon("CombineLines", editor_icons));
+  if (theme->has_icon("Search", editor_icons)) search_box->set_right_icon(theme->get_icon("Search", editor_icons));
   for (int i = 0; i < 4; i++) {
-    if (theme->has_icon(LEVEL_ICON_NAMES[i], editor_icons))
-      filter_buttons[i]->set_button_icon(
-          theme->get_icon(LEVEL_ICON_NAMES[i], editor_icons));
+    if (theme->has_icon(LEVEL_ICON_NAMES[i], editor_icons)) filter_buttons[i]->set_button_icon(theme->get_icon(LEVEL_ICON_NAMES[i], editor_icons));
   }
 }
 
-void GdaLogDock::refresh() {
-  _rebuild_log();
+bool GdaLogDock::_level_enabled(int level_idx) const {
+  return level_idx >= 0 && level_idx < 4 && filter_buttons[level_idx]->is_pressed();
 }
 
-void GdaLogDock::poll_new_entries() {
-  if (trace_mode_) {
-    return;
-  }
-  const auto now = std::chrono::steady_clock::now();
-  if (has_polled_ && now - last_poll_time_ <
-                         std::chrono::milliseconds(POLL_INTERVAL_MS)) {
-    return;
-  }
-  last_poll_time_ = now;
-  has_polled_ = true;
-
-  size_t next = last_index_;
-  auto entries = log_system->query_from(last_index_, &next);
-  if (entries.empty()) {
-    _update_filter_counts();
-    return;
-  }
-
-  if (entries.size() > POLL_MAX_ENTRIES) {
-    entries.erase(entries.begin(),
-                  entries.end() - static_cast<std::ptrdiff_t>(POLL_MAX_ENTRIES));
-  }
-  last_index_ = entries.back().serial + 1;
-  _consume_new_entries(entries);
-  _update_filter_counts();
+bool GdaLogDock::_check_text(const std::string &haystack) const {
+  const godot::String filter = search_box->get_text();
+  if (filter.is_empty()) return true;
+  const std::string needle(filter.utf8().get_data());
+  return lower_ascii(haystack).find(lower_ascii(needle)) != std::string::npos;
 }
 
 void GdaLogDock::_update_filter_counts() {
-  size_t counts[4] = {0, 0, 0, 0};
-  log_system->level_counts(counts);
-  for (int i = 0; i < 4; i++) {
-    filter_buttons[i]->set_text(godot::String::num_int64(counts[i]));
-  }
+  std::array<std::size_t, 4> counts{0, 0, 0, 0};
+  if (view_mode_ == kViewPluginOperations) counts = OperationLog::instance().severity_counts();
+  for (int i = 0; i < 4; i++) filter_buttons[i]->set_text(godot::String::num_int64(static_cast<int64_t>(counts[i])));
 }
 
-bool GdaLogDock::_add_log_line(const LogEntry &entry, int count) {
-  if (!_check_display(entry))
-    return false;
-
-  _apply_entry_style(entry.level);
-  godot::String text;
-  if (collapse && count > 1) {
-    text = "(" + godot::String::num_int64(count) + ") " + entry.message.c_str() +
-           "  [" + format_hms(entry.timestamp) + "]";
-  } else if (show_time_) {
-    text = "[" + format_hms(entry.timestamp) + "] " + entry.message.c_str();
-  } else {
-    text = entry.message.c_str();
+void GdaLogDock::_append_styled(LogSeverity severity, const std::string &line) {
+  switch (severity) {
+  case LogSeverity::Error: log_display->push_color(theme_cache.error_color); break;
+  case LogSeverity::Warning: log_display->push_color(theme_cache.warning_color); break;
+  case LogSeverity::Info: log_display->push_color(theme_cache.info_color); break;
+  default: log_display->push_color(theme_cache.debug_color); break;
   }
-  const std::string escaped_text = util::escape_bbcode(text.utf8().get_data());
-  log_display->append_text(godot::String(escaped_text.c_str()));
-  if (!entry.trace_id.empty()) {
-    log_display->push_meta(godot::String(entry.trace_id.c_str()));
-    log_display->add_text(" [trace]");
-    log_display->pop();
-  }
+  const std::string escaped = util::escape_bbcode(line);
+  log_display->append_text(godot::String::utf8(escaped.c_str()));
   log_display->newline();
-  if (show_detail_ && !entry.detail.empty()) {
-    const std::string escaped_detail =
-        util::escape_bbcode(std::string("    ") + entry.detail);
-    log_display->append_text(godot::String(escaped_detail.c_str()));
-    log_display->newline();
-  }
   log_display->pop();
+  if (log_display->get_paragraph_count() > LINE_LIMIT) log_display->remove_paragraph(0);
+}
 
-  if (log_display->get_paragraph_count() > LINE_LIMIT) {
-    log_display->remove_paragraph(0);
+bool GdaLogDock::_add_operation_line(const OperationEvent &entry, int count) {
+  if (!_level_enabled(static_cast<int>(entry.severity))) return false;
+  if (!_check_text(entry.message + " " + entry.type + " " + entry.source + " " + entry.request_id + " " + entry.task_id + " " + entry.cli_run_id + " " + entry.data.Dump())) return false;
+  std::string prefix = "[" + OperationLog::format_utc(entry.ts_ms).substr(11, 8) + "] #" + std::to_string(entry.seq) + " [" + operation_severity_name(entry.severity) + "/" + operation_category_name(entry.category) + "] ";
+  if (count > 1) prefix += "(" + std::to_string(count) + ") ";
+  _append_styled(entry.severity, prefix + entry.message);
+  if (show_detail_) {
+    std::string detail = "    type=" + entry.type + " source=" + entry.source;
+    if (!entry.request_id.empty()) detail += " request_id=" + entry.request_id;
+    if (!entry.task_id.empty()) detail += " task_id=" + entry.task_id;
+    if (!entry.trace_id.empty()) detail += " trace_id=" + entry.trace_id;
+    if (!entry.cli_run_id.empty()) detail += " cli_run_id=" + entry.cli_run_id;
+    if (!entry.cli_project.empty()) detail += " cli_project=" + entry.cli_project;
+    if (entry.duration_ms.has_value()) detail += " duration_ms=" + std::to_string(*entry.duration_ms);
+    if (entry.data.IsObject() && !entry.data.Empty()) detail += " data=" + operation_truncate_utf8(entry.data.Dump(), 1024);
+    log_display->push_color(theme_cache.debug_color);
+    const std::string escaped = util::escape_bbcode(detail);
+    log_display->append_text(godot::String::utf8(escaped.c_str()));
+    log_display->newline();
+    log_display->pop();
   }
   return true;
 }
 
-void GdaLogDock::_apply_entry_style(LogLevel level) {
-  switch (level) {
-  case LogLevel::Error:
-    log_display->push_color(theme_cache.error_color);
-    break;
-  case LogLevel::Warning:
-    log_display->push_color(theme_cache.warning_color);
-    break;
-  case LogLevel::Info:
-    log_display->push_color(theme_cache.info_color);
-    break;
-  default:
-    log_display->push_color(theme_cache.debug_color);
-    break;
-  }
-}
-
-bool GdaLogDock::_matches_search(const LogEntry &entry) const {
-  if (search_box->get_text().is_empty()) {
-    return true;
-  }
-  const godot::String filter = search_box->get_text();
-  return godot::String(entry.message.c_str()).findn(filter) != -1 ||
-         godot::String(entry.detail.c_str()).findn(filter) != -1;
-}
-
-bool GdaLogDock::_check_display(const LogEntry &entry) const {
-  int level_idx = static_cast<int>(entry.level);
-  if (!filter_buttons[level_idx]->is_pressed())
+bool GdaLogDock::_add_json_line(const std::string &line) {
+  if (line.empty()) return false;
+  Json doc;
+  try {
+    doc = Json::Parse(line);
+  } catch (...) {
     return false;
-
-  if (category_filter->get_selected() > 0) {
-    LogCategory selected_cat =
-        static_cast<LogCategory>(category_filter->get_selected() - 1);
-    if (entry.category != selected_cat)
-      return false;
   }
-
-  return _matches_search(entry);
-}
-
-void GdaLogDock::_append_collapsed_slot(CollapsedSlot &slot) {
-  _add_log_line(slot.entry, slot.count);
-}
-
-void GdaLogDock::_consume_new_entries(const std::vector<LogEntry> &entries) {
-  if (!collapse) {
-    for (const auto &e : entries) {
-      _add_log_line(e);
+  if (!doc.IsObject()) return false;
+  if (!_check_text(line)) return false;
+  const Json *sev = doc.Find("severity");
+  const std::string sev_text = sev && sev->IsString() ? sev->GetString() : "info";
+  const int idx = severity_index(sev_text);
+  if (!_level_enabled(idx)) return false;
+  const Json *ts = doc.Find("ts");
+  const Json *seq = doc.Find("seq");
+  const Json *type = doc.Find("type");
+  const Json *msg = doc.Find("message");
+  const Json *cat = doc.Find("category");
+  const Json *data = doc.Find("data");
+  std::string body = msg && msg->IsString() ? msg->GetString() : line;
+  if (type && type->IsString() && type->GetString() == "debugger.error" && data && data->IsObject()) {
+    const Json *file = data->Find("file");
+    const Json *line_no = data->Find("line");
+    if (file && file->IsString() && !file->GetString().empty()) {
+      body += " (" + file->GetString();
+      if (line_no && line_no->IsInt()) body += ":" + std::to_string(line_no->GetInt());
+      body += ")";
     }
+  }
+  std::string prefix;
+  if (ts && ts->IsString() && ts->GetString().size() >= 19) prefix += "[" + ts->GetString().substr(11, 8) + "] ";
+  if (seq && seq->IsInt()) prefix += "#" + std::to_string(seq->GetInt()) + " ";
+  prefix += "[" + sev_text + "/";
+  prefix += type && type->IsString() ? type->GetString() : (cat && cat->IsString() ? cat->GetString() : "event");
+  prefix += "] ";
+  _append_styled(severity_from_index(idx), prefix + body);
+  if (show_detail_) {
+    log_display->push_color(theme_cache.debug_color);
+    const std::string escaped = util::escape_bbcode("    " + operation_truncate_utf8(line, 1536));
+    log_display->append_text(godot::String::utf8(escaped.c_str()));
+    log_display->newline();
+    log_display->pop();
+  }
+  return true;
+}
+
+void GdaLogDock::_append_raw_text(const std::string &text) {
+  const std::string limited = text.size() > 262144 ? text.substr(text.size() - 262144) : text;
+  log_display->push_color(theme_cache.info_color);
+  std::size_t pos = 0;
+  while (pos <= limited.size()) {
+    std::size_t end = limited.find('\n', pos);
+    const bool eof = end == std::string::npos;
+    if (eof) end = limited.size();
+    const std::string line = limited.substr(pos, end - pos);
+    if (_check_text(line)) {
+      const std::string escaped = util::escape_bbcode(line);
+      log_display->append_text(godot::String::utf8(escaped.c_str()));
+      log_display->newline();
+    }
+    if (eof) break;
+    pos = end + 1;
+  }
+  log_display->pop();
+}
+
+void GdaLogDock::_consume_new_entries(const std::vector<OperationEvent> &entries) {
+  if (!collapse) {
+    for (const OperationEvent &entry : entries) _add_operation_line(entry);
     return;
   }
-
-  for (const auto &e : entries) {
-    const bool search_hit = _matches_search(e);
-    auto mapped = collapsed_slot_by_message_.find(e.message);
-    if (mapped == collapsed_slot_by_message_.end()) {
-      if (!search_hit) {
-        continue;
-      }
-      CollapsedSlot slot;
-      slot.entry = e;
-      slot.count = 1;
-      collapsed_detail_by_message_[e.message] = e.detail;
-      _append_collapsed_slot(slot);
-      collapsed_slots_.push_back(std::move(slot));
-      collapsed_slot_by_message_[e.message] = collapsed_slots_.size() - 1;
-      continue;
-    }
-
-    CollapsedSlot &slot = collapsed_slots_[mapped->second];
-    ++slot.count;
-    slot.entry.timestamp = e.timestamp;
-    if (search_hit && slot.entry.detail.empty() && !e.detail.empty()) {
-      slot.entry.detail = e.detail;
-      collapsed_detail_by_message_[e.message] = e.detail;
-    }
-    _append_collapsed_slot(slot);
+  std::size_t index = 0;
+  while (index < entries.size()) {
+    std::size_t next = index + 1;
+    while (next < entries.size() && entries[next].severity == entries[index].severity && entries[next].type == entries[index].type && entries[next].message == entries[index].message) ++next;
+    _add_operation_line(entries[index], static_cast<int>(next - index));
+    index = next;
   }
+}
+
+void GdaLogDock::_render_plugin_operations(bool incremental) {
+  OperationLog &log = OperationLog::instance();
+  if (incremental) {
+    std::uint64_t next_seq = 0;
+    const auto entries = log.query_from(last_seq_, &next_seq);
+    last_seq_ = next_seq;
+    _consume_new_entries(entries);
+  } else {
+    std::uint64_t next_seq = 0;
+    const auto entries = log.query_from(0, &next_seq);
+    last_seq_ = next_seq;
+    _consume_new_entries(entries);
+  }
+}
+
+void GdaLogDock::_render_file_view(const std::string &relative_dir, const char *label) {
+  const std::string root = logs_root_from_modules();
+  std::string path;
+  if (!root.empty()) path = latest_events_file(join_path(root, relative_dir));
+  if (path.empty()) {
+    _append_styled(LogSeverity::Info, std::string("No ") + label + " records yet.");
+    return;
+  }
+  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+  if (!in) {
+    _append_styled(LogSeverity::Info, std::string("No readable ") + label + " records yet.");
+    return;
+  }
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    _add_json_line(line);
+  }
+}
+
+void GdaLogDock::_render_editor_output() {
+  if (!EditorOutputLog::instance().active()) {
+    _append_styled(LogSeverity::Info, "Editor output archive is not active.");
+    return;
+  }
+  _append_raw_text(EditorOutputLog::instance().read_current(262144));
 }
 
 void GdaLogDock::_rebuild_log() {
-  if (trace_mode_) {
-    _rebuild_trace_view();
-    return;
-  }
-
   log_display->clear();
-  collapsed_slots_.clear();
-  collapsed_slot_by_message_.clear();
-  collapsed_detail_by_message_.clear();
-
-  size_t next = 0;
-  auto entries = log_system->query_from(0, &next);
-  last_index_ = next;
+  display_cleared_ = false;
   last_poll_time_ = std::chrono::steady_clock::now();
   has_polled_ = true;
+  _update_filter_counts();
+  switch (view_mode_) {
+  case kViewPluginOperations: _render_plugin_operations(false); break;
+  case kViewCliOperations: _render_file_view("cli/operations/runs", "CLI operation"); break;
+  case kViewEditorOutput: _render_editor_output(); break;
+  case kViewDebugger: _render_file_view("debugger/runs", "debugger run"); break;
+  }
+}
 
-  if (!collapse) {
-    for (const auto &e : entries) {
-      _add_log_line(e);
-    }
+void GdaLogDock::poll_new_entries() {
+  const auto now = std::chrono::steady_clock::now();
+  const auto interval = view_mode_ == kViewPluginOperations ? POLL_INTERVAL_MS : 500;
+  if (has_polled_ && now - last_poll_time_ < std::chrono::milliseconds(interval)) return;
+  last_poll_time_ = now;
+  has_polled_ = true;
+  if (view_mode_ == kViewPluginOperations) {
+    _render_plugin_operations(true);
     _update_filter_counts();
     return;
   }
-
-  _consume_new_entries(entries);
-  _update_filter_counts();
-}
-
-void GdaLogDock::_on_search_changed(const godot::String &text) {
+  if (display_cleared_) return;
   _rebuild_log();
 }
 
-void GdaLogDock::_on_filter_toggled(bool active, int level_idx) {
-  monitor::ui_action("log_filter_toggle",
-                     monitor::build_attrs({{"level", std::to_string(level_idx)},
-                                           {"enabled", active ? "true" : "false"}}));
-  _rebuild_log();
-}
-
-void GdaLogDock::_on_category_changed(int index) {
-  monitor::ui_action("log_category_change",
-                     monitor::build_attrs({{"index", std::to_string(index)}}));
+void GdaLogDock::_on_search_changed(const godot::String &) { _rebuild_log(); }
+void GdaLogDock::_on_filter_toggled(bool, int) { _rebuild_log(); }
+void GdaLogDock::_on_view_changed(int index) {
+  view_mode_ = index;
   _rebuild_log();
 }
 
 void GdaLogDock::_on_clear() {
-  monitor::ui_action("log_clear", monitor::build_attrs({{"mode", trace_mode_ ? "trace" : "log"}}));
+  if (view_mode_ == kViewPluginOperations) {
+    OperationLog::instance().clear_memory();
+    last_seq_ = OperationLog::instance().next_sequence();
+  }
   log_display->clear();
-  collapsed_slots_.clear();
-  collapsed_slot_by_message_.clear();
-  collapsed_detail_by_message_.clear();
-  last_index_ = log_system->next_index();
-  last_poll_time_ = std::chrono::steady_clock::now();
-  has_polled_ = true;
+  display_cleared_ = true;
+  _update_filter_counts();
 }
 
 void GdaLogDock::_on_collapse_toggled(bool enabled) {
   collapse = enabled;
-  monitor::ui_action(
-      "log_collapse_toggle",
-      monitor::build_attrs({{"enabled", enabled ? "true" : "false"}}));
   _rebuild_log();
 }
 
 void GdaLogDock::_on_detail_toggled(bool enabled) {
   show_detail_ = enabled;
-  monitor::ui_action("log_detail_toggle",
-                     monitor::build_attrs({{"enabled", enabled ? "true" : "false"}}));
   _rebuild_log();
 }
 
 void GdaLogDock::_on_open_logs() {
-  monitor::ui_action("log_open_dir", monitor::build_attrs({{"target", "logs"}}));
-  const std::string dir = LogPersist::instance().log_dir();
+  const std::string dir = logs_root_from_modules();
   godot::OS *os = godot::OS::get_singleton();
   godot::Error err = godot::Error::ERR_UNAVAILABLE;
-  if (os && !dir.empty()) {
-    err = os->shell_open(godot::String::utf8(dir.c_str()));
-  }
+  if (os && !dir.empty()) err = os->shell_open(godot::String::utf8(dir.c_str()));
   if (err != godot::Error::OK) {
-    log_system->log(LogLevel::Error, LogCategory::System,
-                    "Open logs directory failed: " + dir);
+    OperationLog::instance().log_typed(LogSeverity::Error, OperationCategory::System, "log_dock.open_failed", "ui", "Open logs directory failed: " + dir, Json(Json::object_tag));
   }
-}
-
-void GdaLogDock::_on_open_traces() {
-  monitor::ui_action("log_open_dir", monitor::build_attrs({{"target", "traces"}}));
-  const std::string dir = LogPersist::instance().trace_dir();
-  godot::OS *os = godot::OS::get_singleton();
-  godot::Error err = godot::Error::ERR_UNAVAILABLE;
-  if (os && !dir.empty()) {
-    err = os->shell_open(godot::String::utf8(dir.c_str()));
-  }
-  if (err != godot::Error::OK) {
-    log_system->log(LogLevel::Error, LogCategory::System,
-                    "Open traces directory failed: " + dir);
-  }
-}
-
-void GdaLogDock::_on_trace_toggled(bool enabled) {
-  trace_mode_ = enabled;
-  monitor::ui_action("log_trace_mode",
-                     monitor::build_attrs({{"enabled", enabled ? "true" : "false"}}));
-  _rebuild_log();
-}
-
-void GdaLogDock::_on_meta_clicked(const godot::Variant &meta) {
-  godot::String meta_text = meta;
-  selected_trace_ = meta_text.utf8().get_data();
-  if (!trace_button->is_pressed()) {
-    trace_button->set_pressed(true);
-  }
-  detail_button->set_pressed(true);
-  search_box->set_text(meta_text);
-  _rebuild_log();
-}
-
-void GdaLogDock::_rebuild_trace_view() {
-  log_display->clear();
-
-  std::string id = selected_trace_;
-  if (id.empty()) {
-    id = search_box->get_text().utf8().get_data();
-  }
-
-  if (id.empty()) {
-    _apply_entry_style(LogLevel::Info);
-    log_display->add_text(
-        "No trace selected. Click a [trace] marker or type a trace id in the "
-        "filter box.");
-    log_display->newline();
-    log_display->pop();
-    _update_filter_counts();
-    return;
-  }
-
-  auto events =
-      TraceRecorder::instance().query_by_trace(id);
-  if (events.empty()) {
-    _apply_entry_style(LogLevel::Warning);
-    const std::string escaped_id =
-        util::escape_bbcode(std::string("No trace events for ") + id);
-    log_display->append_text(godot::String(escaped_id.c_str()));
-    log_display->newline();
-    log_display->pop();
-    _update_filter_counts();
-    return;
-  }
-
-  for (const auto &event : events) {
-    const bool bad = !event.ok || !event.error_code.empty();
-    _apply_entry_style(bad ? LogLevel::Error : LogLevel::Info);
-
-    godot::String line = "[";
-    line += godot::String::num_int64(static_cast<int64_t>(event.seq));
-    line += "] ";
-    line += godot::String(trace_kind_name(event.kind));
-    line += " ";
-    line += godot::String(event.name.c_str());
-    if (!event.tool.empty()) {
-      line += " tool=" + godot::String(event.tool.c_str());
-    }
-    if (!event.state.empty()) {
-      line += " state=" + godot::String(event.state.c_str());
-    }
-    line += " dur=" + godot::String::num_int64(event.duration_ms) + "ms";
-    if (!event.error_code.empty()) {
-      line += " err=" + godot::String(event.error_code.c_str());
-    }
-    line += " ok=" + godot::String(event.ok ? "true" : "false");
-
-    const std::string escaped_line = util::escape_bbcode(line.utf8().get_data());
-    log_display->append_text(godot::String(escaped_line.c_str()));
-    log_display->newline();
-    log_display->pop();
-
-    if (log_display->get_paragraph_count() > LINE_LIMIT) {
-      log_display->remove_paragraph(0);
-    }
-  }
-
-  _update_filter_counts();
 }
 
 } // namespace game_develop_autopilot

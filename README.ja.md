@@ -34,18 +34,18 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-       | bash -s -- --version 0.4.1 --project "$PWD"
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+       | bash -s -- --version 0.4.2 --project "$PWD"
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
-       -Version 0.4.1 -Project (Get-Location).Path
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1))) `
+       -Version 0.4.2 -Project (Get-Location).Path
      ```
 
-   `gda` CLI + `addons/game-develop-autopilot` · [スキルブック](INSTALL.md#b3--install-skill-books)
+   インストールでは `gda` CLI を `.gda/bin/`、プラグインを `addons/game-develop-autopilot/`、スキルブックを `.agents/skills/` に配置します。すべて対象 Godot プロジェクト内で、`PATH` は変更せず、グローバルインストールもありません。プロジェクトの `.gitignore` に GDA 管理ブロックを追加します。Godot プロジェクトが見つからない場合は停止します。詳細は [INSTALL.md](INSTALL.md)。
 2. **プロジェクトを開く** — グラフィカルなエディターセッションでは、プラグインがプロジェクトを登録し、ローカル IPC エンドポイント（Windows はループバック TCP、POSIX は Unix ソケット）を起動します。ヘッドレス／コマンドラインのエディターセッションではプロジェクトは公開されません。
 3. シーンを開き、`gda get --scene --help` で使い方を確認してから、`gda get --scene . --property name` でルート名を読み取ります。
 4. **何かを作ってもらう** — 例：「走ってジャンプできるプレイヤーキャラクターを作って、プレイテストして、おかしいところを直して」。

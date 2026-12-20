@@ -29,8 +29,8 @@ bool record_from_json_text(const std::string &json_text, InstanceRecord &out);
 class InstanceRegistry {
 public:
   static bool write(const InstanceRecord &record);
-  static bool remove(const std::string &instance_id);
-  static std::vector<InstanceRecord> list_all();
+  static bool remove(const std::string &instance_id, const std::string &project_path = "");
+  static std::vector<InstanceRecord> list_all(const std::string &project_path = "");
 };
 
 } // namespace game_develop_autopilot

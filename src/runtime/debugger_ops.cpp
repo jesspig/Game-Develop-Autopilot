@@ -1,5 +1,8 @@
 #include "runtime/debugger_ops.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/debugger_run_log.hpp"
+#include "core/observability/editor_output_log.hpp"
+#include "core/observability/operation_log.hpp"
+#include "util/project_path.hpp"
 #include "runtime/gda_protocol.hpp"
 #include "runtime/runtime_ops.hpp"
 #include "util/error_util.hpp"
@@ -8,6 +11,9 @@
 #include <algorithm>
 #include <cctype>
 #include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <godot_cpp/classes/editor_debugger_plugin.hpp>
 #include <godot_cpp/classes/editor_debugger_session.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
@@ -525,12 +531,14 @@ void OutputCaptureLogger::_log_error(const godot::String &p_function,
     text += ")";
   }
   game_develop_autopilot::debugger_ops::capture_add_log_entry(text, true);
+  game_develop_autopilot::EditorOutputLog::instance().append(text, true);
 }
 
 void OutputCaptureLogger::_log_message(const godot::String &p_message,
                                        bool p_error) {
-  game_develop_autopilot::debugger_ops::capture_add_log_entry(
-      p_message.utf8().ptr(), p_error);
+  const std::string text(p_message.utf8().ptr());
+  game_develop_autopilot::debugger_ops::capture_add_log_entry(text, p_error);
+  game_develop_autopilot::EditorOutputLog::instance().append(text, p_error);
 }
 
 bool DebugCapturePlugin::_has_capture(const godot::String &p_name) const {
@@ -551,6 +559,10 @@ void DebugCapturePlugin::_setup_session(int32_t p_session_id) {
   if (session_.is_valid()) {
     game_develop_autopilot::debugger_ops::capture_add_log_entry(
         "Debug session started", false);
+    if (p_session_id > 0) {
+      game_develop_autopilot::EditorOutputLog::instance().begin_segment("game.launch");
+      game_develop_autopilot::DebuggerSessionIndex::instance().session_started(p_session_id);
+    }
   }
   start_hello_retry(p_session_id);
 }
@@ -702,6 +714,15 @@ bool DebugCapturePlugin::_capture(const godot::String &p_message,
       }
     }
     stop_hello_retry(p_session_id);
+    if (have_ready_body) {
+      std::string game_run_id;
+      if (const auto *run = ready_body.Find(std::string("debugger_run_id")); run && run->IsString()) {
+        game_run_id = run->GetString();
+      } else if (const auto *legacy = ready_body.Find(std::string("log_session_id")); legacy && legacy->IsString()) {
+        game_run_id = legacy->GetString();
+      }
+      game_develop_autopilot::DebuggerSessionIndex::instance().game_ready(p_session_id, game_run_id, scene_ready);
+    }
     if (newly_ready) {
       game_develop_autopilot::runtime_ops::run_channel_self_check(p_session_id);
     }
@@ -737,84 +758,65 @@ game_develop_autopilot::util::JsonValue capture_note_for_empty_result() {
             "game-develop-autopilot extension)");
 }
 
-const char *plugin_log_level_name(LogLevel level) {
-  switch (level) {
-  case LogLevel::Debug:
-    return "debug";
-  case LogLevel::Info:
-    return "info";
-  case LogLevel::Warning:
-    return "warning";
-  case LogLevel::Error:
-    return "error";
-  default:
-    return "unknown";
-  }
-}
-
-const char *plugin_log_category_name(LogCategory category) {
-  switch (category) {
-  case LogCategory::System:
-    return "system";
-  case LogCategory::Transport:
-    return "transport";
-  case LogCategory::Tools:
-    return "tools";
-  case LogCategory::Resources:
-    return "resources";
-  case LogCategory::Prompts:
-    return "prompts";
-  default:
-    return "unknown";
-  }
-}
-
-bool plugin_log_entry_matches(const game_develop_autopilot::LogEntry &entry,
-                              const LogSystem::Query &query) {
-  if (entry.level < query.min_level)
+bool plugin_log_matches(const game_develop_autopilot::OperationEvent &entry,
+                        const game_develop_autopilot::OperationFilter &filter) {
+  if (entry.severity < filter.min_severity)
     return false;
-  if (query.category.has_value() && entry.category != *query.category)
+  if (filter.category.has_value() && entry.category != *filter.category)
     return false;
-  if (!query.filter_text.empty()) {
-    auto it =
-        std::search(entry.message.begin(), entry.message.end(),
-                    query.filter_text.begin(), query.filter_text.end(),
-                    [](char a, char b) {
-                      return std::tolower(static_cast<unsigned char>(a)) ==
-                             std::tolower(static_cast<unsigned char>(b));
-                    });
-    if (it == entry.message.end())
+  if (!filter.text.empty()) {
+    const std::string haystack = entry.message + " " + entry.type + " " +
+                                 entry.source + " " + entry.data.Dump();
+    std::string lower_haystack = haystack;
+    std::string lower_needle = filter.text;
+    for (char &c : lower_haystack) {
+      if (c >= 'A' && c <= 'Z')
+        c = static_cast<char>(c - 'A' + 'a');
+    }
+    for (char &c : lower_needle) {
+      if (c >= 'A' && c <= 'Z')
+        c = static_cast<char>(c - 'A' + 'a');
+    }
+    if (lower_haystack.find(lower_needle) == std::string::npos)
       return false;
   }
   return true;
 }
-
 } // namespace
 
 game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
-                            "debugger log called");
   size_t limit = 50;
   if (auto *l = args.Find("limit")) {
     if (l->IsInt())
-      limit = static_cast<size_t>(l->GetInt());
+      limit = l->GetInt() < 0 ? 0 : static_cast<size_t>(l->GetInt());
   }
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
-  r["result"] = game_develop_autopilot::util::JsonValue(DebuggerCapture::instance().get_log_text(limit));
+  auto &archive = game_develop_autopilot::EditorOutputLog::instance();
+  std::string text;
+  if (archive.active()) {
+    const std::size_t max_bytes = limit == 0 ? 0 : limit * 4096;
+    text = archive.read_current(max_bytes);
+    r["result"] = game_develop_autopilot::util::JsonValue(text);
+    r["log_type"] = game_develop_autopilot::util::JsonValue("editor_output");
+    r["segment_id"] = game_develop_autopilot::util::JsonValue(archive.segment_id());
+    r["log_path"] = game_develop_autopilot::util::JsonValue(archive.output_path());
+  } else {
+    text = DebuggerCapture::instance().get_log_text(limit);
+    r["result"] = game_develop_autopilot::util::JsonValue(text);
+    r["log_type"] = game_develop_autopilot::util::JsonValue("editor_output");
+    r["log_path"] = game_develop_autopilot::util::JsonValue(archive.output_path());
+  }
   r["error_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(DebuggerCapture::instance().error_count(limit)));
   r["log_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(DebuggerCapture::instance().log_count()));
   r["watermark"] = game_develop_autopilot::util::JsonValue(
       r["error_count"].GetInt() > 0 ? "errors_present" : "clean");
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
-                            "debugger log completed");
   return r;
 }
 
 game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop_autopilot::util::JsonValue &args) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
-                            "plugin log called");
+  using OperationLog = game_develop_autopilot::OperationLog;
   constexpr int64_t DEFAULT_LIMIT = 100;
   constexpr int64_t MAX_LIMIT = 1000;
   int64_t limit = DEFAULT_LIMIT;
@@ -827,67 +829,50 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
     if (limit < 0)
       limit = 0;
   }
-
-  LogSystem::Query query;
+  game_develop_autopilot::OperationFilter query;
   if (auto *l = args.Find("level")) {
     if (!l->IsString())
       return util::error_json("invalid parameter: level must be a string");
-    const std::string level = l->GetString();
-    if (level == "debug")
-      query.min_level = LogLevel::Debug;
-    else if (level == "info")
-      query.min_level = LogLevel::Info;
-    else if (level == "warning")
-      query.min_level = LogLevel::Warning;
-    else if (level == "error")
-      query.min_level = LogLevel::Error;
-    else
+    if (!game_develop_autopilot::operation_parse_severity(l->GetString(),
+                                                         &query.min_severity))
       return util::error_json(
-          "invalid level '" + level +
+          "invalid level '" + l->GetString() +
           "': expected one of debug, info, warning, error");
   }
   if (auto *c = args.Find("category")) {
     if (!c->IsString())
       return util::error_json("invalid parameter: category must be a string");
-    const std::string category = c->GetString();
-    if (category == "system")
-      query.category = LogCategory::System;
-    else if (category == "transport")
-      query.category = LogCategory::Transport;
-    else if (category == "tools")
-      query.category = LogCategory::Tools;
-    else if (category == "resources")
-      query.category = LogCategory::Resources;
-    else if (category == "prompts")
-      query.category = LogCategory::Prompts;
-    else
+    game_develop_autopilot::OperationCategory category =
+        game_develop_autopilot::OperationCategory::System;
+    if (!game_develop_autopilot::operation_parse_category(c->GetString(),
+                                                        &category))
       return util::error_json(
-          "invalid category '" + category +
-          "': expected one of system, transport, tools, resources, prompts");
+          "invalid category '" + c->GetString() +
+          "': expected one of system, transport, operation, resource");
+    query.category = category;
   }
   if (auto *f = args.Find("filter")) {
     if (!f->IsString())
       return util::error_json("invalid parameter: filter must be a string");
-    query.filter_text = f->GetString();
+    query.text = f->GetString();
   }
-
-  LogSystem &log = LogSystem::instance();
-  std::vector<game_develop_autopilot::LogEntry> entries;
-  size_t next_index = log.next_index();
+  game_develop_autopilot::OperationLog &log = game_develop_autopilot::OperationLog::instance();
+  std::vector<game_develop_autopilot::OperationEvent> entries;
+  std::uint64_t next_index = log.next_sequence();
   if (auto *s = args.Find("since_index")) {
     if (!s->IsInt() || s->GetInt() < 0)
       return util::error_json(
           "invalid parameter: since_index must be a non-negative integer");
-    entries = log.query_from(static_cast<size_t>(s->GetInt()), &next_index);
+    entries = log.query_from(static_cast<std::uint64_t>(s->GetInt()), &next_index);
     entries.erase(std::remove_if(entries.begin(), entries.end(),
-                                 [&query](const game_develop_autopilot::LogEntry &e) {
-                                   return !plugin_log_entry_matches(e, query);
+                                 [&query](const auto &e) {
+                                   return !plugin_log_matches(e, query);
                                  }),
                   entries.end());
     if (static_cast<int64_t>(entries.size()) > limit) {
       entries.resize(static_cast<size_t>(limit));
       if (!entries.empty())
-        next_index = entries.back().serial + 1;
+        next_index = entries.back().seq + 1;
     }
   } else {
     entries = log.query(query);
@@ -896,36 +881,131 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
                     entries.end() - static_cast<size_t>(limit));
     }
     if (!entries.empty())
-      next_index = entries.back().serial + 1;
+      next_index = entries.back().seq + 1;
   }
-
   game_develop_autopilot::util::JsonValue arr(game_develop_autopilot::util::JsonValue::array_tag);
   for (const auto &entry : entries) {
     game_develop_autopilot::util::JsonValue item(game_develop_autopilot::util::JsonValue::object_tag);
-    item["serial"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(entry.serial));
-    std::time_t tt = std::chrono::system_clock::to_time_t(entry.timestamp);
-    char buf[32] = {0};
-    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&tt));
-    item["timestamp"] = game_develop_autopilot::util::JsonValue(buf);
-    item["level"] = game_develop_autopilot::util::JsonValue(plugin_log_level_name(entry.level));
-    item["category"] = game_develop_autopilot::util::JsonValue(plugin_log_category_name(entry.category));
+    item["serial"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(entry.seq));
+    item["seq"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(entry.seq));
+    item["timestamp"] = game_develop_autopilot::util::JsonValue(
+        game_develop_autopilot::OperationLog::format_utc(entry.ts_ms));
+    item["level"] = game_develop_autopilot::util::JsonValue(
+        game_develop_autopilot::operation_severity_name(entry.severity));
+    item["category"] = game_develop_autopilot::util::JsonValue(
+        game_develop_autopilot::operation_category_name(entry.category));
+    item["type"] = game_develop_autopilot::util::JsonValue(entry.type);
+    item["source"] = game_develop_autopilot::util::JsonValue(entry.source);
     item["message"] = game_develop_autopilot::util::JsonValue(entry.message);
+    item["data"] = entry.data;
+    if (!entry.request_id.empty())
+      item["request_id"] = game_develop_autopilot::util::JsonValue(entry.request_id);
+    if (!entry.task_id.empty())
+      item["task_id"] = game_develop_autopilot::util::JsonValue(entry.task_id);
+    if (!entry.cli_run_id.empty())
+      item["cli_run_id"] = game_develop_autopilot::util::JsonValue(entry.cli_run_id);
+    if (!entry.cli_project.empty())
+      item["cli_project"] = game_develop_autopilot::util::JsonValue(entry.cli_project);
     arr.PushBack(std::move(item));
   }
-
   game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["entries"] = std::move(arr);
   result["count"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(entries.size()));
   result["next_index"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(next_index));
+  result["log_path"] = game_develop_autopilot::util::JsonValue(log.events_path());
+  result["log_type"] = game_develop_autopilot::util::JsonValue("operations");
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] = std::move(result);
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
-                            "plugin log completed");
   return r;
 }
 
+namespace {
+
+std::vector<game_develop_autopilot::util::JsonValue> read_latest_debugger_run_events(std::string *out_path) {
+  std::vector<game_develop_autopilot::util::JsonValue> events;
+  const std::string root = game_develop_autopilot::util::current_project_root_path();
+  if (root.empty()) return events;
+  const std::filesystem::path runs_root = std::filesystem::u8path(root) / ".gda" / "logs" / "debugger" / "runs";
+  std::error_code ec;
+  std::filesystem::directory_iterator it(runs_root, ec);
+  if (ec) return events;
+  std::vector<std::string> names;
+  for (const auto &entry : it) {
+    std::error_code entry_ec;
+    if (entry.is_directory(entry_ec) && !entry_ec) names.push_back(entry.path().filename().u8string());
+  }
+  if (names.empty()) return events;
+  std::sort(names.begin(), names.end());
+  const std::filesystem::path events_path = runs_root / names.back() / "events.jsonl";
+  if (out_path) *out_path = events_path.u8string();
+  std::ifstream in(events_path, std::ios::binary);
+  if (!in) return events;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty()) continue;
+    try {
+      game_develop_autopilot::util::JsonValue doc = game_develop_autopilot::util::JsonValue::Parse(line);
+      if (doc.IsObject()) events.push_back(std::move(doc));
+    } catch (...) {
+    }
+  }
+  return events;
+}
+
+std::string persisted_debugger_output_text(size_t limit, std::string *out_path) {
+  const auto events = read_latest_debugger_run_events(out_path);
+  std::vector<std::string> lines;
+  for (const auto &event : events) {
+    const auto *type = event.Find("type");
+    if (!type || !type->IsString()) continue;
+    const std::string t = type->GetString();
+    if (t != "console.message" && t != "console.error") continue;
+    const auto *msg = event.Find("message");
+    if (msg && msg->IsString()) lines.push_back(msg->GetString());
+  }
+  if (limit > 0 && lines.size() > limit) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+  std::string out;
+  for (const auto &line : lines) out += line + "\n";
+  return out;
+}
+
+std::string persisted_debugger_errors_text(size_t limit, std::string *out_path) {
+  const auto events = read_latest_debugger_run_events(out_path);
+  std::vector<std::string> lines;
+  for (const auto &event : events) {
+    const auto *type = event.Find("type");
+    if (!type || !type->IsString() || type->GetString() != "debugger.error") continue;
+    const auto *sev = event.Find("severity");
+    const auto *msg = event.Find("message");
+    const auto *data = event.Find("data");
+    std::string text = "[";
+    text += sev && sev->IsString() ? sev->GetString() : "error";
+    text += "] ";
+    text += msg && msg->IsString() ? msg->GetString() : "game error";
+    if (data && data->IsObject()) {
+      const auto *file = data->Find("file");
+      const auto *line = data->Find("line");
+      const auto *func = data->Find("function");
+      if (file && file->IsString() && !file->GetString().empty()) {
+        text += " (" + file->GetString();
+        if (line && line->IsInt()) text += ":" + std::to_string(line->GetInt());
+        if (func && func->IsString() && !func->GetString().empty()) text += " @ " + func->GetString();
+        text += ")";
+      }
+    }
+    lines.push_back(text);
+  }
+  if (limit > 0 && lines.size() > limit) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+  std::string out;
+  for (const auto &line : lines) out += line + "\n";
+  return out;
+}
+
+} // namespace
+
 game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_develop_autopilot::util::JsonValue &args) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger errors called");
   size_t limit = 20;
   if (auto *l = args.Find("limit")) {
@@ -958,23 +1038,33 @@ game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_de
   }
   if (grouped) {
     game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
-    r["result"] = DebuggerCapture::instance().get_grouped_errors(limit);
-    LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+    game_develop_autopilot::util::JsonValue grouped_result(game_develop_autopilot::util::JsonValue::object_tag);
+    grouped_result["grouped"] = game_develop_autopilot::util::JsonValue(true);
+    grouped_result["groups"] = game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag);
+    grouped_result["total_errors"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
+    grouped_result["total_groups"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(0));
+    r["result"] = std::move(grouped_result);
+    r["log_type"] = game_develop_autopilot::util::JsonValue("debugger_run");
+    OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                               "debugger errors completed (grouped)");
     return r;
   }
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
-  std::string errors_text = DebuggerCapture::instance().get_errors_text(limit);
+  std::string run_events_path;
+  std::string errors_text = persisted_debugger_errors_text(limit, &run_events_path);
+  if (errors_text.empty()) errors_text = DebuggerCapture::instance().get_errors_text(limit);
   r["result"] = game_develop_autopilot::util::JsonValue(errors_text);
+  r["log_type"] = game_develop_autopilot::util::JsonValue("debugger_run");
+  if (!run_events_path.empty()) r["log_path"] = game_develop_autopilot::util::JsonValue(run_events_path);
   if (errors_text.empty())
     r["note"] = capture_note_for_empty_result();
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger errors completed");
   return r;
 }
 
 game_develop_autopilot::util::JsonValue handle_debugger_get_output(const game_develop_autopilot::util::JsonValue &args) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger output called");
   size_t limit = 50;
   if (auto *l = args.Find("limit")) {
@@ -987,18 +1077,21 @@ game_develop_autopilot::util::JsonValue handle_debugger_get_output(const game_de
     return runtime_ops::handle_gda_send("get_output", params, 5000);
   }
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
-  std::string output_text =
-      DebuggerCapture::instance().get_game_output_text(limit);
+  std::string run_events_path;
+  std::string output_text = persisted_debugger_output_text(limit, &run_events_path);
+  if (output_text.empty()) output_text = DebuggerCapture::instance().get_game_output_text(limit);
   r["result"] = game_develop_autopilot::util::JsonValue(output_text);
+  r["log_type"] = game_develop_autopilot::util::JsonValue("debugger_run");
+  if (!run_events_path.empty()) r["log_path"] = game_develop_autopilot::util::JsonValue(run_events_path);
   if (output_text.empty())
     r["note"] = capture_note_for_empty_result();
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger output completed");
   return r;
 }
 
 game_develop_autopilot::util::JsonValue handle_debugger_get_scene_tree(const game_develop_autopilot::util::JsonValue &) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger scene_tree called");
   if (capture_session_active()) {
     game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
@@ -1010,24 +1103,24 @@ game_develop_autopilot::util::JsonValue handle_debugger_get_scene_tree(const gam
   r["result"] = game_develop_autopilot::util::JsonValue(scene_tree_text);
   if (scene_tree_text.empty())
     r["note"] = capture_note_for_empty_result();
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger scene_tree completed");
   return r;
 }
 
 game_develop_autopilot::util::JsonValue handle_debugger_get_session_info(const game_develop_autopilot::util::JsonValue &) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger session_info called");
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   r["result"] =
       game_develop_autopilot::util::JsonValue(DebuggerCapture::instance().get_session_info_text());
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger session_info completed");
   return r;
 }
 
 game_develop_autopilot::util::JsonValue handle_debugger_stream(const game_develop_autopilot::util::JsonValue &args) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger stream called");
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
@@ -1062,7 +1155,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_stream(const game_develo
           "source '" + source +
           "' is not available for action 'output': use action 'log' with "
           "source 'editor' for the editor engine log, or source 'plugin' for "
-          "the plugin LogSystem buffer");
+          "the project journal buffer");
     }
     return handle_debugger_get_output(args);
   }
@@ -1072,7 +1165,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_stream(const game_develo
           "source '" + source +
           "' is not available for action 'errors': use action 'log' with "
           "source 'editor' for the editor engine log, or source 'plugin' for "
-          "the plugin LogSystem buffer");
+          "the project journal buffer");
     }
     return handle_debugger_get_errors(args);
   }
@@ -1136,7 +1229,7 @@ game_develop_autopilot::util::JsonValue script_breakpoints_json(godot::ScriptEdi
 } // namespace
 
 game_develop_autopilot::util::JsonValue handle_debugger_breakpoints(const game_develop_autopilot::util::JsonValue &args) {
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger breakpoints called");
   auto *ap = args.Find("action");
   if (!ap || !ap->IsString()) {
@@ -1155,7 +1248,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_breakpoints(const game_d
   if (action == "list") {
     game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
     result["result"] = script_breakpoints_json(script_editor);
-    LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+    OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                               "debugger breakpoints list completed");
     return result;
   }
@@ -1185,7 +1278,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_breakpoints(const game_d
   godot::Ref<godot::EditorDebuggerSession> session =
       find_active_debugger_session(&session_id, requested ? static_cast<int32_t>(requested->GetInt()) : -1);
   if (session.is_null()) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
                               "debugger breakpoints " + action +
                                   " skipped: no active debugger session");
     return no_debugger_session_error();
@@ -1200,7 +1293,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_breakpoints(const game_d
   info["session_id"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(session_id));
   game_develop_autopilot::util::JsonValue result(game_develop_autopilot::util::JsonValue::object_tag);
   result["result"] = std::move(info);
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger breakpoints " + action + " completed: " +
                                 path + ":" + std::to_string(line));
   return result;

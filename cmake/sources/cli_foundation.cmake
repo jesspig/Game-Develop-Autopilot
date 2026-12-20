@@ -44,10 +44,10 @@ ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     src/cli/app/commands/helpers.cpp
     src/cli/services/crypto/sha256.cpp
     src/cli/services/gcp/request.cpp
-    src/cli/services/store/registry.cpp
+    src/cli/services/journal/cli_operation_log.cpp
     src/cli/services/session/session.cpp
     src/cli/services/session/socket_channel.cpp
-    src/cli/services/session/daemon.cpp
+    src/cli/services/target/installation.cpp
     src/cli/services/target/plugin_index.cpp
     src/cli/services/update/apply.cpp
     src/cli/services/target/probe.cpp

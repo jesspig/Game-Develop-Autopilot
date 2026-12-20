@@ -134,6 +134,16 @@ JsonValue event_record_json(const EventRecord &record) {
   return out;
 }
 
+TaskOwner task_owner_for(std::uint64_t connection_id,
+                         const gcp::GcpEnvelope &request) {
+  TaskOwner owner;
+  owner.connection_id = connection_id;
+  owner.client_run_id = request.client_run_id;
+  owner.client_project = request.client_project;
+  owner.request_id = request.id;
+  return owner;
+}
+
 gcp::GcpEnvelope event_envelope(const EventRecord &record) {
   gcp::GcpEnvelope event;
   event.v = gcp::kEnvelopeVersion;
@@ -248,6 +258,10 @@ bool GcpDispatcher::encode(const gcp::GcpEnvelope &envelope, std::string &out) {
   if (envelope.request_id.has_value()) {
     doc["request_id"] = JsonValue(*envelope.request_id);
   }
+  JsonValue client(JsonValue::object_tag);
+  client["run_id"] = JsonValue(envelope.client_run_id);
+  client["project"] = JsonValue(envelope.client_project);
+  doc["client"] = std::move(client);
   doc["status"] = JsonValue(gcp::to_string(envelope.status));
   doc["error"] = JsonValue(gcp::error_numeric(envelope.error));
   doc["error_message"] = JsonValue(envelope.error_message);
@@ -321,6 +335,11 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
   std::string request_id;
   if (read_string(doc, "request_id", request_id)) {
     out.request_id = request_id;
+  }
+  const JsonValue *client = doc.Find("client");
+  if (client != nullptr && client->IsObject()) {
+    read_string(*client, "run_id", out.client_run_id);
+    read_string(*client, "project", out.client_project);
   }
   std::string status;
   if (read_string(doc, "status", status) &&
@@ -481,6 +500,8 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
   if (method == "program.run") {
     InvocationRequest invocation;
     invocation.request_id = request.id;
+    invocation.client_run_id = request.client_run_id;
+    invocation.client_project = request.client_project;
     invocation.instance_id = request.instance_id;
     invocation.program = request.params.front().value;
     invocation.traceparent = request.trace.traceparent;
@@ -498,7 +519,8 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
       const std::int64_t now = wall_clock_ms();
       if (!service_.jobs().exists(key)) {
         service_.jobs().create(invocation.instance_id, invocation.generation,
-                               outcome.task_id, 0, now);
+                               outcome.task_id, 0, now,
+                               task_owner_for(connection_id, request));
       }
       auto state = gcp::TaskState::running;
       if (!service_.jobs().advance(key, state, now)) {
@@ -537,13 +559,25 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
       return fail(request, gcp::ErrorCode::task_not_found, "task not found",
                   DispatchState::validation_failed);
     }
+    const TaskOwner viewer = task_owner_for(connection_id, request);
+    if (!service_.jobs().is_owner(*record, viewer)) {
+      return fail(request, gcp::ErrorCode::task_not_found, "task not found",
+                  DispatchState::validation_failed);
+    }
+    if (record->state == gcp::TaskState::succeeded ||
+        record->state == gcp::TaskState::failed ||
+        record->state == gcp::TaskState::cancelled) {
+      service_.invocation().release_task(task_id);
+    }
     return complete(request, gcp::Status::ok, task_json(*record).Dump());
   }
 
   if (method == "task.list") {
     service_.jobs().expire(wall_clock_ms());
+    const TaskOwner viewer = task_owner_for(connection_id, request);
     const std::vector<TaskRecord> records = service_.jobs().list(
-        request.instance_id, param_int(request.params, "generation", 0));
+        request.instance_id, param_int(request.params, "generation", 0), 0,
+        &viewer);
     JsonValue out(JsonValue::array_tag);
     for (const TaskRecord &record : records) {
       out.PushBack(task_json(record));
@@ -555,7 +589,8 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     const InvocationResult outcome = service_.invocation().cancel(
         request.instance_id, param_int(request.params, "generation", 0),
         string_param(request.params, "task_id", std::string()),
-        ledger_owner(connection_id, request), request.id);
+        ledger_owner(connection_id, request), request.id,
+        task_owner_for(connection_id, request));
     if (outcome.status == gcp::Status::error) {
       return complete(request, gcp::Status::error, std::string(), outcome.error,
                       outcome.error_message);

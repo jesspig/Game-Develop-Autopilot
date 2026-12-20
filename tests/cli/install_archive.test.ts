@@ -7,8 +7,22 @@ import { writeZip } from "../../devtools/lib/zip";
 const root = path.resolve(import.meta.dir, "../..");
 const addon = "game-develop-autopilot";
 const version = fs.readFileSync(path.join(root, "VERSION"), "utf8").trim();
-const bash = process.env.GDA_TEST_BASH ?? "bash";
+const bash = process.env.GDA_TEST_BASH ?? (process.platform === "win32"
+  ? ["C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files\\Git\\usr\\bin\\bash.exe"]
+      .find(candidate => fs.existsSync(candidate)) ?? "bash"
+  : "bash");
 const shells = process.platform === "win32" ? ["bash", "pwsh"] : ["bash"];
+const begin = "# >>> GDA managed (project install) >>>";
+const end = "# <<< GDA managed (project install) <<<";
+const gdaSkills = [
+  "gda-blender-modeling",
+  "gda-bootstrap",
+  "gda-command-composition",
+  "gda-game-jam-delivery",
+  "gda-project-authoring",
+  "gda-runtime-verification",
+  "gda-safe-operations",
+];
 
 function fixture(shell: string) {
   const parent = path.join(root, ".handoff/evidence/install");
@@ -31,10 +45,10 @@ function fixture(shell: string) {
   fs.writeFileSync(path.join(archive, "sha256sums.txt"), sums.join("\n") + "\n");
   function install(skip = false, fault = "") {
     const command = shell === "bash"
-      ? [bash, path.join(root, "scripts/install.sh"), "--version", version, "--prefix", "bin",
-         "--archive", "archive", "--project", "new project", "--no-path", ...(skip ? ["--no-plugin"] : [])]
+      ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), "--version", version,
+         "--archive", "archive", "--project", "new project", ...(skip ? ["--no-plugin"] : [])]
       : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), "-Version", version,
-         "-Prefix", "bin", "-Archive", "archive", "-Project", "new project", "-NoPath", ...(skip ? ["-NoPlugin"] : [])];
+         "-Archive", "archive", "-Project", "new project", ...(skip ? ["-NoPlugin"] : [])];
     if (fault === "windows-tar") {
       fs.writeFileSync(path.join(dir, "windows-tar.sh"), [
         'command() {',
@@ -76,7 +90,7 @@ function fixture(shell: string) {
           '  }',
           '  Microsoft.PowerShell.Management\\Copy-Item @args',
           '}',
-          '& $args[0] -Version $env:VERSION_FOR_TEST -Archive archive -Prefix bin -Project "new project" -NoPath',
+          '& $args[0] -Version $env:VERSION_FOR_TEST -Archive archive -Project "new project"',
         ].join("\n"));
         command.splice(3, 0, "failure.ps1");
       }
@@ -85,16 +99,41 @@ function fixture(shell: string) {
       FAULT: fault, VERSION_FOR_TEST: version, GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
-  return { dir, target, project, install };
+  function raw(extra: string[]) {
+    const command = shell === "bash"
+      ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), ...extra]
+      : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), ...extra];
+    const result = Bun.spawnSync(command, { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
+      GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
+    return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+  }
+  return { dir, target, project, install, raw };
+}
+
+function normalized(text: string) {
+  return text.replace(/\r\n/g, "\n");
+}
+
+function expectedBlock(noSkills = false) {
+  const lines = [
+    begin,
+    "/.gda/",
+    "/addons/game-develop-autopilot/",
+    "/addons/.gda-install-*/",
+    "/addons/.game-develop-autopilot.old-*/",
+    ...(noSkills ? [] : gdaSkills.map(name => `/.agents/skills/${name}/`)),
+    end,
+  ];
+  return lines.join("\n");
 }
 
 for (const shell of shells) {
   for (const state of ["empty", "restore", "restore-fails"]) {
     test(shell + " binary switch failure: " + state, () => {
-      const { dir, install } = fixture(shell);
-      const bin = path.join(dir, "bin");
+      const { install, project } = fixture(shell);
+      const bin = path.join(project, ".gda/bin");
       const exe = path.join(bin, "gda.exe");
-      fs.mkdirSync(bin);
+      fs.mkdirSync(bin, { recursive: true });
       if (state !== "empty") fs.writeFileSync(exe, "old binary");
       const failed = install(false, state);
       expect(failed.code).not.toBe(0);
@@ -112,10 +151,12 @@ for (const shell of shells) {
           expect(fs.readFileSync(path.join(bin, backups[0]), "utf8")).toBe("old binary");
         }
       }
+      expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
     }, 90000);
   }
+
   test(shell + " partial plugin copy keeps the previous plugin intact", () => {
-    const { target, install } = fixture(shell);
+    const { target, install, project } = fixture(shell);
     fs.mkdirSync(target, { recursive: true });
     fs.writeFileSync(path.join(target, "payload"), "original");
     const failed = install(false, "copy");
@@ -123,13 +164,14 @@ for (const shell of shells) {
     expect(failed.output).toContain("failed to stage plugin");
     expect(fs.readdirSync(target)).toEqual(["payload"]);
     expect(fs.readFileSync(path.join(target, "payload"), "utf8")).toBe("original");
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
   }, 90000);
 
   test(shell + " installs into an empty project and upgrades without nesting", () => {
-    const { dir, target, install } = fixture(shell);
+    const { dir, target, install, project } = fixture(shell);
     const result = install();
     expect(result.code, result.output).toBe(0);
-    expect(fs.readFileSync(path.join(dir, "bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(dir, "new project/.gda/bin/gda.exe"), "utf8")).toBe("new");
     fs.writeFileSync(path.join(target, "payload"), "old");
     const upgrade = install();
     expect(upgrade.code, upgrade.output).toBe(0);
@@ -144,22 +186,137 @@ for (const shell of shells) {
     const backups = installed.filter(name => name !== addon);
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(path.join(addons, backups[0], "payload"), "utf8")).toBe("old");
+    const gitignore = normalized(fs.readFileSync(path.join(project, ".gitignore"), "utf8"));
+    expect(gitignore).toContain(begin);
+    expect(gitignore).toContain(end);
+    expect(gitignore.match(new RegExp(begin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"))).toHaveLength(1);
   }, 150000);
 
   test(shell + " leaves the project untouched when plugin installation is skipped", () => {
     const { project, install } = fixture(shell);
     const result = install(true);
     expect(result.code, result.output).toBe(0);
-    expect(fs.readdirSync(project)).toEqual(["project.godot"]);
+    expect(fs.readdirSync(project).sort()).toEqual([".agents", ".gda", ".gitignore", "project.godot"]);
+    expect(fs.existsSync(path.join(project, "addons/game-develop-autopilot"))).toBe(false);
+    expect(fs.readFileSync(path.join(project, ".gda/install.json"), "utf8")).toContain("\"plugin\": false");
   }, 90000);
 }
 
 if (process.platform === "win32") {
   test("Git Bash extracts CLI and plugin with Windows tar when unzip and bsdtar are absent", () => {
-    const { dir, target, install } = fixture("bash");
+    const { install, project } = fixture("bash");
     const result = install(false, "windows-tar");
     expect(result.code, result.output).toBe(0);
-    expect(fs.readFileSync(path.join(dir, "bin/gda.exe"), "utf8")).toBe("new");
-    expect(fs.readFileSync(path.join(target, "payload"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, ".gda/bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, "addons/game-develop-autopilot/payload"), "utf8")).toBe("new");
+  }, 90000);
+}
+
+for (const shell of shells) {
+  test(shell + " default install is project-only and writes the exact managed gitignore block", () => {
+    const { dir, project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    const marker = JSON.parse(fs.readFileSync(path.join(project, ".gda/install.json"), "utf8"));
+    expect(marker).toMatchObject({ schema_version: 1, scope: "project", version, components: { cli: true, plugin: true, skills: true } });
+    expect(fs.readFileSync(path.join(project, ".gda/bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, "addons/game-develop-autopilot/payload"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, ".gda/.gitignore"), "utf8").trim()).toBe("*");
+    expect(fs.existsSync(path.join(project, ".gda/.gdignore"))).toBe(true);
+    expect(fs.readFileSync(path.join(project, ".agents/skills/gda-bootstrap/SKILL.md"), "utf8")).toContain("工具入口");
+    expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".agents"))).toBe(false);
+    expect(normalized(fs.readFileSync(path.join(project, ".gitignore"), "utf8"))).toBe(expectedBlock() + "\n");
+  }, 90000);
+
+  test(shell + " explicit project flag installs identically and gitignore is idempotent", () => {
+    const { dir, project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--project", project, "--version", version, "--archive", "archive"]
+      : ["-Project", project, "-Version", version, "-Archive", "archive"];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    const gitignorePath = path.join(project, ".gitignore");
+    const first = normalized(fs.readFileSync(gitignorePath, "utf8"));
+    expect(first).toBe(expectedBlock() + "\n");
+    const second = raw(args);
+    expect(second.code, second.output).toBe(0);
+    expect(normalized(fs.readFileSync(gitignorePath, "utf8"))).toBe(first);
+    expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
+  }, 150000);
+
+  test(shell + " gitignore upgrade preserves user rules and repairs a trailing newline", () => {
+    const { dir, project, raw } = fixture(shell);
+    fs.writeFileSync(path.join(project, ".gitignore"), "# my rules\n*.log\n" + begin + "\n/old-rule/\n" + end);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(normalized(fs.readFileSync(path.join(project, ".gitignore"), "utf8"))).toBe("# my rules\n*.log\n" + expectedBlock() + "\n");
+    expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
+  }, 90000);
+
+  test(shell + " refuses a broken managed marker without rewriting the file", () => {
+    const { project, raw } = fixture(shell);
+    fs.writeFileSync(path.join(project, ".gitignore"), "# keep\n" + begin + "\n/orphan/\n");
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("corrupt GDA managed block");
+    expect(normalized(fs.readFileSync(path.join(project, ".gitignore"), "utf8"))).toBe("# keep\n" + begin + "\n/orphan/\n");
+  }, 90000);
+
+  test(shell + " no-skills install omits skill ignores and records skills false", () => {
+    const { dir, project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--no-skills", "--version", version, "--archive", "archive", "--project", project]
+      : ["-NoSkills", "-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(normalized(fs.readFileSync(path.join(project, ".gitignore"), "utf8"))).toBe(expectedBlock(true) + "\n");
+    expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
+    expect(fs.readFileSync(path.join(project, ".gda/install.json"), "utf8")).toContain("\"skills\": false");
+    expect(fs.existsSync(path.join(dir, ".agents"))).toBe(false);
+  }, 90000);
+
+  test(shell + " refuses installation outside a project without changing files", () => {
+    const { dir, raw } = fixture(shell);
+    const result = raw(["--version", version, "--archive", "archive"]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("no Godot project found");
+    expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "new project", ".gda"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "new project", ".agents"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "new project", ".gitignore"))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")).toContain("addons.zip");
+  }, 90000);
+
+  test(shell + " rejects removed global flags", () => {
+    const { raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--scope", "global", "--version", version, "--archive", "archive"]
+      : ["-Scope", "global", "-Version", version, "-Archive", "archive"];
+    const result = raw(args);
+    expect(result.code).not.toBe(0);
+    expect(result.output.length).toBeGreaterThan(0);
+  }, 90000);
+
+  test(shell + " dry-run does not write gitignore or install files", () => {
+    const { project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--dry-run", "--version", version, "--archive", "archive", "--project", project]
+      : ["-DryRun", "-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toContain("[dry-run]");
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
   }, 90000);
 }

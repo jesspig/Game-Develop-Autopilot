@@ -11,7 +11,7 @@
 
 #include "util/json_value.hpp"
 
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "core/transport/api_token.hpp"
 #include "core/transport/ipc_framing.hpp"
@@ -584,8 +584,8 @@ void IpcTransport::queue_line(std::uint64_t connection_id, std::string text) {
   std::lock_guard<std::mutex> lock(outbox_mutex_);
   if (outbox_bytes_ > kMaxIpcOutboxBytes ||
       frame_size > kMaxIpcOutboxBytes - outbox_bytes_) {
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Warning, OperationCategory::Transport,
         "IPC outbox reached the " +
             std::to_string(kMaxIpcOutboxBytes) +
             " byte limit; dropping a " + std::to_string(frame.size()) +
@@ -701,8 +701,8 @@ void IpcTransport::drain_outbox() {
           connection.write_buffer.size() - connection.write_offset;
       if (entry.second.size() > kMaxIpcWriteBufferBytes ||
           pending_bytes > kMaxIpcWriteBufferBytes - entry.second.size()) {
-        LogSystem::instance().log(
-            LogLevel::Warning, LogCategory::Transport,
+        OperationLog::instance().log(
+            LogSeverity::Warning, OperationCategory::Transport,
             "IPC connection " + std::to_string(connection.id) +
                 " reached the " + std::to_string(kMaxIpcWriteBufferBytes) +
                 " byte write buffer limit; closing the connection");
@@ -826,21 +826,26 @@ void IpcTransport::service_connections() {
       close_connection(connection);
       continue;
     }
-    const bool authenticated =
-        connection.state == ConnectionState::kAuthenticated;
-    const std::size_t limit = ipc_framing::max_frame_bytes(authenticated);
-    if (ipc_framing::framing_overflow_ahead(connection.buffer,
-                                            connection.read_offset, limit)) {
-      if (!authenticated) {
-        ++stats_.unauthenticated_rejected;
-      }
-      close_connection(connection);
-      continue;
-    }
     std::string frame;
-    while (ipc_framing::extract_next_frame(connection.buffer,
-                                           connection.read_offset, limit, frame)) {
-      if (!authenticated) {
+    while (true) {
+      const bool frame_authenticated =
+          connection.state == ConnectionState::kAuthenticated;
+      const std::size_t frame_limit =
+          ipc_framing::max_frame_bytes(frame_authenticated);
+      if (ipc_framing::framing_overflow_next(connection.buffer,
+                                             connection.read_offset,
+                                             frame_limit)) {
+        if (!frame_authenticated) {
+          ++stats_.unauthenticated_rejected;
+        }
+        close_connection(connection);
+        break;
+      }
+      if (!ipc_framing::extract_next_frame(connection.buffer,
+                                           connection.read_offset, frame_limit, frame)) {
+        break;
+      }
+      if (!frame_authenticated) {
         connection.state = ConnectionState::kHandshaking;
         if (!authenticate(connection.id, frame)) {
           ++connection.auth_failures;

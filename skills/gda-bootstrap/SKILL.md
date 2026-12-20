@@ -5,6 +5,9 @@ description: "首次使用 GDA、怀疑连错 Godot 工程或不知该用哪册�
 
 # 从哪个工程开始
 
+> **工具入口：** 本文 `gda` 指目标工程的 CLI 路径，不是 PATH 命令。先定目标工程：有 `--project` 时以它为准，否则从当前目录上溯含 `project.godot` 的工程根。目标工程有有效 `.gda/install.json` 时，Windows 用其 `.gda/bin/gda.exe`，macOS/Linux 用 `.gda/bin/gda`；安装损坏或缺失就提示修复，不自动安装、不改 PATH，也不回退或改用别的 CLI。多项目各用各自已装工程的入口；确实需要跨项目时，可用任一已安装 CLI 带 `--project` 指向另一个已装 GDA 且插件在跑的项目，目标项目必须自带安装与插件。核验版本与命令能力后再执行。
+
+
 1. 用 `gda --version` 和 `gda --help` 核验 CLI。查 `gda commands --format json`，要求 `data` 下有 `surface=composed`、`aliases=[]` 和 `capabilities`。不符就停止并报告。
 2. 用 `gda driver list` 核对唯一后端，用 `gda driver describe godot` 查能力。`gda driver status` 只显示默认后端，可用 `--backend godot` 显式指定。
 3. 选工程目录 `--project`、实例 `--id` 或已知端点 `--socket` 之一。多实例用 `--id`。已打开场景时，在目标工程执行 `gda --project . get --scene . --property name`，将返回的根节点名与目标场景对照。`meta` 可能只回显选择参数，不能单独证明连对了实例。目标不明时只做只读诊断。
@@ -21,6 +24,12 @@ description: "首次使用 GDA、怀疑连错 Godot 工程或不知该用哪册�
 | 用 Blender 建模并导出到 Godot | `gda-blender-modeling` |
 
 高风险任务先判安全门，再回目标册。未匹配时报告缺口。遵循 headless-first，仅视觉取证时打开可见窗口并保留证据。
+
+## 安装与卸载边界
+
+- 只做项目级安装：在工程根把 CLI 装到 `.gda/bin/`、插件到 `addons/game-develop-autopilot/`、项目技能到 `.agents/skills/`；不提供全局安装选项，不改 PATH，不写用户目录，不替用户新建或切换工程。
+- 安装后确认项目根 `.gitignore` 的 GDA 托管块存在，至少忽略 `/.gda/`、`/addons/game-develop-autopilot/`、安装临时/备份路径和 7 个 GDA 项目技能目录；缺失就补齐该块，保留用户原有条目，不改无关路径。GDA 自己不提交这些文件，是否提交 `.gitignore` 改动由用户决定。
+- 卸载按工程逐个处理：停编辑器，先保存需要的日志——删 `.gda/` 会连同日志一起删除；再删插件、`.gda/`、项目 GDA 技能目录，并移除 `.gitignore` 的 GDA 托管块。
 
 ## 现场核对
 

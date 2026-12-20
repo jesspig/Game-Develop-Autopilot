@@ -32,20 +32,20 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
    - macOS/Linux：
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-       | bash -s -- --version 0.4.1 --project "$PWD"
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+       | bash -s -- --version 0.4.2 --project "$PWD"
      ```
 
    - Windows PowerShell：
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
-       -Version 0.4.1 -Project (Get-Location).Path
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1))) `
+       -Version 0.4.2 -Project (Get-Location).Path
      ```
 
-   `gda` CLI + `addons/game-develop-autopilot` · [技能书](INSTALL.md#b3--install-skill-books)
+   脚本把 `gda` CLI 安装到 `.gda/bin/`、插件安装到 `addons/game-develop-autopilot/`、技能书安装到 `.agents/skills/`，全部位于当前 Godot 工程内；不修改 `PATH`，也不存在全局安装模式。安装会在工程 `.gitignore` 中加入 GDA 托管块，使 GDA 自身文件不被跟踪；未找到 Godot 工程时停止。详见 [INSTALL.md](INSTALL.md)。
 2. **打开项目**——在图形界面编辑器会话中，插件会登记工程并启动本地 IPC 端点（Windows 为环回 TCP，POSIX 为 Unix socket）。无头/命令行编辑器会话不会暴露工程。
-3. 打开场景，运行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 读取根节点名称。
+3. 打开场景，用解析后的 CLI 路径运行命令（项目安装为 macOS/Linux `.gda/bin/gda`、Windows `.gda/bin/gda.exe`；下文 `gda` 指该路径）。先运行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 读取根节点名称。
 4. **提需求**——比如“创建一个能跑能跳的玩家角色，试玩一下并修掉看着不对的地方”。
 
 ## 安全说明
@@ -57,6 +57,7 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
 - [INSTALL.md](INSTALL.md)——安装、Release 手动安装与源码构建。
 - [docs/wiki/](docs/wiki/index.md)——架构、模块、测试与约定。
 - [CLI 参考](docs/wiki/modules/cli.md)——命令、信封与退出码。
+- [项目日志](docs/wiki/observability.md)——`.gda/logs/` 下的插件/CLI 操作日志、编辑器输出分段与调试器/游戏运行分段。
 - [组合命令验证](docs/wiki/tool_surface_baseline.md)
 - [技能书](docs/wiki/modules/skills.md) · [安装](INSTALL.md#b3--install-skill-books)
 

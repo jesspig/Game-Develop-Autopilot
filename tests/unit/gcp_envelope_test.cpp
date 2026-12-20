@@ -87,7 +87,7 @@ TEST(GcpEnvelopeTest, ResponseStatusSetAndTerminality) {
 
 TEST(GcpEnvelopeTest, ErrorCodesE06ThroughE16) {
   const std::vector<ErrorEntry> &table = error_table();
-  ASSERT_EQ(table.size(), 14u);
+  ASSERT_EQ(table.size(), 15u);
   const char *expected[] = {
       "unsupported_version",
       "auth_failed",
@@ -103,6 +103,7 @@ TEST(GcpEnvelopeTest, ErrorCodesE06ThroughE16) {
       "missing_parameter",
       "invalid_type",
       "unknown_parameter",
+      "project_busy",
   };
   for (std::size_t index = 0; index < table.size(); ++index) {
     EXPECT_EQ(table[index].numeric, static_cast<int>(index + 6));

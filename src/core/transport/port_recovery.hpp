@@ -8,7 +8,7 @@
 
 #include "core/storage/instance_registry.hpp"
 #include "core/path_util.hpp"
-#include "core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 #include "util/api_host_context.hpp"
 
 #ifndef _WIN32
@@ -93,7 +93,7 @@ inline size_t cleanup_stale_for_start(const std::string &project_path,
   if (project_path.empty()) {
     return 0;
   }
-  const std::vector<InstanceRecord> records = InstanceRegistry::list_all();
+  const std::vector<InstanceRecord> records = InstanceRegistry::list_all(project_path);
   const RecoveryPlan plan =
       analyze(records, project_path, current_pid,
               [](int pid) { return util::api_host_process_alive(pid); });
@@ -112,12 +112,12 @@ inline size_t cleanup_stale_for_start(const std::string &project_path,
     if (record.endpoints.ipc.present) {
       remove_owned_socket(record.endpoints.ipc);
     }
-    if (!InstanceRegistry::remove(record.instance_id)) {
+    if (!InstanceRegistry::remove(record.instance_id, project_path)) {
       continue;
     }
     ++removed;
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Warning, OperationCategory::Transport,
         "removed stale instance registration " + record.instance_id +
             " (pid " + std::to_string(record.pid) + ")");
   }

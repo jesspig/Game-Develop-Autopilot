@@ -33,7 +33,7 @@ foreach ($force in 0, 1) {
             Get-ChildItem $project -Recurse -File -Force | ForEach-Object {
                 $_.FullName.Substring($project.Length + 1)
             } | Set-Content "$case/before.txt"
-            $envs = @{ GDA_FORCE_HEADLESS = "$force"; GDA_DAEMON = "0" }
+            $envs = @{ GDA_FORCE_HEADLESS = "$force" }
             foreach ($name in 'GDA_HOME', 'APPDATA', 'LOCALAPPDATA') {
                 $envs[$name] = (New-Item -ItemType Directory "$case/$name").FullName
             }

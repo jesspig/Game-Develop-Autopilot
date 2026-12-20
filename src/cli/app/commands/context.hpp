@@ -17,7 +17,6 @@ struct CommandContext {
   std::string plugin_root;
   std::string cli_home;
   bool pretty = false;
-  target::TargetContext targets;
 };
 
 }  // namespace app

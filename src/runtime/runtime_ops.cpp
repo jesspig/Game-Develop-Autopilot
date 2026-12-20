@@ -14,8 +14,7 @@
 
 #include "core/command_queue.hpp"
 #include "core/config.hpp"
-#include "core/observability/log_system.hpp"
-#include "core/observability/monitor.hpp"
+#include "core/observability/operation_log.hpp"
 #include "runtime/game_response_envelope.hpp"
 #include "runtime/gda_protocol.hpp"
 #include "runtime/ready_policy.hpp"
@@ -206,13 +205,13 @@ bool broadcast_error_break_ignore(bool ignore) {
 
 void send_error_break_restore() {
   if (broadcast_error_break_ignore(false)) {
-    LogSystem::instance().log(LogLevel::Info, LogCategory::Transport,
+    OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
                               "ignore-error-breaks restored after game eval "
                               "script");
     return;
   }
-  LogSystem::instance().log(
-      LogLevel::Warning, LogCategory::Transport,
+  OperationLog::instance().log(
+      LogSeverity::Warning, OperationCategory::Transport,
       "ignore-error-breaks could not be restored: no active game debug "
       "session — error breaks may stay disabled in the game until it "
       "restarts");
@@ -384,8 +383,8 @@ JV queue_pending_for_ready(int64_t request_id, const std::string &op,
     pending->awaiting_ready = true;
     pending->suppress_error_breaks = suppress_error_breaks;
   }
-  LogSystem::instance().log(
-      LogLevel::Info, LogCategory::Transport,
+  OperationLog::instance().log(
+      LogSeverity::Info, OperationCategory::Transport,
       "game op \"" + op +
           "\" queued until the game process reports gda:ready "
           "(request_id " +
@@ -591,8 +590,8 @@ void prune_capture_files(const godot::String &dir_path, int keep) {
     godot::Error err =
         godot::DirAccess::remove_absolute(dir_path.path_join(files[i].second));
     if (err != godot::OK) {
-      LogSystem::instance().log_detailed(
-          LogLevel::Warning, LogCategory::Tools,
+      OperationLog::instance().log_detailed(
+          LogSeverity::Warning, OperationCategory::Operation,
           "prune_capture_files: failed to remove " +
               util::to_std(files[i].second),
           "path=" + util::to_std(files[i].second) +
@@ -807,7 +806,7 @@ JV read_capture_file(const game_develop_autopilot::util::JsonValue &pending_resu
     error["structured_error"] = std::move(details);
     return error;
   }
-  LogSystem::instance().log(LogLevel::Info, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "runtime capture completed");
   return r;
 }
@@ -962,8 +961,8 @@ void suppress_error_breaks_for_eval() {
     first_owner = g_error_break_suppression_owners == 1;
   }
   if (!first_owner) {
-    LogSystem::instance().log(
-        LogLevel::Debug, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Debug, OperationCategory::Transport,
         "ignore-error-breaks suppression already active for a game eval "
         "script; skipping duplicate send");
     return;
@@ -975,12 +974,12 @@ void suppress_error_breaks_for_eval() {
     g_error_break_ignore_active = sent;
   }
   if (sent) {
-    LogSystem::instance().log(
-        LogLevel::Info, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Info, OperationCategory::Transport,
         "ignore-error-breaks enabled for a game eval script");
   } else {
-    LogSystem::instance().log(
-        LogLevel::Debug, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Debug, OperationCategory::Transport,
         "ignore-error-breaks not enabled: no active game debug session");
   }
 }
@@ -1009,15 +1008,15 @@ void restore_error_breaks() {
       queue->submit([]() { send_error_break_restore(); });
       return;
     } catch (const std::exception &ex) {
-      LogSystem::instance().log(
-          LogLevel::Warning, LogCategory::Transport,
+      OperationLog::instance().log(
+          LogSeverity::Warning, OperationCategory::Transport,
           "failed to schedule ignore-error-breaks restore: " +
               std::string(ex.what()));
       return;
     }
   }
-  LogSystem::instance().log(
-      LogLevel::Warning, LogCategory::Transport,
+  OperationLog::instance().log(
+      LogSeverity::Warning, OperationCategory::Transport,
       "ignore-error-breaks restore skipped: editor command queue unavailable "
       "— error breaks may stay disabled in the game until it restarts");
 }
@@ -1207,7 +1206,6 @@ bool discard_pending(int64_t request_id, std::string &out_detail) {
     if (it == g_pending.end()) {
       out_detail = "no pending request found for request_id " +
                    std::to_string(request_id);
-      monitor::state("discard_pending", "degraded", true);
       return false;
     }
     pending = it->second;
@@ -1230,12 +1228,11 @@ bool discard_pending(int64_t request_id, std::string &out_detail) {
 
   out_detail = "discarded pending request_id " + std::to_string(request_id) +
                " (result expired)";
-  LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
+  OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
                             "discarded pending request_id " +
                                 std::to_string(request_id) +
                                 " (async game op response will be logged as a "
                                 "late game response)");
-  monitor::state("discard_pending", "discarded", true);
   return true;
 }
 
@@ -1341,7 +1338,7 @@ void process_pending() {
   for (auto id : checks) {
     auto result = poll_response(id);
     bool ok = !result.Contains("error");
-    LogSystem::instance().log(ok ? LogLevel::Info : LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(ok ? LogSeverity::Info : LogSeverity::Warning, OperationCategory::Transport,
                               ok ? "runtime channel self-check ok" : "runtime channel self-check failed");
   }
   for (auto id : expired) {
@@ -1360,7 +1357,7 @@ void process_pending() {
 void run_channel_self_check(int32_t id) {
   const auto sent = handle_gda_send("status", JV(JV::object_tag), 1500, false, true, id);
   if (sent.Contains("error")) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Transport,
                               "runtime channel self-check failed to send");
     return;
   }
@@ -1402,8 +1399,8 @@ void on_session_ready(int32_t session_id) {
   }
   if (replay_items.empty())
     return;
-  LogSystem::instance().log(
-      LogLevel::Info, LogCategory::Transport,
+  OperationLog::instance().log(
+      LogSeverity::Info, OperationCategory::Transport,
       "gda:ready received (session " + std::to_string(session_id) + "): " +
           std::to_string(replay_items.size()) +
           " queued game op(s) to replay");
@@ -1448,15 +1445,15 @@ void on_session_ready(int32_t session_id) {
         std::lock_guard<std::mutex> lock(item.pending->mtx);
         item.pending->awaiting_ready = false;
       }
-      LogSystem::instance().log(
-          LogLevel::Info, LogCategory::Transport,
+      OperationLog::instance().log(
+          LogSeverity::Info, OperationCategory::Transport,
           "queued game op \"" + item.op + "\" replayed after gda:ready " +
               "(request_id " + std::to_string(item.request_id) +
               ", session " + std::to_string(selection.session_id) + ")");
       continue;
     }
-    LogSystem::instance().log(
-        LogLevel::Warning, LogCategory::Transport,
+    OperationLog::instance().log(
+        LogSeverity::Warning, OperationCategory::Transport,
         "queued game op \"" + item.op +
             "\" could not be replayed; waiting for the next gda:ready "
             "(request_id " +
@@ -1483,13 +1480,13 @@ void handle_game_response(const std::string &json_str, int32_t session_id) {
   g_last_response_steady_ms.store(steady_now_ms());
   JV parsed;
   if (!util::try_parse_json(json_str, parsed) || !parsed.IsObject()) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response discarded: payload is not a JSON object");
     return;
   }
   auto *rid = parsed.Find("request_id");
   if (!rid || !rid->IsInt()) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response discarded: missing or non-integer request_id");
     return;
   }
@@ -1513,12 +1510,12 @@ void handle_game_response(const std::string &json_str, int32_t session_id) {
     return;
   }
   if (pending->session_id >= 0 && session_id >= 0 && pending->session_id != session_id) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response session mismatch discarded (request_id " + std::to_string(request_id) + ")");
     return;
   }
   if (!response_op.empty() && !pending->op.empty() && response_op != pending->op) {
-    LogSystem::instance().log(LogLevel::Warning, LogCategory::Tools,
+    OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response op mismatch discarded (request_id " + std::to_string(request_id) + ")");
     return;
   }

@@ -24,18 +24,11 @@ type Context = typeof CTX_MAIN | typeof CTX_MANAGED | typeof CTX_FOREIGN;
 const THREAD_CONTEXT_RULES: ReadonlyArray<readonly [string, Context, string]> = [
   ["src/core/command_queue.hpp", CTX_FOREIGN, "队列任务体可在 transport 线程构造，只有 drain 后才在主线程执行。"],
   ["src/core/config.hpp", CTX_FOREIGN, "由 transport 线程直接包含。"],
-  ["src/core/observability/log_persist.cpp", CTX_FOREIGN, "transport 线程入队日志与轨迹并镜像写盘。"],
-  ["src/core/observability/log_persist.hpp", CTX_FOREIGN, "transport 线程入队日志与轨迹并镜像写盘。"],
-  ["src/core/observability/log_system.cpp", CTX_FOREIGN, "transport 线程直接写日志。"],
-  ["src/core/observability/log_system.hpp", CTX_FOREIGN, "transport 线程直接写日志。"],
-  ["src/core/observability/monitor.cpp", CTX_FOREIGN, "transport 线程直接上报监控事件。"],
-  ["src/core/observability/monitor.hpp", CTX_FOREIGN, "transport 线程直接上报监控事件。"],
+  ["src/core/observability/thread_guard_fixture.cpp", CTX_FOREIGN, "守卫自测虚拟文件，不对应仓库源码。"],
   ["src/core/observability/sanitize_policy.cpp", CTX_FOREIGN, "transport 线程读取脱敏开关。"],
   ["src/core/observability/sanitize_policy.hpp", CTX_FOREIGN, "transport 线程读取脱敏开关。"],
   ["src/core/server_context.cpp", CTX_FOREIGN, "native control plane 绑定与端口解析发生在 transport 线程。"],
   ["src/core/server_context.hpp", CTX_FOREIGN, "native control plane 绑定与端口解析发生在 transport 线程。"],
-  ["src/core/observability/trace_recorder.cpp", CTX_FOREIGN, "transport 线程直接记录轨迹事件。"],
-  ["src/core/observability/trace_recorder.hpp", CTX_FOREIGN, "transport 线程直接记录轨迹事件。"],
   ["src/composition/engine.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
   ["src/composition/lifecycle.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
   ["src/composition/reflection.[ch]pp", CTX_MAIN, "组合执行器在编辑器主线程调用引擎。"],
@@ -56,9 +49,6 @@ const THREAD_CONTEXT_RULES: ReadonlyArray<readonly [string, Context, string]> = 
   ["src/core/mode_detector.hpp", CTX_MAIN, "运行模式探测在主线程读取引擎单例。"],
   ["src/core/observability/game_monitor.cpp", CTX_MAIN, "逐帧采样由游戏进程 SceneTree 的 process_frame 回调在主线程驱动。"],
   ["src/core/observability/game_monitor.hpp", CTX_MAIN, "逐帧采样状态只在游戏主线程读写。"],
-  ["src/core/observability/monitor_env.cpp", CTX_MAIN, "环境快照只在 _enter_tree 的主线程调用。"],
-  ["src/core/observability/perf_sampler.cpp", CTX_MAIN, "性能采样由 _process 在主线程驱动。"],
-  ["src/core/observability/perf_sampler.hpp", CTX_MAIN, "性能采样由 _process 在主线程驱动。"],
   ["src/core/plugin_config.cpp", CTX_MAIN, "配置读写由主线程触发：配置面板、启动快照与组合操作的授权判定。"],
   ["src/core/plugin_config.hpp", CTX_MAIN, "配置读写由主线程触发：配置面板、启动快照与组合操作的授权判定。"],
   ["src/core/resource_registry.cpp", CTX_MAIN, "资源注册表只被主线程上的资源操作使用。"],
@@ -75,14 +65,10 @@ const THREAD_CONTEXT_RULES: ReadonlyArray<readonly [string, Context, string]> = 
 
 const FOREIGN_MAIN_THREAD_SCOPES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
-    "src/core/observability/log_persist.cpp",
+    "src/core/observability/thread_guard_fixture.cpp",
     new Set([
-      "game_develop_autopilot::LogPersist::init_session",
-      "game_develop_autopilot::LogPersist::flush_on_main_thread",
-      "game_develop_autopilot::LogPersist::flush_trace_images",
-      "game_develop_autopilot::LogPersist::rotate_on_init",
-      "game_develop_autopilot::append_persist_file",
-      "game_develop_autopilot::prune_persist_dir",
+      "game_develop_autopilot::ThreadGuardFixture::exempt_call",
+      "game_develop_autopilot::ThreadGuardFixture::exempt_multiline",
     ]),
   ],
 ]);
@@ -584,8 +570,8 @@ function runSelfTests(): number {
     console.error(`self-test FAIL: 0 violations/${mainHits.length} hits: main 分类文件不应报违规`);
     return 1;
   }
-  const allowedRel = "src/core/observability/log_persist.cpp";
-  const allowedText = 'void game_develop_autopilot::append_persist_file() { godot::FileAccess::exists("x"); }';
+  const allowedRel = "src/core/observability/thread_guard_fixture.cpp";
+  const allowedText = 'void game_develop_autopilot::ThreadGuardFixture::exempt_call() { godot::FileAccess::exists("x"); }';
   const allowedHits = scanFile(allowedRel, allowedText);
   if (allowedHits.length > 0) {
     console.error(`self-test FAIL: 0 violations/${allowedHits.length} hits: 豁免作用域内调用不应报违规`);
@@ -608,15 +594,15 @@ function runSelfTests(): number {
   }
   const nonExemptFn = "namespace game_develop_autopilot {\nvoid unregistered() { godot::Engine::get_singleton(); }\n}";
   if (scanFile(allowedRel, nonExemptFn).length === 0) {
-    console.error("self-test FAIL: log_persist 非豁免函数未报违规");
+    console.error("self-test FAIL: thread_guard_fixture 非豁免函数未报违规");
     return 1;
   }
-  const multilineExempt = 'void game_develop_autopilot::prune_persist_dir() {\n  godot::String a;\n  godot::FileAccess::open("x", godot::FileAccess::READ);\n}';
+  const multilineExempt = 'void game_develop_autopilot::ThreadGuardFixture::exempt_multiline() {\n  godot::String a;\n  godot::FileAccess::open("x", godot::FileAccess::READ);\n}';
   if (scanFile(allowedRel, multilineExempt).length > 0) {
     console.error("self-test FAIL: 多行豁免函数体被误报");
     return 1;
   }
-  const qualifiedText = "namespace game_develop_autopilot {\nvoid game_develop_autopilot::LogPersist::flush_trace_images() { godot::Engine::get_singleton(); }\n}";
+  const qualifiedText = "namespace game_develop_autopilot {\nvoid game_develop_autopilot::ThreadGuardFixture::exempt_call() { godot::Engine::get_singleton(); }\n}";
   const qualifiedHits = scanFile(allowedRel, qualifiedText);
   if (qualifiedHits.length > 0) {
     console.error(`self-test FAIL: 全限定定义被双前缀误判/${qualifiedHits.length} 条`);

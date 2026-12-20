@@ -32,6 +32,7 @@ enum class ErrorCode {
   task_not_found = 14,
   backpressure_exceeded = 15,
   digest_mismatch = 16,
+  project_busy = 20,
 };
 
 enum class TaskState {
@@ -69,6 +70,8 @@ struct GcpEnvelope {
   TraceContext trace;
   std::int64_t deadline_ms = kDefaultDeadlineMs;
   std::optional<std::string> request_id;
+  std::string client_run_id;
+  std::string client_project;
   Status status = Status::pending;
   ErrorCode error = ErrorCode::none;
   std::string error_message;

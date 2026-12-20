@@ -92,32 +92,31 @@ class ScriptChannel : public gda::cli::services::session::Channel {
   void close() override {}
 };
 
-TargetContext empty_context() { return TargetContext(); }
-
 }  // namespace
 
-TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProjectAndPort) {
+TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProject) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(","pid":)" + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":1,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":1,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   std::vector<PluginInstanceRecord> records;
   ASSERT_TRUE(read_plugin_instance_index(root_, records));
   ASSERT_EQ(records.size(), 1u);
   EXPECT_TRUE(records[0].ipc.present);
   EXPECT_EQ(records[0].native_port(), 7001);
   EXPECT_EQ(records[0].ipc.endpoint.token, "tok");
-  EXPECT_NE(find_plugin_record_by_project(records, project_), nullptr);
-  EXPECT_NE(find_plugin_record_by_port(records, 7001), nullptr);
+  const PluginInstanceRecord* found = find_plugin_record_by_project(records, project_);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(found->native_port(), 7001);
 }
 
 TEST_F(TargetTest, ResolvesPluginIndexByProject) {
   write_record("a.json", std::string(R"({"instance_id":"p1","pid":)") + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "plugin-index");
   EXPECT_EQ(result.target.source, "project");
@@ -127,30 +126,11 @@ TEST_F(TargetTest, ResolvesPluginIndexByProject) {
   EXPECT_EQ(result.target.instance_id, "p1");
 }
 
-TEST_F(TargetTest, ResolvesCliRegistryWhenThePluginIndexMisses) {
-  TargetContext context;
-  context.find_live_by_project = [this](std::string_view, InstanceEntry& out) {
-    out.id = "cli-1";
-    out.project = project_;
-    out.port = 7100;
-    out.pid = gda::cli::platform::process_current_pid();
-    out.started_at = 0;
-    return true;
-  };
-  TargetSelector selector;
-  selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_TRUE(result.ok) << result.failure.message;
-  EXPECT_EQ(result.target.chain, "cli-registry");
-  EXPECT_EQ(result.target.source, "project");
-  EXPECT_EQ(result.target.port, 7100);
-  EXPECT_EQ(result.target.instance_id, "cli-1");
-}
 
 TEST_F(TargetTest, NonLoopbackHostRecordHasNoNativeEndpoint) {
   const std::string body = std::string(R"({"instance_id":"p1","pid":)") + std::to_string(gda::cli::platform::process_current_pid()) +
                              R"(,"project_path":")" + json_path(project_) +
-                             R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"203.0.113.1","port":7001,"token":"tok"}}})";
+                             R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"203.0.113.1","port":7001,"token":"tok"}}})";
   write_record("a.json", body);
   std::vector<PluginInstanceRecord> records;
   ASSERT_TRUE(read_plugin_instance_index(root_, records));
@@ -158,35 +138,15 @@ TEST_F(TargetTest, NonLoopbackHostRecordHasNoNativeEndpoint) {
   EXPECT_FALSE(records[0].ipc.present);
 }
 
-TEST_F(TargetTest, DeadNewestPluginRecordDoesNotShadowLiveCliRegistry) {
-  write_record("a.json", std::string(R"({"instance_id":"p-dead","pid":999999,)") +
-                             R"("project_path":")" + json_path(project_) +
-                             R"(","started_at":99,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
-  TargetContext context;
-  context.find_live_by_project = [this](std::string_view, InstanceEntry& out) {
-    out.id = "cli-1";
-    out.project = project_;
-    out.port = 7100;
-    out.pid = gda::cli::platform::process_current_pid();
-    out.started_at = 0;
-    return true;
-  };
-  TargetSelector selector;
-  selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_TRUE(result.ok) << result.failure.message;
-  EXPECT_EQ(result.target.chain, "cli-registry");
-  EXPECT_EQ(result.target.port, 7100);
-}
 
 TEST_F(TargetTest, AliveOlderPreferredOverDeadNewerInPluginIndex) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
   write_record("old.json", std::string(R"({"instance_id":"p-old","pid":)") + std::to_string(pid) +
                              R"(,"project_path":")" + json_path(project_) +
-                             R"(","started_at":1,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                             R"(","started_at":1,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   write_record("new.json", std::string(R"({"instance_id":"p-new","pid":999999,)") +
                              R"("project_path":")" + json_path(project_) +
-                             R"(","started_at":99,"version":"0.4.1","port":7002,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7002,"token":"tok"}}})");
+                             R"(","started_at":99,"version":"0.4.2","port":7002,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7002,"token":"tok"}}})");
   std::vector<PluginInstanceRecord> records;
   ASSERT_TRUE(read_plugin_instance_index(root_, records));
   ASSERT_EQ(records.size(), 2u);
@@ -200,39 +160,17 @@ TEST_F(TargetTest, ResolvesByIdFromThePluginIndex) {
       gda::cli::platform::path_join(root_, "gda-7f3a-" + std::to_string(pid) + "-abcdef12.sock");
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","endpoints":{"ipc":{"kind":"unix","path":")" +
+                            R"(","started_at":2,"version":"0.4.2","endpoints":{"ipc":{"kind":"unix","path":")" +
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "id");
   EXPECT_TRUE(result.target.has_endpoint);
   EXPECT_EQ(result.target.endpoint.path, socket_path);
 }
 
-TEST_F(TargetTest, ResolvesByIdFromTheCliRegistry) {
-  const std::int64_t pid = gda::cli::platform::process_current_pid();
-  std::int64_t start = 0;
-  ASSERT_TRUE(gda::cli::platform::process_start_time_millis(pid, start));
-  TargetContext context;
-  context.find_by_id = [pid, start](std::string_view id, InstanceEntry& out) {
-    if (id != "cli-9") return false;
-    out.id = "cli-9";
-    out.project = "irrelevant";
-    out.port = 7101;
-    out.pid = pid;
-    out.started_at = start;
-    return true;
-  };
-  TargetSelector selector;
-  selector.id = "cli-9";
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_TRUE(result.ok) << result.failure.message;
-  EXPECT_EQ(result.target.chain, "id");
-  EXPECT_EQ(result.target.port, 7101);
-  EXPECT_EQ(result.target.instance_id, "cli-9");
-}
 
 TEST_F(TargetTest, ResolvesSocketFromThePluginIndex) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
@@ -240,11 +178,11 @@ TEST_F(TargetTest, ResolvesSocketFromThePluginIndex) {
       gda::cli::platform::path_join(root_, "gda-7f3a-" + std::to_string(pid) + "-abcdef12.sock");
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","endpoints":{"ipc":{"kind":"unix","path":")" +
+                            R"(","started_at":2,"version":"0.4.2","endpoints":{"ipc":{"kind":"unix","path":")" +
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.socket_text = socket_path;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "socket");
   EXPECT_TRUE(result.target.has_endpoint);
@@ -256,11 +194,11 @@ TEST_F(TargetTest, ResolvesTcpSocketFromThePluginIndex) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) +
                             R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   for (const char* text : {"127.0.0.1:7001", "tcp 127.0.0.1:7001"}) {
     TargetSelector selector;
     selector.socket_text = text;
-    const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+    const TargetResult result = resolve_native_target(selector, project_, root_);
     ASSERT_TRUE(result.ok) << result.failure.message;
     EXPECT_EQ(result.target.chain, "socket");
     EXPECT_TRUE(result.target.has_endpoint);
@@ -274,10 +212,10 @@ TEST_F(TargetTest, ResolvesTcpByIdFromThePluginIndex) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) +
                             R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_TRUE(result.ok) << result.failure.message;
   EXPECT_EQ(result.target.chain, "id");
   EXPECT_TRUE(result.target.has_endpoint);
@@ -291,10 +229,10 @@ TEST_F(TargetTest, RejectsTcpSocketSelectorWithoutMatchingRecord) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) +
                             R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.socket_text = "127.0.0.1:7999";
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.source, "socket");
@@ -308,11 +246,11 @@ TEST_F(TargetTest, RejectsUnixSocketRecordWhosePathPidDisagreesWithRecordPid) {
       gda::cli::platform::path_join(root_, "gda-7f3a-" + std::to_string(pid + 1) + "-abcdef12.sock");
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","endpoints":{"ipc":{"kind":"unix","path":")" +
+                            R"(","started_at":2,"version":"0.4.2","endpoints":{"ipc":{"kind":"unix","path":")" +
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.source, "id");
@@ -321,11 +259,11 @@ TEST_F(TargetTest, RejectsUnixSocketRecordWhosePathPidDisagreesWithRecordPid) {
 TEST_F(TargetTest, ReportsMissingInstanceWithChainAndSource) {
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 2);
   EXPECT_EQ(result.failure.message, "no running Game Develop Autopilot instance for " + project_);
-  EXPECT_EQ(result.failure.chain, "plugin-index,cli-registry");
+  EXPECT_EQ(result.failure.chain, "plugin-index");
   EXPECT_EQ(result.failure.source, "project");
 }
 
@@ -333,7 +271,7 @@ TEST_F(TargetTest, RejectsMultipleSelectors) {
   TargetSelector selector;
   selector.id = "a";
   selector.project = "b";
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.exit_code, 3);
   EXPECT_EQ(result.failure.message, "use only one of --id/--socket/--port/--project");
@@ -345,7 +283,7 @@ TEST_F(TargetTest, RejectsLegacyTransportEnvironment) {
   ASSERT_TRUE(gda::cli::platform::env_set("GDA_PORT", "6505"));
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   if (had) {
     gda::cli::platform::env_set("GDA_PORT", original);
   } else {
@@ -361,40 +299,23 @@ TEST_F(TargetTest, RejectsLegacyTransportEnvironment) {
 TEST_F(TargetTest, ReportsUnknownInstance) {
   TargetSelector selector;
   selector.id = "missing-id";
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.message,
             "unknown instance: missing-id (run 'gda driver status' to check the default backend)");
 }
 
-TEST_F(TargetTest, ReportsStaleInstance) {
-  TargetContext context;
-  context.find_by_id = [](std::string_view, InstanceEntry& out) {
-    out.id = "cli-dead";
-    out.port = 7000;
-    out.pid = 2147483646;
-    out.started_at = 0;
-    return true;
-  };
-  TargetSelector selector;
-  selector.id = "cli-dead";
-  const TargetResult result = resolve_native_target(selector, context, project_, root_);
-  ASSERT_FALSE(result.ok);
-  EXPECT_EQ(result.failure.message,
-            "stale instance cli-dead (pid 2147483646) is no longer running; run 'gda driver status' to check the "
-            "default backend.");
-}
 
 TEST_F(TargetTest, RejectsAmbiguousProject) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
   for (const char* name : {"a.json", "b.json"}) {
     write_record(name, std::string(R"({"instance_id":")") + name + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   }
   TargetSelector selector;
   selector.project = project_;
-  const TargetResult result = resolve_native_target(selector, empty_context(), project_, root_);
+  const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_TRUE(result.failure.ambiguous);
   EXPECT_EQ(result.failure.candidates.size(), 2u);
@@ -461,4 +382,28 @@ TEST(ProbeEndpoints, EndpointAliveUsesATtlCache) {
   EXPECT_TRUE(cached_endpoint_alive(6505));
   clear_endpoint_alive_cache();
   EXPECT_FALSE(cached_endpoint_alive(6505));
+}
+TEST_F(TargetTest, ResolvesExplicitProjectFromThatProjectsOwnInstanceIndex) {
+  const std::int64_t pid = gda::cli::platform::process_current_pid();
+  const std::string target_project = gda::cli::platform::path_join(root_, "target-project");
+  const std::string target_index = gda::cli::platform::path_join(target_project, ".gda");
+  const std::string instances = gda::cli::platform::path_join(target_index, "instances");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(instances, error)) << error;
+  const std::string body = std::string(R"({"instance_id":"target-1","pid":)") + std::to_string(pid) +
+                           R"(,"project_path":")" + json_path(target_project) +
+                           R"(","started_at":1,"version":"0.4.2","port":7301,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7301,"token":"tok"}}})";
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(
+      gda::cli::platform::path_join(instances, "a.json"), body, error)) << error;
+  const std::string own_index = gda::cli::platform::path_join(root_, "own-index");
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(own_index, error)) << error;
+  TargetSelector selector;
+  selector.project = target_project;
+  const TargetResult result = resolve_native_target(selector, project_, own_index);
+  ASSERT_TRUE(result.ok) << result.failure.message;
+  EXPECT_EQ(result.target.instance_id, "target-1");
+  EXPECT_EQ(result.target.port, 7301);
+  EXPECT_TRUE(result.target.has_endpoint);
+  EXPECT_EQ(result.target.endpoint.port, 7301);
+  EXPECT_EQ(result.target.chain, "plugin-index");
 }

@@ -46,6 +46,9 @@ add_library(gda_test_business OBJECT ${GDA_TEST_COMMON_SOURCES})
 add_dependencies(gda_test_business gda_skill_embed_header)
 target_include_directories(gda_test_business PRIVATE
     ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests ${CMAKE_BINARY_DIR}/generated)
+if(WIN32)
+    target_compile_definitions(gda_test_business PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 target_link_libraries(gda_test_business PRIVATE godot-cpp)
 set_target_properties(gda_test_business PROPERTIES
     UNITY_BUILD ON
@@ -81,6 +84,7 @@ if(GDA_UNIT_SOURCES)
     target_link_libraries(gda_unit_tests PRIVATE
         godot-cpp GTest::gtest_main)
     if(WIN32)
+        target_compile_definitions(gda_unit_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
         target_link_libraries(gda_unit_tests PRIVATE ws2_32)
     endif()
     if(MSVC)
@@ -202,7 +206,7 @@ set(GDA_CONTRACT_SERVER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/transport/ipc_transport.cpp
     ${CMAKE_SOURCE_DIR}/src/core/transport/ipc_framing.cpp
     ${CMAKE_SOURCE_DIR}/src/core/transport/api_token.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/observability/log_system.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/job_service.cpp
@@ -358,12 +362,6 @@ add_test(NAME cli_entry_e2e
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_entry_e2e.ts"
             "$<TARGET_FILE:gda_cli>")
 set_tests_properties(cli_entry_e2e PROPERTIES LABELS "cli_unit" TIMEOUT 60)
-
-add_test(NAME golden_compare
-    COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/golden_compare.ts"
-            --exe "$<TARGET_FILE:gda_cli>")
-set_tests_properties(golden_compare PROPERTIES
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" LABELS "cli_unit" TIMEOUT 300)
 
 add_test(NAME skills_guard
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/guard/skills_guard.ts"

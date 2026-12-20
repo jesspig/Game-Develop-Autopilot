@@ -1,11 +1,9 @@
-#ifndef GDA_GDA_LOG_DOCK_HPP
-#define GDA_GDA_LOG_DOCK_HPP
+#pragma once
 
 #include <chrono>
 #include <cstddef>
-#include <deque>
+#include <cstdint>
 #include <string>
-#include <unordered_map>
 
 #include <godot_cpp/classes/button.hpp>
 #include <godot_cpp/classes/editor_dock.hpp>
@@ -14,23 +12,23 @@
 #include <godot_cpp/classes/rich_text_label.hpp>
 #include <godot_cpp/variant/variant.hpp>
 
-#include "../core/observability/log_system.hpp"
+#include "core/observability/operation_log.hpp"
 
 namespace game_develop_autopilot {
 
 class GdaLogDock : public godot::EditorDock {
   GDCLASS(GdaLogDock, godot::EditorDock)
 
+  enum ViewMode { kViewPluginOperations = 0, kViewCliOperations = 1, kViewEditorOutput = 2, kViewDebugger = 3 };
+
   godot::RichTextLabel *log_display;
   godot::LineEdit *search_box;
   godot::Button *filter_buttons[4];
-  godot::OptionButton *category_filter;
+  godot::OptionButton *view_selector;
   godot::Button *clear_button;
   godot::Button *collapse_button;
   godot::Button *detail_button;
   godot::Button *open_logs_button;
-  godot::Button *open_traces_button;
-  godot::Button *trace_button;
 
   struct ThemeCache {
     godot::Color error_color;
@@ -40,61 +38,45 @@ class GdaLogDock : public godot::EditorDock {
   };
   ThemeCache theme_cache;
 
-  LogSystem *log_system;
   bool collapse = false;
-  bool show_time_ = true;
   bool show_detail_ = false;
-  bool trace_mode_ = false;
-  std::string selected_trace_;
+  int view_mode_ = kViewPluginOperations;
+  bool display_cleared_ = false;
   static constexpr int LINE_LIMIT = 5000;
   static constexpr float DEFAULT_DOCK_HEIGHT = 200.0f;
-  size_t last_index_ = 0;
+  std::uint64_t last_seq_ = 0;
   std::chrono::steady_clock::time_point last_poll_time_{};
   bool has_polled_ = false;
-
-  struct CollapsedSlot {
-    LogEntry entry;
-    int count = 0;
-  };
-  std::deque<CollapsedSlot> collapsed_slots_;
-  std::unordered_map<std::string, size_t> collapsed_slot_by_message_;
-  std::unordered_map<std::string, std::string> collapsed_detail_by_message_;
 
 protected:
   static void _bind_methods();
 
 public:
   GdaLogDock();
-
-  void refresh();
   void poll_new_entries();
-  static godot::String format_hms(std::chrono::system_clock::time_point tp);
-
   void _notification(int p_what);
 
 private:
   void _update_theme();
-  bool _add_log_line(const LogEntry &entry, int count = 1);
-  void _apply_entry_style(LogLevel level);
+  bool _level_enabled(int level_idx) const;
+  bool _check_text(const std::string &haystack) const;
+  void _append_styled(LogSeverity severity, const std::string &line);
+  bool _add_operation_line(const OperationEvent &entry, int count = 1);
+  bool _add_json_line(const std::string &line);
+  void _append_raw_text(const std::string &text);
   void _update_filter_counts();
-  bool _check_display(const LogEntry &entry) const;
-  bool _matches_search(const LogEntry &entry) const;
-  void _append_collapsed_slot(CollapsedSlot &slot);
-  void _consume_new_entries(const std::vector<LogEntry> &entries);
+  void _consume_new_entries(const std::vector<OperationEvent> &entries);
+  void _render_plugin_operations(bool incremental);
+  void _render_file_view(const std::string &relative_dir, const char *label);
+  void _render_editor_output();
   void _rebuild_log();
   void _on_search_changed(const godot::String &text);
   void _on_filter_toggled(bool active, int level_idx);
-  void _on_category_changed(int index);
+  void _on_view_changed(int index);
   void _on_clear();
   void _on_collapse_toggled(bool enabled);
   void _on_detail_toggled(bool enabled);
   void _on_open_logs();
-  void _on_open_traces();
-  void _on_trace_toggled(bool enabled);
-  void _on_meta_clicked(const godot::Variant &meta);
-  void _rebuild_trace_view();
 };
 
 } // namespace game_develop_autopilot
-
-#endif

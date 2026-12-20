@@ -220,6 +220,7 @@ public:
     action_ = action;
     mode_api_ = mode_api;
     keep_pressed_ = keep_pressed;
+    set_process_mode(godot::Node::PROCESS_MODE_ALWAYS);
     godot::SceneTree *tree = get_scene_tree();
     if (!tree) {
       memdelete(this);
@@ -330,6 +331,7 @@ public:
     position_ = position;
     has_position_ = has_position;
     rounds_ = rounds;
+    set_process_mode(godot::Node::PROCESS_MODE_ALWAYS);
     godot::SceneTree *tree = get_scene_tree();
     if (!tree) {
       memdelete(this);

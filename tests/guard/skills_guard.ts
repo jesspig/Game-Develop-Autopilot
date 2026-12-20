@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { projectLocalCli } from "./project_cli";
+
 interface Capability {
   ref_dimensions: string[];
   locator_overrides?: Record<string, { member_required?: boolean; what?: string[]; target?: string }>;
@@ -35,15 +37,26 @@ function cliExecutable(root: string): string {
 }
 
 function loadCliContract(root: string): CliContractData {
-  const executable = cliExecutable(root);
-  const result = Bun.spawnSync([executable, "commands", "--format", "json"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (result.exitCode !== 0) {
-    throw new Error("gda commands --format json failed: " + result.stderr.toString().trim());
+  const cli = projectLocalCli(cliExecutable(root));
+  let stdout = "";
+  let stderr = "";
+  let exitCode = 1;
+  try {
+    const result = Bun.spawnSync([cli.executable, "commands", "--format", "json"], {
+      cwd: cli.cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    stdout = result.stdout.toString();
+    stderr = result.stderr.toString();
+    exitCode = result.exitCode;
+  } finally {
+    cli.cleanup();
   }
-  const { data } = JSON.parse(result.stdout.toString());
+  if (exitCode !== 0) {
+    throw new Error("gda commands --format json failed: " + stderr.trim());
+  }
+  const { data } = JSON.parse(stdout);
   if (data?.surface !== "composed" || !Array.isArray(data.aliases) || data.aliases.length ||
       !data.contract || !data.capabilities || !Object.keys(data.capabilities).length) {
     throw new Error("expected the native composed CLI contract and capabilities");

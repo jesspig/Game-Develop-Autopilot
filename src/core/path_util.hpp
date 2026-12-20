@@ -134,7 +134,7 @@ inline bool write_file_atomically(const std::string &path,
                           owner_only ? 0600 : 0666);
     FILE *handle = fd >= 0 ? ::fdopen(fd, "w") : nullptr;
 #else
-    FILE *handle = std::fopen(fs_temp.u8string().c_str(), "wbx");
+    FILE *handle = ::_wfopen(fs_temp.c_str(), L"wbx");
 #endif
     if (handle == nullptr) {
       return false;
