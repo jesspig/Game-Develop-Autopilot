@@ -115,8 +115,8 @@ Include:
 Run from the Godot project root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-  | bash -s -- --version 0.4.1 --project "$PWD"
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+  | bash -s -- --version 0.4.2 --project "$PWD"
 ```
 
 For optional skill books, use the local script in [B3](#b3--install-skill-books).
@@ -124,8 +124,8 @@ For optional skill books, use the local script in [B3](#b3--install-skill-books)
 ### Windows PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
-  -Version 0.4.1 -Project (Get-Location).Path
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1))) `
+  -Version 0.4.2 -Project (Get-Location).Path
 ```
 
 For optional skill books, run the local PowerShell script in [B3](#b3--install-skill-books).
@@ -134,9 +134,9 @@ If you prefer to review the script before running it:
 
 ```powershell
 $script = Join-Path $env:TEMP "gda-install.ps1"
-irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1 -OutFile $script
+irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1 -OutFile $script
 notepad $script
-& $script -Version 0.4.1 -Project (Get-Location).Path
+& $script -Version 0.4.2 -Project (Get-Location).Path
 ```
 
 ### What the script does
@@ -154,7 +154,7 @@ notepad $script
 
 | Flag | Meaning |
 |---|---|
-| `--version <version>` | Install a specific release; accepts `0.4.1` or `v0.4.1` |
+| `--version <version>` | Install a specific release; accepts `0.4.2` or `v0.4.2` |
 | `--project <dir>` | Godot project directory; must contain `project.godot` |
 | `--archive <path>` | Use a local release asset or a directory containing it |
 | `--skills` | Install skill books into `<project>/.agents/skills` (same project-local placement; kept as a script flag) |
@@ -308,14 +308,14 @@ xattr -dr com.apple.quarantine "<project>/addons/game-develop-autopilot"
 
 ### B3 — Install skill books
 
-Download and extract the [0.4.1 source archive](https://github.com/jesspig/Game-Develop-Autopilot/archive/refs/tags/0.4.1.zip). Run one command from the extracted directory containing both `scripts/` and `skills/`. The release CLI archive contains only the executable. The local script installs the CLI and plugin as well as the selected project-local skill books.
+Download and extract the [0.4.2 source archive](https://github.com/jesspig/Game-Develop-Autopilot/archive/refs/tags/0.4.2.zip). Run one command from the extracted directory containing both `scripts/` and `skills/`. The release CLI archive contains only the executable. The local script installs the CLI and plugin as well as the selected project-local skill books.
 
 ```bash
 # Project-local skills (the only supported placement)
-bash scripts/install.sh --version 0.4.1 --project "<project>" --skills-project
+bash scripts/install.sh --version 0.4.2 --project "<project>" --skills-project
 ```
 
-On Windows use `scripts/install.ps1 -Version 0.4.1 -Project "<project>" -SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`. There is no global skill directory.
+On Windows use `scripts/install.ps1 -Version 0.4.2 -Project "<project>" -SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`. There is no global skill directory.
 
 ### B4 — Add the GDA-managed `.gitignore` block
 
@@ -357,7 +357,7 @@ Use this path for contributing, custom builds, or when release binaries are unav
 ### C2 — Clone and build
 
 ```bash
-git clone --branch 0.4.1 --recurse-submodules https://github.com/jesspig/Game-Develop-Autopilot.git
+git clone --branch 0.4.2 --recurse-submodules https://github.com/jesspig/Game-Develop-Autopilot.git
 cd Game-Develop-Autopilot
 bun install
 bun run gda-dev-tools build --release
@@ -501,11 +501,11 @@ See [项目级分段日志](docs/wiki/observability.md) for the full layout, fie
 
 ## Upgrade
 
-To upgrade to 0.4.1, close the editor and run this command from the project root. For another release, use its tag and matching version.
+To upgrade to 0.4.2, close the editor and run this command from the project root. For another release, use its tag and matching version.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-  | bash -s -- --version 0.4.1 --project "$PWD"
+curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+  | bash -s -- --version 0.4.2 --project "$PWD"
 ```
 
 Project installs update only this project:

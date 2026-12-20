@@ -31,15 +31,15 @@ Requires **Godot 4.7+** and a graphical editor session.
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-       | bash -s -- --version 0.4.1 --project "$PWD"
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+       | bash -s -- --version 0.4.2 --project "$PWD"
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
-       -Version 0.4.1 -Project (Get-Location).Path
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1))) `
+       -Version 0.4.2 -Project (Get-Location).Path
      ```
 
    The script installs the `gda` CLI to `.gda/bin/`, the plugin to `addons/game-develop-autopilot/` and skill books to `.agents/skills/` inside the current Godot project. It does not change `PATH` or install anything globally; GDA has no global installation scope. It also adds a managed block to the project `.gitignore` so its own files stay untracked. If no Godot project is found, stop. See [INSTALL.md](INSTALL.md) for manual and source-build paths.
@@ -70,7 +70,7 @@ Review each target and its arguments before adding `--confirm`. Only `get`, `lis
 
 ## Documentation
 
-- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.2-dev — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
+- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.2 — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.

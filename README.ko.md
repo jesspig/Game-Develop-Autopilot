@@ -34,15 +34,15 @@ Game Develop Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExt
    - macOS/Linux:
 
      ```bash
-     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.sh \
-       | bash -s -- --version 0.4.1 --project "$PWD"
+     curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.sh \
+       | bash -s -- --version 0.4.2 --project "$PWD"
      ```
 
    - Windows PowerShell:
 
      ```powershell
-     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.1/scripts/install.ps1))) `
-       -Version 0.4.1 -Project (Get-Location).Path
+     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.2/scripts/install.ps1))) `
+       -Version 0.4.2 -Project (Get-Location).Path
      ```
 
    설치는 `gda` CLI를 `.gda/bin/`, 플러그인을 `addons/game-develop-autopilot/`, 스킬북을 `.agents/skills/`에 배치합니다. 모두 대상 Godot 프로젝트 안에 있으며 `PATH`를 변경하지 않고 전역 설치도 없습니다. 프로젝트 `.gitignore`에 GDA 관리 블록을 추가하며, Godot 프로젝트를 찾지 못하면 중지합니다. 자세한 내용은 [INSTALL.md](INSTALL.md)를 참고하세요.

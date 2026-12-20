@@ -98,7 +98,7 @@ TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProject) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(","pid":)" + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":1,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":1,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   std::vector<PluginInstanceRecord> records;
   ASSERT_TRUE(read_plugin_instance_index(root_, records));
   ASSERT_EQ(records.size(), 1u);
@@ -113,7 +113,7 @@ TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProject) {
 TEST_F(TargetTest, ResolvesPluginIndexByProject) {
   write_record("a.json", std::string(R"({"instance_id":"p1","pid":)") + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.project = project_;
   const TargetResult result = resolve_native_target(selector, project_, root_);
@@ -130,7 +130,7 @@ TEST_F(TargetTest, ResolvesPluginIndexByProject) {
 TEST_F(TargetTest, NonLoopbackHostRecordHasNoNativeEndpoint) {
   const std::string body = std::string(R"({"instance_id":"p1","pid":)") + std::to_string(gda::cli::platform::process_current_pid()) +
                              R"(,"project_path":")" + json_path(project_) +
-                             R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"203.0.113.1","port":7001,"token":"tok"}}})";
+                             R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"203.0.113.1","port":7001,"token":"tok"}}})";
   write_record("a.json", body);
   std::vector<PluginInstanceRecord> records;
   ASSERT_TRUE(read_plugin_instance_index(root_, records));
@@ -143,10 +143,10 @@ TEST_F(TargetTest, AliveOlderPreferredOverDeadNewerInPluginIndex) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
   write_record("old.json", std::string(R"({"instance_id":"p-old","pid":)") + std::to_string(pid) +
                              R"(,"project_path":")" + json_path(project_) +
-                             R"(","started_at":1,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                             R"(","started_at":1,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   write_record("new.json", std::string(R"({"instance_id":"p-new","pid":999999,)") +
                              R"("project_path":")" + json_path(project_) +
-                             R"(","started_at":99,"version":"0.4.1","port":7002,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7002,"token":"tok"}}})");
+                             R"(","started_at":99,"version":"0.4.2","port":7002,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7002,"token":"tok"}}})");
   std::vector<PluginInstanceRecord> records;
   ASSERT_TRUE(read_plugin_instance_index(root_, records));
   ASSERT_EQ(records.size(), 2u);
@@ -160,7 +160,7 @@ TEST_F(TargetTest, ResolvesByIdFromThePluginIndex) {
       gda::cli::platform::path_join(root_, "gda-7f3a-" + std::to_string(pid) + "-abcdef12.sock");
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","endpoints":{"ipc":{"kind":"unix","path":")" +
+                            R"(","started_at":2,"version":"0.4.2","endpoints":{"ipc":{"kind":"unix","path":")" +
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
@@ -178,7 +178,7 @@ TEST_F(TargetTest, ResolvesSocketFromThePluginIndex) {
       gda::cli::platform::path_join(root_, "gda-7f3a-" + std::to_string(pid) + "-abcdef12.sock");
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","endpoints":{"ipc":{"kind":"unix","path":")" +
+                            R"(","started_at":2,"version":"0.4.2","endpoints":{"ipc":{"kind":"unix","path":")" +
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.socket_text = socket_path;
@@ -194,7 +194,7 @@ TEST_F(TargetTest, ResolvesTcpSocketFromThePluginIndex) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) +
                             R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   for (const char* text : {"127.0.0.1:7001", "tcp 127.0.0.1:7001"}) {
     TargetSelector selector;
     selector.socket_text = text;
@@ -212,7 +212,7 @@ TEST_F(TargetTest, ResolvesTcpByIdFromThePluginIndex) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) +
                             R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
   const TargetResult result = resolve_native_target(selector, project_, root_);
@@ -229,7 +229,7 @@ TEST_F(TargetTest, RejectsTcpSocketSelectorWithoutMatchingRecord) {
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) +
                             R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   TargetSelector selector;
   selector.socket_text = "127.0.0.1:7999";
   const TargetResult result = resolve_native_target(selector, project_, root_);
@@ -246,7 +246,7 @@ TEST_F(TargetTest, RejectsUnixSocketRecordWhosePathPidDisagreesWithRecordPid) {
       gda::cli::platform::path_join(root_, "gda-7f3a-" + std::to_string(pid + 1) + "-abcdef12.sock");
   write_record("a.json", std::string(R"({"instance_id":"p)") + std::to_string(pid) + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","endpoints":{"ipc":{"kind":"unix","path":")" +
+                            R"(","started_at":2,"version":"0.4.2","endpoints":{"ipc":{"kind":"unix","path":")" +
                             json_path(socket_path) + R"(","token":"tok"}}})");
   TargetSelector selector;
   selector.id = "p" + std::to_string(pid);
@@ -311,7 +311,7 @@ TEST_F(TargetTest, RejectsAmbiguousProject) {
   for (const char* name : {"a.json", "b.json"}) {
     write_record(name, std::string(R"({"instance_id":")") + name + R"(","pid":)" + std::to_string(pid) +
                             R"(,"project_path":")" + json_path(project_) +
-                            R"(","started_at":2,"version":"0.4.1","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
+                            R"(","started_at":2,"version":"0.4.2","port":7001,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7001,"token":"tok"}}})");
   }
   TargetSelector selector;
   selector.project = project_;
@@ -392,7 +392,7 @@ TEST_F(TargetTest, ResolvesExplicitProjectFromThatProjectsOwnInstanceIndex) {
   ASSERT_TRUE(gda::cli::platform::fs_make_directories(instances, error)) << error;
   const std::string body = std::string(R"({"instance_id":"target-1","pid":)") + std::to_string(pid) +
                            R"(,"project_path":")" + json_path(target_project) +
-                           R"(","started_at":1,"version":"0.4.1","port":7301,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7301,"token":"tok"}}})";
+                           R"(","started_at":1,"version":"0.4.2","port":7301,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7301,"token":"tok"}}})";
   ASSERT_TRUE(gda::cli::platform::fs_write_file(
       gda::cli::platform::path_join(instances, "a.json"), body, error)) << error;
   const std::string own_index = gda::cli::platform::path_join(root_, "own-index");

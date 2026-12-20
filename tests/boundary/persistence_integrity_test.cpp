@@ -55,7 +55,7 @@ TEST(PersistenceIntegrityTest, InstanceFileWriteIsPersistedInsideProjectOnly) {
   record.endpoints.ipc.path = "C:/gda/run/persisted.sock";
   record.gda_home = (project / ".gda").u8string();
   record.started_at = 1700000000;
-  record.version = "0.4.1";
+  record.version = "0.4.2";
   ASSERT_TRUE(game_develop_autopilot::InstanceRegistry::write(record));
 
   const bool written = !game_develop_autopilot::ProjectStore::instance_file_paths(

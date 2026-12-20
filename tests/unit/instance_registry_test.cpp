@@ -70,7 +70,7 @@ InstanceRecord sample_record() {
   record.endpoints.ipc.version = 1;
   record.gda_home = "C:/gda/home/.game-develop-autopilot";
   record.started_at = 1700000000;
-  record.version = "0.4.1";
+  record.version = "0.4.2";
   return record;
 }
 
