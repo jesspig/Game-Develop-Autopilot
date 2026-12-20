@@ -323,7 +323,13 @@ jobs:
             exit 1
           fi
           "dist/gda${GDA_EXT}" --version
-          "dist/gda${GDA_EXT}" driver describe --backend godot > /dev/null
+          smoke_root="$(mktemp -d)"
+          mkdir -p "$smoke_root/project/.gda/bin"
+          cp "dist/gda${GDA_EXT}" "$smoke_root/project/.gda/bin/gda${GDA_EXT}"
+          printf 'config_version=5\n' > "$smoke_root/project/project.godot"
+          printf '{"schema_version":1,"scope":"project","version":"dev","components":["cli","plugin"]}' > "$smoke_root/project/.gda/install.json"
+          (cd "$smoke_root/project" && ".gda/bin/gda${GDA_EXT}" driver describe --backend godot > /dev/null)
+          rm -rf "$smoke_root"
 
       - name: Verify binary arch (macOS)
         if: startsWith(matrix.os, 'macos')
