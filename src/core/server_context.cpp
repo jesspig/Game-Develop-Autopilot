@@ -97,8 +97,7 @@ ServerContext::ServerContext(CommandQueue &queue) : queue_(queue) {
   }
   g_server_context_instance = this;
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
-                            "IPC control plane configured on " + host_ +
-                                ":" + std::to_string(port_));
+                            "IPC control plane configuration loaded");
 }
 
 ServerContext::~ServerContext() {
@@ -195,11 +194,11 @@ bool ServerContext::start() {
       std::string ipc_error;
       if (ipc_transport::ipc_transport_instance().listen_tcp(
               "127.0.0.1", 0, ipc_token_, ipc_error)) {
+        port_ = ipc_transport::ipc_transport_instance().port();
+        host_ = ipc_transport::ipc_transport_instance().host();
         OperationLog::instance().log(
             LogSeverity::Info, OperationCategory::Transport,
-            "IPC transport listening on tcp 127.0.0.1:" +
-                std::to_string(
-                    ipc_transport::ipc_transport_instance().port()));
+            "IPC transport listening on tcp " + host_ + ":" + std::to_string(port_));
       } else {
         return reject_start("IPC transport unavailable: " + ipc_error);
       }

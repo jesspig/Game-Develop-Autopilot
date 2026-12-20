@@ -163,7 +163,7 @@ GdaLogDock::GdaLogDock() {
   bottom_hf->add_child(search_box);
 
   view_selector = memnew(godot::OptionButton);
-  view_selector->add_item("All (综合)");
+  view_selector->add_item("All (Combined)");
   view_selector->add_item("Operations: Plugin");
   view_selector->add_item("Operations: CLI");
   view_selector->add_item("Editor Output");
