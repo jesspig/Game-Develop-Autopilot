@@ -350,7 +350,7 @@ function writeFixture(root: string, fixture: Fixture): void {
   for (const [relative, content] of Object.entries(fixture.wikiPages ?? {})) write(`docs/wiki/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.skills ?? {})) write(`.agents/skills/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.releaseNotes ?? {})) write(`docs/release-notes/${relative}`, content);
-  write("VERSION", (fixture.version ?? "0.4.1") + "\n");
+  write("VERSION", (fixture.version ?? "0.4.2") + "\n");
   for (const [relative, content] of Object.entries(fixture.rootFiles ?? {})) write(relative, content);
   write("src/probe.cpp", "");
 }
