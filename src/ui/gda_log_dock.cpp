@@ -249,7 +249,9 @@ bool GdaLogDock::_check_text(const std::string &haystack) const {
 void GdaLogDock::_update_filter_counts() {
   std::array<std::size_t, 4> counts{0, 0, 0, 0};
   if (view_mode_ == kViewPluginOperations) counts = OperationLog::instance().severity_counts();
+  if (counts == last_filter_counts_) return;
   for (int i = 0; i < 4; i++) filter_buttons[i]->set_text(godot::String::num_int64(static_cast<int64_t>(counts[i])));
+  last_filter_counts_ = counts;
 }
 
 void GdaLogDock::_append_styled(LogSeverity severity, const std::string &line) {
@@ -426,6 +428,42 @@ void GdaLogDock::_rebuild_log() {
   case kViewEditorOutput: _render_editor_output(); break;
   case kViewDebugger: _render_file_view("debugger/runs", "debugger run"); break;
   }
+  _sync_file_cursors();
+}
+
+void GdaLogDock::_poll_jsonl_view(const std::string &relative_dir, LogTailCursor &cursor) {
+  const std::string root = logs_root_from_modules();
+  std::string path;
+  if (!root.empty()) path = latest_events_file(join_path(root, relative_dir));
+  const auto records = read_jsonl_new(cursor, path, path, LogSourceKind::Cli);
+  for (const auto &record : records) _add_json_line(record.raw);
+}
+
+void GdaLogDock::_poll_editor_view() {
+  auto &editor = EditorOutputLog::instance();
+  if (!editor.active()) return;
+  const std::string text = editor.read_current(262144);
+  const auto records =
+      read_text_new(editor_cursor_, editor.output_path(), editor.segment_id(), text);
+  for (const auto &record : records) {
+    if (!_level_enabled(static_cast<int>(record.severity))) continue;
+    _append_raw_text(record.raw);
+  }
+}
+
+void GdaLogDock::_sync_file_cursors() {
+  const std::string root = logs_root_from_modules();
+  if (!root.empty()) {
+    const std::string cli = latest_events_file(join_path(root, "cli/operations/runs"));
+    read_jsonl_new(cli_cursor_, cli, cli, LogSourceKind::Cli);
+    const std::string debugger = latest_events_file(join_path(root, "debugger/runs"));
+    read_jsonl_new(debugger_cursor_, debugger, debugger, LogSourceKind::Debugger);
+  }
+  auto &editor = EditorOutputLog::instance();
+  if (editor.active()) {
+    read_text_new(editor_cursor_, editor.output_path(), editor.segment_id(),
+                  editor.read_current(262144));
+  }
 }
 
 void GdaLogDock::poll_new_entries() {
@@ -440,7 +478,12 @@ void GdaLogDock::poll_new_entries() {
     return;
   }
   if (display_cleared_) return;
-  _rebuild_log();
+  switch (view_mode_) {
+  case kViewCliOperations: _poll_jsonl_view("cli/operations/runs", cli_cursor_); break;
+  case kViewEditorOutput: _poll_editor_view(); break;
+  case kViewDebugger: _poll_jsonl_view("debugger/runs", debugger_cursor_); break;
+  default: break;
+  }
 }
 
 void GdaLogDock::_on_search_changed(const godot::String &) { _rebuild_log(); }

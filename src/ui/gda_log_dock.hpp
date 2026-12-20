@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
+#include <limits>
 #include <cstdint>
 #include <string>
 
@@ -46,6 +48,12 @@ class GdaLogDock : public godot::EditorDock {
   static constexpr int LINE_LIMIT = 5000;
   static constexpr float DEFAULT_DOCK_HEIGHT = 200.0f;
   std::uint64_t last_seq_ = 0;
+  LogTailCursor cli_cursor_;
+  LogTailCursor editor_cursor_;
+  LogTailCursor debugger_cursor_;
+  std::array<std::size_t, 4> last_filter_counts_{
+      std::numeric_limits<std::size_t>::max(), std::numeric_limits<std::size_t>::max(),
+      std::numeric_limits<std::size_t>::max(), std::numeric_limits<std::size_t>::max()};
   std::chrono::steady_clock::time_point last_poll_time_{};
   bool has_polled_ = false;
 
@@ -70,6 +78,9 @@ private:
   void _render_plugin_operations(bool incremental);
   void _render_file_view(const std::string &relative_dir, const char *label);
   void _render_editor_output();
+  void _poll_jsonl_view(const std::string &relative_dir, LogTailCursor &cursor);
+  void _poll_editor_view();
+  void _sync_file_cursors();
   void _rebuild_log();
   void _on_search_changed(const godot::String &text);
   void _on_filter_toggled(bool active, int level_idx);
