@@ -12,6 +12,7 @@
 #include <godot_cpp/classes/rich_text_label.hpp>
 #include <godot_cpp/variant/variant.hpp>
 
+#include "core/observability/log_record.hpp"
 #include "core/observability/operation_log.hpp"
 
 namespace game_develop_autopilot {
