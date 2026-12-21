@@ -31,3 +31,5 @@
 查 `gda call --args --help`、`gda tree --args --help`。方法与信号用位置数组，树遍历用对象。`--args` 与 `--args-file` 二选一。`set` 的 `--value` 直接接 JSON 值，字符串保留 JSON 引号。
 
 例如把 `{"max_depth":2,"max_nodes":40}` 单独放入工作区允许的临时文件 `limits.json`，执行 `gda tree --scene . --args-file limits.json`。若 `data.value.truncated=true`，改从更小的子树查，不能断言未列出的节点不存在。核对参数文件来源和权限，勿含敏感信息，用后清理自建临时文件。
+
+复杂参数也可经标准输入传给 `--args-file -`，如 `printf '%s' '{"max_depth":2}' | gda tree --scene . --args-file -`；批量步骤内禁用 `-`，标准输入已用于 JSONL。结果只需部分键时加 `--fields x,y`，如 `gda get --scene Actor --property position --fields x,y`；投影只保留对象命中键，缺失键省略，数组逐项投影，配合外部 `jq` 使用。

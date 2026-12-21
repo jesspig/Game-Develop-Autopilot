@@ -1,6 +1,6 @@
 # 渐进帮助与对象反射
 
-先用 `gda --help` 选动词，再用 `gda list --help` 查看可用定位维度。跨动词查 `gda --property --help`，聚焦某个组合查 `gda list --property --help`。自动化读取 `gda commands --format json` 中的 `data.capabilities`，用 `ref_dimensions` 选定位方式，用 `members` 选成员，再查 `locator_overrides` 的特殊要求。对照 `args`、`confirm`、`confirm_refs` 和 `data.contract.local_flags` 补齐参数。
+先用 `gda --help` 选动词，再用 `gda list --help` 查看可用定位维度。跨动词查 `gda --property --help`，聚焦某个组合查 `gda list --property --help`。自动化读取 `gda commands --format json` 中的 `data.capabilities`，用 `ref_dimensions` 选定位方式，用 `members` 选成员，再查 `locator_overrides` 的特殊要求。对照 `args`、`confirm`、`confirm_refs` 和 `data.contract.local_flags` 补齐参数。按动词与定位维度取最小语法面时用 `gda commands --verb get --dimension scene`；返回只含命中动词、收窄的 `ref_dimensions` 与对应 `confirm`，未知动词或维度退出码为 3。
 
 ## 从类到实例
 

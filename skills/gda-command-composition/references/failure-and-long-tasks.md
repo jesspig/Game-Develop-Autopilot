@@ -10,6 +10,8 @@
 
 ## 按失败证据行动
 
+脚本按退出码分支：0 成功、1 操作失败、2 传输失败、3 用法错误、4 需确认、130 中断；机器可读映射见 `gda commands --format json` 的 `contract.exit_codes`。执行前可加 `--dry-run` 只检语法、目标格式与确认门；未确认写步骤仍返回 4，不能绕过确认。
+
 先看 `error.code`、`error.message`、`error.request_sent` 和 `error.retryable`。结果不明优先按 unknown 处理。
 
 | 分类 | 判据与动作 |
