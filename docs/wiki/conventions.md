@@ -23,6 +23,7 @@ resource: docs/wiki/conventions.md
 
 - 顶层键固定为 `schema_version`、`ok`、`command`、`data`、`error`、`meta`、`warnings` 共 7 个。状态字段取值为 `ok` 或 `error`。
 - 字段缺失视为契约错误。
+- 信封形状、顶层键与退出码语义纳入版本策略：新增字段或错误码为兼容变更，删除或改义为破坏性变更，须随主版本发布并在本页与命令行契约页同步。
 - 本页不规定 `meta` 内字段扩展，未钉定的部分以运行时为准。
 
 ## 协议信封
