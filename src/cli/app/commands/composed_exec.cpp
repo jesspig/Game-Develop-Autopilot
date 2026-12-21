@@ -31,6 +31,22 @@ int Program::append(const CommandContext& context, const spec::InvocationPlan& p
   if (count >= 1024 || steps.size() + step.size() > services::session::SessionLimits{}.max_frame_bytes) {
     return report_failure(context, command, "program exceeds 1024 steps or 4 MiB", {}, 3, false, true);
   }
+  model::JsonValue item = model::JsonValue::object();
+  item.set("verb", model::JsonValue::string(verb));
+  model::JsonValue ref = model::JsonValue::object();
+  ref.set("dimension", model::JsonValue::string(plan.ref.dimension));
+  ref.set("value", model::JsonValue::string(plan.ref.value));
+  item.set("ref", std::move(ref));
+  if (!plan.member.kind.empty()) {
+    model::JsonValue member = model::JsonValue::object();
+    member.set("kind", model::JsonValue::string(plan.member.kind));
+    member.set("name", model::JsonValue::string(plan.member.name));
+    item.set("member", std::move(member));
+  }
+  item.set("confirm", model::JsonValue::boolean(plan.confirm));
+  item.set("requires_confirm", model::JsonValue::boolean(spec::requires_confirmation(plan)));
+  if (!plan.as.empty()) item.set("as", model::JsonValue::string(plan.as));
+  preview.push_back(std::move(item));
   if (count++ != 0) steps += ",";
   steps += step;
   return 0;

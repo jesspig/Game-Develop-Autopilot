@@ -15,6 +15,31 @@
 #include "services/target/probe.hpp"
 #include "spec/parse_options.hpp"
 
+TEST(ComposedExec, ProgramPreviewRecordsValidatedSteps) {
+  using namespace gda::cli;
+  app::CommandContext context;
+  app::Program program;
+  program.command = "batch";
+  const auto confirmed = spec::parse_composed(
+      {"set", "--scene", ".", "--property", "visible", "--value", "true", "--confirm", "--as", "w"});
+  ASSERT_TRUE(confirmed.ok) << confirmed.error;
+  ASSERT_EQ(program.append(context, confirmed.plan), 0);
+  ASSERT_EQ(program.preview.size(), 1u);
+  const auto& item = program.preview[0];
+  EXPECT_EQ(item.find("verb")->as_string(), "set");
+  EXPECT_TRUE(item.find("confirm")->as_boolean());
+  EXPECT_TRUE(item.find("requires_confirm")->as_boolean());
+  EXPECT_EQ(item.find("as")->as_string(), "w");
+  EXPECT_EQ(item.find("ref")->find("dimension")->as_string(), "scene");
+  EXPECT_EQ(item.find("member")->find("kind")->as_string(), "property");
+  const auto unconfirmed =
+      spec::parse_composed({"set", "--scene", ".", "--property", "visible", "--value", "true"});
+  ASSERT_TRUE(unconfirmed.ok) << unconfirmed.error;
+  EXPECT_EQ(program.append(context, unconfirmed.plan), 4);
+  EXPECT_EQ(program.preview.size(), 1u);
+  EXPECT_EQ(program.count, 1u);
+}
+
 TEST(ComposedExec, PendingTaskRefExtractedFromRunningResult) {
   gda::cli::model::JsonValue result = gda::cli::model::JsonValue::object();
   result.set("task_id", gda::cli::model::JsonValue::string("task-7"));

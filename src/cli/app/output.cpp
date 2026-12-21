@@ -32,7 +32,8 @@ void error_line(std::string_view message) {
 
 void write_payload_meta(const CommandContext& context, model::JsonValue payload, std::string_view command, bool ok,
                         const model::EnvelopeMeta& meta) {
-  const model::JsonValue envelope = model::normalize_envelope(payload, command, meta, ok);
+  model::JsonValue envelope = model::normalize_envelope(payload, command, meta, ok);
+  model::project_envelope_data(envelope, context.fields);
   std::string text = model::render_json(envelope, context.pretty);
   text.push_back('\n');
   gda::cli::platform::write_stdout(text);

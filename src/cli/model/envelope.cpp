@@ -185,6 +185,58 @@ std::string hardcoded_failure_envelope() {
          "\"meta\":{},\"warnings\":[]}";
 }
 
+namespace {
+
+bool field_selected(const std::vector<std::string>& fields, std::string_view key) {
+  for (const std::string& field : fields) if (field == key) return true;
+  return false;
+}
+
+JsonValue* find_member(JsonValue& value, std::string_view key) {
+  for (JsonValue::Member& member : value.members()) if (member.first == key) return &member.second;
+  return nullptr;
+}
+
+}  // namespace
+
+JsonValue project_fields(const JsonValue& value, const std::vector<std::string>& fields) {
+  if (fields.empty()) return value;
+  if (value.is_object()) {
+    JsonValue projected = JsonValue::object();
+    for (const JsonValue::Member& member : value.members()) {
+      if (field_selected(fields, member.first)) projected.set(member.first, member.second);
+    }
+    return projected;
+  }
+  if (value.is_array()) {
+    JsonValue projected = JsonValue::array();
+    for (const JsonValue& item : value.items()) projected.push(project_fields(item, fields));
+    return projected;
+  }
+  return value;
+}
+
+void project_envelope_data(JsonValue& envelope, const std::vector<std::string>& fields) {
+  if (fields.empty() || !envelope.is_object()) return;
+  JsonValue* data = find_member(envelope, "data");
+  if (data == nullptr || !data->is_object()) return;
+  JsonValue* value = find_member(*data, "value");
+  if (value != nullptr) {
+    *value = project_fields(*value, fields);
+    return;
+  }
+  JsonValue* results = find_member(*data, "results");
+  if (results != nullptr && results->is_array()) {
+    for (JsonValue& item : results->items()) {
+      if (!item.is_object()) continue;
+      JsonValue* item_value = find_member(item, "value");
+      if (item_value != nullptr) *item_value = project_fields(*item_value, fields);
+    }
+    return;
+  }
+  *data = project_fields(*data, fields);
+}
+
 }  // namespace model
 }  // namespace cli
 }  // namespace gda

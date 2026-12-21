@@ -19,6 +19,7 @@ struct Program {
   std::string steps;
   std::size_t count = 0;
   std::string command;
+  std::vector<model::JsonValue> preview;
 
   int append(const CommandContext& context, const spec::InvocationPlan& plan);
 };

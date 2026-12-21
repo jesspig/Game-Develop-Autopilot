@@ -279,6 +279,171 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
     (r) => r.code === 0 && JSON.parse(r.out).data.commands.includes("get"),
     {},
   ],
+  [
+    "field projection keeps requested keys",
+    ["commands", "--fields", "commands,flags"],
+    (r) =>
+      r.code === 0 &&
+      Object.keys(JSON.parse(r.out).data).sort().join(",") === "commands,flags",
+    {},
+  ],
+  [
+    "empty field list exits 3",
+    ["commands", "--fields", ","],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
+  [
+    "piped output stays compact with pure JSON stdout",
+    ["get", "--scene", ".", "--property", "name"],
+    (r) =>
+      r.code === 2 &&
+      !r.out.trim().includes("\n") &&
+      JSON.parse(r.out).ok === false &&
+      r.err.includes("[gda]"),
+    {},
+  ],
+  [
+    "pretty output spans lines",
+    ["driver", "list", "--pretty"],
+    (r) => r.code === 0 && r.out.trim().includes("\n") && JSON.parse(r.out).ok === true,
+    {},
+  ],
+  [
+    "command contract registers args-file and stdin",
+    ["commands", "--format", "json"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.flags.includes("--args-file") &&
+        data.capabilities.call.flags.includes("--args-file") &&
+        data.args_file.flag === "--args-file" &&
+        data.args_file.stdin === "-" &&
+        data.args_file.batch_stdin === false &&
+        data.contract.args_file.stdin === "-";
+    },
+    {},
+  ],
+  [
+    "args-file help names standard input",
+    ["call", "--args-file", "--help"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.description.includes("standard input") && data.stdin === "-" && data.batch_stdin === false;
+    },
+    {},
+  ],
+  [
+    "contract freezes six exit code semantics",
+    ["commands", "--format", "json"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const codes = JSON.parse(r.out).data.contract.exit_codes;
+      return codes.success === 0 && codes.tool_failure === 1 && codes.transport_failure === 2 &&
+        codes.usage_error === 3 && codes.confirmation_required === 4 && codes.interrupted === 130;
+    },
+    {},
+  ],
+  [
+    "unconfirmed write exits 4 without sending a request",
+    ["set", "--scene", ".", "--property", "visible", "--value", "true"],
+    (r) => {
+      if (r.code !== 4) return false;
+      const envelope = JSON.parse(r.out);
+      return envelope.ok === false && envelope.error.code === "CONFIRMATION_REQUIRED" &&
+        envelope.error.request_sent === false && envelope.data === null;
+    },
+    {},
+  ],
+  [
+    "commands filter by verb and dimension",
+    ["commands", "--verb", "get", "--dimension", "scene"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.filter.verb === "get" && data.filter.dimension === "scene" &&
+        data.commands.join(",") === "get" &&
+        Object.keys(data.capabilities).join(",") === "get" &&
+        data.capabilities.get.ref_dimensions.join(",") === "scene" &&
+        data.capabilities.get.confirm === false;
+    },
+    {},
+  ],
+  [
+    "commands filter by dimension only",
+    ["commands", "--dimension", "runtime"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.commands.join(",") === "get,exec" &&
+        data.capabilities.get.ref_dimensions.join(",") === "runtime" &&
+        data.capabilities.exec.ref_dimensions.join(",") === "runtime" &&
+        data.capabilities.exec.confirm === true;
+    },
+    {},
+  ],
+  [
+    "commands filter rejects unknown verb",
+    ["commands", "--verb", "nope"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR") && r.out.includes("unknown verb"),
+    {},
+  ],
+  [
+    "commands filter rejects unknown dimension",
+    ["commands", "--dimension", "nope"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR") && r.out.includes("unknown dimension"),
+    {},
+  ],
+  [
+    "commands filter with unmatched combination is empty",
+    ["commands", "--verb", "tree", "--dimension", "runtime"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.commands.length === 0 && Object.keys(data.capabilities).length === 0;
+    },
+    {},
+  ],
+  [
+    "dry run validates a read without connecting",
+    ["--dry-run", "get", "--scene", ".", "--property", "name"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.dry_run === true && data.steps === 1 && data.plan.length === 1 &&
+        data.plan[0].verb === "get" && data.plan[0].requires_confirm === false &&
+        data.plan[0].ref.dimension === "scene" && data.plan[0].ref.value === ".";
+    },
+    {},
+  ],
+  [
+    "dry run does not bypass confirmation",
+    ["--dry-run", "set", "--scene", ".", "--property", "visible", "--value", "true"],
+    (r) => {
+      if (r.code !== 4) return false;
+      const envelope = JSON.parse(r.out);
+      return envelope.error.code === "CONFIRMATION_REQUIRED" && envelope.error.request_sent === false;
+    },
+    {},
+  ],
+  [
+    "dry run accepts a confirmed write",
+    ["--dry-run", "set", "--scene", ".", "--property", "visible", "--value", "true", "--confirm"],
+    (r) => {
+      if (r.code !== 0) return false;
+      const data = JSON.parse(r.out).data;
+      return data.dry_run === true && data.steps === 1 && data.plan[0].verb === "set" &&
+        data.plan[0].confirm === true && data.plan[0].requires_confirm === true;
+    },
+    {},
+  ],
+  [
+    "dry run rejects invalid target",
+    ["--dry-run", "get", "--object-id", "abc", "--property", "name"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
 ];
 
 let failed = 0;
@@ -318,6 +483,9 @@ try {
     ["object args file", ["tree", "--scene", ".", "--args-file=options.json"], "", 2],
     ["invalid args file", ["tree", "--scene", ".", "--args-file", "invalid.json"], "", 3],
     ["conflicting args", ["tree", "--scene", ".", "--args-file", "options.json", "--args", "{}"], "", 3],
+    ["stdin args file", ["tree", "--scene", ".", "--args-file", "-"], '{"max_depth":2}', 2],
+    ["invalid stdin args file", ["tree", "--scene", ".", "--args-file", "-"], "{", 3],
+    ["stdin args file rejected inside batch", ["--batch"], batch(["tree", "--scene", ".", "--args-file", "-"]), 3],
     ["negative JSON number", ["set", "--scene", ".", "--property", "x", "--value", "-1", "--confirm"], "", 2],
   ];
   for (const [name, argv, input, expected] of cases) {
@@ -327,6 +495,29 @@ try {
       (expected !== 2 || !argv.includes("--batch") || envelope.command === "batch");
     console.log((ok ? "PASS " : "FAIL ") + name + " [exit=" + result.code + "]");
     if (!ok) failed++;
+  }
+  const batchDryRun = await run(["--dry-run", "--batch"], {}, batch(get, [...call, "--confirm"]));
+  const batchDryRunData = batchDryRun.code === 0 ? JSON.parse(batchDryRun.out).data : null;
+  const batchDryRunOk = batchDryRunData !== null && batchDryRunData.dry_run === true &&
+    batchDryRunData.steps === 2 && batchDryRunData.plan.length === 2 &&
+    batchDryRunData.plan[0].verb === "get" && batchDryRunData.plan[1].verb === "call" &&
+    batchDryRunData.plan[1].ref.dimension === "memory" && batchDryRunData.plan[1].member.kind === "method";
+  console.log((batchDryRunOk ? "PASS " : "FAIL ") + "dry run validates batch plan [exit=" + batchDryRun.code + "]");
+  if (!batchDryRunOk) {
+    failed++;
+    console.log("  stdout: " + batchDryRun.out.trim());
+    console.log("  stderr: " + batchDryRun.err.trim());
+  }
+  const batchDryRunUnconfirmed = await run(["--dry-run", "--batch"], {}, batch(get, call));
+  const batchDryRunUnconfirmedEnvelope = JSON.parse(batchDryRunUnconfirmed.out);
+  const batchDryRunUnconfirmedOk = batchDryRunUnconfirmed.code === 4 &&
+    batchDryRunUnconfirmedEnvelope.error?.code === "CONFIRMATION_REQUIRED" &&
+    batchDryRunUnconfirmedEnvelope.error?.request_sent === false;
+  console.log((batchDryRunUnconfirmedOk ? "PASS " : "FAIL ") + "dry run batch does not bypass confirmation [exit=" + batchDryRunUnconfirmed.code + "]");
+  if (!batchDryRunUnconfirmedOk) {
+    failed++;
+    console.log("  stdout: " + batchDryRunUnconfirmed.out.trim());
+    console.log("  stderr: " + batchDryRunUnconfirmed.err.trim());
   }
   for (const [name, argv, accept, extraEnv] of explicit) {
     const result = await run(argv, extraEnv);

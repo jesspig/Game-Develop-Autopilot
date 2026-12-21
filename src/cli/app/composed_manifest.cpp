@@ -126,6 +126,18 @@ JsonValue command_names() {
   return commands;
 }
 
+bool known_dimension(std::string_view name) {
+  for (const auto& rule : composition::rules) {
+    for (auto ref : rule.refs) if (ref == name) return true;
+  }
+  return false;
+}
+
+void push_unique(JsonValue& array, const JsonValue& item) {
+  for (const JsonValue& existing : array.items()) if (existing.as_string() == item.as_string()) return;
+  array.push(item);
+}
+
 }
 
 bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::string& error) {
@@ -155,6 +167,10 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
     const auto eq = token.find('=');
     const auto key = token.substr(0, eq);
     if (key == "--batch") { batch = true; global = nullptr; continue; }
+    if ((key == "--verb" || key == "--dimension") && !words.empty() && words.front() == "commands") {
+      if (eq == std::string::npos && i + 1 < args.size()) ++i;
+      continue;
+    }
     const spec::ComposedFlag* option = nullptr;
     for (const auto& candidate : spec::composed_flags) {
       if (candidate.name == key.substr(2)) option = &candidate;
@@ -206,6 +222,9 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
       }
       if (words.size() > 3 || !usage.size()) return fail("unknown help topic");
       out.set("usage", std::move(usage));
+      if (topic == "commands") {
+        out.set("filters", text("Optional --verb NAME and --dimension NAME narrow the returned surface."));
+      }
       if (!global) return true;
     } else {
       rule = composition::find_rule(topic);
@@ -277,6 +296,10 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
   out.set("flag", text(flag));
   const auto& option = *focus;
   out.set("description", text(option.description));
+  if (flag == "--args-file") {
+    out.set("stdin", text("-"));
+    out.set("batch_stdin", JsonValue::boolean(false));
+  }
   if (flag == "--type-hint") out.set("choices", strings(backends::kVariantTypeNames));
   if (flag == "--what") out.set("choices", strings(ref == "managed" ? composition::managed_kinds : composition::list_kinds));
   if (!rule) {
@@ -302,6 +325,8 @@ JsonValue composed_manifest() {
   auto globals = strings(composition::Names{"--batch", "--backend"});
   for (const auto& global : spec::global_flags) globals.push(text(global.name));
   auto flags = globals;
+  flags.push(text("--verb"));
+  flags.push(text("--dimension"));
   for (const auto& option : spec::composed_flags) {
     if (option.role != spec::FlagRole::Backend) flags.push(text("--" + std::string(option.name)));
   }
@@ -312,6 +337,7 @@ JsonValue composed_manifest() {
     locals.set(std::string(rule.name), *info.find("flags"));
     capabilities.set(std::string(rule.name), std::move(info));
   }
+  locals.set("commands", strings(composition::Names{"--verb", "--dimension"}));
   out.set("capabilities", std::move(capabilities));
   out.set("commands", commands);
   out.set("groups", groups);
@@ -320,12 +346,18 @@ JsonValue composed_manifest() {
   out.set("flag_migrations", JsonValue::array());
   out.set("type_hints", strings(backends::kVariantTypeNames));
   out.set("--batch", text(batch_help));
+  auto args_file = JsonValue::object();
+  args_file.set("flag", text("--args-file"));
+  args_file.set("stdin", text("-"));
+  args_file.set("batch_stdin", JsonValue::boolean(false));
+  out.set("args_file", args_file);
   auto contract = JsonValue::object();
   contract.set("commands", commands);
   contract.set("groups", groups);
   contract.set("reachable_groups", groups);
   contract.set("flags", flags);
   contract.set("global_flags", globals);
+  contract.set("args_file", args_file);
   model::JsonValue status = model::JsonValue::array();
   status.push(model::JsonValue::string("ok"));
   status.push(model::JsonValue::string("error"));
@@ -342,12 +374,78 @@ JsonValue composed_manifest() {
   const double code_values[] = {0, 1, 2, 2, 2, 1, 2, 2, 2, 4, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1};
   for (std::size_t i = 0; i < std::size(code_names); ++i) exit_codes.set(code_names[i], model::JsonValue::number(code_values[i]));
   contract.set("gcp_exit_codes", exit_codes);
+  model::JsonValue exit_semantics = model::JsonValue::object();
+  exit_semantics.set("success", model::JsonValue::number(0));
+  exit_semantics.set("tool_failure", model::JsonValue::number(1));
+  exit_semantics.set("transport_failure", model::JsonValue::number(2));
+  exit_semantics.set("usage_error", model::JsonValue::number(3));
+  exit_semantics.set("confirmation_required", model::JsonValue::number(4));
+  exit_semantics.set("interrupted", model::JsonValue::number(130));
+  contract.set("exit_codes", exit_semantics);
   contract.set("envelope_version", model::JsonValue::number(1.0));
   contract.set("ipc_protocol", model::JsonValue::string("gda-ipc-v1"));
   contract.set("ipc_version", model::JsonValue::number(1.0));
 
   out.set("contract", contract);
   return out;
+}
+
+bool composed_manifest_filter(const std::string& verb, const std::string& dimension, JsonValue& out,
+                              std::string& error) {
+  error.clear();
+  if (verb.empty() && dimension.empty()) {
+    out = composed_manifest();
+    return true;
+  }
+  const Rule* selected = nullptr;
+  if (!verb.empty()) {
+    selected = composition::find_rule(verb);
+    if (selected == nullptr) {
+      error = "unknown verb: " + verb;
+      return false;
+    }
+  }
+  if (!dimension.empty() && !known_dimension(dimension)) {
+    error = "unknown dimension: " + dimension;
+    return false;
+  }
+  out = JsonValue::object();
+  out.set("schema_version", JsonValue::number(1.0));
+  out.set("surface", text("composed"));
+  auto filter = JsonValue::object();
+  if (!verb.empty()) filter.set("verb", text(verb));
+  if (!dimension.empty()) filter.set("dimension", text(dimension));
+  out.set("filter", std::move(filter));
+  auto commands = JsonValue::array();
+  auto capabilities = JsonValue::object();
+  auto local = JsonValue::array();
+  for (const auto& rule : composition::rules) {
+    if (selected != nullptr && &rule != selected) continue;
+    if (!dimension.empty() && !rule.accepts_ref(dimension)) continue;
+    commands.push(text(rule.name));
+    JsonValue info = describe(rule);
+    if (!dimension.empty()) {
+      auto refs = JsonValue::array();
+      refs.push(text(dimension));
+      info.set("ref_dimensions", std::move(refs));
+      const bool confirm = rule.requires_confirmation(dimension);
+      info.set("confirm", JsonValue::boolean(confirm));
+      auto confirm_refs = JsonValue::array();
+      if (confirm) confirm_refs.push(text(dimension));
+      info.set("confirm_refs", std::move(confirm_refs));
+    }
+    for (const JsonValue& flag : info.find("flags")->items()) push_unique(local, flag);
+    capabilities.set(std::string(rule.name), std::move(info));
+  }
+  auto globals = strings(composition::Names{"--batch", "--backend"});
+  for (const auto& global : spec::global_flags) globals.push(text(global.name));
+  auto flags = globals;
+  for (const JsonValue& flag : local.items()) push_unique(flags, flag);
+  out.set("commands", std::move(commands));
+  out.set("capabilities", std::move(capabilities));
+  out.set("global_flags", std::move(globals));
+  out.set("flags", std::move(flags));
+  return true;
 }
 
 }
