@@ -15,4 +15,4 @@
 
 - 收到普通任务回执且仍在等待时，用 `gda task get ID --wait 5` 在原实例续查。按 `data.results` 核对每步和末步文本。失败查 `error.results`，后续停步，已写内容不会自动回滚。先重读现场，勿整批重试。
 - 用 `gda txn --args --help` 查历史操作，审阅后用 `gda txn --scene . --confirm` 查看状态。撤销前确认历史项归属与可撤销性。
-- 独立执行 `gda get --scene HUD/Score --property text` 并复核树。查 `gda save --args --help`，核对路径与覆盖授权后才用 `gda save --scene res://Main.tscn --confirm`。检查磁盘场景中节点、父路径和文本，另行验证运行时计分。
+- 独立执行 `gda get --scene HUD/Score --property text` 并复核树。查 `gda save --args --help`，核对路径与覆盖授权后才用 `gda save --scene res://Main.tscn --confirm`。检查磁盘场景中节点、父路径和文本，另行验证运行时计分。这个例子就是交付形态：节点在场景树里可见，文本在检查器里可读，脚本只处理计分行为。

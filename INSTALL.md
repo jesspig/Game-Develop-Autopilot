@@ -19,12 +19,12 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 
 - 唯一安装形态：在 Godot 工程根目录安装 CLI 到 `.gda/bin/`、插件到 `addons/game-develop-autopilot/`、项目技能到 `.agents/skills/`；不使用全局 CLI/全局技能，不修改 `PATH`。
 - 没有 Godot 工程时停止；不要扫描相邻目录或代用户新建工程。
-- 项目根 `.gitignore` 会加入 GDA 托管块，精确忽略上述 GDA 文件、安装临时/备份与 7 个项目技能目录；不忽略用户其他文件。GDA 自己的文件都不提交；是否提交 `.gitignore` 改动由用户决定。
+- 项目根 `.gitignore` 会加入 GDA 托管块，精确忽略上述 GDA 文件、安装临时/备份与 6 个项目技能目录；不忽略用户其他文件。GDA 自己的文件都不提交；是否提交 `.gitignore` 改动由用户决定。
 - 日志全部位于 `<project>/.gda/logs/`，并被 `.gitignore` 忽略：插件侧操作日志、CLI 侧操作日志、编辑器输出面板分段、调试器/游戏运行分段。读取方法见[日志](docs/wiki/observability.md)。
 - 多项目按目标项目位置使用各自的 `.gda/bin/gda[.exe]`；已安装的 CLI 可用 `--project` 指向另一个已安装 GDA 且运行插件的项目，此时 CLI 侧日志留在 CLI 所属项目，插件侧日志写在目标项目。
 - 在图形编辑器中打开场景。用 `gda get --scene --help` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
 - 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 [CLI 参考](docs/wiki/modules/cli.md)。
-- 技能书为 25 个 Markdown 文件（7 册技能书的 SKILL.md + 18 篇 references/assets 下的 .md 文件），无 recipes 目录。
+- 技能书为 20 个 Markdown 文件（6 册技能书的 SKILL.md + 14 篇 references/assets 下的 .md 文件），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
 
