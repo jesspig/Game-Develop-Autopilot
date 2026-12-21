@@ -15,11 +15,10 @@ const shells = process.platform === "win32" ? ["bash", "pwsh"] : ["bash"];
 const begin = "# >>> GDA managed (project install) >>>";
 const end = "# <<< GDA managed (project install) <<<";
 const gdaSkills = [
-  "gda-blender-modeling",
   "gda-bootstrap",
   "gda-command-composition",
-  "gda-game-jam-delivery",
   "gda-project-authoring",
+  "gda-project-restructure",
   "gda-runtime-verification",
   "gda-safe-operations",
 ];

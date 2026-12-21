@@ -11,7 +11,7 @@ NO_PLUGIN=0
 NO_VERIFY=0
 DRY_RUN=0
 GITHUB_BASE="${GDA_GITHUB_BASE:-https://github.com/jesspig/Game-Develop-Autopilot/releases}"
-GDA_SKILLS=(gda-blender-modeling gda-bootstrap gda-command-composition gda-game-jam-delivery gda-project-authoring gda-runtime-verification gda-safe-operations)
+GDA_SKILLS=(gda-bootstrap gda-command-composition gda-project-authoring gda-project-restructure gda-runtime-verification gda-safe-operations)
 GITIGNORE_BEGIN="# >>> GDA managed (project install) >>>"
 GITIGNORE_END="# <<< GDA managed (project install) <<<"
 

@@ -14,7 +14,7 @@ $ErrorActionPreference = "Stop"
 $GithubBase = if ($env:GDA_GITHUB_BASE) { $env:GDA_GITHUB_BASE.TrimEnd("/") } else { "https://github.com/jesspig/Game-Develop-Autopilot/releases" }
 $GitignoreBegin = "# >>> GDA managed (project install) >>>"
 $GitignoreEnd = "# <<< GDA managed (project install) <<<"
-$GdaSkills = @("gda-blender-modeling", "gda-bootstrap", "gda-command-composition", "gda-game-jam-delivery", "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations")
+$GdaSkills = @("gda-bootstrap", "gda-command-composition", "gda-project-authoring", "gda-project-restructure", "gda-runtime-verification", "gda-safe-operations")
 
 if ($NoSkills -and ($Skills -or $SkillsProject)) {
   throw "-NoSkills cannot be combined with -SkillsProject"

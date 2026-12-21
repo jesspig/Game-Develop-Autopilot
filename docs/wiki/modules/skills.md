@@ -13,11 +13,11 @@ resource: docs/wiki/modules/skills.md
 
 ## 用户技能册目录名
 
-用户技能册目录名共 7 册：`gda-bootstrap`、`gda-blender-modeling`、`gda-command-composition`、`gda-game-jam-delivery`、`gda-project-authoring`、`gda-runtime-verification`、`gda-safe-operations`。册名即契约标识，每册恰含一册主文档。各册正文内容不在本页钉定的范围内。
+用户技能册目录名共 6 册：`gda-bootstrap`、`gda-command-composition`、`gda-project-authoring`、`gda-project-restructure`、`gda-runtime-verification`、`gda-safe-operations`。册名即契约标识，每册恰含一册主文档。各册正文内容不在本页钉定的范围内。
 
 ## 文件构成计数
 
-用户技能树共 25 个文件，等于 7 个 `SKILL.md` 加 18 个 `references` 或 `assets` 下的 `.md` 文件。该计数不计本规格的任何文件。单册文件数上限的分配不在本页钉定的范围内。
+用户技能树共 20 个文件，等于 6 个 `SKILL.md` 加 14 个 `references` 或 `assets` 下的 `.md` 文件。该计数不计本规格的任何文件。单册文件数上限的分配不在本页钉定的范围内。
 
 ## 每册主文档的键约束
 
@@ -37,6 +37,6 @@ resource: docs/wiki/modules/skills.md
 
 ## 维护侧技能隔离
 
-维护侧目录仅见 5 个册名与 19 个文件，其正文不进入用户面，且不被用户技能引用。维护侧计数不计入用户树 25 个文件。维护侧正文不在本页钉定的范围内。
+维护侧目录仅见 5 个册名与 19 个文件，其正文不进入用户面，且不被用户技能引用。维护侧计数不计入用户树 20 个文件。维护侧正文不在本页钉定的范围内。
 
 相关约定见[项目约定](../conventions.md)，总览见[项目总览](../overview.md)。

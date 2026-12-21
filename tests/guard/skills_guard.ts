@@ -94,10 +94,9 @@ const BOOKS = [
   "gda-bootstrap",
   "gda-command-composition",
   "gda-project-authoring",
+  "gda-project-restructure",
   "gda-runtime-verification",
   "gda-safe-operations",
-  "gda-game-jam-delivery",
-  "gda-blender-modeling",
 ];
 
 const MAX_FILE_TOKENS = 2000;
