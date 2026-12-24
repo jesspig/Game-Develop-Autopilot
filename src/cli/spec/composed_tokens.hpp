@@ -36,7 +36,7 @@ inline constexpr ComposedFlag composed_flags[] = {
     {"what", FlagRole::Member, "Reflection category. Defaults to properties."},
     {"value", FlagRole::Value, "JSON value. In a batch, {\"$ref\":\"NAME\"} uses an earlier result."},
     {"args", FlagRole::Args, "JSON arguments for this operation."},
-    {"args-file", FlagRole::Args, "Load --args JSON from a file instead of inline."},
+    {"args-file", FlagRole::Args, "Load --args JSON from a file instead of inline. Use - to read standard input."},
     {"type-hint", FlagRole::Hint, "Godot Variant type of --value."},
     {"confirm", FlagRole::Confirm, "Authorize this step. Always required for --managed, --resource and exec."},
     {"as", FlagRole::Alias, "Bind the result for later steps. Use 1-64 letters, digits, underscores or hyphens."},

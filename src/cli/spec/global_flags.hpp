@@ -23,6 +23,8 @@ inline constexpr GlobalFlag global_flags[] = {
     {"--auth-timeout", FlagType::kString, "authTimeoutText", "Authentication timeout in seconds."},
     {"--wait", FlagType::kString, "waitText", "Wait for completion in seconds. Defaults to the request timeout. Use 0 to return the task ID immediately."},
     {"--format", FlagType::kString, "formatText", "Output format: json."},
+    {"--fields", FlagType::kString, "fieldsText", "Project result objects to the listed comma-separated keys."},
+    {"--dry-run", FlagType::kBoolean, "dryRun", "Validate syntax, targets and confirmation gates without connecting or writing."},
     {"--pretty", FlagType::kBoolean, "pretty", "Indent JSON output."},
     {"--json", FlagType::kBoolean, "json", "Use JSON output."},
     {"--help", FlagType::kBoolean, "help", "Show command usage."},

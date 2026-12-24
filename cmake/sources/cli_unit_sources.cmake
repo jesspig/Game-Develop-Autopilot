@@ -22,4 +22,5 @@ ${CMAKE_SOURCE_DIR}/tests/cli/installation_test.cpp
 set(GDA_CLI_CONTRACT_TEST_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/cli/contract/version_contract_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/contract/envelope_contract_test.cpp
+    ${CMAKE_SOURCE_DIR}/tests/cli/contract/exit_codes_contract_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/cli/contract/fixture_contract_test.cpp)

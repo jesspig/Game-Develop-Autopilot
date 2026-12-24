@@ -157,6 +157,19 @@ bool parse_global_options(const std::vector<std::string>& argv, OptionsView& out
     text = trim(text);
     if (name == "--format" && text != "json") { failure.message = "expected --format json"; return false; }
     if (text.empty()) { failure.message = "option " + name + " requires a value"; return false; }
+    if (name == "--fields") {
+      bool has_key = false;
+      for (char ch : text) {
+        if (ch != ',' && !is_space(ch)) {
+          has_key = true;
+          break;
+        }
+      }
+      if (!has_key) {
+        failure.message = "option --fields requires a comma-separated key list";
+        return false;
+      }
+    }
     OptionValue value;
     value.name = name;
     value.type = type;
