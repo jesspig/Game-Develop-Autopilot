@@ -13,6 +13,7 @@
 #include "app/commands/context.hpp"
 #include "app/composed_manifest.hpp"
 #include "app/commands/driver.hpp"
+#include "app/commands/log_stream.hpp"
 #include "app/commands/log_tail.hpp"
 #include "app/output.hpp"
 #include "backends/backend.hpp"
@@ -275,6 +276,10 @@ int run_composed_command(const std::vector<std::string>& args) {
     if (step.size() > 1 && step[1] == "status") {
       return log_scope.finish(
           app::log_status_command(context, std::vector<std::string>(step.begin() + 2, step.end())));
+    }
+    if (step.size() > 1 && step[1] == "stream") {
+      return log_scope.finish(
+          app::log_stream_command(context, std::vector<std::string>(step.begin() + 2, step.end())));
     }
     return log_scope.finish(app::log_tail_command(context, std::vector<std::string>(step.begin() + 1, step.end())));
   }

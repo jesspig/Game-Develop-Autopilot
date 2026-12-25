@@ -69,6 +69,7 @@ class Session {
   bool authenticate(SessionError& error);
   bool request(std::string_view request_json, std::string_view request_id, std::string& response_text,
                SessionError& error);
+  bool read_event_frame(int timeout_millis, std::string& frame, SessionError& error);
   void close();
 
   bool authenticated() const { return authenticated_; }

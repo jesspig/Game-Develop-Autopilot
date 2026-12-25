@@ -266,6 +266,28 @@ bool Session::request(std::string_view request_json, std::string_view request_id
   }
 }
 
+bool Session::read_event_frame(int timeout_millis, std::string& frame, SessionError& error) {
+  error = SessionError();
+  frame.clear();
+  if (!authenticated_ || closed_) {
+    error.failed = true;
+    error.message = "the native IPC session is not open.";
+    return false;
+  }
+  const std::int64_t deadline =
+      gda::cli::platform::clock_monotonic_millis() + timeout_millis;
+  for (;;) {
+    std::string incoming;
+    if (!read_frame(false, incoming, deadline, error)) return false;
+    gda::cli::model::JsonValue parsed;
+    if (!parse_frame_json(incoming, parsed)) continue;
+    if (string_field(parsed, "kind") == "event") {
+      frame = incoming;
+      return true;
+    }
+  }
+}
+
 void Session::close() {
   if (!closed_) {
     closed_ = true;
