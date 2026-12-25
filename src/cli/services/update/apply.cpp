@@ -212,7 +212,7 @@ int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::s
       if (gda::cli::platform::fs_remove_file(path, remove_error)) removed.push_back(entry);
       continue;
     }
-    const std::string suffix = entry.substr(name.size() + 6);
+    const std::string suffix = entry.substr(name.size() + 5);
     bool digits = !suffix.empty();
     for (const char ch : suffix) {
       if (ch < '0' || ch > '9') digits = false;

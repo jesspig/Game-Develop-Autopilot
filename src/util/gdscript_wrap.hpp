@@ -533,7 +533,7 @@ inline bool declares_return_type(const std::string &signature) {
 
 inline bool is_function_signature_line(const std::string &trimmed) {
   return trimmed.compare(0, 5, "func ") == 0 ||
-         trimmed.compare(0, 11, "static func ") == 0;
+         trimmed.compare(0, 12, "static func ") == 0;
 }
 
 inline std::string deadline_loop_condition() {

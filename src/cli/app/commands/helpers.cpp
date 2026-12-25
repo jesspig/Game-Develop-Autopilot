@@ -30,6 +30,11 @@ target::TargetSelector selector_from(const spec::OptionsView& options) {
   return selector;
 }
 
+target::TargetSelector selector_from(const spec::OptionsView* options) {
+  if (options == nullptr) return target::TargetSelector();
+  return selector_from(*options);
+}
+
 int request_timeout_millis(const spec::OptionsView& options) {
   std::string text;
   options.option_text("timeoutText", text);

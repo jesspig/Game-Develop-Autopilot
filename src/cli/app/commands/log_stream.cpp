@@ -156,7 +156,7 @@ int log_stream_command(const CommandContext& context,
                           3, false, true);
   }
   const target::TargetResult resolution = target::resolve_native_target(
-      selector_from(*context.options), context.cwd, context.plugin_root);
+      selector_from(context.options), context.cwd, context.plugin_root);
   if (!resolution.ok) {
     return report_failure(context, "log.stream", resolution.failure.message,
                           resolution.failure.suggestion,
@@ -244,7 +244,7 @@ int log_stream_command(const CommandContext& context,
                           std::string(), 1, true, true);
   }
   std::string subscription_id = string_member(subscribe_result, "subscription_id");
-  bool server_redacted = options.redact;
+  bool server_redacted = false;
   if (const JsonValue* redacted = subscribe_result.find("redacted")) {
     if (redacted->is_boolean()) server_redacted = redacted->as_boolean();
   }
@@ -265,7 +265,9 @@ int log_stream_command(const CommandContext& context,
     if (!session.read_event_frame(static_cast<int>(budget_ms - elapsed), frame,
                                   error)) {
       if (error.message.find("timed out") != std::string::npos) break;
-      break;
+      session.close();
+      return report_failure(context, "log.stream", error.message,
+                            std::string(), 1, true, true);
     }
     JsonValue entry;
     if (!extract_event_payload(frame, entry)) continue;

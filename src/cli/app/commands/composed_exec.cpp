@@ -200,7 +200,7 @@ static int execute_request(const CommandContext& context, const std::string& com
                            const std::string& method, services::gcp::RequestParam param,
                            const ChannelFactory& factory) {
   const target::TargetResult resolution =
-      target::resolve_native_target(selector_from(*context.options), context.cwd,
+      target::resolve_native_target(selector_from(context.options), context.cwd,
                                     context.plugin_root);
   services::journal::CliOperationLog& journal = services::journal::CliOperationLog::instance();
   std::string requested_project;

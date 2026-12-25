@@ -29,7 +29,8 @@ inline std::uint64_t directory_bytes(const std::filesystem::path& path, std::err
     if (ec) break;
     std::error_code entry_ec;
     if (it->is_regular_file(entry_ec) && !entry_ec) {
-      total += static_cast<std::uint64_t>(it->file_size(entry_ec));
+      const auto size = it->file_size(entry_ec);
+      if (!entry_ec) total += static_cast<std::uint64_t>(size);
     }
   }
   return total;

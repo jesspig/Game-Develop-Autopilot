@@ -163,7 +163,9 @@ JsonValue normalize_envelope(const JsonValue& payload, std::string_view command,
                                           normalized_ok));
     JsonValue merged = meta_value(meta);
     if (raw_meta != nullptr && raw_meta->is_object()) {
-      for (const JsonValue::Member& member : raw_meta->members()) merged.set(member.first, member.second);
+      for (const JsonValue::Member& member : raw_meta->members()) {
+        if (merged.find(member.first) == nullptr) merged.set(member.first, member.second);
+      }
     }
     envelope.set("meta", std::move(merged));
     envelope.set("warnings",

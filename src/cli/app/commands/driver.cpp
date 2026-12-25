@@ -41,7 +41,8 @@ bool write_default_backend(const std::string& cli_home, const std::string& backe
   std::string text;
   std::string read_error;
   if (platform::fs_read_file(path, text, read_error)) {
-    model::parse_json(text, document, read_error);
+    model::JsonValue parsed = model::JsonValue::object();
+    if (model::parse_json(text, parsed, read_error) && parsed.is_object()) document = std::move(parsed);
   }
   document.set("schema_version", model::JsonValue::number(1.0));
   document.set("default_backend", model::JsonValue::string(backend));

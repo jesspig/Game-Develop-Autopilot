@@ -42,6 +42,18 @@ std::string yaml_double_quoted(const std::string &value) {
   for (const char c : value) {
     if (c == '"' || c == '\\') {
       quoted.push_back('\\');
+      quoted.push_back(c);
+      continue;
+    }
+    if (c == '\n') { quoted += "\\n"; continue; }
+    if (c == '\r') { quoted += "\\r"; continue; }
+    if (c == '\t') { quoted += "\\t"; continue; }
+    if (static_cast<unsigned char>(c) < 0x20) {
+      static constexpr char kHex[] = "0123456789abcdef";
+      quoted += "\\u00";
+      quoted += kHex[(static_cast<unsigned char>(c) >> 4) & 0x0f];
+      quoted += kHex[static_cast<unsigned char>(c) & 0x0f];
+      continue;
     }
     quoted.push_back(c);
   }
