@@ -30,6 +30,11 @@ void interrupt_handler(int) { g_interrupted = 1; }
 
 bool is_separator(char ch) { return ch == '/'; }
 
+bool is_symlink(const std::string& path) {
+  struct stat info{};
+  return ::lstat(path.c_str(), &info) == 0 && S_ISLNK(info.st_mode);
+}
+
 }  // namespace
 
 char path_separator() { return '/'; }
@@ -190,19 +195,20 @@ bool fs_remove_file(std::string_view path, std::string& error) {
 
 bool fs_remove_tree(std::string_view path, std::string& error) {
   error.clear();
+  const std::string narrow(path);
+  if (is_symlink(narrow)) return fs_remove_file(path, error);
   if (!fs_exists(path)) return true;
   if (!fs_is_directory(path)) return fs_remove_file(path, error);
   std::vector<std::string> entries;
   if (!fs_list_directory(path, entries, error)) return false;
   for (const std::string& entry : entries) {
     const std::string child = path_join(path, entry);
-    if (fs_is_directory(child)) {
+    if (!is_symlink(child) && fs_is_directory(child)) {
       if (!fs_remove_tree(child, error)) return false;
     } else {
       if (!fs_remove_file(child, error)) return false;
     }
   }
-  const std::string narrow(path);
   if (::rmdir(narrow.c_str()) != 0 && errno != ENOENT) {
     error = std::strerror(errno);
     return false;
@@ -406,6 +412,7 @@ void sleep_millis(std::int64_t millis) {
   request.tv_sec = static_cast<time_t>(millis / 1000);
   request.tv_nsec = static_cast<long>((millis % 1000) * 1000000);
   while (nanosleep(&request, &request) != 0 && errno == EINTR) {
+    if (interrupted()) return;
   }
 }
 

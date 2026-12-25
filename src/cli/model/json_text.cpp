@@ -47,9 +47,7 @@ void append_control(std::string& out, unsigned int value) {
     default:
       break;
   }
-  out += "\\u00";
-  out += kHexDigits[(value >> 4) & 0x0f];
-  out += kHexDigits[value & 0x0f];
+  append_code_unit(out, value);
 }
 
 std::size_t decode_utf8(std::string_view text, std::size_t index, unsigned int& value) {
@@ -84,6 +82,14 @@ std::size_t decode_utf8(std::string_view text, std::size_t index, unsigned int& 
       return 1;
     }
     accumulator = (accumulator << 6) | (next & 0x3f);
+  }
+  const bool overlong = (length == 2 && accumulator < 0x80) ||
+                        (length == 3 && accumulator < 0x800) ||
+                        (length == 4 && accumulator < 0x10000);
+  if (overlong || accumulator > 0x10ffff ||
+      (accumulator >= 0xd800 && accumulator <= 0xdfff)) {
+    value = 0xfffd;
+    return 1;
   }
   value = accumulator;
   return length;

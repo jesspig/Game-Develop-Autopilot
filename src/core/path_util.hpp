@@ -133,6 +133,12 @@ inline bool write_file_atomically(const std::string &path,
     const int fd = ::open(fs_temp.c_str(), O_CREAT | O_EXCL | O_WRONLY,
                           owner_only ? 0600 : 0666);
     FILE *handle = fd >= 0 ? ::fdopen(fd, "w") : nullptr;
+    if (fd >= 0 && handle == nullptr) {
+      ::close(fd);
+      std::error_code cleanup_ec;
+      std::filesystem::remove(fs_temp, cleanup_ec);
+      return false;
+    }
 #else
     FILE *handle = ::_wfopen(fs_temp.c_str(), L"wbx");
 #endif
@@ -143,14 +149,14 @@ inline bool write_file_atomically(const std::string &path,
                        std::fwrite(content.data(), 1, content.size(), handle) ==
                            content.size();
 #ifndef _WIN32
-    if (wrote && ::fsync(::fileno(handle)) != 0) {
+    if (wrote && (std::fflush(handle) != 0 || ::fsync(::fileno(handle)) != 0)) {
       std::fclose(handle);
       std::error_code sync_ec;
       std::filesystem::remove(fs_temp, sync_ec);
       return false;
     }
 #else
-    if (wrote && ::_commit(::_fileno(handle)) != 0) {
+    if (wrote && (std::fflush(handle) != 0 || ::_commit(::_fileno(handle)) != 0)) {
       std::fclose(handle);
       std::error_code sync_ec;
       std::filesystem::remove(fs_temp, sync_ec);

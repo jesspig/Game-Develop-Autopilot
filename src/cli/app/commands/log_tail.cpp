@@ -130,6 +130,7 @@ bool sensitive_key(std::string_view raw) {
 std::string redact_plain_text(std::string_view text, bool& changed);
 
 bool redact_json_tree(JsonValue& value, bool top_level) {
+  (void)top_level;
   bool changed = false;
   if (value.is_object()) {
     for (auto& member : value.members()) {
@@ -138,7 +139,7 @@ bool redact_json_tree(JsonValue& value, bool top_level) {
         changed = true;
         continue;
       }
-      if (!top_level && sensitive_key(member.first)) {
+      if (sensitive_key(member.first)) {
         member.second = JsonValue::string(kLogRedactionMarker);
         changed = true;
         continue;
@@ -289,6 +290,7 @@ bool parse_iso_ms(std::string_view text, std::int64_t& out) {
       ++digits;
     }
     if (digits == 0) return false;
+    while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9') ++pos;
     while (digits < 3) {
       millis *= 10;
       ++digits;
@@ -309,7 +311,7 @@ bool parse_iso_ms(std::string_view text, std::int64_t& out) {
   }
   if (pos != text.size()) return false;
   const std::int64_t days = days_from_civil(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
-  out = ((days * 24 + hour) * 60 + minute - offset_minutes) * 1000 + second * 1000 + millis;
+  out = (((days * 24 + hour) * 60 + minute - offset_minutes) * 60 + second) * 1000 + millis;
   return true;
 }
 

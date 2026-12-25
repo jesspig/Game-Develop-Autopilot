@@ -174,6 +174,18 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   for (const std::string& entry : environment_storage) environment.push_back(const_cast<char*>(entry.c_str()));
   environment.push_back(nullptr);
 
+  for (int fd = 0; fd < 3; ++fd) {
+    if (::fcntl(fd, F_GETFD) == -1 && errno == EBADF) {
+      const int reserved = ::open("/dev/null", O_RDWR);
+      if (reserved >= 0) {
+        if (reserved != fd) {
+          ::dup2(reserved, fd);
+          ::close(reserved);
+        }
+      }
+    }
+  }
+
   const int input = open("/dev/null", O_RDONLY);
   if (input < 0) {
     result.error = "cannot open the null device: " + std::string(std::strerror(errno));
@@ -233,7 +245,10 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   close_fd(output);
   close_fd(failure_pipe[1]);
   int child_errno = 0;
-  const ssize_t received = read(failure_pipe[0], &child_errno, sizeof(child_errno));
+  ssize_t received = 0;
+  do {
+    received = read(failure_pipe[0], &child_errno, sizeof(child_errno));
+  } while (received < 0 && errno == EINTR);
   close_fd(failure_pipe[0]);
   if (received > 0) {
     int status = 0;
@@ -265,8 +280,7 @@ bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
       return true;
     }
     if (result < 0 && errno == ECHILD) {
-      exit_code = 0;
-      return true;
+      return false;
     }
     if (clock_monotonic_millis() >= deadline) return false;
     sleep_millis(25);
@@ -331,7 +345,7 @@ StopRequest process_request_graceful_stop(std::int64_t pid) {
 
 StopRequest process_request_force_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 0) {
+  if (pid <= 1 || pid == static_cast<std::int64_t>(getpid())) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
