@@ -147,6 +147,25 @@ TEST(LogStreamTest, ContinuesAfterSegmentRotation) {
   EXPECT_GT(items[0].dropped, 0u);
 }
 
+TEST(LogStreamTest, PreservesTopLevelDataAndRedactsNestedSensitiveKeys) {
+  Fixture fixture;
+  fixture.write("operations/sessions/seg-top/events.jsonl", "initial\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(11, "plugin", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  fixture.write("operations/sessions/seg-top/events.jsonl",
+                "{\"severity\":\"info\",\"type\":\"operation.step\","
+                "\"data\":{\"stage\":\"prepare\",\"token\":\"TOP_SECRET\"}}\n");
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_TRUE(items[0].redacted);
+  EXPECT_NE(items[0].line.find("\"stage\":\"prepare\""), std::string::npos);
+  EXPECT_EQ(items[0].line.find("TOP_SECRET"), std::string::npos);
+  EXPECT_NE(items[0].line.find("\"token\":\"[redacted]\""), std::string::npos);
+  EXPECT_EQ(items[0].line.find("\"data\":\"[redacted]\""), std::string::npos);
+}
+
 } // namespace
 } // namespace control
 } // namespace gda
