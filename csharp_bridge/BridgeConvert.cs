@@ -173,7 +173,7 @@ public partial class GdaCSharpBridge : RefCounted
                     return true;
                 }
             }
-            catch
+            catch (Exception error) when (IsExpectedConversionFailure(error))
             {
             }
             return false;
@@ -539,7 +539,7 @@ public partial class GdaCSharpBridge : RefCounted
         {
             made = System.Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(element));
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
             return false;
         }
@@ -582,7 +582,7 @@ public partial class GdaCSharpBridge : RefCounted
         {
             made = System.Activator.CreateInstance(typeof(System.Collections.Generic.Dictionary<,>).MakeGenericType(key, value));
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
             return false;
         }
@@ -636,7 +636,7 @@ public partial class GdaCSharpBridge : RefCounted
         {
             made = System.Activator.CreateInstance(target);
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
             return false;
         }
@@ -645,7 +645,7 @@ public partial class GdaCSharpBridge : RefCounted
         {
             add = target.GetMethod("Add");
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
             return false;
         }
@@ -666,7 +666,7 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 add.Invoke(made, new object[] { one });
             }
-            catch
+            catch (Exception error) when (IsExpectedConversionFailure(error))
             {
                 return false;
             }
@@ -695,7 +695,7 @@ public partial class GdaCSharpBridge : RefCounted
         {
             made = System.Activator.CreateInstance(target);
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
             return false;
         }
@@ -704,7 +704,7 @@ public partial class GdaCSharpBridge : RefCounted
         {
             add = target.GetMethod("Add");
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
             return false;
         }
@@ -731,7 +731,7 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 add.Invoke(made, new object[] { oneKey, oneValue });
             }
-            catch
+            catch (Exception error) when (IsExpectedConversionFailure(error))
             {
                 return false;
             }
@@ -749,6 +749,20 @@ public partial class GdaCSharpBridge : RefCounted
         return true;
     }
 
+    private static bool IsExpectedConversionFailure(Exception error)
+    {
+        return error is ArgumentException
+            || error is InvalidCastException
+            || error is FormatException
+            || error is OverflowException
+            || error is NotSupportedException
+            || error is MemberAccessException
+            || error is TargetInvocationException
+            || error is TargetException
+            || error is AmbiguousMatchException
+            || error is InvalidOperationException;
+    }
+
     private static bool AssignNumber(object raw, Type t, out object result)
     {
         result = null;
@@ -760,7 +774,7 @@ public partial class GdaCSharpBridge : RefCounted
                 return true;
             }
         }
-        catch
+        catch (Exception error) when (IsExpectedConversionFailure(error))
         {
         }
         return false;
