@@ -49,6 +49,10 @@ GDA 把日志写在目标工程自己的 `.gda/logs/` 下。插件侧操作、CL
 
 脱敏标记按写入侧区分：插件侧结构化 `data` 的敏感键值由 `sanitize_policy` 写成 `<REDACTED>`；CLI 侧结构化 `data` 中的敏感值由 CLI 日志写成 `[redacted]`。CLI 对 `--value` 按属性名、对 `--args` 按 JSON 键递归脱敏（嵌套对象与数组均覆盖），无法安全判断或解析失败时整体写 `[redacted]`；`flags` 只记选项名，不含值。检索日志时两种标记都要匹配。原始面板文本按显示内容保存，不含结构化脱敏保证。
 
+## CLI 增量读取
+
+`gda log tail [--source editor|debugger|plugin|cli|all] [--cursor CURSOR] [--limit N]` 在 CLI 侧直接读取工程 `.gda/logs/` 下已落盘的分段，不连接编辑器，编辑器或游戏重启后仍可读取。`--source` 默认为 `all`；`--limit` 范围 1 到 1000，默认 200。返回值在 `data.lines` 中给出逐行文本、来源、段与字节偏移，结构化行另附 `seq`、`type`、`severity`、`request_id`、`ts`；`data.cursors` 给出每个源的续读游标，下次调用将 `--cursor` 传回即可只读增量内容，`data.truncated` 表示达到本次上限。游标记录段与字节偏移，可在新段创建后继续读取；原始输出文本未结构化脱敏（`data.unredacted` 为 true）。命令按段读取日志文件，仅消费已以换行符结束的完整行；段文件目前无大小轮转，单次读取受所在段文件大小影响。
+
 ## 直接查询
 
 从工程根目录读取最近一段：

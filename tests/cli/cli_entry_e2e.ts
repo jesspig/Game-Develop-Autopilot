@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 const exe = process.argv[2];
@@ -32,9 +32,9 @@ interface Result {
   err: string;
 }
 
-async function run(args: string[], extraEnv: Record<string, string> = {}, input = ""): Promise<Result> {
+async function run(args: string[], extraEnv: Record<string, string> = {}, input = "", cwd = project): Promise<Result> {
   const proc = Bun.spawn([cliExe, ...args], {
-    cwd: project,
+    cwd,
     env: { ...env, ...extraEnv },
     stdin: new Blob([input]),
     stdout: "pipe",
@@ -542,6 +542,139 @@ try {
       console.log("  stdout: " + result.out.trim());
       console.log("  stderr: " + result.err.trim());
     }
+  }
+  const editorSeg1 = join(data, "logs", "editor-output", "segments", "20260101T000000Z-100-editor");
+  const editorSeg2 = join(data, "logs", "editor-output", "segments", "20260101T000001Z-100-editor");
+  const debuggerSeg = join(data, "logs", "debugger", "runs", "20260101T000000Z-200-game");
+  mkdirSync(editorSeg1, { recursive: true });
+  mkdirSync(editorSeg2, { recursive: true });
+  mkdirSync(debuggerSeg, { recursive: true });
+  const editorLog1 = join(editorSeg1, "output.log");
+  const editorLog2 = join(editorSeg2, "output.log");
+  writeFileSync(editorLog1, "[1] first editor line\n");
+  writeFileSync(join(debuggerSeg, "events.jsonl"), '{"seq":1,"type":"console.message","message":"game boot"}\n');
+
+  const logHelp = await run(["log", "--help"]);
+  const logHelpOk = logHelp.code === 0 && JSON.stringify(JSON.parse(logHelp.out).data.usage).includes("gda log tail");
+  console.log((logHelpOk ? "PASS " : "FAIL ") + "log tail appears in help [exit=" + logHelp.code + "]");
+  if (!logHelpOk) failed++;
+
+  const first = await run(["log", "tail", "--source", "editor"]);
+  const firstData = first.code === 0 ? JSON.parse(first.out).data : null;
+  const firstOk = firstData !== null && firstData.lines.length === 1 &&
+    firstData.lines[0].line === "[1] first editor line" &&
+    firstData.unredacted === true && typeof firstData.cursors.editor === "string";
+  console.log((firstOk ? "PASS " : "FAIL ") + "log tail reads editor output [exit=" + first.code + "]");
+  if (!firstOk) {
+    failed++;
+    console.log("  stdout: " + first.out.trim());
+  }
+
+  const cursor1 = firstData === null ? "" : firstData.cursors.editor;
+  appendFileSync(editorLog1, "[2] second editor line\n");
+  const second = await run(["log", "tail", "--source", "editor", "--cursor", cursor1]);
+  const secondData = second.code === 0 ? JSON.parse(second.out).data : null;
+  const secondOk = secondData !== null && secondData.lines.length === 1 &&
+    secondData.lines[0].line === "[2] second editor line";
+  console.log((secondOk ? "PASS " : "FAIL ") + "log tail resumes after appended line [exit=" + second.code + "]");
+  if (!secondOk) {
+    failed++;
+    console.log("  stdout: " + second.out.trim());
+  }
+
+  const cursor2 = secondData === null ? "" : secondData.cursors.editor;
+  writeFileSync(editorLog2, "[3] line after editor restart\n");
+  const across = await run(["log", "tail", "--source", "editor", "--cursor", cursor2]);
+  const acrossData = across.code === 0 ? JSON.parse(across.out).data : null;
+  const acrossOk = acrossData !== null && acrossData.lines.length === 1 &&
+    acrossData.lines[0].line === "[3] line after editor restart" &&
+    acrossData.lines[0].segment.includes("20260101T000001Z");
+  console.log((acrossOk ? "PASS " : "FAIL ") + "log tail follows a new segment after restart [exit=" + across.code + "]");
+  if (!acrossOk) {
+    failed++;
+    console.log("  stdout: " + across.out.trim());
+  }
+
+  const allFirst = await run(["log", "tail", "--limit", "1"]);
+  const allFirstData = allFirst.code === 0 ? JSON.parse(allFirst.out).data : null;
+  const allFirstOk = allFirstData !== null && allFirstData.lines.length >= 3 && allFirstData.truncated === true &&
+    Object.keys(allFirstData.cursors).sort().join(",") === "cli,debugger,editor,plugin";
+  console.log((allFirstOk ? "PASS " : "FAIL ") + "log tail truncates with combined cursor [exit=" + allFirst.code + "]");
+  if (!allFirstOk) {
+    failed++;
+    console.log("  stdout: " + allFirst.out.trim());
+  }
+
+  if (allFirstData !== null) {
+    const allNext = await run(["log", "tail", "--cursor", JSON.stringify(allFirstData.cursors)]);
+    const allNextData = allNext.code === 0 ? JSON.parse(allNext.out).data : null;
+    const allNextOk = allNextData !== null &&
+      !allNextData.lines.some((line: { line: string }) =>
+        line.line.includes("[1] first editor line") ||
+        line.line.includes("[3] line after editor restart") ||
+        line.line.includes("game boot")) &&
+      allNextData.lines.some((line: { source: string }) => line.source === "cli");
+    console.log((allNextOk ? "PASS " : "FAIL ") + "log tail resumes all sources without duplicates [exit=" + allNext.code + "]");
+    if (!allNextOk) {
+      failed++;
+      console.log("  stdout: " + allNext.out.trim());
+    }
+  }
+
+  const badCursor = await run(["log", "tail", "--source", "editor", "--cursor",
+    "v1/editor/editor-output/segments/../..//1"]);
+  const badCursorOk = badCursor.code === 3 && badCursor.out.includes("USAGE_ERROR");
+  console.log((badCursorOk ? "PASS " : "FAIL ") + "log tail rejects malformed cursor [exit=" + badCursor.code + "]");
+  if (!badCursorOk) failed++;
+
+  const badSource = await run(["log", "tail", "--source", "bogus"]);
+  const badSourceOk = badSource.code === 3 && badSource.out.includes("USAGE_ERROR");
+  console.log((badSourceOk ? "PASS " : "FAIL ") + "log tail rejects unknown source [exit=" + badSource.code + "]");
+  if (!badSourceOk) failed++;
+
+  const partialDir = join(data, "logs", "editor-output", "segments", "20260101T000002Z-100-editor");
+  mkdirSync(partialDir, { recursive: true });
+  const partialPath = join(partialDir, "output.log");
+  writeFileSync(partialPath, "par");
+  const partialFirst = await run(["log", "tail", "--source", "editor", "--cursor",
+    acrossData === null ? "" : acrossData.cursors.editor]);
+  const partialFirstData = partialFirst.code === 0 ? JSON.parse(partialFirst.out).data : null;
+  const partialFirstOk = partialFirstData !== null && partialFirstData.lines.length === 0 &&
+    partialFirstData.cursors.editor.includes("20260101T000002Z");
+  console.log((partialFirstOk ? "PASS " : "FAIL ") + "log tail defers incomplete final line [exit=" + partialFirst.code + "]");
+  if (!partialFirstOk) failed++;
+
+  if (partialFirstData !== null) {
+    appendFileSync(partialPath, "tial\n");
+    const partialNext = await run(["log", "tail", "--source", "editor", "--cursor", partialFirstData.cursors.editor]);
+    const partialNextData = partialNext.code === 0 ? JSON.parse(partialNext.out).data : null;
+    const partialNextOk = partialNextData !== null && partialNextData.lines.length === 1 &&
+      partialNextData.lines[0].line === "partial";
+    console.log((partialNextOk ? "PASS " : "FAIL ") + "log tail consumes completed final line once [exit=" + partialNext.code + "]");
+    if (!partialNextOk) failed++;
+  }
+
+  const explicitProject = await run(["--project", project, "log", "tail", "--source", "editor", "--cursor", cursor2],
+    {}, "", tempRoot);
+  const explicitProjectOk = explicitProject.code === 0 &&
+    JSON.parse(explicitProject.out).data.lines.some((line: { line: string }) => line.line.includes("[3] line after editor restart"));
+  console.log((explicitProjectOk ? "PASS " : "FAIL ") + "log tail honors --project outside cwd [exit=" + explicitProject.code + "]");
+  if (!explicitProjectOk) failed++;
+
+  const missingProject = await run(["--project", join(root, "missing"), "log", "tail"], {}, "", tempRoot);
+  const missingProjectOk = missingProject.code === 3 && missingProject.out.includes("USAGE_ERROR");
+  console.log((missingProjectOk ? "PASS " : "FAIL ") + "log tail rejects invalid --project [exit=" + missingProject.code + "]");
+  if (!missingProjectOk) failed++;
+
+  const cursorProbe = await run(["log", "tail", "--limit", "1"]);
+  const cursorProbeData = cursorProbe.code === 0 ? JSON.parse(cursorProbe.out).data : null;
+  if (cursorProbeData !== null) {
+    const truncatedResume = await run(["log", "tail", "--limit", "1", "--cursor", JSON.stringify(cursorProbeData.cursors)]);
+    const truncatedResumeData = truncatedResume.code === 0 ? JSON.parse(truncatedResume.out).data : null;
+    const truncatedResumeOk = truncatedResumeData !== null &&
+      Object.keys(truncatedResumeData.cursors).sort().join(",") === "cli,debugger,editor,plugin";
+    console.log((truncatedResumeOk ? "PASS " : "FAIL ") + "log tail keeps cursors for all sources on truncation [exit=" + truncatedResume.code + "]");
+    if (!truncatedResumeOk) failed++;
   }
 } finally {
   rmSync(root, { recursive: true, force: true });
