@@ -13,6 +13,7 @@
 #include "app/commands/context.hpp"
 #include "app/composed_manifest.hpp"
 #include "app/commands/driver.hpp"
+#include "app/commands/log_tail.hpp"
 #include "app/output.hpp"
 #include "backends/backend.hpp"
 #include "model/envelope.hpp"
@@ -269,6 +270,9 @@ int run_composed_command(const std::vector<std::string>& args) {
     }
     app::write_payload(context, std::move(manifest), "commands", true);
     return log_scope.finish(0);
+  }
+  if (!batch && !step.empty() && step[0] == "log") {
+    return log_scope.finish(app::log_tail_command(context, std::vector<std::string>(step.begin() + 1, step.end())));
   }
   if (!batch && !step.empty() && step[0] == "task") {
     if (step.size() != 3 || step[1] != "get" || step[2].empty() || step[2].rfind("--", 0) == 0) {

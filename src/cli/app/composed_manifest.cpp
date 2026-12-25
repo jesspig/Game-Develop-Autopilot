@@ -117,6 +117,7 @@ constexpr std::pair<std::string_view, std::string_view> management[] = {
     {"driver status", "Show the default backend."},
     {"driver use", "BACKEND  Set the default backend."},
     {"commands", "Print the complete machine-readable grammar."},
+    {"log tail", "[--source editor|debugger|plugin|cli|all] [--cursor CURSOR] [--limit N]  Tail persisted GDA logs incrementally."},
 };
 
 JsonValue command_names() {
@@ -211,7 +212,7 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
   }
   if (!words.empty()) {
     const auto& topic = words.front();
-    if (topic == "task" || topic == "driver" || topic == "commands") {
+    if (topic == "task" || topic == "driver" || topic == "commands" || topic == "log") {
       if (!selected.empty()) return fail("unexpected option for " + topic);
       const std::string sub = words.size() > 1 ? words[1] : "";
       auto usage = JsonValue::array();
