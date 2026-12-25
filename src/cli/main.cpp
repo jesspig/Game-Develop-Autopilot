@@ -272,6 +272,10 @@ int run_composed_command(const std::vector<std::string>& args) {
     return log_scope.finish(0);
   }
   if (!batch && !step.empty() && step[0] == "log") {
+    if (step.size() > 1 && step[1] == "status") {
+      return log_scope.finish(
+          app::log_status_command(context, std::vector<std::string>(step.begin() + 2, step.end())));
+    }
     return log_scope.finish(app::log_tail_command(context, std::vector<std::string>(step.begin() + 1, step.end())));
   }
   if (!batch && !step.empty() && step[0] == "task") {
