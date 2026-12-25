@@ -16,10 +16,16 @@ endif()
 set(GDA_SKILLS_DIR "${CMAKE_SOURCE_DIR}/skills")
 set(GDA_SKILL_EMBED_HEADER "${CMAKE_BINARY_DIR}/generated/skill_content_embedded.h")
 
-file(GLOB GDA_SKILL_FILES CONFIGURE_DEPENDS
-    "${GDA_SKILLS_DIR}/*/SKILL.md"
-    "${GDA_SKILLS_DIR}/*/references/*.md"
-    "${GDA_SKILLS_DIR}/*/scripts/*.mjs")
+file(GLOB_RECURSE GDA_SKILL_RELATIVE_FILES CONFIGURE_DEPENDS RELATIVE "${GDA_SKILLS_DIR}"
+    "${GDA_SKILLS_DIR}/*")
+set(GDA_SKILL_FILES "")
+foreach(_gda_skill_rel IN LISTS GDA_SKILL_RELATIVE_FILES)
+    if(_gda_skill_rel MATCHES "^[^/]+/SKILL\\.md$"
+            OR _gda_skill_rel MATCHES "^[^/]+/(references|assets)/.*\\.md$"
+            OR _gda_skill_rel MATCHES "^[^/]+/scripts/.*\\.mjs$")
+        list(APPEND GDA_SKILL_FILES "${GDA_SKILLS_DIR}/${_gda_skill_rel}")
+    endif()
+endforeach()
 
 add_custom_command(
     OUTPUT "${GDA_SKILL_EMBED_HEADER}"
