@@ -49,7 +49,7 @@ target_include_directories(gda_test_business PRIVATE
 if(WIN32)
     target_compile_definitions(gda_test_business PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
-target_link_libraries(gda_test_business PRIVATE godot-cpp)
+target_link_libraries(gda_test_business PRIVATE godot-cpp gda_rapidjson)
 set_target_properties(gda_test_business PROPERTIES
     UNITY_BUILD ON
     UNITY_BUILD_BATCH_SIZE 4)
@@ -222,7 +222,7 @@ if(WIN32)
     target_compile_definitions(gda_contract_server PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(gda_contract_server PRIVATE ws2_32)
 endif()
-target_link_libraries(gda_contract_server PRIVATE Threads::Threads)
+target_link_libraries(gda_contract_server PRIVATE Threads::Threads gda_rapidjson)
 set_target_properties(gda_contract_server PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON)
