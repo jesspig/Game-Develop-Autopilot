@@ -207,6 +207,39 @@ bool severity_matches(const std::string& severity, const std::string& filter) {
   return true;
 }
 
+JsonValue redact_node(const JsonValue& value, bool top_level, bool& changed) {
+  if (value.IsObject()) {
+    JsonValue out(JsonValue::object_tag);
+    for (const auto& entry : value.GetObject()) {
+      if (sp::is_sensitive_key(entry.first) &&
+          !(top_level && entry.first == "data")) {
+        out[entry.first] = JsonValue(std::string(kReadoutMarker));
+        changed = true;
+        continue;
+      }
+      out[entry.first] = redact_node(entry.second, false, changed);
+    }
+    return out;
+  }
+  if (value.IsArray()) {
+    JsonValue out(JsonValue::array_tag);
+    for (const JsonValue& item : value.GetArray()) {
+      out.PushBack(redact_node(item, false, changed));
+    }
+    return out;
+  }
+  if (value.IsString()) {
+    bool inner_changed = false;
+    const std::string cleaned = redact_plain_text(value.GetString(), inner_changed);
+    if (inner_changed) {
+      changed = true;
+      return JsonValue(cleaned);
+    }
+    return value;
+  }
+  return value;
+}
+
 void decode_line(std::string_view raw, bool redact, LogStreamItem& item) {
   bool changed = false;
   std::string text(raw);
@@ -221,9 +254,7 @@ void decode_line(std::string_view raw, bool redact, LogStreamItem& item) {
   }
   if (parsed) {
     if (redact) {
-      const auto result = sp::redact_sensitive_values(doc);
-      doc = result.value;
-      changed = result.redacted;
+      doc = redact_node(doc, true, changed);
     }
     item.severity = string_member(doc, "severity");
     item.type = string_member(doc, "type");
