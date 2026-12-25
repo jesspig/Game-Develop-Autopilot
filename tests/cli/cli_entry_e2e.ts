@@ -676,6 +676,128 @@ try {
     console.log((truncatedResumeOk ? "PASS " : "FAIL ") + "log tail keeps cursors for all sources on truncation [exit=" + truncatedResume.code + "]");
     if (!truncatedResumeOk) failed++;
   }
+
+  const sessionDir = join(data, "logs", "debugger", "sessions");
+  mkdirSync(sessionDir, { recursive: true });
+  writeFileSync(join(editorSeg1, "meta.json"), JSON.stringify({
+    schema_version: 1, kind: "gda.editor_output.segment", source: "editor_output",
+    segment_id: "20260101T000000Z-100-editor", started_at_ms: 1767225600000,
+    pid: 100, bytes: 39, complete: true, end_reason: "game.launch",
+  }));
+  writeFileSync(join(debuggerSeg, "meta.json"), JSON.stringify({
+    schema_version: 1, kind: "gda.debugger.run", run_id: "20260101T000000Z-200-game",
+    started_at_ms: 1767225600100, pid: 200, complete: true,
+  }));
+  writeFileSync(join(sessionDir, "editor-3-20260101T000000Z-abcd1234.json"), JSON.stringify({
+    schema_version: 1, kind: "gda.debugger.editor_session", debugger_session_id: 3,
+    editor_pid: 100, game_run_id: "20260101T000000Z-200-game", status: "linked",
+    scene_ready: true, started_at_ms: 1767225600050,
+  }));
+  const debuggerEvents = join(debuggerSeg, "events.jsonl");
+  appendFileSync(debuggerEvents, '{"seq":2,"ts_ms":1767225600200,"ts":"2026-01-01T00:00:02.200Z","severity":"warning","type":"debugger.error","request_id":"req-secret-9","game_run_id":"20260101T000000Z-200-game","message":"token=\\"abc123\\"","data":{"api_key":"super-secret","nested":{"password":"p@ss"}},"token":"xyz"}\n');
+
+  const redactedTail = await run(["log", "tail", "--source", "debugger"]);
+  const redactedData = redactedTail.code === 0 ? JSON.parse(redactedTail.out).data : null;
+  const redactedOk = redactedData !== null && redactedData.redacted === true &&
+    redactedData.unredacted === true && redactedData.redaction_marker === "[redacted]" &&
+    redactedData.rotation.max_files === 24 && redactedData.rotation.max_bytes === 2147483648 &&
+    redactedData.lines.some((line: { line: string }) =>
+      line.line.includes('"api_key":"[redacted]"') && line.line.includes('"password":"[redacted]"')) &&
+    !redactedTail.out.includes("super-secret") && !redactedTail.out.includes("p@ss") &&
+    !redactedTail.out.includes("abc123");
+  console.log((redactedOk ? "PASS " : "FAIL ") + "log tail redacts structured output at read time [exit=" + redactedTail.code + "]");
+  if (!redactedOk) {
+    failed++;
+    console.log("  stdout: " + redactedTail.out.trim());
+  }
+
+  const diskRaw = readFileSync(debuggerEvents, "utf8");
+  const plainSeg = join(editorSeg2, "output.log");
+  const sensitiveField = "api" + "_key";
+  appendFileSync(plainSeg, sensitiveField + '="disk-secret"\n');
+  const plainTail = await run(["log", "tail", "--source", "editor", "--cursor", acrossData === null ? "" : acrossData.cursors.editor]);
+  const plainData = plainTail.code === 0 ? JSON.parse(plainTail.out).data : null;
+  const plainOk = diskRaw.includes("super-secret") && plainData !== null &&
+    plainData.lines.some((line: { line: string }) => line.line === sensitiveField + '="[redacted]"') &&
+    !plainTail.out.includes("disk-secret");
+  console.log((plainOk ? "PASS " : "FAIL ") + "log tail redacts plain text while disk keeps original [exit=" + plainTail.code + "]");
+  if (!plainOk) {
+    failed++;
+    console.log("  stdout: " + plainTail.out.trim());
+  }
+
+  const rawTail = await run(["log", "tail", "--source", "debugger"], { GDA_DESENSITIZE: "0" });
+  const rawData = rawTail.code === 0 ? JSON.parse(rawTail.out).data : null;
+  const rawOk = rawData !== null && rawData.redacted === false &&
+    rawTail.out.includes("super-secret");
+  console.log((rawOk ? "PASS " : "FAIL ") + "GDA_DESENSITIZE=0 disables read-time redaction [exit=" + rawTail.code + "]");
+  if (!rawOk) failed++;
+
+  const status = await run(["log", "status"]);
+  const statusData = status.code === 0 ? JSON.parse(status.out).data : null;
+  const statusOk = statusData !== null &&
+    Object.keys(statusData.sources).sort().join(",") === "cli,debugger,editor,plugin" &&
+    statusData.rotation.max_files === 24 && statusData.rotation.max_bytes === 2147483648 &&
+    statusData.desensitize.redact_on_read === true && statusData.desensitize.disk_unredacted === true &&
+    statusData.links.some((link: { game_run_id: string; editor_segment_id: string }) =>
+      link.game_run_id === "20260101T000000Z-200-game" &&
+      link.editor_segment_id === "20260101T000000Z-100-editor");
+  console.log((statusOk ? "PASS " : "FAIL ") + "log status reports segments rotation desensitize and links [exit=" + status.code + "]");
+  if (!statusOk) {
+    failed++;
+    console.log("  stdout: " + status.out.trim());
+  }
+
+  const unified = await run(["log", "tail", "--source", "all", "--since", "1767225600200",
+    "--type", "debugger.error", "--severity", "warning", "--request-id", "req-secret-9"]);
+  const unifiedData = unified.code === 0 ? JSON.parse(unified.out).data : null;
+  const unifiedOk = unifiedData !== null && unifiedData.lines.length === 1 &&
+    unifiedData.lines[0].type === "debugger.error" &&
+    unifiedData.lines[0].request_id === "req-secret-9" &&
+    unifiedData.lines[0].game_run_id === "20260101T000000Z-200-game" &&
+    unifiedData.segments.some((seg: { source: string; end_reason: string; complete: boolean }) =>
+      seg.source === "editor" && seg.end_reason === "game.launch" && seg.complete === true);
+  console.log((unifiedOk ? "PASS " : "FAIL ") + "log tail filters unified events and exposes segment metadata [exit=" + unified.code + "]");
+  if (!unifiedOk) {
+    failed++;
+    console.log("  stdout: " + unified.out.trim());
+  }
+
+  const expiredDir = join(data, "logs", "editor-output", "segments", "20260101T000003Z-100-expired");
+  mkdirSync(expiredDir, { recursive: true });
+  const expiredCursor = "v1/editor/editor-output/segments/20260101T000003Z-100-expired/0";
+  rmSync(expiredDir, { recursive: true, force: true });
+  const expired = await run(["log", "tail", "--source", "editor", "--cursor", expiredCursor]);
+  const expiredOk = expired.code === 3 && expired.out.includes("USAGE_ERROR") &&
+    expired.out.includes("cursor segment expired");
+  console.log((expiredOk ? "PASS " : "FAIL ") + "log tail rejects expired cursor explicitly [exit=" + expired.code + "]");
+  if (!expiredOk) {
+    failed++;
+    console.log("  stdout: " + expired.out.trim());
+  }
+
+  const waitCursor = plainData === null ? "" : plainData.cursors.editor;
+  const waitProc = Bun.spawn([cliExe, "--wait", "1", "log", "tail", "--source", "editor", "--cursor", waitCursor], {
+    cwd: project, env, stdin: new Blob([]), stdout: "pipe", stderr: "pipe",
+  });
+  await new Promise((done) => setTimeout(done, 250));
+  appendFileSync(join(partialDir, "output.log"), "[4] waited line\n");
+  const [waitOut, , waitCode] = await Promise.all([
+    new Response(waitProc.stdout).text(), new Response(waitProc.stderr).text(), waitProc.exited,
+  ]);
+  const waitData = waitCode === 0 ? JSON.parse(waitOut).data : null;
+  const waitOk = waitData !== null && waitData.lines.some((line: { line: string }) => line.line === "[4] waited line");
+  console.log((waitOk ? "PASS " : "FAIL ") + "log tail waits for new local lines [exit=" + waitCode + "]");
+  if (!waitOk) {
+    failed++;
+    console.log("  stdout: " + waitOut.trim());
+  }
+
+  const statusBadSource = await run(["log", "status", "--source", "bogus"]);
+  const statusBadOk = statusBadSource.code === 3 && statusBadSource.out.includes("USAGE_ERROR");
+  console.log((statusBadOk ? "PASS " : "FAIL ") + "log status rejects unknown source [exit=" + statusBadSource.code + "]");
+  if (!statusBadOk) failed++;
+
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
