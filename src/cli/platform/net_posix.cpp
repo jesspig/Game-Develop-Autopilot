@@ -61,7 +61,9 @@ NetStatus wait_for(std::intptr_t handle, short events, int timeout_millis, bool&
     }
     if (result == 0) return make_status(NetError::kTimeout, "poll timed out");
     if ((entry.revents & POLLNVAL) != 0) return make_status(NetError::kOther, "poll reported an invalid descriptor");
-    if ((entry.revents & (POLLERR | POLLHUP)) != 0) return make_status(NetError::kPeerClosed, "poll reported a closed or failed socket");
+    if ((events & POLLOUT) == 0 && (entry.revents & (POLLERR | POLLHUP)) != 0) {
+      return make_status(NetError::kPeerClosed, "poll reported a closed or failed socket");
+    }
     ready = true;
     return make_status(NetError::kNone, std::string());
   }
