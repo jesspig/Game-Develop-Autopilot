@@ -245,7 +245,11 @@ void GameDevelopAutopilotPlugin::_process(double delta) {
   (void)delta;
   s_queue.drain(game_develop_autopilot::CommandQueue::kFrameDrainBudgetMs);
   game_develop_autopilot::runtime_ops::process_pending();
-  game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
+  if (g_server_ctx != nullptr) {
+    g_server_ctx->pump();
+  } else {
+    game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
+  }
   if (log_dock) {
     log_dock->poll_new_entries();
   }

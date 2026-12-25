@@ -384,6 +384,30 @@ const explicit: Array<[string, string[], (r: Result) => boolean, Record<string, 
     {},
   ],
   [
+    "log stream appears in command list",
+    ["commands"],
+    (r) => r.code === 0 && r.out.includes("log stream"),
+    {},
+  ],
+  [
+    "log stream rejects invalid source",
+    ["log", "stream", "--source", "invalid"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
+  [
+    "log stream rejects invalid duration",
+    ["log", "stream", "--duration", "999"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
+  [
+    "log stream rejects invalid max-events",
+    ["log", "stream", "--max-events", "9999"],
+    (r) => r.code === 3 && r.out.includes("USAGE_ERROR"),
+    {},
+  ],
+  [
     "commands filter rejects unknown verb",
     ["commands", "--verb", "nope"],
     (r) => r.code === 3 && r.out.includes("USAGE_ERROR") && r.out.includes("unknown verb"),
@@ -555,7 +579,7 @@ try {
   writeFileSync(join(debuggerSeg, "events.jsonl"), '{"seq":1,"type":"console.message","message":"game boot"}\n');
 
   const logHelp = await run(["log", "--help"]);
-  const logHelpOk = logHelp.code === 0 && JSON.stringify(JSON.parse(logHelp.out).data.usage).includes("gda log tail");
+  const logHelpOk = logHelp.code === 0 && JSON.stringify(JSON.parse(logHelp.out).data.usage).includes("gda log tail") && JSON.stringify(JSON.parse(logHelp.out).data.usage).includes("gda log stream");
   console.log((logHelpOk ? "PASS " : "FAIL ") + "log tail appears in help [exit=" + logHelp.code + "]");
   if (!logHelpOk) failed++;
 

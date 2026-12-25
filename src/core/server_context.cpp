@@ -20,6 +20,7 @@
 #include "core/control/gcp_dispatcher.hpp"
 #include "core/control/gcp_invocation_sink.hpp"
 #include "core/control/invocation_service.hpp"
+#include "core/control/log_stream.hpp"
 #include "core/control/trace_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "util/json_value.hpp"
@@ -246,8 +247,13 @@ bool ServerContext::start() {
             release_control->invocation().release_task(task_id);
           }
         });
+    const std::string logs_root =
+        std::filesystem::path(ProjectStore::root_dir_for_project(
+            util::api_host_project_root())).append("logs").string();
+    log_stream_ = std::make_unique<gda::control::LogStream>(logs_root);
     gcp_dispatcher_ = std::make_unique<gda::control::GcpDispatcher>(
         *gcp_control_, gcp_instance_id_, gcp_sink_.get());
+    gcp_dispatcher_->set_log_stream(log_stream_.get());
     ipc_transport::ipc_transport_instance().set_connection_close_handler(
         [this](std::uint64_t connection_id) {
           if (gcp_dispatcher_ != nullptr) {
@@ -398,6 +404,7 @@ void ServerContext::rollback_start() {
   ipc_transport::ipc_transport_instance().stop();
   ipc_waiters_.join();
   gcp_dispatcher_.reset();
+  log_stream_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
   remove_instance_record();
@@ -473,12 +480,64 @@ void ServerContext::stop() {
                             "IPC control plane stopping");
   ipc_waiters_.join();
   gcp_dispatcher_.reset();
+  log_stream_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
   remove_instance_record();
   ipc_token_.clear();
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
                             "IPC control plane stopped");
+}
+
+void ServerContext::pump() {
+  auto &ipc = ipc_transport::ipc_transport_instance();
+  ipc.pump();
+  if (!running_ || gcp_dispatcher_ == nullptr || log_stream_ == nullptr ||
+      log_stream_->subscription_count() == 0) {
+    return;
+  }
+  const std::int64_t now_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now().time_since_epoch())
+          .count();
+  const std::vector<gda::control::LogStreamItem> items =
+      log_stream_->poll(now_ms);
+  for (const gda::control::LogStreamItem &item : items) {
+    JsonValue payload(JsonValue::object_tag);
+    payload["source"] = JsonValue(item.source);
+    payload["segment"] = JsonValue(item.segment);
+    payload["offset"] = JsonValue(static_cast<std::int64_t>(item.offset));
+    payload["seq"] = JsonValue(static_cast<std::int64_t>(item.seq));
+    payload["severity"] = JsonValue(item.severity);
+    payload["type"] = JsonValue(item.type);
+    payload["ts"] = JsonValue(item.ts);
+    payload["message"] = JsonValue(item.message);
+    payload["request_id"] = JsonValue(item.request_id);
+    payload["line"] = JsonValue(item.line);
+    payload["redacted"] = JsonValue(item.redacted);
+    payload["dropped"] = JsonValue(static_cast<std::int64_t>(item.dropped));
+    gda::gcp::GcpEnvelope event;
+    event.v = gda::gcp::kEnvelopeVersion;
+    event.kind = gda::gcp::Kind::event;
+    event.id = "log-" + std::to_string(item.seq);
+    event.instance_id = gcp_instance_id_;
+    event.seq = item.seq;
+    event.event_type = "log.line";
+    event.params.push_back(gda::gcp::Param{"result", payload.Dump()});
+    event.trace.traceparent = gda::control::TraceService::make_traceparent(
+        gda::control::TraceService::new_trace_id(),
+        gda::control::TraceService::new_span_id());
+    if (!gcp_dispatcher_->enqueue_event(event, item.connection_id)) {
+      OperationLog::instance().log(
+          LogSeverity::Warning, OperationCategory::Transport,
+          "log stream event dropped: outbox limit reached");
+      break;
+    }
+  }
+  for (const gda::control::OutboxEntry &entry :
+       gcp_dispatcher_->drain_events()) {
+    ipc.queue_line(entry.connection_id, entry.frame);
+  }
 }
 
 int ServerContext::get_port() const { return port_; }

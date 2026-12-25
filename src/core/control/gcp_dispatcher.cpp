@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "core/control/control_types.hpp"
+#include "core/control/log_stream.hpp"
+#include "core/observability/sanitize_policy.hpp"
 #include "core/control/trace_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "util/json_value.hpp"
@@ -181,6 +183,8 @@ void GcpDispatcher::set_sink(InvocationSink *sink) {
 void GcpDispatcher::set_instance_id(const std::string &instance_id) {
   instance_id_ = instance_id;
 }
+
+void GcpDispatcher::set_log_stream(LogStream *stream) { log_stream_ = stream; }
 
 bool GcpDispatcher::looks_like_auth_frame(const JsonValue &doc) {
   if (!doc.IsObject()) {
@@ -670,6 +674,40 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     return complete(request, gcp::Status::ok, result.Dump());
   }
 
+  if (method == "log.subscribe") {
+    if (event_pressure() == gcp::Backpressure::hard) {
+      return fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  "event outbox hard limit reached",
+                  DispatchState::validation_failed);
+    }
+    const std::string source = string_param(request.params, "source", "all");
+    const std::string severity = string_param(request.params, "severity", "all");
+    const std::string redact_text =
+        string_param(request.params, "redact", "true");
+    const bool redact = game_develop_autopilot::sanitize_policy::enabled() &&
+                        redact_text != "0" && redact_text != "false";
+    std::string error;
+    if (log_stream_ == nullptr ||
+        !log_stream_->subscribe(connection_id, source, severity, redact, error)) {
+      return fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  error.empty() ? "log stream unavailable" : error,
+                  DispatchState::validation_failed);
+    }
+    JsonValue result(JsonValue::object_tag);
+    result["subscription_id"] = JsonValue("log-" + std::to_string(connection_id));
+    result["source"] = JsonValue(source);
+    result["severity"] = JsonValue(severity);
+    result["redacted"] = JsonValue(redact);
+    return complete(request, gcp::Status::ok, result.Dump());
+  }
+
+  if (method == "log.unsubscribe") {
+    JsonValue result(JsonValue::object_tag);
+    result["removed"] = JsonValue(
+        log_stream_ != nullptr && log_stream_->unsubscribe(connection_id));
+    return complete(request, gcp::Status::ok, result.Dump());
+  }
+
   if (method == "trace.get") {
     const std::string traceparent =
         string_param(request.params, "traceparent", request.trace.traceparent);
@@ -804,6 +842,7 @@ DispatchState GcpDispatcher::state() const { return state_; }
 
 void GcpDispatcher::close_connection(std::uint64_t connection_id) {
   service_.ledger().close_connection(connection_id);
+  if (log_stream_ != nullptr) log_stream_->close_connection(connection_id);
   for (std::vector<OutboxEntry>::iterator it = outbox_.begin();
        it != outbox_.end();) {
     it = it->connection_id == connection_id ? outbox_.erase(it) : it + 1;

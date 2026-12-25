@@ -1,5 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <system_error>
+
+#include "core/control/log_stream.hpp"
+#include "support/test_temp.hpp"
+
 #include "support/source_tree.hpp"
 
 #include <atomic>
@@ -785,4 +791,37 @@ TEST(GcpDispatcherTest, CloseConnectionDropsSubscriptionAndRequiresResubscribe) 
       gcp::find_param(again_response.params, "result");
   ASSERT_NE(again_body, nullptr);
   EXPECT_NE(again_body->find("sub-"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, LogStreamSubscribeAndCloseConnection) {
+  const auto root = gda_test::test_temp_root() / "gcp-log-stream-sub";
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  std::filesystem::create_directories(root, ec);
+  gda::control::LogStream stream(root.string());
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  dispatcher.set_log_stream(&stream);
+  bool ok = false;
+  const DispatchResult subscribed = dispatcher.handle_frame(
+      91, fixture::make_request_json("log.subscribe", "sub-log-1", "inst-1",
+                                     {{"source", "all"}, {"severity", "all"}}));
+  const gcp::GcpEnvelope response =
+      fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(response.status, gcp::Status::ok);
+  const std::string *body = gcp::find_param(response.params, "result");
+  ASSERT_NE(body, nullptr);
+  EXPECT_NE(body->find("log-91"), std::string::npos);
+  EXPECT_EQ(stream.subscription_count(), 1u);
+
+  dispatcher.close_connection(91);
+  EXPECT_EQ(stream.subscription_count(), 0u);
+  const DispatchResult unsubscribed = dispatcher.handle_frame(
+      92, fixture::make_request_json("log.unsubscribe", "unsub-log-1", "inst-1", {}));
+  const gcp::GcpEnvelope uresponse =
+      fixture::parse_response(unsubscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(uresponse.status, gcp::Status::ok);
+  std::filesystem::remove_all(root, ec);
 }
