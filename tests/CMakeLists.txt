@@ -209,6 +209,7 @@ set(GDA_CONTRACT_SERVER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/control/log_stream.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/job_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/event_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/trace_service.cpp

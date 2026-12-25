@@ -15,6 +15,8 @@
 namespace gda {
 namespace control {
 
+class LogStream;
+
 enum class DispatchState {
   idle,
   auth_ignored,
@@ -53,6 +55,7 @@ public:
 
   void set_sink(InvocationSink *sink);
   void set_instance_id(const std::string &instance_id);
+  void set_log_stream(LogStream *stream);
 
   static bool looks_like_auth_frame(const std::string &text);
   static bool looks_like_auth_frame(const game_develop_autopilot::util::JsonValue &doc);
@@ -110,6 +113,7 @@ private:
   ControlService &service_;
   std::string instance_id_;
   InvocationSink *sink_;
+  LogStream *log_stream_ = nullptr;
   std::vector<OutboxEntry> outbox_;
   DispatchState state_ = DispatchState::idle;
 };

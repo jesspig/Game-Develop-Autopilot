@@ -9,6 +9,8 @@ set(GDA_UNIT_CONTRACT_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/plugin_config.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/control/log_stream.cpp
+    ${CMAKE_SOURCE_DIR}/tests/unit/log_stream_test.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/project_operation_lock.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/control_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/invocation_service.cpp

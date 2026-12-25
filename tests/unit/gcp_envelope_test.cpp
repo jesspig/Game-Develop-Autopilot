@@ -134,6 +134,8 @@ TEST(GcpEnvelopeTest, MethodSetCoversAllContractFamilies) {
       "events.subscribe",
       "events.resume",
       "events.unsubscribe",
+      "log.subscribe",
+      "log.unsubscribe",
       "trace.get",
   };
   EXPECT_EQ(methods, expected);

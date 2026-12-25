@@ -204,6 +204,8 @@ const std::vector<std::string> &all_methods() {
       "events.subscribe",
       "events.resume",
       "events.unsubscribe",
+      "log.subscribe",
+      "log.unsubscribe",
       "trace.get",
   };
   return methods;
@@ -218,7 +220,7 @@ CapabilitySet default_capabilities() {
   CapabilitySet set;
   set.protocol_version = kEnvelopeVersion;
   set.methods = all_methods();
-  set.features = {"program", "confirmation", "tasks", "events", "trace"};
+  set.features = {"program", "confirmation", "tasks", "events", "log_stream", "trace"};
   return set;
 }
 
