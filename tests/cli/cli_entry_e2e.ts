@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 const exe = process.argv[2];
@@ -797,6 +797,22 @@ try {
   const statusBadOk = statusBadSource.code === 3 && statusBadSource.out.includes("USAGE_ERROR");
   console.log((statusBadOk ? "PASS " : "FAIL ") + "log status rejects unknown source [exit=" + statusBadSource.code + "]");
   if (!statusBadOk) failed++;
+
+
+  const cliRuns = join(data, "logs", "cli", "operations", "runs");
+  const oldNow = Date.now() / 1000 + 10;
+  for (let i = 0; i < 26; ++i) {
+    const dir = join(cliRuns, "run-old-" + String(i).padStart(2, "0"));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "events.jsonl"), "evt\n");
+    const stamp = oldNow + i;
+    utimesSync(dir, stamp, stamp);
+  }
+  await run(["driver", "list"]);
+  const cliKept = readdirSync(cliRuns);
+  const cliRotationOk = cliKept.length <= 24 && !cliKept.includes("run-old-00") && cliKept.includes("run-old-25");
+  console.log((cliRotationOk ? "PASS " : "FAIL ") + "cli operation runs rotate oldest first [count=" + cliKept.length + "]");
+  if (!cliRotationOk) failed++;
 
 } finally {
   rmSync(root, { recursive: true, force: true });

@@ -368,4 +368,35 @@ TEST_F(ObservabilityLogsTest, LogRotationPrunesOldestSegmentsAndKeepsActive) {
   }
   EXPECT_EQ(count, 24u);
 }
+
+TEST_F(ObservabilityLogsTest, LogRotationPrunesByByteLimitAndKeepsActive) {
+  using game_develop_autopilot::log_rotation::prune_segments;
+  const std::string root = (root_ / "byte-rotation").generic_string();
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::u8path(root), ec);
+  const std::string active = root + "/seg-active";
+  for (int i = 0; i < 6; ++i) {
+    const std::string dir = root + "/seg-" + std::to_string(i);
+    std::filesystem::create_directories(std::filesystem::u8path(dir), ec);
+    std::ofstream out(std::filesystem::u8path(dir + "/output.log"), std::ios::binary);
+    out << std::string(100, 'x');
+    out.close();
+    const auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(10 - i);
+    std::filesystem::last_write_time(std::filesystem::u8path(dir), stamp, ec);
+  }
+  std::filesystem::create_directories(std::filesystem::u8path(active), ec);
+  {
+    std::ofstream out(std::filesystem::u8path(active + "/output.log"), std::ios::binary);
+    out << "active";
+  }
+  const auto latest = std::filesystem::file_time_type::clock::now();
+  std::filesystem::last_write_time(std::filesystem::u8path(active), latest, ec);
+  prune_segments(root, active, 24, 250);
+  EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(active)));
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_FALSE(std::filesystem::exists(std::filesystem::u8path(root + "/seg-" + std::to_string(i))));
+  }
+  EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(root + "/seg-4")));
+  EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(root + "/seg-5")));
+}
 } // namespace

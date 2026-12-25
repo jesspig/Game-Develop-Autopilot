@@ -190,13 +190,12 @@ void prune_runs(const std::string& runs_root, const std::string& active_run_dir)
   });
   std::int64_t total = 0;
   for (const auto& entry : entries) total += entry.bytes;
-  std::size_t remaining = 0;
+  std::size_t count = entries.size();
   for (const auto& entry : entries) {
-    ++remaining;
-    if (remaining <= kRotationMaxFiles - 1 && total <= kRotationMaxBytes) continue;
+    if (count <= kRotationMaxFiles - 1 && total <= kRotationMaxBytes) break;
     if (platform::fs_remove_tree(entry.path, error)) {
       total -= entry.bytes;
-      --remaining;
+      --count;
     }
   }
 }
