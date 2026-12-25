@@ -2,7 +2,6 @@
 #include <exception>
 #include <initializer_list>
 #include <memory>
-#include <new>
 #include <string>
 #include <typeinfo>
 #include <utility>
@@ -65,7 +64,7 @@ static void log_setup_failure(const char *step) {
       std::move(data));
 }
 
-static game_develop_autopilot::ServerContext *g_server_ctx = nullptr;
+static std::unique_ptr<game_develop_autopilot::ServerContext> g_server_ctx;
 
 static bool gda_cmdline_mode() {
   if (const char *force_headless_env = std::getenv("GDA_FORCE_HEADLESS")) {
@@ -205,8 +204,14 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
     log_setup_failure("debugger plugin");
   }
 
-  g_server_ctx = new (std::nothrow)
-      game_develop_autopilot::ServerContext(GameDevelopAutopilotPlugin::queue());
+  try {
+    g_server_ctx = std::make_unique<game_develop_autopilot::ServerContext>
+                   (GameDevelopAutopilotPlugin::queue());
+  } catch (const std::exception &e) {
+    log_setup_failure("server context", e);
+  } catch (...) {
+    log_setup_failure("server context");
+  }
   if (g_server_ctx) {
     g_server_ctx->set_executor(game_develop_autopilot::composition::execute);
     bool started = g_server_ctx->start();
@@ -245,7 +250,7 @@ void GameDevelopAutopilotPlugin::_process(double delta) {
   (void)delta;
   s_queue.drain(game_develop_autopilot::CommandQueue::kFrameDrainBudgetMs);
   game_develop_autopilot::runtime_ops::process_pending();
-  if (g_server_ctx != nullptr) {
+  if (g_server_ctx) {
     g_server_ctx->pump();
   } else {
     game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
@@ -262,8 +267,7 @@ void GameDevelopAutopilotPlugin::_exit_tree() {
     game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
     if (g_server_ctx) {
       g_server_ctx->stop();
-      delete g_server_ctx;
-      g_server_ctx = nullptr;
+      g_server_ctx.reset();
     }
     if (export_guard_.is_valid()) {
       remove_export_plugin(export_guard_);

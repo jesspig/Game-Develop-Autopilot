@@ -14,6 +14,37 @@
 namespace gda {
 namespace cli {
 namespace app {
+namespace {
+
+constexpr std::size_t kMaxProgramSteps = 1024;
+constexpr std::string_view kProgramPrefix = "{\"steps\":[";
+constexpr std::string_view kProgramSuffix = "]}";
+constexpr std::size_t kFrameEnvelopeReserve = 4096;
+
+std::size_t program_frame_overhead() {
+  constexpr std::size_t kStatic =
+      kFrameEnvelopeReserve + kProgramPrefix.size() + kProgramSuffix.size();
+  const std::size_t limit = services::session::SessionLimits{}.max_frame_bytes;
+  return limit > kStatic ? kStatic : limit;
+}
+
+std::size_t escaped_string_bytes(std::string_view value) {
+  std::size_t bytes = 2;
+  for (unsigned char byte : value) {
+    if (byte == '"' || byte == '\\' || byte == '\b' || byte == '\t' ||
+        byte == '\n' || byte == '\f' || byte == '\r') {
+      bytes += 2;
+    } else if (byte < 0x20) {
+      bytes += 6;
+    } else {
+      bytes += 1;
+    }
+  }
+  return bytes;
+}
+
+}  // namespace
+
 
 int Program::append(const CommandContext& context, const spec::InvocationPlan& plan) {
   const auto verb = spec::verb_name(plan.verb);
@@ -28,7 +59,11 @@ int Program::append(const CommandContext& context, const spec::InvocationPlan& p
   if (!spec::plan_to_json(plan, step, error)) {
     return report_failure(context, command, prefix + error, {}, 3, false, true);
   }
-  if (count >= 1024 || steps.size() + step.size() > services::session::SessionLimits{}.max_frame_bytes) {
+  const std::size_t separator = count > 0 ? 1 : 0;
+  const std::size_t projected = program_frame_overhead() + steps_escaped_bytes +
+                                separator + escaped_string_bytes(step);
+  if (count >= kMaxProgramSteps ||
+      projected > services::session::SessionLimits{}.max_frame_bytes) {
     return report_failure(context, command, "program exceeds 1024 steps or 4 MiB", {}, 3, false, true);
   }
   model::JsonValue item = model::JsonValue::object();
@@ -49,6 +84,7 @@ int Program::append(const CommandContext& context, const spec::InvocationPlan& p
   preview.push_back(std::move(item));
   if (count++ != 0) steps += ",";
   steps += step;
+  steps_escaped_bytes += separator + escaped_string_bytes(step);
   return 0;
 }
 
@@ -247,8 +283,15 @@ int query_task(const CommandContext& context, const std::string& id) {
 
 int execute_composed(const CommandContext& context, Program program, const ChannelFactory& factory) {
   if (!program.count) return report_failure(context, program.command, "empty program", {}, 3, false, true);
-  program.steps.insert(0, "{\"steps\":[");
-  program.steps += "]}";
+  const std::size_t escaped = program.steps_escaped_bytes > 0
+                                  ? program.steps_escaped_bytes
+                                  : escaped_string_bytes(program.steps);
+  if (program_frame_overhead() + escaped >
+      services::session::SessionLimits{}.max_frame_bytes) {
+    return report_failure(context, program.command, "program exceeds 1024 steps or 4 MiB", {}, 3, false, true);
+  }
+  program.steps.insert(0, kProgramPrefix);
+  program.steps += kProgramSuffix;
   return execute_request(context, program.command, "program.run", {"program", std::move(program.steps)}, factory);
 }
 
