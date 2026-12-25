@@ -807,7 +807,6 @@ bool collect_log_tail(const std::string& logs_root, const LogQuery& query, JsonV
     cursors.set(std::string(spec.name), JsonValue::string(input_cursor));
   }
   for (const auto& spec : selected) {
-    if (truncated) break;
     SourcePage page;
     const auto it = query.cursors.find(std::string(spec.name));
     bool expired = false;
