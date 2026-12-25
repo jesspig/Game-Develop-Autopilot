@@ -208,20 +208,23 @@ public:
     return false;
   }
 
-  LedgerSubscription *subscription(const std::string &id) {
+  template <typename Fn>
+  bool with_subscription(const std::string &id, Fn &&fn) {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     for (std::map<LedgerOwner, Partition>::iterator it = partitions_.begin();
          it != partitions_.end(); ++it) {
       const std::map<std::string, LedgerSubscription>::iterator found =
           it->second.subscriptions.find(id);
       if (found != it->second.subscriptions.end()) {
-        return &found->second;
+        fn(found->second);
+        return true;
       }
     }
-    return nullptr;
+    return false;
   }
 
-  const LedgerSubscription *subscription(const std::string &id) const {
+  template <typename Fn>
+  bool with_subscription(const std::string &id, Fn &&fn) const {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     for (std::map<LedgerOwner, Partition>::const_iterator it =
              partitions_.begin();
@@ -229,10 +232,23 @@ public:
       const std::map<std::string, LedgerSubscription>::const_iterator found =
           it->second.subscriptions.find(id);
       if (found != it->second.subscriptions.end()) {
-        return &found->second;
+        fn(found->second);
+        return true;
       }
     }
-    return nullptr;
+    return false;
+  }
+
+  LedgerSubscription *subscription(const std::string &id) {
+    LedgerSubscription *result = nullptr;
+    with_subscription(id, [&](LedgerSubscription &found) { result = &found; });
+    return result;
+  }
+
+  const LedgerSubscription *subscription(const std::string &id) const {
+    const LedgerSubscription *result = nullptr;
+    with_subscription(id, [&](const LedgerSubscription &found) { result = &found; });
+    return result;
   }
 
   std::size_t inflight_count(const LedgerOwner &owner) const {

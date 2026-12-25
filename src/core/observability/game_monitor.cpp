@@ -377,7 +377,6 @@ Recorder &recorder() {
   return instance;
 }
 
-godot::Ref<godot::RefCounted> g_listener;
 godot::SceneTree *g_tree = nullptr;
 bool g_connected = false;
 bool g_class_registered = false;
@@ -394,6 +393,8 @@ protected:
 public:
   void on_process_frame() { recorder().tick(); }
 };
+
+godot::Ref<GameMonitorListener> g_listener;
 
 godot::Callable listener_callable() {
   return godot::Callable(g_listener.ptr(),

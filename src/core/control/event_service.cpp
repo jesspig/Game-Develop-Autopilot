@@ -112,29 +112,26 @@ std::vector<EventRecord> EventService::poll(const std::string &id,
                                             std::size_t limit,
                                             gcp::Backpressure *pressure) {
   std::vector<EventRecord> out;
-  LedgerSubscription *found = ledger().subscription(id);
-  if (found == nullptr) {
+  const bool found = ledger().with_subscription(id, [&](LedgerSubscription &subscription) {
+    const gcp::Backpressure level = backpressure(id);
     if (pressure != nullptr) {
-      *pressure = gcp::Backpressure::none;
+      *pressure = level;
     }
-    return out;
-  }
-  Subscription &subscription = *found;
-  const gcp::Backpressure level = backpressure(id);
-  if (pressure != nullptr) {
-    *pressure = level;
-  }
-  for (const EventRecord &event : events_) {
-    if (limit > 0 && out.size() >= limit) {
-      break;
+    for (const EventRecord &event : events_) {
+      if (limit > 0 && out.size() >= limit) {
+        break;
+      }
+      if (event.seq > subscription.cursor && matches(subscription, event)) {
+        out.push_back(event);
+      }
     }
-    if (event.seq > subscription.cursor && matches(subscription, event)) {
-      out.push_back(event);
+    if (!out.empty()) {
+      subscription.cursor = out.back().seq;
+      subscription.delivered += out.size();
     }
-  }
-  if (!out.empty()) {
-    subscription.cursor = out.back().seq;
-    subscription.delivered += out.size();
+  });
+  if (!found && pressure != nullptr) {
+    *pressure = gcp::Backpressure::none;
   }
   return out;
 }
@@ -150,17 +147,20 @@ bool EventService::cursor_valid(const std::string &instance_id,
 }
 
 gcp::Backpressure EventService::backpressure(const std::string &id) const {
-  const LedgerSubscription *found = ledger().subscription(id);
-  if (found == nullptr) {
-    return gcp::Backpressure::none;
-  }
-  return gcp::classify_backpressure(pending_count(*found), soft_limit_,
-                                    hard_limit_);
+  gcp::Backpressure level = gcp::Backpressure::none;
+  ledger().with_subscription(id, [&](const LedgerSubscription &subscription) {
+    level = gcp::classify_backpressure(pending_count(subscription), soft_limit_,
+                                       hard_limit_);
+  });
+  return level;
 }
 
 std::size_t EventService::pending_for(const std::string &id) const {
-  const LedgerSubscription *found = ledger().subscription(id);
-  return found == nullptr ? 0 : pending_count(*found);
+  std::size_t pending = 0;
+  ledger().with_subscription(id, [&](const LedgerSubscription &subscription) {
+    pending = pending_count(subscription);
+  });
+  return pending;
 }
 
 std::uint64_t EventService::next_seq() const { return next_seq_; }

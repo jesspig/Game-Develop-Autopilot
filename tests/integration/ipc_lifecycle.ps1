@@ -27,7 +27,7 @@ foreach ($cycle in 1, 2) {
         $limit = [DateTime]::UtcNow.AddSeconds(60)
         while (!$record -and !$child.HasExited -and [DateTime]::UtcNow -lt $limit) {
             Start-Sleep -Milliseconds 100
-            $record = Get-ChildItem $envs.GDA_HOME -Recurse -Force -Filter "*.json" | ForEach-Object {
+            $record = Get-ChildItem "$Project/.gda/instances" -Recurse -Force -Filter "*.json" | ForEach-Object {
                 $entry = Get-Content -Raw $_.FullName | ConvertFrom-Json
                 if ($entry.pid -eq $child.Id -and $entry.endpoints.ipc) { $entry }
             }
