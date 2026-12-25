@@ -56,7 +56,7 @@ inline void prune_segments(const std::string& segments_root, const std::string& 
   std::error_code ec;
   const std::filesystem::path root = to_fs_path(segments_root);
   if (!std::filesystem::is_directory(root, ec) || ec) return;
-  const std::string active = active_dir.empty() ? std::string() : to_fs_path(active_dir).u8string();
+  const std::string active_name = active_dir.empty() ? std::string() : path_basename(active_dir);
   std::vector<detail::Entry> entries;
   std::filesystem::directory_iterator it(
       root, std::filesystem::directory_options::skip_permission_denied, ec);
@@ -66,7 +66,7 @@ inline void prune_segments(const std::string& segments_root, const std::string& 
     std::error_code entry_ec;
     if (!it->is_directory(entry_ec) || entry_ec) continue;
     const std::string name = it->path().filename().u8string();
-    if (!active.empty() && it->path().u8string() == active) continue;
+    if (!active_name.empty() && name == active_name) continue;
     detail::Entry entry;
     entry.name = name;
     entry.path = it->path();
@@ -81,17 +81,14 @@ inline void prune_segments(const std::string& segments_root, const std::string& 
   std::int64_t total = 0;
   for (const auto& entry : entries) total += static_cast<std::int64_t>(entry.bytes);
   const int file_limit = max_files > 1 ? max_files - 1 : 0;
-  std::size_t remaining = 0;
+  std::size_t count = entries.size();
   for (const auto& entry : entries) {
-    ++remaining;
-    const bool excess_files = static_cast<int>(remaining) > file_limit;
-    const bool excess_bytes = max_bytes >= 0 && total > max_bytes;
-    if (!excess_files && !excess_bytes) continue;
+    if (static_cast<int>(count) <= file_limit && (max_bytes < 0 || total <= max_bytes)) break;
     std::error_code remove_ec;
     std::filesystem::remove_all(entry.path, remove_ec);
     if (!remove_ec) {
       total -= static_cast<std::int64_t>(entry.bytes);
-      --remaining;
+      --count;
     }
   }
 }
