@@ -619,6 +619,12 @@ try {
     console.log("  stdout: " + across.out.trim());
   }
 
+  // 编辑器末段保留两行，确保 --limit 1 的截断判定不依赖 CLI 运行目录名字典序。
+  appendFileSync(editorLog2, "[4] trailing editor line\n");
+  const advanceEditor = await run(["log", "tail", "--source", "editor", "--cursor",
+    acrossData === null ? "" : acrossData.cursors.editor]);
+  const advanceEditorData = advanceEditor.code === 0 ? JSON.parse(advanceEditor.out).data : null;
+  const editorTailCursor = advanceEditorData === null ? "" : advanceEditorData.cursors.editor;
   const allFirst = await run(["log", "tail", "--limit", "1"]);
   const allFirstData = allFirst.code === 0 ? JSON.parse(allFirst.out).data : null;
   const allFirstOk = allFirstData !== null && allFirstData.lines.length >= 3 && allFirstData.truncated === true &&
@@ -660,8 +666,7 @@ try {
   mkdirSync(partialDir, { recursive: true });
   const partialPath = join(partialDir, "output.log");
   writeFileSync(partialPath, "par");
-  const partialFirst = await run(["log", "tail", "--source", "editor", "--cursor",
-    acrossData === null ? "" : acrossData.cursors.editor]);
+  const partialFirst = await run(["log", "tail", "--source", "editor", "--cursor", editorTailCursor]);
   const partialFirstData = partialFirst.code === 0 ? JSON.parse(partialFirst.out).data : null;
   const partialFirstOk = partialFirstData !== null && partialFirstData.lines.length === 0 &&
     partialFirstData.cursors.editor.includes("20260101T000002Z");
