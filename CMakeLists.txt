@@ -113,7 +113,7 @@ target_include_directories(game-develop-autopilot PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_BINARY_DIR}/generated)
 
-target_link_libraries(game-develop-autopilot PRIVATE godot-cpp)
+target_link_libraries(game-develop-autopilot PRIVATE godot-cpp gda_rapidjson)
 if(WIN32)
     target_compile_definitions(game-develop-autopilot PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(game-develop-autopilot PRIVATE ws2_32)
@@ -131,6 +131,7 @@ endif()
 include(cmake/sources/cli_foundation.cmake)
 
 add_library(gda_protocol STATIC ${GDA_PROTOCOL_SOURCES})
+target_link_libraries(gda_protocol PRIVATE gda_rapidjson)
 target_include_directories(gda_protocol PUBLIC
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_BINARY_DIR}/generated)
@@ -143,6 +144,7 @@ target_include_directories(gda_cli_core PUBLIC
     ${CMAKE_SOURCE_DIR}/src/cli
     ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(gda_cli_core PUBLIC gda_protocol)
+target_link_libraries(gda_cli_core PRIVATE gda_rapidjson)
 if(WIN32)
     target_link_libraries(gda_cli_core PUBLIC shell32 ws2_32 bcrypt)
 endif()

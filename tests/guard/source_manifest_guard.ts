@@ -20,6 +20,7 @@ const PLUGIN_MANIFESTS = [
   "api_instance_guard.cmake",
   "cli_foundation.cmake",
 ];
+const PLUGIN_TARGET_MANIFESTS = PLUGIN_MANIFESTS.filter((name) => name !== "cli_foundation.cmake");
 const L1_MANIFESTS = [
   "gda_unit_sources.cmake",
   "api_unit_contract.cmake",
@@ -29,6 +30,7 @@ const L1_MANIFESTS = [
   "cli_unit_sources.cmake",
   "cli_foundation.cmake",
 ];
+const L1_TARGET_MANIFESTS = L1_MANIFESTS.filter((name) => name !== "cli_foundation.cmake");
 const MANIFEST_BLOCK_PATTERN = /(?:set|add_executable)\s*\(([^)]*)\)/gs;
 const LIBRARY_BLOCK_PATTERN = /add_library\s*\(([^)]*)\)/gs;
 const VAR_REF_PATTERN = /\$\{[^}]+\}/;
@@ -192,6 +194,52 @@ function scanRoot(root: string): ScanResult {
     errors.push(`production source missing from L1 manifests: ${item}`);
   }
 
+  const productionOwners = new Map<string, string[]>();
+  for (const name of PLUGIN_TARGET_MANIFESTS) {
+    for (const token of parseManifestTokens(path.join(root, "cmake", "sources", name))) {
+      if (!token.startsWith("src/")) continue;
+      const owners = productionOwners.get(token) ?? [];
+      owners.push(name);
+      productionOwners.set(token, owners);
+    }
+  }
+  for (const [item, owners] of [...productionOwners].sort(([a], [b]) => a.localeCompare(b))) {
+    if (owners.length > 1) errors.push(`duplicate source across production manifests: ${item} (${owners.join(", ")})`);
+  }
+  const l1Owners = new Map<string, string[]>();
+  for (const name of L1_TARGET_MANIFESTS) {
+    const text = decodeUtf8Strict(readBytes(path.join(root, "cmake", "sources", name))).replace(COMMENT_PATTERN, "");
+    for (const block of text.matchAll(MANIFEST_BLOCK_PATTERN)) {
+      const variable = block[1].trim().split(/\s+/)[0] ?? name;
+      for (const raw of block[1].split(/\s+/)) {
+        let token = raw;
+        if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) token = token.slice(1, -1);
+        if (token.startsWith(CMAKE_SOURCE_PREFIX)) token = token.slice(CMAKE_SOURCE_PREFIX.length);
+        token = token.replace(/\\/g, "/");
+        if (!token.startsWith("src/") || VAR_REF_PATTERN.test(raw)) continue;
+        const owners = l1Owners.get(token) ?? [];
+        owners.push(`${name}:${variable}`);
+        l1Owners.set(token, owners);
+      }
+    }
+  }
+  for (const [item, owners] of [...l1Owners].sort(([a], [b]) => a.localeCompare(b))) {
+    if (owners.length > 1) errors.push(`duplicate source across L1 manifests: ${item} (${owners.join(", ")})`);
+  }
+  for (const name of [...PLUGIN_MANIFESTS, ...L1_MANIFESTS]) {
+    const text = decodeUtf8Strict(readBytes(path.join(root, "cmake", "sources", name))).replace(COMMENT_PATTERN, "");
+    for (const block of text.matchAll(MANIFEST_BLOCK_PATTERN)) {
+      const seen = new Set<string>();
+      for (const raw of block[1].split(/\s+/)) {
+        let token = raw;
+        if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) token = token.slice(1, -1);
+        if (token.startsWith(CMAKE_SOURCE_PREFIX)) token = token.slice(CMAKE_SOURCE_PREFIX.length);
+        token = token.replace(/\\/g, "/");
+        if (!token.startsWith("src/") || VAR_REF_PATTERN.test(raw)) continue;
+        if (!seen.add(token).size) errors.push(`duplicate source within manifest: ${name} (${token})`);
+      }
+    }
+  }
   const testEntries = new Set<string>();
   for (const name of L1_MANIFESTS) {
     for (const token of parseManifestTokens(path.join(root, "cmake", "sources", name))) {
@@ -326,6 +374,16 @@ function runSelfTests(): number {
         ],
       },
       expectedErrors: [],
+    },
+    {
+      name: "生产清单重复登记",
+      spec: {
+        production: ["src/core.cpp"],
+        raw: {
+          "api_contract.cmake": "set(GDA_API_CONTRACT_SOURCES\r\n    src/core.cpp)\r\n",
+        },
+      },
+      expectedErrors: ["duplicate source across production manifests: src/core.cpp (gda_core.cmake, api_contract.cmake)"],
     },
     {
       name: "A∖P",

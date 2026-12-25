@@ -6,13 +6,34 @@
 # Link jobs:    min(memory_per_link, 4) — linking is memory-heavy
 #
 # User overrides (cmake -D... or environment):
-#   GDA_COMPILE_JOBS       — force compile parallelism
-#   GDA_LINK_JOBS          — force link parallelism
+#   GDA_COMPILE_JOBS       — force compile parallelism (0 = auto)
+#   GDA_LINK_JOBS          — force link parallelism (0 = auto)
 #   GDA_UNITY_BATCH_SIZE   — force unity batch size (0 = auto)
 #   GDA_MAX_COMPILE_MEM_MB — per-compile-job memory estimate (default 1500)
 #   GDA_MAX_LINK_MEM_MB    — per-link-job memory estimate (default 4000)
 #   GDA_UNITY_MEM_MB       — per-unity-file memory allowance (default 500)
+#   GDA_CPU_COUNT / GDA_TOTAL_MEM_MB — simulate hardware for policy checks
 # ====================================================================
+
+function(gda_require_uint _label _value)
+    if(NOT "${_value}" MATCHES "^[0-9]+$")
+        message(FATAL_ERROR "[gda] ${_label} 须为非负整数，实际为 '${_value}'")
+    endif()
+endfunction()
+
+function(gda_require_positive_uint _label _value)
+    if(NOT "${_value}" MATCHES "^[1-9][0-9]*$")
+        message(FATAL_ERROR "[gda] ${_label} 须为正整数，实际为 '${_value}'")
+    endif()
+endfunction()
+
+function(gda_resolve_cache_or_env _name _out_var)
+    if(DEFINED ENV{${_name}})
+        set(${_out_var} "$ENV{${_name}}" PARENT_SCOPE)
+    else()
+        set(${_out_var} "${${_name}}" PARENT_SCOPE)
+    endif()
+endfunction()
 
 # ── 1. Detect hardware ──
 include(ProcessorCount)
@@ -26,11 +47,24 @@ if(_mem_mb LESS 1)
     set(_mem_mb 1024)   # fallback: 1 GB
 endif()
 
+if(DEFINED ENV{GDA_CPU_COUNT})
+    gda_require_positive_uint("ENV{GDA_CPU_COUNT}" "$ENV{GDA_CPU_COUNT}")
+    set(_cpu "$ENV{GDA_CPU_COUNT}")
+endif()
+if(DEFINED ENV{GDA_TOTAL_MEM_MB})
+    gda_require_positive_uint("ENV{GDA_TOTAL_MEM_MB}" "$ENV{GDA_TOTAL_MEM_MB}")
+    set(_mem_mb "$ENV{GDA_TOTAL_MEM_MB}")
+endif()
+
 message(STATUS "[gda] Hardware: ${_cpu} cores, ${_mem_mb} MB RAM")
 
-# ── 2. User overrides with defaults ──
+# ── 2. User overrides with validation ──
 set(GDA_COMPILE_JOBS "0" CACHE STRING
     "Max parallel compile jobs (0 = auto)")
+set(GDA_LINK_JOBS "0" CACHE STRING
+    "Max parallel link jobs (0 = auto)")
+set(GDA_UNITY_BATCH_SIZE "0" CACHE STRING
+    "Unity batch count (0 = auto)")
 set(GDA_MAX_COMPILE_MEM_MB "1500" CACHE STRING
     "Estimated memory per compile job (MB)")
 set(GDA_MAX_LINK_MEM_MB "4000" CACHE STRING
@@ -38,20 +72,32 @@ set(GDA_MAX_LINK_MEM_MB "4000" CACHE STRING
 set(GDA_UNITY_MEM_MB "500" CACHE STRING
     "Memory allowance per unity-batch file (MB)")
 
+gda_resolve_cache_or_env(GDA_COMPILE_JOBS _gda_compile_jobs_raw)
+gda_resolve_cache_or_env(GDA_LINK_JOBS _gda_link_jobs_raw)
+gda_resolve_cache_or_env(GDA_MAX_COMPILE_MEM_MB _gda_max_compile_mem_mb)
+gda_resolve_cache_or_env(GDA_MAX_LINK_MEM_MB _gda_max_link_mem_mb)
+gda_resolve_cache_or_env(GDA_UNITY_MEM_MB _gda_unity_mem_mb)
+gda_resolve_cache_or_env(GDA_UNITY_BATCH_SIZE _gda_unity_batch_size_raw)
+
+gda_require_uint("GDA_COMPILE_JOBS" "${_gda_compile_jobs_raw}")
+gda_require_uint("GDA_LINK_JOBS" "${_gda_link_jobs_raw}")
+gda_require_uint("GDA_UNITY_BATCH_SIZE" "${_gda_unity_batch_size_raw}")
+gda_require_positive_uint("GDA_MAX_COMPILE_MEM_MB" "${_gda_max_compile_mem_mb}")
+gda_require_positive_uint("GDA_MAX_LINK_MEM_MB" "${_gda_max_link_mem_mb}")
+gda_require_positive_uint("GDA_UNITY_MEM_MB" "${_gda_unity_mem_mb}")
+
 # ── 3. Compute compile pool (Ninja -j) ──
 #     precedence: env GDA_COMPILE_JOBS > cache GDA_COMPILE_JOBS (!=0) > auto
 #     auto bound: max(1, min(memory bound, cpu - reserve))
-if(DEFINED ENV{GDA_COMPILE_JOBS} AND NOT "$ENV{GDA_COMPILE_JOBS}" STREQUAL "0")
-    set(_compile_jobs "$ENV{GDA_COMPILE_JOBS}")
-elseif(NOT GDA_COMPILE_JOBS STREQUAL "0")
-    set(_compile_jobs "${GDA_COMPILE_JOBS}")
+if(NOT "${_gda_compile_jobs_raw}" STREQUAL "0")
+    set(_compile_jobs "${_gda_compile_jobs_raw}")
 else()
     if(DEFINED GDA_IS_CI AND GDA_IS_CI)
         set(_reserve 0)
     else()
         set(_reserve 2)
     endif()
-    math(EXPR _from_mem "${_mem_mb} / ${GDA_MAX_COMPILE_MEM_MB}")
+    math(EXPR _from_mem "${_mem_mb} / ${_gda_max_compile_mem_mb}")
     math(EXPR _from_cpu "${_cpu} - ${_reserve}")
     if(_from_cpu LESS 1)
         set(_from_cpu 1)
@@ -72,14 +118,10 @@ set(CMAKE_BUILD_PARALLEL_LEVEL "${_compile_jobs}" CACHE STRING
 
 # ── 4. Compute link pool (Ninja pool, separate from compile) ──
 #     linking needs more memory and blocks the linker, cap at 4
-set(GDA_LINK_JOBS "0" CACHE STRING
-    "Max parallel link jobs (0 = auto)")
-if(DEFINED ENV{GDA_LINK_JOBS} AND NOT "$ENV{GDA_LINK_JOBS}" STREQUAL "0")
-    set(_link_jobs "$ENV{GDA_LINK_JOBS}")
-elseif(NOT GDA_LINK_JOBS STREQUAL "0")
-    set(_link_jobs "${GDA_LINK_JOBS}")
+if(NOT "${_gda_link_jobs_raw}" STREQUAL "0")
+    set(_link_jobs "${_gda_link_jobs_raw}")
 else()
-    math(EXPR _from_mem_link "${_mem_mb} / ${GDA_MAX_LINK_MEM_MB}")
+    math(EXPR _from_mem_link "${_mem_mb} / ${_gda_max_link_mem_mb}")
     if(_from_mem_link LESS 1)
         set(_from_mem_link 1)
     endif()
@@ -119,16 +161,17 @@ endfunction()
 #     memory-aware:  each unity file should fit in GDA_UNITY_MEM_MB
 #     cpu-aware:     cap at cpu/2 to keep parallelism
 option(GDA_UNITY_BUILD "Enable unity (jumbo) build" ON)
-set(GDA_UNITY_BATCH_SIZE "0" CACHE STRING
-    "Unity batch count (0 = auto)")
 
 set(GDA_UNITY_ENABLED OFF)
 set(GDA_UNITY_BATCH 1)
 
 if(GDA_UNITY_BUILD AND _cpu GREATER 1)
     set(GDA_UNITY_ENABLED ON)
-    if(GDA_UNITY_BATCH_SIZE STREQUAL "0")
-        math(EXPR _batch_from_mem "${_mem_mb} / ${GDA_UNITY_MEM_MB}")
+    if(NOT "${_gda_unity_batch_size_raw}" STREQUAL "0")
+        set(GDA_UNITY_BATCH "${_gda_unity_batch_size_raw}")
+        message(STATUS "[gda] Unity: batch=${GDA_UNITY_BATCH} (user-specified)")
+    else()
+        math(EXPR _batch_from_mem "${_mem_mb} / ${_gda_unity_mem_mb}")
         math(EXPR _batch_from_cpu "(${_cpu} + 1) / 2")
         if(_batch_from_cpu LESS 1)
             set(_batch_from_cpu 1)
@@ -142,10 +185,7 @@ if(GDA_UNITY_BUILD AND _cpu GREATER 1)
             set(GDA_UNITY_BATCH 2)   # minimum 2 per batch
         endif()
         message(STATUS "[gda] Unity: batch=${GDA_UNITY_BATCH} "
-            "(${_cpu} cores, ${_mem_mb} MB, ${GDA_UNITY_MEM_MB} MB/unit)")
-    else()
-        set(GDA_UNITY_BATCH ${GDA_UNITY_BATCH_SIZE})
-        message(STATUS "[gda] Unity: batch=${GDA_UNITY_BATCH} (user-specified)")
+            "(${_cpu} cores, ${_mem_mb} MB, ${_gda_unity_mem_mb} MB/unit)")
     endif()
 else()
     message(STATUS "[gda] Unity: disabled (${_cpu} core(s))")

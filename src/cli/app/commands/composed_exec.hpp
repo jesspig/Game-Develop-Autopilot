@@ -17,6 +17,7 @@ namespace app {
 
 struct Program {
   std::string steps;
+  std::size_t steps_escaped_bytes = 0;
   std::size_t count = 0;
   std::string command;
   std::vector<model::JsonValue> preview;

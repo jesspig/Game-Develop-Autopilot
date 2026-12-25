@@ -1,4 +1,4 @@
-option(GDA_NATIVE_ARCH "Allow host-native instruction sets in non-Release developer builds" OFF)
+option(GDA_NATIVE_ARCH "Allow host-native instruction sets in Release builds (CI excluded)" OFF)
 
 # ====================================================================
 # Compiler-specific flags — auto-detected from CMAKE_CXX_COMPILER_ID
@@ -7,8 +7,8 @@ option(GDA_NATIVE_ARCH "Allow host-native instruction sets in non-Release develo
 
 # ── Clang (including clang-cl on Windows) ──
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    if(WIN32)
-        # clang-cl on Windows — MSVC-compatible flags
+    if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        # clang-cl (MSVC frontend) — MSVC-compatible flags
         add_compile_options(
             /utf-8
             /bigobj
@@ -25,8 +25,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # clang 编译选项），Debug 由 Embedded CodeView 经链接器 /debug /pdb:<TARGET_PDB>
         # 汇总为外部 game-develop-autopilot.pdb，deploy 再随 DLL 一并复制。
         set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug>:Embedded>" CACHE INTERNAL "")
-        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-            add_compile_options(/arch:AVX2)
+        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+            add_compile_options($<$<CONFIG:Release>:/arch:AVX2>)
         endif()
         message(STATUS "[gda] clang-cl flags applied")
     else()
@@ -34,8 +34,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             -Wall -Wextra -Wpedantic
             -Wno-unused-parameter
         )
-        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-            add_compile_options(-march=native)
+        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+            add_compile_options($<$<CONFIG:Release>:-march=native>)
         endif()
         message(STATUS "[gda] Clang flags applied (native arch: ${GDA_NATIVE_ARCH})")
     endif()
@@ -65,8 +65,8 @@ elseif(MSVC)
     # 保持 Embedded（/Z7），不新增发布期符号产物。
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
         "$<IF:$<CONFIG:Debug>,ProgramDatabase,Embedded>" CACHE INTERNAL "")
-    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-        add_compile_options(/arch:AVX2)
+    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+        add_compile_options($<$<CONFIG:Release>:/arch:AVX2>)
     endif()
     message(STATUS "[gda] MSVC flags applied")
 
@@ -76,8 +76,8 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         -Wall -Wextra -Wpedantic
         -Wno-unused-parameter
     )
-    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-        add_compile_options(-march=native)
+    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+        add_compile_options($<$<CONFIG:Release>:-march=native>)
     endif()
     message(STATUS "[gda] GCC flags applied (native arch: ${GDA_NATIVE_ARCH})")
 

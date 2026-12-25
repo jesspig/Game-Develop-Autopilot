@@ -3,6 +3,8 @@
 #
 # 由并行子任务分支「API 契约」独占维护：新增测试编译单元只登记到本文件，
 # 不改 tests/CMakeLists.txt，避免多分支归并冲突。
+# tests/unit 与 tests/support 下的条目仅用于源清单核对，实际编译由
+# tests/CMakeLists.txt 的 glob 与过滤规则驱动。
 # ====================================================================
 set(GDA_UNIT_CONTRACT_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/server_context.cpp
@@ -21,6 +23,7 @@ set(GDA_UNIT_CONTRACT_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/support/gcp_dispatcher_fixture.cpp
     ${CMAKE_SOURCE_DIR}/src/util/json_value.cpp)
 
+# gda_gcp_contract_tests 不链接 gda_test_business，故 gcp_envelope.cpp 在此按需重复登记
 set(GDA_GCP_CONTRACT_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/tests/support/gcp_contract_fixture.cpp)

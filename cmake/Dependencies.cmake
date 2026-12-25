@@ -17,8 +17,9 @@
 # 内网环境下会在 configure 中途抛出难以定位的 git 报错。
 # ====================================================================
 
-set(GDA_THIRD_PARTY_DIR "${CMAKE_SOURCE_DIR}/third_party")
-set(GDA_SUBMODULE_BIN_DIR "${CMAKE_BINARY_DIR}/_sub")
+get_filename_component(GDA_PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(GDA_THIRD_PARTY_DIR "${GDA_PROJECT_ROOT}/third_party")
+set(GDA_SUBMODULE_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/_sub")
 
 function(gda_require_submodule name)
     if(NOT EXISTS "${GDA_THIRD_PARTY_DIR}/${name}/CMakeLists.txt")
@@ -34,23 +35,17 @@ endfunction()
 # ====================================================================
 if(GDA_BUILD_PLUGIN)
     gda_require_submodule(godot-cpp)
-    set(GODOTCPP_API_VERSION "4.7" CACHE STRING "The Godot API version to target" FORCE)
+    set(GODOTCPP_API_VERSION "4.7" CACHE STRING "The Godot API version to target")
     add_subdirectory("${GDA_THIRD_PARTY_DIR}/godot-cpp" "${GDA_SUBMODULE_BIN_DIR}/godot-cpp")
-    math(EXPR _gda_godotcpp_unity_batch "${_mem_mb} / 1000")
-    math(EXPR _gda_godotcpp_batch_cpu "${_cpu} * 2")
-    if(_gda_godotcpp_unity_batch GREATER _gda_godotcpp_batch_cpu)
-        set(_gda_godotcpp_unity_batch ${_gda_godotcpp_batch_cpu})
+    if(GDA_UNITY_ENABLED)
+        set_target_properties(godot-cpp PROPERTIES
+            UNITY_BUILD ON
+            UNITY_BUILD_BATCH_SIZE ${GDA_UNITY_BATCH})
+        message(STATUS "[gda] godot-cpp Unity: batch=${GDA_UNITY_BATCH} (shared policy)")
+    else()
+        set_target_properties(godot-cpp PROPERTIES UNITY_BUILD OFF)
+        message(STATUS "[gda] godot-cpp Unity: disabled (shared policy)")
     endif()
-    if(_gda_godotcpp_unity_batch LESS 8)
-        set(_gda_godotcpp_unity_batch 8)
-    endif()
-    if(_gda_godotcpp_unity_batch GREATER 32)
-        set(_gda_godotcpp_unity_batch 32)
-    endif()
-    set_target_properties(godot-cpp PROPERTIES
-        UNITY_BUILD ON
-        UNITY_BUILD_BATCH_SIZE ${_gda_godotcpp_unity_batch})
-    message(STATUS "[gda] godot-cpp Unity: batch=${_gda_godotcpp_unity_batch}")
 endif()
 
 # rapidjson — 头文件 JSON codec (297637bc0a0f00dc504dbc1a47ebdaa577f8ae19, MIT)
@@ -60,6 +55,8 @@ if(NOT EXISTS "${GDA_THIRD_PARTY_DIR}/rapidjson/include/rapidjson/reader.h")
         "[gda] third_party/rapidjson 缺失。请先初始化子模块:\n"
         "  git submodule update --init --recursive")
 endif()
-include_directories("${GDA_THIRD_PARTY_DIR}/rapidjson/include")
+add_library(gda_rapidjson INTERFACE)
+target_include_directories(gda_rapidjson SYSTEM INTERFACE
+    "${GDA_THIRD_PARTY_DIR}/rapidjson/include")
 
 message(STATUS "[gda] Dependencies: godot-cpp + rapidjson (third_party submodule)")

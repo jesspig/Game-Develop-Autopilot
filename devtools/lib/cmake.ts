@@ -368,6 +368,10 @@ function configureCacheFresh(target: string): boolean {
     return false;
   }
 }
+function isTruthyEnvFlag(value: string | undefined): boolean {
+  return value !== undefined && /^(1|on|yes|true|y|[1-9][0-9]*)$/i.test(value.trim());
+}
+
 function findSccache(): boolean {
   try {
     const probe = spawnSync("sccache", ["--version"], {
@@ -386,7 +390,9 @@ export async function configure(preset: string): Promise<boolean> {
   const wantNinja = resolved === preset;
   const configureLog = path.join(target, "configure.log");
   const command = ["cmake", "--preset", resolved];
-  if (!process.env.GDA_NO_SCCACHE && findSccache()) {
+  if (isTruthyEnvFlag(process.env.GDA_NO_SCCACHE)) {
+    command.push("-DCMAKE_CXX_COMPILER_LAUNCHER=");
+  } else if (findSccache()) {
     command.push("-DCMAKE_CXX_COMPILER_LAUNCHER=sccache");
   }
 

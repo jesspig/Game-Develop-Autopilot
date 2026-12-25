@@ -6,8 +6,11 @@
 # ====================================================================
 set(GDA_UNIT_TRANSPORT_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/transport/api_token.cpp
+    ${CMAKE_SOURCE_DIR}/tests/unit/api_token_test.cpp
     ${CMAKE_SOURCE_DIR}/src/core/transport/ipc_endpoint.cpp
     ${CMAKE_SOURCE_DIR}/src/core/transport/ipc_transport.cpp
     ${CMAKE_SOURCE_DIR}/src/core/transport/ipc_framing.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/ipc_endpoint_test.cpp
-    ${CMAKE_SOURCE_DIR}/tests/unit/ipc_framing_test.cpp)
+    ${CMAKE_SOURCE_DIR}/tests/unit/ipc_framing_test.cpp
+    ${CMAKE_SOURCE_DIR}/tests/boundary/ipc_transport_test.cpp
+    ${CMAKE_SOURCE_DIR}/tests/boundary/transport_lifecycle_test.cpp)
