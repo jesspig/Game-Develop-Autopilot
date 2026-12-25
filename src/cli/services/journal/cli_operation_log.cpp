@@ -28,6 +28,8 @@ using gda::cli::model::JsonValue;
 constexpr std::size_t kMaxText = 256;
 constexpr std::size_t kMaxArgv = 64;
 constexpr std::size_t kMaxArgText = 512;
+constexpr std::size_t kRotationMaxFiles = 24;
+constexpr std::int64_t kRotationMaxBytes = 2LL * 1024LL * 1024LL * 1024LL;
 
 std::string quote(std::string_view text) {
   std::string out;
@@ -155,6 +157,50 @@ std::string command_token(const std::vector<std::string>& argv, std::size_t star
   return std::string();
 }
 
+struct RunEntry {
+  std::string path;
+  std::string name;
+  std::int64_t modified = 0;
+  std::int64_t bytes = 0;
+};
+
+void prune_runs(const std::string& runs_root, const std::string& active_run_dir) {
+  std::vector<std::string> names;
+  std::string error;
+  if (!platform::fs_list_directory(runs_root, names, error)) return;
+  std::vector<RunEntry> entries;
+  for (const auto& name : names) {
+    const std::string dir = platform::path_join(runs_root, name);
+    if (!platform::fs_is_directory(dir) || dir == active_run_dir) continue;
+    RunEntry entry;
+    entry.name = name;
+    entry.path = dir;
+    platform::fs_file_mtime_millis(dir, entry.modified);
+    for (const char* file : {"events.jsonl", "meta.json"}) {
+      std::string content;
+      if (platform::fs_read_file(platform::path_join(dir, file), content, error)) {
+        entry.bytes += static_cast<std::int64_t>(content.size());
+      }
+    }
+    entries.push_back(std::move(entry));
+  }
+  std::sort(entries.begin(), entries.end(), [](const RunEntry& a, const RunEntry& b) {
+    if (a.modified != b.modified) return a.modified < b.modified;
+    return a.name < b.name;
+  });
+  std::int64_t total = 0;
+  for (const auto& entry : entries) total += entry.bytes;
+  std::size_t remaining = 0;
+  for (const auto& entry : entries) {
+    ++remaining;
+    if (remaining <= kRotationMaxFiles - 1 && total <= kRotationMaxBytes) continue;
+    if (platform::fs_remove_tree(entry.path, error)) {
+      total -= entry.bytes;
+      --remaining;
+    }
+  }
+}
+
 std::string random_hex(std::size_t bytes) {
   std::vector<unsigned char> buffer(bytes);
   if (!platform::crypto_random_bytes(buffer.data(), buffer.size())) return std::string();
@@ -245,6 +291,7 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
   latest_path_ = platform::path_join(platform::path_join(log_dir_, "cli"), "latest.json");
   std::string error;
   if (!platform::fs_make_directories(run_dir_, error)) return false;
+  prune_runs(platform::path_join(operations, "runs"), run_dir_);
   enabled_ = true;
   started_ms_ = platform::clock_now_millis();
 

@@ -17,6 +17,7 @@
 
 #include <version.hpp>
 
+#include "core/observability/log_rotation.hpp"
 #include "core/observability/sanitize_policy.hpp"
 #include "core/path_util.hpp"
 
@@ -294,6 +295,7 @@ bool OperationLog::initialize(const std::string &project_root) {
   if (ec) {
     return false;
   }
+  log_rotation::prune_segments(sessions_dir, session_dir);
   const std::string events_path = join_path(session_dir, "events.jsonl");
   std::ofstream probe(std::filesystem::u8path(events_path), std::ios::app | std::ios::binary);
   if (!probe.is_open()) {

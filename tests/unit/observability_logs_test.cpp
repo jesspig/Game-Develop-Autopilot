@@ -16,6 +16,7 @@
 #include "core/control/gcp_invocation_sink.hpp"
 #include "core/observability/debugger_run_log.hpp"
 #include "core/observability/editor_output_log.hpp"
+#include "core/observability/log_rotation.hpp"
 #include "core/observability/operation_log.hpp"
 #include "core/observability/sanitize_policy.hpp"
 #include "core/transport/ipc_waiters.hpp"
@@ -305,4 +306,66 @@ TEST_F(ObservabilityLogsTest, RequestPipelineRecordsAcceptedStartedFinishedAndCl
   EXPECT_FALSE(task_id.empty());
 }
 
+
+TEST_F(ObservabilityLogsTest, EditorOutputSegmentMetaIncludesUnifiedSource) {
+  EditorOutputLog &out = EditorOutputLog::instance();
+  ASSERT_TRUE(out.initialize(root_.string()));
+  out.append("line", false);
+  out.shutdown();
+  const Json meta = Json::Parse(read_file(out.segment_dir() + "/meta.json"));
+  EXPECT_EQ(meta.Find("source")->GetString(), "editor_output");
+  EXPECT_EQ(meta.Find("kind")->GetString(), "gda.editor_output.segment");
+  EXPECT_EQ(meta.Find("complete")->GetBool(), true);
+}
+
+TEST_F(ObservabilityLogsTest, DebuggerEventsCarryGameRunId) {
+  DebuggerRunLog &run = DebuggerRunLog::instance();
+  ASSERT_TRUE(run.initialize(root_.string()));
+  run.log_message(false, "line");
+  run.shutdown();
+  const auto events = read_jsonl(run.events_path());
+  ASSERT_GE(events.size(), 3u);
+  for (const Json &event : events) {
+    ASSERT_NE(event.Find("game_run_id"), nullptr);
+    EXPECT_EQ(event.Find("game_run_id")->GetString(), run.run_id());
+  }
+}
+
+TEST_F(ObservabilityLogsTest, LogRotationPrunesOldestSegmentsAndKeepsActive) {
+  using game_develop_autopilot::log_rotation::kMaxBytes;
+  using game_develop_autopilot::log_rotation::kMaxFiles;
+  using game_develop_autopilot::log_rotation::prune_segments;
+  EXPECT_EQ(kMaxFiles, 24);
+  EXPECT_EQ(kMaxBytes, 2LL * 1024LL * 1024LL * 1024LL);
+  const std::string root = (root_ / ".gda" / "logs" / "editor-output" / "segments").generic_string();
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::u8path(root), ec);
+  const std::string active = root + "/seg-30-active";
+  for (int i = 0; i < 30; ++i) {
+    const std::string dir = root + "/seg-" + std::to_string(i);
+    std::filesystem::create_directories(std::filesystem::u8path(dir), ec);
+    std::ofstream out(std::filesystem::u8path(dir + "/output.log"), std::ios::binary);
+    out << "line " << i << "\n";
+    out.close();
+    const auto stamp = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(30 - i);
+    std::filesystem::last_write_time(std::filesystem::u8path(dir), stamp, ec);
+  }
+  std::filesystem::create_directories(std::filesystem::u8path(active), ec);
+  {
+    std::ofstream out(std::filesystem::u8path(active + "/output.log"), std::ios::binary);
+    out << "active\n";
+  }
+  const auto latest = std::filesystem::file_time_type::clock::now();
+  std::filesystem::last_write_time(std::filesystem::u8path(active), latest, ec);
+  prune_segments(root, active);
+  EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(active)));
+  EXPECT_FALSE(std::filesystem::exists(std::filesystem::u8path(root + "/seg-0")));
+  EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(root + "/seg-29")));
+  std::size_t count = 0;
+  for (const auto &entry : std::filesystem::directory_iterator(std::filesystem::u8path(root))) {
+    (void)entry;
+    ++count;
+  }
+  EXPECT_EQ(count, 24u);
+}
 } // namespace

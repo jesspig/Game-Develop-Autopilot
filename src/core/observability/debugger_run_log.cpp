@@ -18,6 +18,7 @@
 #include <version.hpp>
 
 #include "core/observability/sanitize_policy.hpp"
+#include "core/observability/log_rotation.hpp"
 #include "core/observability/operation_log.hpp"
 #include "core/path_util.hpp"
 
@@ -178,6 +179,7 @@ bool DebuggerRunLog::initialize(const std::string &project_root) {
   d.active = true;
   d.writer_failed = false;
   d.write_meta(false);
+  log_rotation::prune_segments(join_path(d.log_root, "runs"), d.run_dir);
   Json data(Json::object_tag);
   data["gda_version"] = GDA_VERSION;
   data["pid"] = debugger_pid();
@@ -240,6 +242,7 @@ void DebuggerRunLog::log_event(const char *severity, const std::string &type, co
   doc["ts_ms"] = now;
   doc["ts"] = debugger_utc(now);
   doc["run_id"] = d.run_id;
+  doc["game_run_id"] = d.run_id;
   doc["pid"] = debugger_pid();
   doc["severity"] = severity ? severity : "info";
   doc["type"] = type;

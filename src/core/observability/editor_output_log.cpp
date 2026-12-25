@@ -18,6 +18,7 @@
 
 #include <version.hpp>
 
+#include "core/observability/log_rotation.hpp"
 #include "core/path_util.hpp"
 #include "util/json_value.hpp"
 
@@ -130,6 +131,7 @@ void EditorOutputLog::Impl::write_meta(bool complete) {
   Json meta(Json::object_tag);
   meta["schema_version"] = 1;
   meta["kind"] = "gda.editor_output.segment";
+  meta["source"] = "editor_output";
   meta["segment_id"] = segment_id;
   meta["project_root"] = project_root;
   meta["gda_version"] = GDA_VERSION;
@@ -183,6 +185,7 @@ bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
   Json meta(Json::object_tag);
   meta["schema_version"] = 1;
   meta["kind"] = "gda.editor_output.segment";
+  meta["source"] = "editor_output";
   meta["segment_id"] = id;
   meta["project_root"] = project_root;
   meta["gda_version"] = GDA_VERSION;
@@ -202,6 +205,7 @@ bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
   pointer["path"] = std::string("segments/") + id;
   pointer["output"] = std::string("segments/") + id + "/output.log";
   write_file_atomically(join_path(log_root, "latest.json"), pointer.Dump(2));
+  log_rotation::prune_segments(segments_root, dir);
   return true;
 }
 

@@ -117,7 +117,8 @@ constexpr std::pair<std::string_view, std::string_view> management[] = {
     {"driver status", "Show the default backend."},
     {"driver use", "BACKEND  Set the default backend."},
     {"commands", "Print the complete machine-readable grammar."},
-    {"log tail", "[--source editor|debugger|plugin|cli|all] [--cursor CURSOR] [--limit N]  Tail persisted GDA logs incrementally."},
+    {"log tail", "[--source editor|debugger|plugin|cli|all] [--cursor CURSOR] [--limit N] [--since TS] [--type NAME] [--severity NAME] [--request-id ID]  Tail unified GDA logs incrementally."},
+    {"log status", "[--source editor|debugger|plugin|cli|all]  Show persisted log segments, rotation limits, correlation links and read-time desensitization."},
 };
 
 JsonValue command_names() {
