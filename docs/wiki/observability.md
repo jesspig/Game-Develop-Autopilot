@@ -57,6 +57,15 @@ GDA 把日志写在目标工程自己的 `.gda/logs/` 下。插件侧操作、CL
 
 `gda log status [--source editor|debugger|plugin|cli|all]` 本地只读报告各源段数、总字节、最新段元信息、轮转上限（`max_files` 为 24，`max_bytes` 为 2147483648）、读出脱敏状态与关联链。
 
+## IPC 实时订阅推送
+
+`gda log stream [--source editor|debugger|plugin|cli|all] [--severity error|warning|all] [--redact true|false] [--duration SECONDS] [--max-events N]` 在环回 IPC 上订阅控制面的日志推送流，把新输出与错误主动送到 Agent，不需要持续轮询磁盘。命令需要插件控制面在线，沿用目标定位、32 字节令牌鉴权、8 连接/16 在途与 4MiB 帧上限，只读且无需 `--confirm`。
+
+订阅通过 `log.subscribe` / `log.unsubscribe` 方法管理，每个连接至多一个日志订阅，控制面最多同时保留 8 个日志订阅；连接关闭时自动清理。首次订阅把四类源的游标落在当前段末尾，不回放历史，只推送订阅完成后的新增完整行；历史与跨重启内容仍用 `gda log tail` / `gda log status` 读取。
+
+插件在帧循环中节流扫描四类段（默认 200ms 一次，每轮至多 32 条，单条行上限 4096 字节，超长行截断并在 `dropped` 计数），以 GCP `kind` 为 `event`、`event_type` 为 `log.line` 的事件帧定向推送给订阅连接；`params` 中 `result` 为结构化行对象，含 `source`、`segment`、`offset`、`seq`、`severity`、`type`、`ts`、`message`、`request_id`、`line`、`redacted` 与 `dropped`。发送缓冲达到上限时记录丢弃告警，不静默溢出。
+
+推送内容在服务端按读出层规则统一脱敏：结构化敏感键、文本内敏感键值及写入侧 `<REDACTED>` 标记均输出为 `[redacted]`，落盘原文不改写；`GDA_DESENSITIZE=0` 或 `--redact false` 关闭脱敏，`data.redacted` 表示本次推送是否脱敏。`--duration` 范围 1 到 60 秒（默认 10），`--max-events` 范围 0 到 1000（默认 0 表示仅按时长结束），返回 `data.events`、`data.truncated` 与 `data.duration_ms`。
 ## 直接查询
 
 从工程根目录读取最近一段：
