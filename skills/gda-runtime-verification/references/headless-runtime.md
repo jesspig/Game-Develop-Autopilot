@@ -21,3 +21,9 @@ gda get --runtime REQUEST_ID
 - 按住和松开后分别提交一次状态查询，各自取回结果。比对 `pressed` 从真变假、`physics_frame` 推进及 `paused`。用同帧附近的游戏日志或测试对照速度变化，单次松开状态无法证明角色已经停下。
 
 复杂参数用 `--args-file` 替代 `--args`，只放参数对象。执行脚本前审阅全部代码与作用对象。调用方法前反射签名，`call` 的参数文件放位置参数数组。
+
+## 用户工程单元测试与日志取证
+
+写测试前先用 `gda tree --scene .`、`gda list --scene <节点> --what properties` 与 `gda get --scene <节点> --property <属性>` 探测真实成员；复杂探测用 `gda --batch`，托管对象加 `--managed` 并逐条确认。不凭猜测写属性名或信号名。
+
+用 `gda test init` 安装运行时，再以 `gda test discover` 核对清单、`gda test run` 执行。失败时按报告里的用例 ID 与 `shard` 到 `.gda/logs/` 检索分片日志，再用 `gda log tail --help` 查检索参数，按 run_id、request_id、task_id、trace_id 关联命令事件（CLI 操作日志以 run_id 标识每次运行）；编辑器、调试器与插件日志同样按 request_id、task_id、trace_id 交叉定位。导出期锁生效时测试会被拒绝，等导出完成后重试。
