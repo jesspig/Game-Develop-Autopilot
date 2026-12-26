@@ -50,7 +50,9 @@ int report_failure(const CommandContext& context, std::string_view command, cons
       exit_code == 3
           ? model::ExitCode::kUsage
           : (exit_code == 4 ? model::ExitCode::kConfirmationRequired
-                            : (exit_code == 1 ? model::ExitCode::kToolFailure : model::ExitCode::kTransport));
+                            : (exit_code == 130 ? model::ExitCode::kInterrupted
+                                                : (exit_code == 1 ? model::ExitCode::kToolFailure
+                                                                  : model::ExitCode::kTransport)));
   const model::JsonValue envelope = model::failure_envelope(command, code, message, request_sent, suggestion,
                                                             details, envelope_meta(context));
   std::string text = model::render_json(envelope, context.pretty);

@@ -117,6 +117,7 @@ constexpr std::pair<std::string_view, std::string_view> management[] = {
     {"driver status", "Show the default backend."},
     {"driver use", "BACKEND  Set the default backend."},
     {"commands", "Print the complete machine-readable grammar."},
+    {"test", "init|discover|run|inventory-check|export-check|self-test  User project GDScript/C# unit test framework."},
     {"log tail", "[--source editor|debugger|plugin|cli|all] [--cursor CURSOR] [--limit N] [--since TS] [--type NAME] [--severity NAME] [--request-id ID]  Tail unified GDA logs incrementally."},
     {"log status", "[--source editor|debugger|plugin|cli|all]  Show persisted log segments, rotation limits, correlation links and read-time desensitization."},
     {"log stream", "[--source editor|debugger|plugin|cli|all] [--severity error|warning|all] [--duration SECONDS] [--max-events N]  Subscribe to live GDA log pushes over loopback IPC."},

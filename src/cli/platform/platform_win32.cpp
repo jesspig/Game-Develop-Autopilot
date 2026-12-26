@@ -114,6 +114,13 @@ std::string path_parent(std::string_view path) {
   return text.substr(0, position);
 }
 
+std::string temp_directory() {
+  char buffer[MAX_PATH + 1] = {};
+  const DWORD length = GetTempPathA(MAX_PATH, buffer);
+  if (length == 0 || length > MAX_PATH) return {};
+  return std::string(buffer, length);
+}
+
 std::string path_filename(std::string_view path) {
   std::string text = path_normalize(path);
   const std::size_t position = text.find_last_of('\\');
