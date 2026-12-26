@@ -4,6 +4,11 @@
 #include <mutex>
 #include <vector>
 
+#include <godot_cpp/classes/dir_access.hpp>
+#include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
+
 
 namespace game_develop_autopilot {
 
@@ -78,6 +83,8 @@ ExportGuard::ExportGuard() : state_(ExportState::ControlledTag{}) {}
 
 ExportGuard::~ExportGuard() { export_scopes_.clear(); }
 
+godot::String ExportGuard::_get_name() const { return "GDA Export Guard"; }
+
 ExportGuard::ScanResult
 ExportGuard::scan_states(const std::vector<ExportState *> &states,
                          int64_t now_ns) {
@@ -113,11 +120,31 @@ void ExportGuard::_export_begin(const godot::PackedStringArray &, bool,
                                  const godot::String &, uint32_t) {
   export_scopes_.clear();
   export_scopes_.push_back(std::make_unique<ExportState::Scope>(state_));
+  godot::Ref<godot::DirAccess> dir = godot::DirAccess::open("res://");
+  if (dir.is_valid()) {
+    dir->make_dir_recursive("res://.gda/run");
+  }
+  godot::Ref<godot::FileAccess> lock = godot::FileAccess::open(
+      "res://.gda/run/export.lock", godot::FileAccess::WRITE);
+  if (lock.is_valid()) {
+    lock->store_line("state=exporting");
+    if (godot::OS::get_singleton() != nullptr) {
+      lock->store_line("pid=" + godot::String::num_int64(
+                                    godot::OS::get_singleton()->get_process_id()));
+    }
+  }
 }
 
 void ExportGuard::_export_end() {
   if (!export_scopes_.empty()) {
     export_scopes_.pop_back();
+  }
+  if (!export_scopes_.empty()) {
+    return;
+  }
+  if (godot::FileAccess::file_exists("res://.gda/run/export.lock")) {
+    godot::DirAccess::remove_absolute(godot::ProjectSettings::get_singleton()
+                                          ->globalize_path("res://.gda/run/export.lock"));
   }
 }
 

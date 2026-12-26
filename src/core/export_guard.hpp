@@ -64,6 +64,7 @@ public:
                      bool p_is_debug, const godot::String &p_path,
                      uint32_t p_flags) override;
   void _export_end() override;
+  godot::String _get_name() const override;
 
   ExportGuard();
   ~ExportGuard();

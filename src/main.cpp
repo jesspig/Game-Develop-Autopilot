@@ -149,6 +149,9 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
   s_queue.open();
   game_develop_autopilot::runtime_ops::set_editor_queue(&s_queue);
 
+  export_guard_.instantiate();
+  add_export_plugin(export_guard_);
+
   if (gda_cmdline_mode()) {
     Json data(Json::object_tag);
     data["reason"] = "no drawable window";
@@ -237,9 +240,6 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
           godot::String::utf8(g_server_ctx->last_error().c_str()));
     }
   }
-
-  export_guard_.instantiate();
-  add_export_plugin(export_guard_);
 
   journal.log_typed(LogSeverity::Info, OperationCategory::System,
                     "plugin.ready", "plugin", "Plugin ready",
