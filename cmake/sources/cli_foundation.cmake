@@ -43,6 +43,7 @@ ${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     src/cli/app/native.cpp
     src/cli/app/output.cpp
+    src/cli/app/test_command.cpp
     src/cli/app/commands/helpers.cpp
     src/cli/services/crypto/sha256.cpp
     src/cli/services/gcp/request.cpp

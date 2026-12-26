@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/game-develop-autopilot/testkit/gda_runner.gd" id="1_runner"]
+
+[node name="GdaTestRunner" type="Node"]
+script = ExtResource("1_runner")

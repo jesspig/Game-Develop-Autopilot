@@ -89,6 +89,12 @@ std::string path_parent(std::string_view path) {
   return text.substr(0, position);
 }
 
+std::string temp_directory() {
+  const char* value = std::getenv("TMPDIR");
+  if (value != nullptr && *value != '\0') return value;
+  return "/tmp";
+}
+
 std::string path_filename(std::string_view path) {
   const std::string text = path_normalize(path);
   const std::size_t position = text.find_last_of('/');

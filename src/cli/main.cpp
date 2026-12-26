@@ -16,6 +16,7 @@
 #include "app/commands/log_stream.hpp"
 #include "app/commands/log_tail.hpp"
 #include "app/output.hpp"
+#include "app/test_command.hpp"
 #include "backends/backend.hpp"
 #include "model/envelope.hpp"
 #include "model/json_parse.hpp"
@@ -196,7 +197,9 @@ int run_composed_command(const std::vector<std::string>& args) {
     }
     const auto eq = arg.find('=');
     spec::FlagType type;
-    if (spec::global_flag_type(arg.substr(0, eq), type)) {
+    const bool test_local = !args.empty() && args[0] == "test" &&
+                            (arg.substr(0, eq) == "--format" || arg.substr(0, eq) == "--timeout");
+    if (spec::global_flag_type(arg.substr(0, eq), type) && !test_local) {
       globals.push_back(arg);
       if (type != spec::FlagType::kBoolean && eq == std::string::npos) {
         if (i + 1 >= args.size() || args[i + 1].rfind("-", 0) == 0) return usage_error("missing value for " + arg, "run gda --help");
@@ -219,7 +222,8 @@ int run_composed_command(const std::vector<std::string>& args) {
       return usage_error("invalid duration for " + option.name, "specify seconds");
     }
   }
-  if (options.has("--help") || (batch && (!step.empty() || options.has("--version")))) {
+  if ((options.has("--help") && !(args.size() > 1 && args[0] == "test")) ||
+      (batch && (!step.empty() || options.has("--version")))) {
     return usage_error("unexpected command or option", "run gda --help");
   }
   if (options.boolean("--version")) {
@@ -289,6 +293,9 @@ int run_composed_command(const std::vector<std::string>& args) {
     }
     return log_scope.finish(app::query_task(context, step[2]));
   }
+  if (!batch && !step.empty() && step[0] == "test") {
+    return log_scope.finish(app::test_command(context, step));
+  }
   if (!batch && !step.empty() && step[0] == "driver") {
     const std::string sub = step.size() > 1 ? step[1] : "status";
     std::vector<std::string> positional;
@@ -316,7 +323,8 @@ int main(int argc, char** argv) {
   std::vector<std::string> args = gda::cli::platform::command_line_arguments(argc, argv);
   if (!args.empty()) args.erase(args.begin());
 
-  if (args.empty() || std::find(args.begin(), args.end(), "--help") != args.end()) return show_help(args);
+  if (args.empty() || (std::find(args.begin(), args.end(), "--help") != args.end() &&
+                       !(args.size() > 1 && args[0] == "test"))) return show_help(args);
 
   if (!args.empty() && args[0] == "--apply-update") {
     gda::cli::services::update::ApplyFlags flags;
