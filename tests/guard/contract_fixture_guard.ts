@@ -109,8 +109,10 @@ function check(root: string): string[] {
     if (text(resultError, "status") !== "error") errors.push("result_error.json: status is not error");
     const errorCode = numeric(resultError, "error");
     const protocolCodes = field(protocol, "error_codes");
-    if (protocolCodes === null || typeof protocolCodes !== "object") errors.push("protocol.json: error_codes is missing");
-    else if ((protocolCodes as Doc).confirmation_required !== errorCode) errors.push("result_error.json: error differs from protocol.json confirmation_required");
+    if (protocolCodes === null || typeof protocolCodes !== "object" || Array.isArray(protocolCodes)) {
+      errors.push("protocol.json: error_codes is missing");
+    } else {
+      if ((protocolCodes as Doc).confirmation_required !== errorCode) errors.push("result_error.json: error differs from protocol.json confirmation_required");
     if (codes[String(errorCode)] === undefined) errors.push("error_codes.json: missing code " + String(errorCode));
     const outcomeText = fs.readFileSync(path.join(root, "src", "util", "tool_outcome.hpp"), "utf8");
     const enumMatch = /enum class ErrorCode \{([\s\S]*?)\};/.exec(outcomeText);
@@ -133,6 +135,7 @@ function check(root: string): string[] {
         }
       }
     }
+    }
     if (text(authResponse, "status") !== "ok" || numeric(authResponse, "error") !== 0) errors.push("auth_response.json: status or error is not ok");
     if (text(authRequest, "kind") !== "auth") errors.push("auth_request.json: kind is not auth");
     const authParams = field(authRequest, "params");
@@ -154,6 +157,7 @@ function negativeSample(): boolean {
     const protocolPath = path.join(fixtureDir, "protocol.json");
     const protocol = readDoc(protocolPath);
     protocol.envelope_version = 99;
+    delete protocol.error_codes;
     fs.writeFileSync(protocolPath, JSON.stringify(protocol), "utf8");
     const programPath = path.join(fixtureDir, "program_run.json");
     const request = readDoc(programPath);
@@ -174,6 +178,10 @@ function negativeSample(): boolean {
     fs.mkdirSync(path.join(temp, "tests", "cli", "contract"), { recursive: true });
   fs.writeFileSync(path.join(temp, "tests", "cli", "contract", "ts_consumer.cpp"), "const char *fixture = \"other.json\";\n", "utf8");
     const errors = check(temp);
+    if (errors.some((error) => error.includes("cross-fixture check failed"))) {
+      console.error("negative sample crashed on missing protocol.error_codes");
+      return false;
+    }
     const expected = [
       "protocol.json: no C++ test consumes this fixture",
       "protocol.json: no CLI C++ test consumes this fixture",

@@ -1,8 +1,9 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
-import { ROOT, comparePosix, decodeUtf8Strict, isDirectory, readBytes, relOf, walkFiles } from "./guard_support";
+import { ROOT, comparePosix, decodeUtf8Strict, isDirectory, readBytes, toPosix, walkFiles } from "./guard_support";
 
-const SCAN_ROOT = path.join(ROOT, "src", "cli");
 const PLATFORM_PREFIX = "src/cli/platform/";
 
 const RULES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
@@ -35,13 +36,14 @@ export function scanSource(relative: string, text: string): string[] {
   return hits;
 }
 
-function collectFiles(): string[] {
+function collectFiles(root: string): string[] {
+  const scanRoot = path.join(root, "src", "cli");
   const found: string[] = [];
-  if (!isDirectory(SCAN_ROOT)) return found;
-  for (const file of walkFiles(SCAN_ROOT)) {
+  if (!isDirectory(scanRoot)) return found;
+  for (const file of walkFiles(scanRoot)) {
     if (file.endsWith(".cpp") || file.endsWith(".hpp")) found.push(file);
   }
-  return found.sort((a, b) => comparePosix(relOf(a), relOf(b)));
+  return found.sort((a, b) => comparePosix(toPosix(path.relative(root, a)), toPosix(path.relative(root, b))));
 }
 
 function runSelfTests(): number {
@@ -73,16 +75,27 @@ function runSelfTests(): number {
       return 1;
     }
   }
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gda-platform-guard-"));
+  try {
+    const isolated = path.join(temp, "src", "cli", "model", "probe.cpp");
+    fs.mkdirSync(path.dirname(isolated), { recursive: true });
+    fs.writeFileSync(isolated, "#include <windows.h>\n", "utf8");
+    const hits = check(temp);
+    if (hits.length !== 1 || !hits[0]?.startsWith("src/cli/model/probe.cpp:1:")) {
+      console.error("self-test FAIL: --root scan did not report isolated violation: " + JSON.stringify(hits));
+      return 1;
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
   console.log("platform-isolation-guard self-test OK");
   return 0;
 }
 
-function main(): number {
-  const args = process.argv.slice(2);
-  if (args.length === 1 && args[0] === "--self-test") return runSelfTests();
+function check(root: string): string[] {
   const violations: string[] = [];
-  for (const file of collectFiles()) {
-    const relative = relOf(file);
+  for (const file of collectFiles(root)) {
+    const relative = toPosix(path.relative(root, file));
     let text: string;
     try {
       text = decodeUtf8Strict(readBytes(file));
@@ -92,6 +105,15 @@ function main(): number {
     }
     for (const hit of scanSource(relative, text)) violations.push(hit);
   }
+  return violations;
+}
+
+function main(): number {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--self-test") return runSelfTests();
+  const rootIndex = args.indexOf("--root");
+  const root = rootIndex >= 0 ? path.resolve(args[rootIndex + 1] ?? ROOT) : ROOT;
+  const violations = check(root);
   if (violations.length > 0) {
     for (const item of violations) console.log(item);
     return 1;
