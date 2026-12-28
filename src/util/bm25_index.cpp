@@ -397,8 +397,17 @@ void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
       }
     };
     std::vector<std::thread> threads;
-    for (unsigned w = 1; w < workers; ++w) {
-      threads.emplace_back(run_chunk, w);
+    try {
+      for (unsigned w = 1; w < workers; ++w) {
+        threads.emplace_back(run_chunk, w);
+      }
+    } catch (...) {
+      for (std::thread &thread : threads) {
+        if (thread.joinable()) {
+          thread.join();
+        }
+      }
+      throw;
     }
     run_chunk(0);
     for (std::thread &thread : threads) {
