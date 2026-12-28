@@ -98,8 +98,8 @@ function contract(root: string): Contract {
     documentMentionsGitignoreBlock: docLower.includes(".gitignore") && docLower.includes("managed block"),
     documentMentionsProjectLogs: docLower.includes("<project>/.gda/logs/") &&
       ["operations", "cli", "editor-output", "debugger"].every(k => docLower.includes(k)),
-    documentForbidsGlobalInstall: /there is no (--scope global|global cli|global skill directory|machine-wide installation)/i.test(install) &&
-      !/\b--scope global\b/i.test(install.replace(/no --scope global|there is no --scope global/gi, "")),
+    documentForbidsGlobalInstall: /there is no (--scope global|global cli|global skill directory|machine-wide installation)/i.test(install.replace(/`/g, "")) &&
+      !/--scope global\b/i.test(install.replace(/`/g, "").replace(/no --scope global|there is no --scope global/gi, "")),
     documentMentionsAddonPath: docLower.includes("addons/game-develop-autopilot"),
     documentManualPluginChecksum: install.includes("grep '  addons.zip$' sha256sums.txt | sha256sum -c -") &&
       install.includes("Get-FileHash addons.zip -Algorithm SHA256"),
@@ -238,6 +238,7 @@ function runSelfTests(): number {
       ["doc allows non-loopback", goodShell, goodPowershell, goodDocument.replace("loopback only", "a public address"), goodTui],
       ["doc missing manual checksum", goodShell, goodPowershell, goodDocument.replace("sha256sum -c -", "true"), goodTui],
       ["doc allows global install", goodShell, goodPowershell, goodDocument.replace("There is no --scope global, no global CLI and no global skill directory.", "Use --scope global for a global CLI."), goodTui],
+      ["doc allows quoted global install", goodShell, goodPowershell, goodDocument + "Use `--scope global` for a global CLI.\n", goodTui],
       ["doc missing project logs", goodShell, goodPowershell, goodDocument.replace("operations, cli, editor-output and debugger", "one shared log"), goodTui],
       ["doc missing gitignore block", goodShell, goodPowershell, goodDocument.replace("managed block", "optional ignore"), goodTui],
       ["shell allows missing manifest", goodShell.replace('fail "checksum file missing: $sums"', 'return 0 #'), goodPowershell, goodDocument, goodTui],
