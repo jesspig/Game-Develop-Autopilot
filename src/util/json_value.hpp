@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <utility>
 #include <vector>
 
 #include "util/owned_exception.hpp"
@@ -92,14 +93,14 @@ class JsonValue {
   [[nodiscard]] bool IsArray() const;
   [[nodiscard]] bool IsObject() const;
 
-  bool GetBool() const;
-  int64_t GetInt() const;
-  double GetDouble() const;
-  const std::string& GetString() const;
-  const Array& GetArray() const;
-  Array& GetArray();
-  const Object& GetObject() const;
-  Object& GetObject();
+  [[nodiscard]] bool GetBool() const;
+  [[nodiscard]] int64_t GetInt() const;
+  [[nodiscard]] double GetDouble() const;
+  [[nodiscard]] const std::string& GetString() const;
+  [[nodiscard]] const Array& GetArray() const;
+  [[nodiscard]] Array& GetArray();
+  [[nodiscard]] const Object& GetObject() const;
+  [[nodiscard]] Object& GetObject();
 
   size_t Size() const;
   [[nodiscard]] bool Empty() const;
@@ -107,6 +108,10 @@ class JsonValue {
 
   JsonValue& operator[](size_t i);
   const JsonValue& operator[](size_t i) const;
+  JsonValue& operator[](int i);
+  const JsonValue& operator[](int i) const;
+  JsonValue& operator[](char) = delete;
+  const JsonValue& operator[](char) const = delete;
   JsonValue& operator[](std::string_view key);
   const JsonValue& operator[](std::string_view key) const;
 
@@ -125,6 +130,29 @@ class JsonValue {
   Object::iterator begin();
   Object::iterator end();
 };
+
+inline size_t json_nesting_depth(const JsonValue &root) {
+  size_t max_depth = 1;
+  std::vector<std::pair<const JsonValue *, size_t>> stack;
+  stack.push_back({&root, 1});
+  while (!stack.empty()) {
+    const auto [node, depth] = stack.back();
+    stack.pop_back();
+    if (depth > max_depth) {
+      max_depth = depth;
+    }
+    if (node->IsArray()) {
+      for (const auto &elem : node->GetArray()) {
+        stack.push_back({&elem, depth + 1});
+      }
+    } else if (node->IsObject()) {
+      for (const auto &[key, val] : node->GetObject()) {
+        stack.push_back({&val, depth + 1});
+      }
+    }
+  }
+  return max_depth;
+}
 
 } // namespace util
 } // namespace game_develop_autopilot

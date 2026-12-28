@@ -1967,8 +1967,17 @@ game_develop_autopilot::util::JsonValue VariantJson::serialize(const godot::Vari
   return serialize_impl(v, 0, visited);
 }
 
+constexpr size_t MAX_DESERIALIZE_DEPTH = 32;
+
+void require_deserialize_depth(const game_develop_autopilot::util::JsonValue &j) {
+  if (game_develop_autopilot::util::json_nesting_depth(j) > MAX_DESERIALIZE_DEPTH) {
+    throw RuntimeError("JSON nesting depth exceeds deserialization limit of 32");
+  }
+}
+
 godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::JsonValue &j,
                                         const std::string &type_hint) {
+  require_deserialize_depth(j);
   if (!type_hint.empty()) {
     auto type = parse_type_hint(type_hint);
     if (type.has_value()) {
@@ -2002,6 +2011,7 @@ godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::Json
 
 godot::Variant VariantJson::deserialize_strict(const game_develop_autopilot::util::JsonValue &j,
                                                const std::string &type_hint) {
+  require_deserialize_depth(j);
   if (!type_hint.empty()) {
     auto type = parse_type_hint(type_hint);
     if (type.has_value()) {
