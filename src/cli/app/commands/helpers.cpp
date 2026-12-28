@@ -1,6 +1,9 @@
 #include "app/commands/helpers.hpp"
 
+#include <cerrno>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -9,18 +12,20 @@
 namespace gda {
 namespace cli {
 namespace app {
-namespace {
-
 int seconds_to_millis(const std::string& text, int fallback_millis) {
   if (text.empty()) return fallback_millis;
+  errno = 0;
   char* end = nullptr;
   const double seconds = std::strtod(text.c_str(), &end);
-  if (end == nullptr || *end != '\0') return fallback_millis;
-  if (!(seconds > 0.0)) return fallback_millis;
-  return static_cast<int>(seconds * 1000.0);
+  if (end == nullptr || *end != '\0' || errno == ERANGE ||
+      !std::isfinite(seconds) || !(seconds > 0.0)) {
+    return fallback_millis;
+  }
+  const double millis = seconds * 1000.0;
+  constexpr double kMaxMillis = std::numeric_limits<int>::max() / 5;
+  if (!(millis <= kMaxMillis)) return fallback_millis;
+  return static_cast<int>(millis);
 }
-
-}  // namespace
 
 target::TargetSelector selector_from(const spec::OptionsView& options) {
   target::TargetSelector selector;

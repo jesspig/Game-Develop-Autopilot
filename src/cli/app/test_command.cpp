@@ -1,8 +1,10 @@
 #include "app/test_command.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <set>
 #include <sstream>
@@ -11,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/commands/helpers.hpp"
 #include "app/output.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
@@ -52,6 +55,7 @@ struct TestOptions {
   int parallel = 1;
   int seed = 1;
   int timeout_ms = 60000;
+  bool explicit_timeout = false;
   bool confirm = false;
   bool apply_templates = false;
   bool help = false;
@@ -221,7 +225,13 @@ std::string relative_posix(const std::string& root, const std::string& full) {
 
 std::string metadata_from_line(const std::string& line, const std::string& key, const std::string& fallback) {
   std::size_t equals = std::string::npos;
-  for (std::size_t i = 0; i < line.size(); ++i) {
+  for (std::size_t i = 0; i + key.size() <= line.size(); ++i) {
+    if (i > 0 && (std::isalnum(static_cast<unsigned char>(line[i - 1])) ||
+                  line[i - 1] == '_')) continue;
+    const std::size_t after = i + key.size();
+    if (after < line.size() &&
+        (std::isalnum(static_cast<unsigned char>(line[after])) ||
+         line[after] == '_')) continue;
     bool matched = true;
     for (std::size_t k = 0; k < key.size(); ++k) {
       char c = line[i + k];
@@ -236,9 +246,16 @@ std::string metadata_from_line(const std::string& line, const std::string& key, 
   if (equals == std::string::npos) return fallback;
   auto rest = trim(line.substr(equals + 1));
   if (rest.rfind("new[]", 0) != 0) {
-    const auto end = rest.find_first_of(",); \t*/");
-    if (end != std::string::npos) rest = rest.substr(0, end);
-    rest = trim(rest);
+    bool in_quote = false;
+    std::size_t end = rest.size();
+    for (std::size_t i = 0; i < rest.size(); ++i) {
+      if (rest[i] == '"') { in_quote = !in_quote; continue; }
+      if (in_quote) continue;
+      if (std::strchr(",); \t*/", rest[i]) != nullptr) { end = i; break; }
+    }
+    rest = trim(rest.substr(0, end));
+    if (rest.size() >= 2 && rest.front() == '"' && rest.back() == '"')
+      rest = rest.substr(1, rest.size() - 2);
   }
   if (rest.rfind("new[]", 0) == 0) {
     const auto brace = rest.find('{');
@@ -1187,7 +1204,7 @@ int parse_args(const CommandContext& context, const std::vector<std::string>& ar
     else if (key == "--shard") number = &out.shard;
     else if (key == "--parallel") number = &out.parallel;
     else if (key == "--seed") number = &out.seed;
-    else if (key == "--timeout") number = &out.timeout_ms;
+    else if (key == "--timeout") { out.explicit_timeout = true; number = &out.timeout_ms; }
     if (number != nullptr) {
       std::string value;
       if (!take(value) || !parse_int_option(value, *number) || *number < 0)
@@ -1216,8 +1233,10 @@ int parse_args(const CommandContext& context, const std::vector<std::string>& ar
     if (out.format.empty() && context.options->text("formatText", global_format) && !global_format.empty())
       out.format = global_format;
     std::string global_timeout;
-    if (context.options->text("timeoutText", global_timeout) && !global_timeout.empty()) {
-      try { out.timeout_ms = static_cast<int>(std::stod(global_timeout)); } catch (...) { }
+    if (!out.explicit_timeout &&
+        context.options->text("timeoutText", global_timeout) &&
+        !global_timeout.empty()) {
+      out.timeout_ms = seconds_to_millis(global_timeout, out.timeout_ms);
     }
   }
   if (out.format.empty()) out.format = "json";
