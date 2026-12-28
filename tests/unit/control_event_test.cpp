@@ -157,10 +157,10 @@ TEST(RequestLedgerTest, SubscriptionLimitAndCloseConnectionReleasesAll) {
   extra.owner = owner;
   EXPECT_FALSE(ledger.subscribe(owner, extra));
   EXPECT_EQ(ledger.subscription_count_any(), RequestLedger::kSubscriptionLimit);
-  EXPECT_NE(ledger.subscription("sub-0"), nullptr);
+  EXPECT_TRUE(ledger.subscription("sub-0").has_value());
   EXPECT_GT(ledger.close_connection(9), 0u);
   EXPECT_EQ(ledger.subscription_count_any(), 0u);
-  EXPECT_EQ(ledger.subscription("sub-0"), nullptr);
+  EXPECT_FALSE(ledger.subscription("sub-0").has_value());
   EXPECT_EQ(ledger.partition_count(), 0u);
   LedgerSubscription again;
   again.id = "sub-0";
@@ -214,6 +214,67 @@ TEST(ControlEventTest, SubscriptionDoesNotSurviveDisconnectAndResubscribe) {
   ASSERT_FALSE(second.empty());
   EXPECT_NE(second, first);
   EXPECT_EQ(service.pending_for(second), 1u);
+}
+
+TEST(ControlEventTest, AllEventTypeDefaultMatchesEveryEvent) {
+  EventService service;
+  service.publish("inst-1", "task.updated", "1");
+  service.publish("inst-1", "log", "2");
+  const std::string id = service.subscribe("inst-1", "all", 0);
+  ASSERT_FALSE(id.empty());
+  const std::vector<EventRecord> batch = service.poll(id, 10);
+  ASSERT_EQ(batch.size(), 2u);
+  EXPECT_EQ(batch[0].seq, 1u);
+  EXPECT_EQ(batch[1].seq, 2u);
+}
+
+TEST(ControlEventTest, FilteredPollAdvancesCursorPastUnmatchedEvents) {
+  EventService service;
+  service.publish("inst-1", "log", "1");
+  service.publish("inst-1", "log", "2");
+  const std::string id = service.subscribe("inst-1", "task.updated", 0);
+  ASSERT_FALSE(id.empty());
+  EXPECT_TRUE(service.poll(id, 10).empty());
+  const auto cursor_after_empty_poll = service.ledger().subscription(id);
+  ASSERT_TRUE(cursor_after_empty_poll.has_value());
+  EXPECT_EQ(cursor_after_empty_poll->cursor, 2u);
+  EXPECT_EQ(service.pending_for(id), 0u);
+  service.publish("inst-1", "task.updated", "3");
+  const std::vector<EventRecord> batch = service.poll(id, 10);
+  ASSERT_EQ(batch.size(), 1u);
+  EXPECT_EQ(batch[0].seq, 3u);
+}
+
+TEST(RequestLedgerTest, ExpiredPartitionsAreReclaimedAcrossOwners) {
+  RequestLedger ledger;
+  for (std::size_t index = 0; index < 200; ++index) {
+    const LedgerOwner owner{static_cast<std::uint64_t>(index + 1), "inst-1", 1};
+    ASSERT_EQ(ledger.reserve(owner, "req-1", 1000),
+              RequestLedger::Admission::accepted);
+  }
+  EXPECT_EQ(ledger.partition_count(), 200u);
+  const LedgerOwner fresh{9999, "inst-1", 1};
+  ASSERT_EQ(ledger.reserve(fresh, "req-fresh", 1000 + RequestLedger::kTtlMs),
+            RequestLedger::Admission::accepted);
+  EXPECT_EQ(ledger.partition_count(), 1u);
+}
+
+TEST(RequestLedgerTest, SubscriptionReturnsIndependentSnapshot) {
+  RequestLedger ledger;
+  const LedgerOwner owner{31, "inst-1", 1};
+  LedgerSubscription subscription;
+  subscription.id = "sub-snapshot";
+  subscription.owner = owner;
+  subscription.instance_id = "inst-1";
+  subscription.cursor = 7;
+  ASSERT_TRUE(ledger.subscribe(owner, subscription));
+  const auto snapshot = ledger.subscription("sub-snapshot");
+  ASSERT_TRUE(snapshot.has_value());
+  EXPECT_EQ(snapshot->cursor, 7u);
+  EXPECT_GT(ledger.close_connection(31), 0u);
+  EXPECT_FALSE(ledger.subscription("sub-snapshot").has_value());
+  EXPECT_EQ(snapshot->cursor, 7u);
+  EXPECT_EQ(snapshot->id, "sub-snapshot");
 }
 
 } // namespace

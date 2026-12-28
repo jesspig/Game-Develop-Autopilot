@@ -45,6 +45,7 @@ struct LogEntry {
   std::string text;
   bool is_error;
   uint64_t timestamp_ms;
+  size_t seq = 0;
 };
 
 struct ErrorEntry {
@@ -84,7 +85,7 @@ public:
 
   void add_log_entry(const std::string &text, bool is_error) {
     std::lock_guard<std::mutex> lock(mtx_);
-    log_buffer_.push_back({text, is_error, now_ms()});
+    log_buffer_.push_back({text, is_error, now_ms(), ++total_log_count_});
     if (log_buffer_.size() > MAX_LOG)
       log_buffer_.pop_front();
   }
@@ -109,7 +110,7 @@ public:
 
   size_t log_count() {
     std::lock_guard<std::mutex> lock(mtx_);
-    return log_buffer_.size();
+    return total_log_count_;
   }
 
   size_t error_count(size_t limit) {
@@ -126,11 +127,8 @@ public:
   std::string get_log_text_since(size_t since_count, bool errors_only) {
     std::lock_guard<std::mutex> lock(mtx_);
     std::ostringstream oss;
-    size_t start =
-        (since_count >= log_buffer_.size()) ? log_buffer_.size() : since_count;
-    for (size_t i = start; i < log_buffer_.size(); i++) {
-      auto &e = log_buffer_[i];
-      if (errors_only && !e.is_error)
+    for (const auto &e : log_buffer_) {
+      if (e.seq <= since_count || (errors_only && !e.is_error))
         continue;
       oss << "[" << ms_to_time(e.timestamp_ms) << "] "
           << (e.is_error ? "[ERROR] " : "[INFO] ") << e.text << "\n";
@@ -141,11 +139,8 @@ public:
   std::string get_log_text_since_success(size_t since_count) {
     std::lock_guard<std::mutex> lock(mtx_);
     std::ostringstream oss;
-    size_t start =
-        (since_count >= log_buffer_.size()) ? log_buffer_.size() : since_count;
-    for (size_t i = start; i < log_buffer_.size(); i++) {
-      auto &e = log_buffer_[i];
-      if (e.is_error)
+    for (const auto &e : log_buffer_) {
+      if (e.seq <= since_count || e.is_error)
         continue;
       oss << "[" << ms_to_time(e.timestamp_ms) << "] "
           << "[INFO] " << e.text << "\n";
@@ -374,6 +369,7 @@ private:
   }
 
   std::deque<LogEntry> log_buffer_;
+  size_t total_log_count_ = 0;
   std::vector<ErrorEntry> errors_;
   std::vector<GameOutputEntry> game_output_;
   std::vector<StackFrame> stack_;

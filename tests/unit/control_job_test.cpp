@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
 
 #include "core/control/job_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
@@ -158,6 +159,67 @@ TEST(ControlJobTest, CancelByRequestRespectsTaskOwner) {
   EXPECT_FALSE(service.get(TaskKey{"inst-2", 3, "owned"}).has_value());
   EXPECT_FALSE(service.get(TaskKey{"inst-1", 2, "owned"}).has_value());
 
+}
+
+namespace {
+
+template <typename T, typename = void> struct HasQueueMember : std::false_type {};
+template <typename T>
+struct HasQueueMember<T, std::void_t<decltype(T::queue)>> : std::true_type {};
+static_assert(!HasQueueMember<TaskRecord>::value,
+              "TaskRecord must not expose a raw CommandQueue pointer");
+
+} // namespace
+
+TEST(ControlJobTest, EraseRespectsInstanceAndGeneration) {
+  JobService service;
+  service.create("inst-1", 1, "task-1", 0, 0);
+  EXPECT_FALSE(service.erase(TaskKey{"inst-2", 1, "task-1"}));
+  EXPECT_FALSE(service.erase(TaskKey{"inst-1", 2, "task-1"}));
+  EXPECT_TRUE(service.exists(TaskKey{"inst-1", 1, "task-1"}));
+  EXPECT_TRUE(service.erase(TaskKey{"inst-1", 1, "task-1"}));
+  EXPECT_FALSE(service.exists(TaskKey{"inst-1", 1, "task-1"}));
+}
+
+TEST(ControlJobTest, RestoreAcceptsAllKnownErrorCodes) {
+  JobService service;
+  const TaskKey key{"inst-1", 1, "task-digest"};
+  service.create("inst-1", 1, "task-digest", 100, 1000);
+  ASSERT_TRUE(service.fail(key, gcp::ErrorCode::digest_mismatch, "bad", 1001));
+  const TaskKey busy_key{"inst-1", 1, "task-busy"};
+  service.create("inst-1", 1, "task-busy", 100, 1000);
+  ASSERT_TRUE(service.fail(busy_key, gcp::ErrorCode::project_busy, "busy", 1002));
+  const std::string snapshot = service.snapshot();
+
+  JobService restored;
+  ASSERT_TRUE(restored.restore(snapshot));
+  ASSERT_TRUE(restored.get(key).has_value());
+  EXPECT_EQ(restored.get(key)->error, gcp::ErrorCode::digest_mismatch);
+  ASSERT_TRUE(restored.get(busy_key).has_value());
+  EXPECT_EQ(restored.get(busy_key)->error, gcp::ErrorCode::project_busy);
+  EXPECT_FALSE(restored.restore(
+      "inst-1\t1\tbad\t6\t0\tm\tr\t99\te\t0\t0\t0\t0\t\t0\t\t0\t0\t\t\t"));
+}
+
+TEST(ControlJobTest, SnapshotRestorePreservesTaskOwner) {
+  JobService source;
+  const TaskOwner owner{42, "run-42", "proj-42", "req-42"};
+  const TaskRecord record =
+      source.create("inst-1", 3, "owned", 0, 1000, "program", 7, "", 0, owner);
+  const std::string snapshot = source.snapshot();
+
+  JobService restored;
+  ASSERT_TRUE(restored.restore(snapshot));
+  const std::optional<TaskRecord> recovered = restored.get(record.key);
+  ASSERT_TRUE(recovered.has_value());
+  EXPECT_EQ(recovered->owner.connection_id, 42u);
+  EXPECT_EQ(recovered->owner.client_run_id, "run-42");
+  EXPECT_EQ(recovered->owner.client_project, "proj-42");
+  EXPECT_EQ(recovered->owner.request_id, "req-42");
+  EXPECT_FALSE(restored.is_owner(record.key, TaskOwner{}));
+  EXPECT_FALSE(restored.is_owner(
+      record.key, TaskOwner{43, "run-42", "proj-42", "req-42"}));
+  EXPECT_TRUE(restored.is_owner(record.key, owner));
 }
 
 } // namespace

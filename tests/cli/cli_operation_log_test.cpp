@@ -309,6 +309,14 @@ TEST(CliOperationLog, RedactsNestedSensitiveJsonKeysRecursively) {
   EXPECT_NE(invalid.find("[redacted]"), std::string::npos);
 }
 
+TEST(CliOperationLog, CommandTokenSkipsComposedFlagValues) {
+  const std::string events = events_for(
+      {"gda", "--scene", "Level/Player", "get", "--token", "SecretAfterScene"}, "verb");
+  ASSERT_FALSE(events.empty());
+  EXPECT_NE(events.find(R"cmd("command":"get")cmd"), std::string::npos);
+  EXPECT_EQ(events.find("SecretAfterScene"), std::string::npos);
+}
+
 TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
   const std::string frame = gda::cli::services::gcp::build_request_frame(
       "program.run", {}, "inst-1", 5000, "id-1", "run-1", "C:/owner");

@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <cstdint>
 #include <string>
+#include <thread>
 
 #include "core/control/control_types.hpp"
 #include "core/control/invocation_service.hpp"
@@ -24,6 +26,16 @@ TEST(ControlInvocationTest, ResponseSanitizeCoversCaseAndValueShapes) {
   EXPECT_EQ(sanitize_text("url?access_token=abc123&x=1"),
             "url?access_token=[redacted]&x=1");
   EXPECT_EQ(sanitize_text("name=visible&count=2"), "name=visible&count=2");
+}
+
+TEST(ControlInvocationTest, SanitizeCoversHyphenatedAndEscapedValues) {
+  EXPECT_EQ(sanitize_text("x-api-key: abcdef&name=ok"),
+            "x-api-key: [redacted]&name=ok");
+  EXPECT_EQ(sanitize_text("Authorization: abcdef"),
+            "Authorization: [redacted]");
+  EXPECT_EQ(sanitize_text("{\"token\": \"ab\\u0031cd\"}"),
+            "{\"token\": \"[redacted]\"}");
+  EXPECT_EQ(sanitize_text("token_count=7"), "token_count=7");
 }
 
 TEST(ControlInvocationTest, ForwardsProgramVerbatim) {
@@ -162,6 +174,33 @@ TEST(ControlInvocationTest, ErrorCountsLiveInLedgerAndClearOnDisconnect) {
   EXPECT_EQ(ledger.record_error(owner, "r"), 1);
   EXPECT_EQ(ledger.close_connection(31), 0u);
   EXPECT_EQ(ledger.consume_new_errors(owner, "r"), 0);
+}
+
+TEST(ControlInvocationTest, DependencyReconfigurationIsThreadSafe) {
+  FixedClock clock(1000);
+  StaticExportProbe probe;
+  FakeSink sink;
+  InvocationService service(
+      InvocationDeps{&clock, &probe, &sink, nullptr, true});
+  std::atomic<bool> stop{false};
+  std::thread writer([&] {
+    std::size_t index = 0;
+    while (!stop.load(std::memory_order_acquire)) {
+      const std::string project = "project-" + std::to_string(index++);
+      service.set_project_root_provider(
+          [project] { return project; });
+      service.set_desensitize(index % 2 == 0);
+    }
+  });
+  for (std::size_t index = 0; index < 200; ++index) {
+    EXPECT_EQ(service.invoke(fixture::make_request(
+                  "r" + std::to_string(index), "{}")).status,
+              gcp::Status::ok);
+    service.record_error("err");
+  }
+  stop.store(true, std::memory_order_release);
+  writer.join();
+  EXPECT_EQ(sink.calls, 200);
 }
 
 } // namespace

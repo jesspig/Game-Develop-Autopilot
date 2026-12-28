@@ -1,5 +1,7 @@
 #include "core/command_queue.hpp"
 #include "runtime/runtime_ops.hpp"
+#include "runtime/capture_retention.hpp"
+#include "runtime/debugger_ops.hpp"
 
 #include <deque>
 #include <gtest/gtest.h>
@@ -121,3 +123,30 @@ TEST(RuntimeOpsTest, LateResultSummaryTruncatesAtTwoHundredChars) {
               "\"" + long_result.substr(0, 199));
 }
 
+TEST(CaptureRetentionTest, RejectsTraversalAndAllowsOnlyStrictSubpaths) {
+    using game_develop_autopilot::capture_retention::prune_allowed;
+    const std::string root = "C:/proj/.gda/captures";
+    EXPECT_TRUE(prune_allowed(root, root));
+    EXPECT_TRUE(prune_allowed(root + "/sub", root));
+    EXPECT_TRUE(prune_allowed(root + "\\sub\\nested", root));
+    EXPECT_FALSE(prune_allowed(root + "/..", root));
+    EXPECT_FALSE(prune_allowed(root + "/sub/../outside", root));
+    EXPECT_FALSE(prune_allowed(root + "//..", root));
+    EXPECT_FALSE(prune_allowed(root + "2", root));
+    EXPECT_FALSE(prune_allowed("", root));
+}
+
+TEST(DebuggerCaptureTest, NewErrorTextTracksMonotonicWatermarkPastRingCapacity) {
+    using namespace game_develop_autopilot::debugger_ops;
+    for (size_t i = 0; i < 2000; ++i) {
+        capture_add_log_entry("warmup", false);
+    }
+    const size_t before = capture_log_count();
+    for (size_t i = 0; i < 2100; ++i) {
+        capture_add_log_entry("filler", false);
+    }
+    capture_add_log_entry("LATE_COMPILE_ERROR_MARKER", true);
+    EXPECT_GT(capture_log_count(), before);
+    EXPECT_NE(capture_new_error_text(before).find("LATE_COMPILE_ERROR_MARKER"),
+              std::string::npos);
+}

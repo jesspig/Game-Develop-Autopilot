@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <deque>
+#include <mutex>
 #include <vector>
 
 #include "core/control/request_ledger.hpp"
@@ -85,6 +86,7 @@ private:
   std::map<std::string, std::uint64_t> highest_;
   std::map<std::string, std::uint64_t> floors_;
   std::deque<EventRecord> events_;
+  mutable std::recursive_mutex mutex_;
 };
 
 } // namespace control

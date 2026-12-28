@@ -47,7 +47,6 @@ struct TaskRecord {
   std::string kind;
   std::string detail;
   std::weak_ptr<game_develop_autopilot::CommandQueue::Execution> execution;
-  game_develop_autopilot::CommandQueue *queue = nullptr;
 };
 
 class JobService {
@@ -113,11 +112,13 @@ public:
 private:
   TaskRecord *mutable_find(const TaskKey &key);
   const TaskRecord *const_find(const TaskKey &key) const;
+  void release_execution(const std::string &task_id);
 
   mutable std::recursive_mutex mutex_;
   std::int64_t default_ttl_ms_ = 300000;
   std::size_t task_counter_ = 0;
   std::map<std::string, TaskRecord> tasks_;
+  std::map<std::string, game_develop_autopilot::CommandQueue *> execution_queues_;
   std::map<std::string, std::int64_t> generations_;
 };
 
