@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cstddef>
+#include <cstring>
 #include <cstdint>
 #include <string>
 
@@ -59,16 +60,33 @@ inline std::int64_t param_int(const gcp::Params &params, const std::string &key,
 
 inline bool is_sensitive_text_key(const std::string &key) {
   static const char *sensitive[] = {"token", "password", "passwd", "secret",
-                                     "credential", "api_key", "apikey"};
+                                     "credential", "api_key", "apikey",
+                                     "authorization", "auth", "cookie",
+                                     "access_key", "private_key", "passphrase"};
   std::string lowered;
   lowered.reserve(key.size());
   for (char c : key) {
+    const char normalized = (c == '-' || c == ' ') ? '_' : c;
     lowered.push_back(
-        static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        static_cast<char>(std::tolower(static_cast<unsigned char>(normalized))));
   }
   for (const char *needle : sensitive) {
-    if (lowered.find(needle) != std::string::npos) {
-      return true;
+    const std::size_t length = std::strlen(needle);
+    std::size_t pos = 0;
+    while ((pos = lowered.find(needle, pos)) != std::string::npos) {
+      const bool left_boundary = pos == 0 || lowered[pos - 1] == '_';
+      const bool right_boundary =
+          pos + length == lowered.size() || lowered[pos + length] == '_';
+      if (left_boundary && right_boundary) {
+        if (std::strcmp(needle, "token") == 0 &&
+            lowered.size() >= 11 &&
+            lowered.compare(lowered.size() - 11, 11, "token_count") == 0) {
+          pos += 1;
+          continue;
+        }
+        return true;
+      }
+      pos += 1;
     }
   }
   return false;
@@ -109,16 +127,30 @@ inline std::string sanitize_text(const std::string &text) {
       }
       out += text[cursor];
       ++cursor;
+      char value_quote = '\0';
       while (cursor < text.size() &&
              (text[cursor] == ' ' || text[cursor] == '\t' ||
               text[cursor] == '"' || text[cursor] == '\'')) {
+        if (value_quote == '\0' &&
+            (text[cursor] == '"' || text[cursor] == '\''))
+          value_quote = text[cursor];
         out += text[cursor++];
       }
-      while (cursor < text.size() && text[cursor] != ' ' && text[cursor] != '\t' &&
-             text[cursor] != '\n' && text[cursor] != '\r' && text[cursor] != '&' &&
-             text[cursor] != ',' && text[cursor] != ';' && text[cursor] != '\\' &&
-             text[cursor] != '"' && text[cursor] != '\'' && text[cursor] != '}') {
-        ++cursor;
+      if (value_quote != '\0') {
+        while (cursor < text.size()) {
+          if (text[cursor] == '\\' && cursor + 1 < text.size()) {
+            cursor += 2;
+            continue;
+          }
+          if (text[cursor] == value_quote) break;
+          ++cursor;
+        }
+      } else {
+        while (cursor < text.size() && text[cursor] != ' ' && text[cursor] != '\t' &&
+               text[cursor] != '\n' && text[cursor] != '\r' && text[cursor] != '&' &&
+               text[cursor] != ',' && text[cursor] != ';' && text[cursor] != '}') {
+          ++cursor;
+        }
       }
       out += "[redacted]";
       index = cursor;

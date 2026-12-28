@@ -26,6 +26,16 @@ TEST(ControlInvocationTest, ResponseSanitizeCoversCaseAndValueShapes) {
   EXPECT_EQ(sanitize_text("name=visible&count=2"), "name=visible&count=2");
 }
 
+TEST(ControlInvocationTest, SanitizeCoversHyphenatedAndEscapedValues) {
+  EXPECT_EQ(sanitize_text("x-api-key: abcdef&name=ok"),
+            "x-api-key: [redacted]&name=ok");
+  EXPECT_EQ(sanitize_text("Authorization: abcdef"),
+            "Authorization: [redacted]");
+  EXPECT_EQ(sanitize_text("{\"token\": \"ab\\u0031cd\"}"),
+            "{\"token\": \"[redacted]\"}");
+  EXPECT_EQ(sanitize_text("token_count=7"), "token_count=7");
+}
+
 TEST(ControlInvocationTest, ForwardsProgramVerbatim) {
   FixedClock clock(1000);
   StaticExportProbe probe;
