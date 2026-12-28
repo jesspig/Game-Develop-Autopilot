@@ -250,6 +250,7 @@ int log_stream_command(const CommandContext& context,
   }
   finish("completed");
 
+  const std::int64_t stream_started = platform::clock_monotonic_millis();
   JsonValue events = JsonValue::array();
   bool truncated = false;
   const std::int64_t budget_ms =
@@ -259,7 +260,7 @@ int log_stream_command(const CommandContext& context,
       truncated = true;
       break;
     }
-    const std::int64_t elapsed = platform::clock_monotonic_millis() - started;
+    const std::int64_t elapsed = platform::clock_monotonic_millis() - stream_started;
     if (elapsed >= budget_ms) break;
     std::string frame;
     if (!session.read_event_frame(static_cast<int>(budget_ms - elapsed), frame,
@@ -290,7 +291,7 @@ int log_stream_command(const CommandContext& context,
   data.set("events", std::move(events));
   data.set("truncated", JsonValue::boolean(truncated));
   data.set("duration_ms", JsonValue::number(static_cast<double>(
-                              platform::clock_monotonic_millis() - started)));
+                              platform::clock_monotonic_millis() - stream_started)));
   write_payload(context, std::move(data), "log.stream", true);
   return 0;
 }
