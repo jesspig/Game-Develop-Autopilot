@@ -161,7 +161,7 @@ notepad $script
 | `--skills-project` | Install skill books into `<project>/.agents/skills` |
 | `--no-skills` | Skip skill books |
 | `--no-plugin` | Install the CLI only; skip the plugin even if a project is found |
-| `--skip-checksum` | Allow a listed asset to be absent from `sha256sums.txt`; a missing or undownloadable checksum manifest still fails, and mismatches still fail |
+| `--skip-checksum` | Deprecated compatibility flag with no effect; checksum verification is mandatory, and a missing or unlisted asset or mismatch always fails |
 | `--dry-run` | Print the planned actions without installing |
 
 PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-SkipChecksum`, and `-DryRun`.
