@@ -108,15 +108,16 @@ public:
     }
 
     timer_ = tree->create_timer(timeout_ms / 1000.0, true, false, true);
-    if (timer_.is_valid()) {
-      godot::Error err = timer_->connect(
-          "timeout",
-          godot::Callable(this, godot::StringName("_on_await_timeout")));
-      if (err != godot::OK && !connected_) {
-        JV body = error_result("failed to arm await timeout");
-        send_response(request_id_, std::move(body));
-        cleanup();
-      }
+    const godot::Error timer_err =
+        timer_.is_valid()
+            ? timer_->connect(
+                  "timeout",
+                  godot::Callable(this, godot::StringName("_on_await_timeout")))
+            : static_cast<godot::Error>(1);
+    if (timer_err != godot::OK) {
+      JV body = error_result("failed to arm await timeout");
+      send_response(request_id_, std::move(body));
+      cleanup();
     }
   }
 
@@ -201,6 +202,7 @@ private:
 struct EvalDottedTarget {
   bool ok = false;
   godot::Object *owner = nullptr;
+  godot::Variant owner_ref;
   std::string leaf;
   godot::Dictionary info;
   JV error;
@@ -569,12 +571,12 @@ JV op_eval_script(const JV &params, int64_t request_id) {
     return body;
   }
 
+  JV body = bridge_ok_result(VariantJson::serialize(result));
   if (!persist) {
     parent->remove_child(temp_node);
     memdelete(temp_node);
   }
 
-  JV body = bridge_ok_result(VariantJson::serialize(result));
   append_eval_runtime_errors(body, run_seq_before);
   if (persist) {
     if (body["result"].IsObject() && body["data"].IsObject()) {
@@ -727,6 +729,7 @@ EvalDottedTarget resolve_eval_dotted_target(godot::Object *root,
       return out;
     }
     current = next;
+    out.owner_ref = intermediate;
   }
   const std::string &leaf = parts.back();
   if (!eval_segment_valid(leaf)) {
