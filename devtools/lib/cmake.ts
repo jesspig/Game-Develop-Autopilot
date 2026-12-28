@@ -66,13 +66,44 @@ function runInherited(cmd: string[], cwd: string): boolean {
   }
 }
 
-async function pump(stream: ReadableStream<Uint8Array>, logFd: number): Promise<void> {
+function writeAll(logFd: number, value: Uint8Array): void {
+  let offset = 0;
+  while (offset < value.length) {
+    const written = fs.writeSync(logFd, value, offset, value.length - offset);
+    if (written <= 0) throw new Error("short write to tee log");
+    offset += written;
+  }
+}
+
+function safeLogWrite(logFd: number, value: string | Uint8Array): void {
+  try {
+    if (typeof value === "string") writeAll(logFd, Buffer.from(value, "utf8"));
+    else writeAll(logFd, value);
+  } catch (error) {
+    process.stderr.write(`[WARN] tee log write failed: ${errorMessage(error)} (output stays on the console)\n`);
+  }
+}
+
+async function pump(
+  stream: ReadableStream<Uint8Array>,
+  output: NodeJS.WriteStream,
+  logFd: number,
+): Promise<void> {
   const reader = stream.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    process.stdout.write(value);
-    fs.writeSync(logFd, value);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      if (value === undefined) continue;
+      try {
+        output.write(value);
+      } catch (error) {
+        process.stderr.write(`[WARN] console output write failed: ${errorMessage(error)}\n`);
+      }
+      safeLogWrite(logFd, value);
+    }
+  } catch (error) {
+    process.stderr.write(`[WARN] subprocess stream read failed: ${errorMessage(error)}\n`);
   }
 }
 
@@ -83,7 +114,7 @@ export async function run(
   process.stdout.write(`\n$ ${cmd.join(" ")}\n`);
   const logFd = openTeeLog(options.logPath ?? null);
   if (logFd === null) return runInherited(cmd, options.cwd ?? PROJECT_ROOT);
-  fs.writeSync(logFd, `$ ${cmd.join(" ")}\n`);
+  safeLogWrite(logFd, `$ ${cmd.join(" ")}\n`);
   let processHandle: Bun.Subprocess<"inherit", "pipe", "pipe">;
   try {
     processHandle = Bun.spawn(cmd, {
@@ -96,8 +127,8 @@ export async function run(
   } catch (error) {
     const message = `[ERROR] failed to start ${cmd[0]}: ${errorMessage(error)}\n`;
     process.stderr.write(message);
-    fs.writeSync(logFd, message);
-    fs.writeSync(logFd, "[exit failed-to-start]\n");
+    safeLogWrite(logFd, message);
+    safeLogWrite(logFd, "[exit failed-to-start]\n");
     fs.closeSync(logFd);
     return false;
   }
@@ -105,11 +136,11 @@ export async function run(
     const stdout = processHandle.stdout;
     const stderr = processHandle.stderr;
     const pumps: Promise<void>[] = [];
-    if (stdout !== undefined) pumps.push(pump(stdout, logFd));
-    if (stderr !== undefined) pumps.push(pump(stderr, logFd));
+    if (stdout !== undefined) pumps.push(pump(stdout, process.stdout, logFd));
+    if (stderr !== undefined) pumps.push(pump(stderr, process.stderr, logFd));
     const code = await processHandle.exited;
     await Promise.all(pumps);
-    fs.writeSync(logFd, `[exit ${code}]\n`);
+    safeLogWrite(logFd, `[exit ${code}]\n`);
     return code === 0;
   } finally {
     fs.closeSync(logFd);

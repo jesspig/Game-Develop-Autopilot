@@ -327,7 +327,7 @@ export function parseTraceJsonl(text: string, startedAtMs?: number): CoverageTra
 export function parseRoundStartMs(roundName: string): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})[_-](\d{2})-(\d{2})(?:-(\d{2}))?$/.exec(roundName);
   if (match === null) return undefined;
-  const timestamp = new Date(
+  const timestamp = Date.UTC(
     Number(match[1]),
     Number(match[2]) - 1,
     Number(match[3]),
@@ -335,7 +335,7 @@ export function parseRoundStartMs(roundName: string): number | undefined {
     Number(match[5]),
     Number(match[6] ?? 0),
     0,
-  ).getTime();
+  );
   return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
