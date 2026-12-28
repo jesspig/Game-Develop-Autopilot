@@ -113,8 +113,7 @@ else()
 endif()
 set(GDA_COMPILE_JOBS_EFFECTIVE "${_compile_jobs}" CACHE STRING
     "Effective compile jobs (auto)" FORCE)
-set(CMAKE_BUILD_PARALLEL_LEVEL "${_compile_jobs}" CACHE STRING
-    "Max parallel build jobs (auto)" FORCE)
+set(CMAKE_BUILD_PARALLEL_LEVEL "${_compile_jobs}")
 
 # ── 4. Compute link pool (Ninja pool, separate from compile) ──
 #     linking needs more memory and blocks the linker, cap at 4
