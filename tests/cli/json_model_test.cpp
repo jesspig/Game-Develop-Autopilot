@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <string>
 
+#include "model/json_members.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
 
@@ -117,6 +119,23 @@ TEST(JsonParse, RejectsExcessiveNesting) {
   std::string error;
   EXPECT_FALSE(parse_json(text, value, error));
   EXPECT_FALSE(error.empty());
+}
+
+TEST(JsonMembers, RejectsOutOfRangeIntegerConversions) {
+  JsonValue doc = JsonValue::object();
+  doc.set("huge", JsonValue::number(1e30));
+  doc.set("inf", JsonValue::number(std::numeric_limits<double>::infinity()));
+  EXPECT_EQ(gda::cli::model::integer_member(doc, "huge", 7), 7);
+  EXPECT_EQ(gda::cli::model::integer_member(doc, "inf", 7), 7);
+  EXPECT_EQ(gda::cli::model::integer_text(1e30), "0");
+  EXPECT_EQ(gda::cli::model::integer_text(42.0), "42");
+}
+
+TEST(JsonMembers, PreservesExactLargeIntegers) {
+  JsonValue value;
+  std::string error;
+  ASSERT_TRUE(parse_json("{\"id\":9007199254740993}", value, error)) << error;
+  EXPECT_EQ(gda::cli::model::integer_member(value, "id", 0), 9007199254740993LL);
 }
 
 TEST(JsonParse, AcceptsAllowedNestingDepth) {
