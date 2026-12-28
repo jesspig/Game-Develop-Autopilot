@@ -18,7 +18,7 @@ import { runClean } from "./commands/clean";
 import { runDeploy } from "./commands/deploy";
 import { runPackage } from "./commands/package";
 import { runTests } from "./commands/test";
-import { PLATFORM_LIBS, addonDir, discoverExampleProjects, hostPlatform } from "./lib/config";
+import { PLATFORM_LIBS, PROJECT_ROOT, addonDir, discoverExampleProjects, hostPlatform } from "./lib/config";
 
 const MENU_ACTIONS = ["构建", "部署", "打包", "清理", "跑测试", "查看部署状态", "退出"] as const;
 type MenuAction = (typeof MENU_ACTIONS)[number];
@@ -108,6 +108,22 @@ function printStatus(): void {
   note(renderStatusTable(projects), "插件部署状态");
 }
 
+function isFile(target: string): boolean {
+  try {
+    return fs.statSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isDirectory(target: string): boolean {
+  try {
+    return fs.statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 async function promptProjectDir(message: string): Promise<string | null> {
   const raw = unwrap(
     await promptPath({
@@ -120,9 +136,9 @@ async function promptProjectDir(message: string): Promise<string | null> {
     log.warn("未输入工程路径，已取消");
     return null;
   }
-  const projectDir = path.resolve(raw);
-  if (!fs.existsSync(path.join(projectDir, "project.godot"))) {
-    log.error(`不是 Godot 工程（缺少 project.godot）：${projectDir}`);
+  const projectDir = path.resolve(PROJECT_ROOT, raw);
+  if (!isFile(path.join(projectDir, "project.godot"))) {
+    log.error(`不是 Godot 工程（缺少 project.godot 文件或路径不是目录）：${projectDir}`);
     return null;
   }
   return projectDir;
@@ -194,11 +210,12 @@ async function actionPackage(): Promise<void> {
       log.warn("未输入目录，已取消");
       return;
     }
-    if (!fs.existsSync(raw) || !fs.statSync(raw).isDirectory()) {
-      log.error(`目录不存在：${raw}`);
+    const resolved = path.resolve(PROJECT_ROOT, raw);
+    if (!isDirectory(resolved)) {
+      log.error(`目录不存在或不是目录：${resolved}`);
       return;
     }
-    libsDir = raw;
+    libsDir = resolved;
   } else {
     preset = (await choosePreset("打包哪一版构建产物")) === "Release" ? "release" : "debug";
   }
