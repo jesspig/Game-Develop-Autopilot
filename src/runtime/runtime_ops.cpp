@@ -446,7 +446,8 @@ JV send_request(int64_t request_id, const std::string &op, const JV &params,
         request_id, pending,
         session_selection_error(
             "invalid_session",
-            "game session_id " + std::to_string(*requested_session_id) +
+            "game session_id " +
+                std::to_string(requested_session_id.value_or(-1)) +
                 " is not active",
             active_sessions));
   }
@@ -1049,6 +1050,7 @@ game_develop_autopilot::util::JsonValue wait_pending_response(int64_t request_id
     bool awaiting_ready = pending->awaiting_ready;
     int64_t responses_received = pending->responses_received;
     int64_t error_responses_at_dispatch = pending->error_responses_at_dispatch;
+    int64_t timeout_ms_snapshot = pending->timeout_ms;
     pending->error_breaks_suppressed = false;
     pending->state = PendingRequest::State::Cancelled;
     lock.unlock();
@@ -1068,7 +1070,7 @@ game_develop_autopilot::util::JsonValue wait_pending_response(int64_t request_id
     GameTimeoutReceiptInput input;
     input.op = op_name;
     input.request_id = request_id;
-    input.timeout_ms = timeout_ms > 0 ? timeout_ms : pending->timeout_ms;
+    input.timeout_ms = timeout_ms > 0 ? timeout_ms : timeout_ms_snapshot;
     input.session_count = session_count;
     input.awaiting_ready = awaiting_ready;
     input.responses_received = responses_received;
@@ -1350,7 +1352,8 @@ void process_pending() {
     stored->deadline_ms = now;
     stored->self_check = false;
     std::lock_guard<std::mutex> lock(g_pending_mtx);
-    g_pending.emplace(id, std::move(stored));
+    if (g_pending.find(id) == g_pending.end())
+      g_pending.emplace(id, std::move(stored));
   }
 }
 
@@ -1363,7 +1366,10 @@ void run_channel_self_check(int32_t id) {
   }
   std::lock_guard<std::mutex> lock(g_pending_mtx);
   auto it = g_pending.find(sent.At("request_id").GetInt());
-  if (it != g_pending.end()) it->second->self_check = true;
+  if (it != g_pending.end()) {
+    std::lock_guard<std::mutex> pending_lock(it->second->mtx);
+    it->second->self_check = true;
+  }
 }
 
 void on_session_ready(int32_t session_id) {
