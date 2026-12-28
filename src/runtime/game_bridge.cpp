@@ -1228,6 +1228,14 @@ protected:
   static void _bind_methods() {}
 
 public:
+  void _notification(int p_what) {
+    if (p_what == godot::Node::NOTIFICATION_EXIT_TREE && !finished_) {
+      finished_ = true;
+      if (request_id_ != 0)
+        unregister_cancel_handler(request_id_);
+    }
+  }
+
   void setup(int64_t request_id, CaptureRequest request,
              const godot::Ref<godot::Expression> &when_expr) {
     request_id_ = request_id;
@@ -1426,6 +1434,14 @@ class GameBridgeUiClickAwaiter : public godot::Node {
   static void _bind_methods() {}
 
  public:
+  void _notification(int p_what) {
+    if (p_what == godot::Node::NOTIFICATION_EXIT_TREE && !finished_) {
+      finished_ = true;
+      if (request_id_ != 0)
+        unregister_cancel_handler(request_id_);
+    }
+  }
+
   void setup(int64_t request_id, const std::string &target_path,
              const std::string &target_mouse_filter, double center_x,
              double center_y, double window_center_x, double window_center_y,
@@ -1694,7 +1710,8 @@ JV run_ui_click(const JV &click, const std::vector<UiElement> &elements,
                  center_y, static_cast<double>(window_center.x),
                  static_cast<double>(window_center.y), rounds, strict_hit);
   tree->get_root()->add_child(awaiter);
-  register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
+  if (request_id != 0)
+    register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
   return JV();
 }
 
@@ -2528,7 +2545,8 @@ JV op_capture(const JV &params, int64_t request_id) {
   GameBridgeCaptureAwaiter *awaiter = memnew(GameBridgeCaptureAwaiter);
   awaiter->setup(request_id, request, when_expr);
   tree->get_root()->add_child(awaiter);
-  register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
+  if (request_id != 0)
+    register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
   return JV();
 }
 
