@@ -2,9 +2,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace gda {
 namespace control {
@@ -49,16 +52,23 @@ public:
       return Admission::full;
     }
     std::lock_guard<std::recursive_mutex> lock(mutex_);
-    Partition &partition = partitions_[owner];
-    prune(partition, now_ms);
-    if (partition.inflight.count(request_id) ||
-        partition.idempotent.count(request_id)) {
-      return Admission::duplicate;
+    sweep_expired(now_ms);
+    const auto found = partitions_.find(owner);
+    if (found != partitions_.end()) {
+      Partition &partition = found->second;
+      if (partition.inflight.count(request_id) ||
+          partition.idempotent.count(request_id)) {
+        return Admission::duplicate;
+      }
+      if (partition.inflight.size() >= kRequestLimit) {
+        return Admission::full;
+      }
+      partition.inflight.emplace(request_id, now_ms);
+      return Admission::accepted;
     }
-    if (partition.inflight.size() >= kRequestLimit) {
-      return Admission::full;
-    }
-    partition.inflight.emplace(request_id, now_ms);
+    Partition created;
+    created.inflight.emplace(request_id, now_ms);
+    partitions_.emplace(owner, std::move(created));
     return Admission::accepted;
   }
 
@@ -239,15 +249,12 @@ public:
     return false;
   }
 
-  LedgerSubscription *subscription(const std::string &id) {
-    LedgerSubscription *result = nullptr;
-    with_subscription(id, [&](LedgerSubscription &found) { result = &found; });
-    return result;
-  }
-
-  const LedgerSubscription *subscription(const std::string &id) const {
-    const LedgerSubscription *result = nullptr;
-    with_subscription(id, [&](const LedgerSubscription &found) { result = &found; });
+  std::optional<LedgerSubscription> subscription(
+      const std::string &id) const {
+    std::optional<LedgerSubscription> result;
+    with_subscription(id, [&](const LedgerSubscription &found) {
+      result = found;
+    });
     return result;
   }
 
@@ -377,6 +384,14 @@ private:
     while (!partition.writes.empty() &&
            now_ms - partition.writes.begin()->first >= kTtlMs) {
       partition.drop_oldest_write();
+    }
+  }
+
+  void sweep_expired(std::int64_t now_ms) {
+    for (std::map<LedgerOwner, Partition>::iterator it = partitions_.begin();
+         it != partitions_.end();) {
+      prune(it->second, now_ms);
+      it = it->second.empty() ? partitions_.erase(it) : std::next(it);
     }
   }
 
