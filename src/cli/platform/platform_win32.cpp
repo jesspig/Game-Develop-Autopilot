@@ -238,15 +238,45 @@ bool fs_remove_file(std::string_view path, std::string& error) {
   return true;
 }
 
+bool fs_remove_link(std::string_view path, DWORD attributes, std::string& error) {
+  const bool remove_directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  const BOOL removed = remove_directory
+                           ? RemoveDirectoryW(utf8_to_wide(path).c_str())
+                           : DeleteFileW(utf8_to_wide(path).c_str());
+  if (!removed) {
+    error = win32_error_message(GetLastError());
+    return false;
+  }
+  return true;
+}
+
 bool fs_remove_tree(std::string_view path, std::string& error) {
   error.clear();
-  if (!fs_exists(path)) return true;
-  if (!fs_is_directory(path)) return fs_remove_file(path, error);
+  const DWORD root_attributes = GetFileAttributesW(utf8_to_wide(path).c_str());
+  if (root_attributes == INVALID_FILE_ATTRIBUTES) {
+    const DWORD code = GetLastError();
+    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return true;
+    error = win32_error_message(code);
+    return false;
+  }
+  if ((root_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+    return fs_remove_link(path, root_attributes, error);
+  }
+  if ((root_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) return fs_remove_file(path, error);
   std::vector<std::string> entries;
   if (!fs_list_directory(path, entries, error)) return false;
   for (const std::string& entry : entries) {
     const std::string child = path_join(path, entry);
-    if (fs_is_directory(child)) {
+    const DWORD attributes = GetFileAttributesW(utf8_to_wide(child).c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+      const DWORD code = GetLastError();
+      if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) continue;
+      error = win32_error_message(code);
+      return false;
+    }
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+      if (!fs_remove_link(child, attributes, error)) return false;
+    } else if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
       if (!fs_remove_tree(child, error)) return false;
     } else {
       if (!fs_remove_file(child, error)) return false;

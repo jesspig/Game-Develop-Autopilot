@@ -14,7 +14,7 @@ constexpr std::int64_t kTerminatePollMillis = 100;
 
 Termination process_terminate(std::int64_t pid, bool graceful) {
   Termination result;
-  if (pid <= 0) {
+  if (pid <= 0 || pid > kMaxProcessId) {
     result.outcome = TerminationOutcome::AlreadyExited;
     result.detail = "invalid pid " + std::to_string(pid);
     return result;
