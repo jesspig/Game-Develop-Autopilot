@@ -305,6 +305,14 @@ TEST(GdscriptWrapTest, DeadlineChecksAreInjectedIntoInlineLoopBodies) {
   EXPECT_NE(result.source.find("print(i)"), std::string::npos);
 }
 
+TEST(GdscriptWrapTest, InlineLoopExpansionPreservesTabIndentation) {
+  const auto result = inject_deadline_checks("\tfor i in range(10): print(i)");
+  ASSERT_TRUE(result.ok);
+  EXPECT_NE(result.source.find("\t" + deadline_check_line()),
+            std::string::npos);
+  EXPECT_NE(result.source.find("\tprint(i)"), std::string::npos);
+  EXPECT_EQ(result.source.find("\t     "), std::string::npos);
+}
 
 TEST(GdscriptWrapTest, CloseSceneGuardRejectsDirectAndSpacedCalls) {
   EXPECT_TRUE(has_unsafe_close_scene_call("EditorInterface.close_scene()"));

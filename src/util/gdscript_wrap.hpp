@@ -681,7 +681,8 @@ inline DeadlineTransform inject_deadline_checks(const std::string &source) {
       continue;
     }
     if (!body.empty()) {
-      const std::string body_indent = indent + "    ";
+      const std::string body_indent =
+          indent + indent_prefix(scan_indent_style(source));
       out.push_back(indent + head + ":");
       out.push_back(body_indent + loop_check);
       out.push_back(body_indent + body);
