@@ -1,5 +1,6 @@
 #include "core/command_queue.hpp"
 #include "runtime/runtime_ops.hpp"
+#include "runtime/capture_retention.hpp"
 
 #include <deque>
 #include <gtest/gtest.h>
@@ -121,3 +122,15 @@ TEST(RuntimeOpsTest, LateResultSummaryTruncatesAtTwoHundredChars) {
               "\"" + long_result.substr(0, 199));
 }
 
+TEST(CaptureRetentionTest, RejectsTraversalAndAllowsOnlyStrictSubpaths) {
+    using game_develop_autopilot::capture_retention::prune_allowed;
+    const std::string root = "C:/proj/.gda/captures";
+    EXPECT_TRUE(prune_allowed(root, root));
+    EXPECT_TRUE(prune_allowed(root + "/sub", root));
+    EXPECT_TRUE(prune_allowed(root + "\\sub\\nested", root));
+    EXPECT_FALSE(prune_allowed(root + "/..", root));
+    EXPECT_FALSE(prune_allowed(root + "/sub/../outside", root));
+    EXPECT_FALSE(prune_allowed(root + "//..", root));
+    EXPECT_FALSE(prune_allowed(root + "2", root));
+    EXPECT_FALSE(prune_allowed("", root));
+}
