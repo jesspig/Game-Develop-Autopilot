@@ -209,8 +209,51 @@ if (process.platform === "win32") {
     expect(fs.readFileSync(path.join(project, ".gda/bin/gda.exe"), "utf8")).toBe("new");
     expect(fs.readFileSync(path.join(project, "addons/game-develop-autopilot/payload"), "utf8")).toBe("new");
   }, 90000);
-}
 
+  test("bash missing option value fails cleanly", () => {
+    const { raw } = fixture("bash");
+    const result = raw(["--version"]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("--version requires a value");
+    expect(result.output).not.toContain("unbound variable");
+  }, 90000);
+
+  test("bash rejects zip-slip entries in release archives", () => {
+    const { dir, project, raw } = fixture("bash");
+    const asset = `gda-${version}-windows-x64.zip`;
+    const malicious = path.join(dir, "archive", asset);
+    writeZip(malicious, [
+      { name: "../escaped.txt", data: Buffer.from("evil"), mtime: new Date() },
+      { name: "gda.exe", data: Buffer.from("new"), mtime: new Date() },
+    ]);
+    const lines = fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")
+      .split("\n").filter(line => line && !line.endsWith("  " + asset));
+    lines.push(createHash("sha256").update(fs.readFileSync(malicious)).digest("hex") + "  " + asset);
+    fs.writeFileSync(path.join(dir, "archive/sha256sums.txt"), lines.join("\n") + "\n");
+    const result = raw(["--version", version, "--archive", "archive", "--project", project]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("unsafe archive entry");
+    expect(fs.existsSync(path.join(dir, "escaped.txt"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+  }, 90000);
+
+  test("bash failed addons checksum leaves existing CLI and project unchanged", () => {
+    const { dir, project, raw } = fixture("bash");
+    const bin = path.join(project, ".gda/bin/gda.exe");
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.writeFileSync(bin, "original");
+    writeZip(path.join(dir, "archive/addons.zip"), [
+      { name: `addons/${addon}/${addon}.gdextension`, data: Buffer.from("tampered"), mtime: new Date() },
+    ]);
+    const result = raw(["--version", version, "--archive", "archive", "--project", project]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("checksum mismatch");
+    expect(fs.readFileSync(bin, "utf8")).toBe("original");
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, "addons"))).toBe(false);
+  }, 90000);
+}
 for (const shell of shells) {
   test(shell + " default install is project-only and writes the exact managed gitignore block", () => {
     const { dir, project, raw } = fixture(shell);
