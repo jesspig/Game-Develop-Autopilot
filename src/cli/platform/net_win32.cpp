@@ -172,11 +172,15 @@ NetStatus net_connect_unix(std::string_view path, int timeout_millis, SocketHand
   }
   std::memcpy(address.sun_path, path.data(), path.size());
   u_long non_blocking = 1;
-  ioctlsocket(handle, FIONBIO, &non_blocking);
+  if (ioctlsocket(handle, FIONBIO, &non_blocking) != 0) {
+    const int code = WSAGetLastError();
+    closesocket(handle);
+    return classify(code, "connect unix");
+  }
   const int result = ::connect(handle, reinterpret_cast<sockaddr*>(&address), sizeof(address));
   if (result == SOCKET_ERROR) {
     const int code = WSAGetLastError();
-    if (code != WSAEWOULDBLOCK) {
+    if (code != WSAEWOULDBLOCK && code != WSAEINPROGRESS) {
       closesocket(handle);
       return classify(code, "connect unix");
     }

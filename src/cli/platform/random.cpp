@@ -18,7 +18,15 @@ namespace platform {
 
 bool crypto_random_bytes(void* buffer, std::size_t size) {
 #ifdef _WIN32
-  return BCRYPT_SUCCESS(BCryptGenRandom(nullptr, static_cast<PUCHAR>(buffer), static_cast<ULONG>(size), BCRYPT_USE_SYSTEM_PREFERRED_RNG));
+  auto* cursor = static_cast<unsigned char*>(buffer);
+  while (size > 0) {
+    const ULONG chunk = size > 256 ? 256 : static_cast<ULONG>(size);
+    if (!BCRYPT_SUCCESS(BCryptGenRandom(nullptr, cursor, chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
+      return false;
+    cursor += chunk;
+    size -= chunk;
+  }
+  return true;
 #elif defined(__APPLE__)
   unsigned char* cursor = static_cast<unsigned char*>(buffer);
   while (size > 0) {

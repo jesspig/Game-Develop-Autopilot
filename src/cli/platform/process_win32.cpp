@@ -202,25 +202,32 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   attributes.startup.StartupInfo.hStdError = output.handle;
   HANDLE inherit_handles[2] = {input.handle, output.handle};
   const bool handle_list = attributes.attach(inherit_handles, input.handle == output.handle ? 1u : 2u);
+  if (!handle_list) {
+    result.error = "cannot configure inherited process handles: " +
+                   win32_error_message(GetLastError());
+    return result;
+  }
 
-  DWORD flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT;
-  if (handle_list) flags |= EXTENDED_STARTUPINFO_PRESENT;
+  DWORD flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT |
+                EXTENDED_STARTUPINFO_PRESENT;
   if (process_in_job()) flags |= CREATE_BREAKAWAY_FROM_JOB;
 
   std::wstring environment_block;
   const bool has_environment = build_environment_block(launch.environment, environment_block);
   const std::wstring application = utf8_to_wide(launch.executable);
   const std::wstring directory = utf8_to_wide(launch.working_directory);
+  std::vector<wchar_t> command_line_buffer(command_line.begin(), command_line.end());
+  command_line_buffer.push_back(L'\0');
   PROCESS_INFORMATION info{};
 
-  BOOL created = CreateProcessW(application.c_str(), command_line.data(), nullptr, nullptr, TRUE, flags,
+  BOOL created = CreateProcessW(application.c_str(), command_line_buffer.data(), nullptr, nullptr, TRUE, flags,
                                 has_environment ? static_cast<LPVOID>(environment_block.data()) : nullptr,
                                 directory.empty() ? nullptr : directory.c_str(),
                                 &attributes.startup.StartupInfo, &info);
   DWORD error_code = created != FALSE ? 0 : GetLastError();
   if (created == FALSE && (flags & CREATE_BREAKAWAY_FROM_JOB) != 0) {
     flags &= ~CREATE_BREAKAWAY_FROM_JOB;
-    created = CreateProcessW(application.c_str(), command_line.data(), nullptr, nullptr, TRUE, flags,
+    created = CreateProcessW(application.c_str(), command_line_buffer.data(), nullptr, nullptr, TRUE, flags,
                              has_environment ? static_cast<LPVOID>(environment_block.data()) : nullptr,
                              directory.empty() ? nullptr : directory.c_str(), &attributes.startup.StartupInfo,
                              &info);
