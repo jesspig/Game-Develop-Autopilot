@@ -115,3 +115,30 @@ TEST(ToolOutcomeTest, IsErrorIsSingleVerdict) {
 }
 
 } // namespace
+
+TEST(ToolOutcomeTest, StructuredObjectErrorExtractsMessageAndCode) {
+  JsonValue result(JsonValue::object_tag);
+  JsonValue error(JsonValue::object_tag);
+  error["code"] = JsonValue("tool_failure");
+  error["message"] = JsonValue("boom");
+  error["retryable"] = JsonValue(true);
+  result["error"] = error;
+  const ToolOutcome outcome = ToolOutcome::from_json(result);
+  EXPECT_FALSE(outcome.ok);
+  EXPECT_EQ(outcome.message, "boom");
+  EXPECT_EQ(outcome.code, ErrorCode::internal_error);
+  EXPECT_TRUE(outcome.retryable);
+  ASSERT_TRUE(outcome.details.IsObject());
+  EXPECT_EQ(outcome.details.Find("unknown_code")->GetString(), "tool_failure");
+  EXPECT_EQ(outcome.to_json().Dump(), result.Dump());
+}
+
+TEST(ToolOutcomeTest, UnknownSymbolIsPreservedInDetails) {
+  JsonValue result(JsonValue::object_tag);
+  result["error"] = JsonValue("handler failed");
+  result["code"] = JsonValue("some_handler_code");
+  const ToolOutcome outcome = ToolOutcome::from_json(result);
+  EXPECT_EQ(outcome.code, ErrorCode::internal_error);
+  ASSERT_TRUE(outcome.details.IsObject());
+  EXPECT_EQ(outcome.details.Find("unknown_code")->GetString(), "some_handler_code");
+}
