@@ -1376,6 +1376,15 @@ godot::Variant deserialize_as_object(const game_develop_autopilot::util::JsonVal
   }
 
   godot::StringName sn(resolved_class.c_str());
+  if (!class_name.empty() &&
+      !cdbs->is_parent_class(sn, godot::StringName(class_name.c_str()))) {
+    game_develop_autopilot::OperationLog::instance().log(
+        game_develop_autopilot::LogSeverity::Warning,
+        game_develop_autopilot::OperationCategory::System,
+        "variant_json: class " + resolved_class +
+            " is not compatible with " + class_name);
+    return godot::Variant();
+  }
   godot::Variant obj_var = cdbs->instantiate(sn);
   if (obj_var.get_type() == godot::Variant::NIL) {
     game_develop_autopilot::OperationLog::instance().log(
