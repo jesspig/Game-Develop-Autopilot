@@ -206,8 +206,15 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
     close_fd(output);
     return result;
   }
-  set_close_on_exec(failure_pipe[0]);
-  set_close_on_exec(failure_pipe[1]);
+  if (!set_close_on_exec(failure_pipe[0]) || !set_close_on_exec(failure_pipe[1])) {
+    result.error = "cannot set close-on-exec on the exec status pipe: " +
+                   std::string(std::strerror(errno));
+    close_fd(input);
+    close_fd(output);
+    close_fd(failure_pipe[0]);
+    close_fd(failure_pipe[1]);
+    return result;
+  }
 
   const pid_t child = fork();
   if (child < 0) {
@@ -349,7 +356,9 @@ StopRequest process_request_force_stop(std::int64_t pid) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
-  if (kill(-static_cast<pid_t>(pid), SIGKILL) != 0 && kill(static_cast<pid_t>(pid), SIGKILL) != 0) {
+  const pid_t target = static_cast<pid_t>(pid);
+  const bool own_group = getpgid(target) == target && getpgrp() != target;
+  if (kill(own_group ? -target : target, SIGKILL) != 0) {
     request.detail = "SIGKILL failed for " + std::to_string(pid) + ": " + std::string(std::strerror(errno));
     return request;
   }
