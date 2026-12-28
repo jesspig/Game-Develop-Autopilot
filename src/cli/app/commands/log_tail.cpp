@@ -634,7 +634,6 @@ bool collect_source(const std::string& root, const LogSourceSpec& spec, const Lo
         (void)changed;
         if (matches_query(entry, query)) {
           if (count >= query.limit || line.size() + 160 > remaining_bytes) {
-            pos = next_pos;
             truncated = true;
             break;
           }
