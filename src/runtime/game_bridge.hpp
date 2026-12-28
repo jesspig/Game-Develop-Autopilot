@@ -63,6 +63,8 @@ void register_cancel_handler(int64_t request_id,
 
 void unregister_cancel_handler(int64_t request_id);
 
+void append_activity_fields(JV &r);
+
 JV op_eval(const JV &params, int64_t request_id);
 
 JV op_eval_with_assert(const JV &params, int64_t request_id);

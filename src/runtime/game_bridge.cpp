@@ -174,6 +174,17 @@ void push_game_output(const std::string &text, int type) {
 
 } // namespace
 
+void append_activity_fields(JV &r) {
+  r[GDA_FIELD_LAST_ACTIVITY_MS] = JV(static_cast<int64_t>(g_last_activity_ms));
+  bool healthy = true;
+  if (g_last_activity_ms != 0 && godot::Time::get_singleton()) {
+    uint64_t now_ms = godot::Time::get_singleton()->get_ticks_msec();
+    healthy = (now_ms - g_last_activity_ms) <
+              static_cast<uint64_t>(GDA_HEALTHY_ACTIVITY_THRESHOLD_MS);
+  }
+  r[GDA_FIELD_HEALTHY] = JV(healthy);
+}
+
 void push_game_error(const std::string &file, const std::string &func, int line,
                      const std::string &error, const std::string &descr,
                      bool is_warning, std::vector<std::string> stack) {
@@ -328,17 +339,6 @@ public:
     run_log.log_message(p_error, text);
   }
 };
-
-void append_activity_fields(JV &r) {
-  r[GDA_FIELD_LAST_ACTIVITY_MS] = JV(static_cast<int64_t>(g_last_activity_ms));
-  bool healthy = true;
-  if (g_last_activity_ms != 0 && godot::Time::get_singleton()) {
-    uint64_t now_ms = godot::Time::get_singleton()->get_ticks_msec();
-    healthy = (now_ms - g_last_activity_ms) <
-              static_cast<uint64_t>(GDA_HEALTHY_ACTIVITY_THRESHOLD_MS);
-  }
-  r[GDA_FIELD_HEALTHY] = JV(healthy);
-}
 
 JV op_status() {
   JV r(JV::object_tag);

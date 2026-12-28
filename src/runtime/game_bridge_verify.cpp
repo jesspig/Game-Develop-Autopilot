@@ -137,6 +137,14 @@ protected:
   static void _bind_methods() {}
 
 public:
+  void _notification(int p_what) {
+    if (p_what == godot::Node::NOTIFICATION_EXIT_TREE && !done_) {
+      done_ = true;
+      if (request_id_ != 0)
+        unregister_cancel_handler(request_id_);
+    }
+  }
+
   void setup(int64_t request_id, uint64_t target_instance_id,
              const std::string &node_path, const std::string &prop_name,
              int64_t frames, int64_t interval, int64_t timeout_ms,
@@ -157,10 +165,12 @@ public:
     start_ticks_ms_ = godot::Time::get_singleton()
                           ? godot::Time::get_singleton()->get_ticks_msec()
                           : 0;
-    if (godot::SceneTree *tree = get_scene_tree())
+    if (godot::SceneTree *tree = get_scene_tree()) {
       tree->get_root()->add_child(this);
-    else
+    } else {
       done_ = true;
+      return;
+    }
     register_cancel_handler(request_id_, [this] { cancel(); });
   }
 
@@ -257,8 +267,7 @@ JV evidence_status() {
     r["fps"] = JV(engine->get_frames_per_second());
     r["physics_frame"] = JV(static_cast<int64_t>(engine->get_physics_frames()));
   }
-  r[GDA_FIELD_LAST_ACTIVITY_MS] = JV(static_cast<int64_t>(0));
-  r[GDA_FIELD_HEALTHY] = JV(true);
+  append_activity_fields(r);
   if (auto *tree = get_scene_tree()) {
     r["paused"] = JV(tree->is_paused());
     r["node_count"] = JV(node_count::user_node_count(tree));
