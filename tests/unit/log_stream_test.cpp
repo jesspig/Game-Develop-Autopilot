@@ -166,6 +166,28 @@ TEST(LogStreamTest, PreservesTopLevelDataAndRedactsNestedSensitiveKeys) {
   EXPECT_EQ(items[0].line.find("\"data\":\"[redacted]\""), std::string::npos);
 }
 
+TEST(LogStreamTest, LegacyMarkerCleanedInMessageAndOversizedLineNotEmitted) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-marker/output.log", "initial\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(17, "editor", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  const std::string oversized = "{\"severity\":\"error\",\"message\":\"" +
+                                std::string(LogStream::kMaxLineBytes + 64, 'x') + "\"}\n";
+  fixture.write("editor-output/segments/seg-marker/output.log",
+                oversized +
+                "{\"severity\":\"error\",\"message\":\"<REDACTED>\","
+                "\"token\":\"<REDACTED>\"}\n");
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_GT(items[0].dropped, 0u);
+  EXPECT_TRUE(items[0].redacted);
+  EXPECT_EQ(items[0].message.find("<REDACTED>"), std::string::npos);
+  EXPECT_EQ(items[0].line.find("<REDACTED>"), std::string::npos);
+  EXPECT_NE(items[0].message.find("[redacted]"), std::string::npos);
+}
+
 } // namespace
 } // namespace control
 } // namespace gda

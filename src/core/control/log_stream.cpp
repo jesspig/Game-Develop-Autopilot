@@ -415,21 +415,20 @@ bool LogStream::collect_source(Subscription& subscription,
         offset = line_start;
         break;
       }
-      bool dropped_line = false;
       if (oversized) {
-        dropped_line = true;
         ++subscription.dropped;
-      }
-      LogStreamItem item;
-      item.connection_id = subscription.connection_id;
-      item.source = source_name;
-      item.segment = segment;
-      item.offset = line_start;
-      ls::decode_line(raw, subscription.redact, item);
-      item.dropped = subscription.dropped;
-      if (!dropped_line && ls::severity_matches(item.severity, subscription.severity)) {
-        item.seq = ++subscription.seq;
-        out.push_back(std::move(item));
+      } else {
+        LogStreamItem item;
+        item.connection_id = subscription.connection_id;
+        item.source = source_name;
+        item.segment = segment;
+        item.offset = line_start;
+        ls::decode_line(raw, subscription.redact, item);
+        item.dropped = subscription.dropped;
+        if (ls::severity_matches(item.severity, subscription.severity)) {
+          item.seq = ++subscription.seq;
+          out.push_back(std::move(item));
+        }
       }
       cursor.segment = segment;
       cursor.offset = offset;
