@@ -111,7 +111,7 @@ const E2E_DIRECTORY = "e2e";
 const E2E_PROJECT_NAME = "e2e";
 const PROJECT_FILE = "project.godot";
 const BRIEF_FILE = "GAMEJAM.md";
-const BRIEF_REQUIRED_PLACEHOLDERS = ["theme", "source", "keywords", "concept_ideas"] as const;
+const BRIEF_REQUIRED_PLACEHOLDERS = ["theme", "source", "keywords", "concept_ideas", "design_constraints_section"] as const;
 const SOURCE_KINDS = new Set<SourceKind>(["official", "archive", "community"]);
 
 class JamUsageError extends Error {}
@@ -576,7 +576,8 @@ export function createProjectFromIntake(options: CreateProjectOptions): CreatedP
     }
   }
   const brief = loadTextFile(path.join(intakeDir, BRIEF_FILE), "Game Jam brief");
-  fs.mkdirSync(targetDir, { recursive: true });
+  fs.mkdirSync(path.dirname(targetDir), { recursive: true });
+  fs.mkdirSync(targetDir);
   try {
     fs.writeFileSync(path.join(targetDir, PROJECT_FILE), renderProjectGodot(projectName), "utf8");
     fs.writeFileSync(path.join(targetDir, BRIEF_FILE), brief, "utf8");
