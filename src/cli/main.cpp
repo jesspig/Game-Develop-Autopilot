@@ -114,6 +114,7 @@ int append_step(const app::CommandContext& context, app::Program& program,
     const auto prefix = batch ? "step " + std::to_string(program.count + 1) + ": " : "";
     return app::report_failure(context, program.command, prefix + message, suggestion, 3, false, true);
   };
+  std::vector<bool> skip(args.size(), false);
   for (std::size_t i = 0; i < args.size(); ++i) {
     const auto name = args[i].substr(0, args[i].find('='));
     spec::FlagType type;
@@ -123,7 +124,7 @@ int append_step(const app::CommandContext& context, app::Program& program,
     if (args[i] == name) {
       if (i + 1 >= args.size() || args[i + 1].rfind("--", 0) == 0) return fail("missing --args-file path");
       path = args[i + 1];
-      args.erase(args.begin() + i + 1);
+      skip[i + 1] = true;
     } else {
       path = args[i].substr(name.size() + 1);
     }
@@ -138,7 +139,12 @@ int append_step(const app::CommandContext& context, app::Program& program,
     if (content.find('\0') != std::string::npos) return fail("invalid --args-file content");
     args[i] = "--args=" + content;
   }
-  auto parsed = spec::parse_composed(args);
+  std::vector<std::string> expanded;
+  expanded.reserve(args.size());
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (!skip[i]) expanded.push_back(args[i]);
+  }
+  auto parsed = spec::parse_composed(expanded);
   if (!parsed.ok) return fail(parsed.error, parsed.suggestion);
   parsed.plan.backend = backend;
   return program.append(context, parsed.plan);
