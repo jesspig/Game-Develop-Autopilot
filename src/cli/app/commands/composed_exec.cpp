@@ -199,6 +199,9 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
 static int execute_request(const CommandContext& context, const std::string& command,
                            const std::string& method, services::gcp::RequestParam param,
                            const ChannelFactory& factory) {
+  const spec::OptionsView fallback_options;
+  const spec::OptionsView& options =
+      context.options != nullptr ? *context.options : fallback_options;
   const target::TargetResult resolution =
       target::resolve_native_target(selector_from(context.options), context.cwd,
                                     context.plugin_root);
@@ -223,8 +226,8 @@ static int execute_request(const CommandContext& context, const std::string& com
   }
   const NativeCall call = native_call(resolution.target.endpoint, method, {std::move(param)},
                                       native_identity(resolution.target),
-                                      request_timeout_millis(*context.options), factory,
-                                      auth_timeout_millis(*context.options),
+                                      request_timeout_millis(options), factory,
+                                      auth_timeout_millis(options),
                                       journal.run_id(), journal.project_root());
   if (!call.ok) {
     return report_failure(context, command, call.message, call.suggestion,
@@ -244,12 +247,12 @@ static int execute_request(const CommandContext& context, const std::string& com
                             true, true, &result);
     }
   }
-  const int wait_budget = wait_timeout_millis(*context.options);
+  const int wait_budget = wait_timeout_millis(options);
   PendingTask pending;
   if (wait_budget > 0 && pending_task_from_result(call.result, pending, call.pending)) {
     const services::session::Endpoint endpoint = resolution.target.endpoint;
     const std::string identity = native_identity(resolution.target);
-    const int request_timeout = request_timeout_millis(*context.options);
+    const int request_timeout = request_timeout_millis(options);
     const TaskWaitResult waited = await_pending_task(
         [&]() {
           std::vector<services::gcp::RequestParam> params;
@@ -259,7 +262,7 @@ static int execute_request(const CommandContext& context, const std::string& com
             params.push_back({"generation", generation});
           }
           return native_call(endpoint, "task.get", params, identity, request_timeout, factory,
-                             auth_timeout_millis(*context.options));
+                             auth_timeout_millis(options));
         },
         wait_budget, 10);
     if (waited.terminal && waited.succeeded) {

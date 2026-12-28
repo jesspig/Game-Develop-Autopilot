@@ -1,6 +1,9 @@
 #pragma once
 
+#include <charconv>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -44,7 +47,18 @@ inline std::int64_t integer_member(const JsonValue& value, std::string_view key,
                                    std::int64_t fallback) {
   const JsonValue* field = json_member(value, key);
   if (field == nullptr || !field->is_number()) return fallback;
-  return static_cast<std::int64_t>(field->as_number());
+  const std::string& exact = field->exact_integer();
+  if (!exact.empty()) {
+    std::int64_t parsed = fallback;
+    const auto result = std::from_chars(exact.data(), exact.data() + exact.size(), parsed);
+    if (result.ec == std::errc() && result.ptr == exact.data() + exact.size()) return parsed;
+    return fallback;
+  }
+  const double number = field->as_number();
+  constexpr double kMin = static_cast<double>(std::numeric_limits<std::int64_t>::min());
+  constexpr double kMax = 9223372036854775808.0;
+  if (!std::isfinite(number) || !(number >= kMin && number < kMax)) return fallback;
+  return static_cast<std::int64_t>(number);
 }
 
 inline bool bool_member(const JsonValue& value, std::string_view key) {
@@ -81,6 +95,9 @@ inline bool bool_field(const JsonValue& value, std::string_view key, bool& out) 
 }
 
 inline std::string integer_text(double value) {
+  constexpr double kMin = static_cast<double>(std::numeric_limits<std::int64_t>::min());
+  constexpr double kMax = 9223372036854775808.0;
+  if (!std::isfinite(value) || !(value >= kMin && value < kMax)) return "0";
   return std::to_string(static_cast<long long>(value));
 }
 

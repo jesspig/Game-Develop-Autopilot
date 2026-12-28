@@ -58,6 +58,24 @@ bool variant_text_to_json(const std::string& variant_text, const std::string& ty
   const bool scalar_string = type_hint == "String" || type_hint == "StringName" || type_hint == "NodePath";
   if (scalar_string && !out.is_string()) {
     error = type_hint + " requires a JSON string payload";
+    out = model::JsonValue();
+    return false;
+  }
+  const bool scalar_number = type_hint == "int" || type_hint == "float";
+  if (scalar_number && !out.is_number()) {
+    error = type_hint + " requires a JSON number payload";
+    out = model::JsonValue();
+    return false;
+  }
+  if (type_hint == "bool" && !out.is_boolean()) {
+    error = "bool requires a JSON boolean payload";
+    out = model::JsonValue();
+    return false;
+  }
+  const bool aggregate = out.is_array() || out.is_object();
+  if (!scalar_string && !scalar_number && type_hint != "bool" && !aggregate) {
+    error = type_hint + " requires a JSON object or array payload";
+    out = model::JsonValue();
     return false;
   }
   return true;
