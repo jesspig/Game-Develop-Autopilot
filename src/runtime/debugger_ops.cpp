@@ -512,6 +512,12 @@ std::string capture_new_output_text(size_t since_count) {
 
 std::atomic<DebugCapturePlugin *> DebugCapturePlugin::s_instance{nullptr};
 
+void DebugCapturePlugin::_notification(int p_what) {
+  if (p_what == godot::Object::NOTIFICATION_PREDELETE) {
+    s_instance.store(nullptr, std::memory_order_release);
+  }
+}
+
 void OutputCaptureLogger::_log_error(const godot::String &p_function,
                                      const godot::String &p_file,
                                      int32_t p_line,
@@ -1318,7 +1324,7 @@ void register_classes() {
 ::godot::Ref<DebugCapturePlugin> create_debug_plugin() {
   ::godot::Ref<DebugCapturePlugin> plugin;
   plugin.instantiate();
-  DebugCapturePlugin::s_instance.store(plugin.ptr(), std::memory_order_relaxed);
+  DebugCapturePlugin::s_instance.store(plugin.ptr(), std::memory_order_release);
   return plugin;
 }
 

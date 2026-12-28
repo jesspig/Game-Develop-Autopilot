@@ -62,6 +62,10 @@ bool error_is_would_block(int code) {
   return code == WSAEWOULDBLOCK || code == WSAEINPROGRESS;
 }
 
+constexpr int kSendFlags = 0;
+
+void suppress_sigpipe(socket_handle) {}
+
 native_socket to_native(socket_handle handle) {
   return static_cast<native_socket>(handle);
 }
@@ -86,6 +90,22 @@ int last_socket_error() { return errno; }
 
 bool error_is_would_block(int code) {
   return code == EAGAIN || code == EWOULDBLOCK || code == EINPROGRESS;
+}
+
+#ifdef MSG_NOSIGNAL
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0;
+#endif
+
+void suppress_sigpipe(socket_handle handle) {
+#ifdef SO_NOSIGPIPE
+  const int enabled = 1;
+  setsockopt(to_native(handle), SOL_SOCKET, SO_NOSIGPIPE, &enabled,
+             sizeof(enabled));
+#else
+  (void)handle;
+#endif
 }
 
 native_socket to_native(socket_handle handle) { return handle; }
@@ -414,6 +434,7 @@ bool IpcTransport::listen_unix(const std::string &socket_path,
     error = "socket() failed (" + std::to_string(last_socket_error()) + ")";
     return false;
   }
+  suppress_sigpipe(handle);
   if (!set_nonblocking(handle)) {
     close_socket(handle);
     error = "failed to switch the socket to non-blocking mode";
@@ -487,6 +508,7 @@ bool IpcTransport::listen_tcp(const std::string &host, int requested_port,
     return false;
   }
 #endif
+  suppress_sigpipe(handle);
   if (!set_nonblocking(handle)) {
     close_socket(handle);
     error = "failed to switch the socket to non-blocking mode";
@@ -733,6 +755,7 @@ void IpcTransport::accept_pending() {
     if (handle == kInvalidSocket) {
       return;
     }
+    suppress_sigpipe(handle);
     if (unauthenticated >= max_unauthenticated_connections()) {
       close_socket(handle);
       ++stats_.unauthenticated_rejected;
@@ -908,7 +931,7 @@ void IpcTransport::flush_writes() {
       const int sent =
           ::send(to_native(connection.handle),
                  connection.write_buffer.data() + connection.write_offset,
-                 static_cast<int>(want), 0);
+                 static_cast<int>(want), kSendFlags);
       if (sent <= 0) {
         const int code = last_socket_error();
         if (!error_is_would_block(code)) {
