@@ -43,7 +43,8 @@ class CommandQueue {
     Fn fn;
     std::promise<std::invoke_result_t<Fn>> promise;
 
-    Task(Fn &&f) : fn(std::forward<Fn>(f)) {}
+    template <typename F>
+    explicit Task(F &&f) : fn(std::forward<F>(f)) {}
     void execute() override {
       try {
         if constexpr (std::is_void_v<std::invoke_result_t<Fn>>) {
@@ -243,8 +244,9 @@ class CommandQueue {
   }
 
   template <typename Fn>
-  auto submit(Fn &&fn) -> std::future<std::invoke_result_t<Fn>> {
-    auto task = std::make_unique<Task<Fn>>(std::forward<Fn>(fn));
+  auto submit(Fn &&fn)
+      -> std::future<std::invoke_result_t<std::decay_t<Fn>>> {
+    auto task = std::make_unique<Task<std::decay_t<Fn>>>(std::forward<Fn>(fn));
     auto future = task->promise.get_future();
     enqueue(std::move(task));
     return future;
@@ -252,9 +254,9 @@ class CommandQueue {
 
   template <typename Fn>
   auto submit_tracked(Fn &&fn, Execution *execution = nullptr)
-      -> TrackedSubmission<std::invoke_result_t<Fn>> {
-    auto task = std::make_unique<Task<Fn>>(std::forward<Fn>(fn));
-    TrackedSubmission<std::invoke_result_t<Fn>> out;
+      -> TrackedSubmission<std::invoke_result_t<std::decay_t<Fn>>> {
+    auto task = std::make_unique<Task<std::decay_t<Fn>>>(std::forward<Fn>(fn));
+    TrackedSubmission<std::invoke_result_t<std::decay_t<Fn>>> out;
     out.future = task->promise.get_future();
     enqueue(std::move(task), &out.id, execution);
     return out;
