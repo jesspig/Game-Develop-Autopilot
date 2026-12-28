@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef GetObject
@@ -144,6 +145,11 @@ enum class LocatorFieldStatus { Ok, UnknownField, WrongType, OutOfRange };
 inline LocatorFieldStatus parse_object_locator(
     const game_develop_autopilot::util::JsonValue &value, bool allow_path, ObjectLocatorFields &out,
     const char **bad_field = nullptr) {
+  if (!value.IsObject()) {
+    if (bad_field != nullptr) *bad_field = nullptr;
+    return LocatorFieldStatus::WrongType;
+  }
+  ObjectLocatorFields parsed;
   for (const auto &entry : value.GetObject()) {
     const bool known =
         entry.first == "name" || entry.first == "object_id" ||
@@ -161,7 +167,7 @@ inline LocatorFieldStatus parse_object_locator(
       if (bad_field != nullptr) *bad_field = "name";
       return LocatorFieldStatus::WrongType;
     }
-    out.name = name_p->GetString();
+    parsed.name = name_p->GetString();
   }
   const game_develop_autopilot::util::JsonValue *path_p = value.Find("path");
   if (allow_path && path_p != nullptr) {
@@ -169,7 +175,7 @@ inline LocatorFieldStatus parse_object_locator(
       if (bad_field != nullptr) *bad_field = "path";
       return LocatorFieldStatus::WrongType;
     }
-    out.path = path_p->GetString();
+    parsed.path = path_p->GetString();
   }
   const game_develop_autopilot::util::JsonValue *oid_p = value.Find("object_id");
   if (oid_p != nullptr) {
@@ -177,9 +183,19 @@ inline LocatorFieldStatus parse_object_locator(
       if (bad_field != nullptr) *bad_field = "object_id";
       return LocatorFieldStatus::WrongType;
     }
-    out.has_object_id = true;
-    out.object_id = oid_p->IsInt() ? oid_p->GetInt()
-                                   : static_cast<int64_t>(oid_p->GetDouble());
+    if (oid_p->IsInt()) {
+      parsed.object_id = oid_p->GetInt();
+    } else {
+      const double numeric = oid_p->GetDouble();
+      constexpr double kMaxInt64PlusOne = 9223372036854775808.0;
+      if (!std::isfinite(numeric) || std::floor(numeric) != numeric ||
+          numeric < -kMaxInt64PlusOne || numeric >= kMaxInt64PlusOne) {
+        if (bad_field != nullptr) *bad_field = "object_id";
+        return LocatorFieldStatus::WrongType;
+      }
+      parsed.object_id = static_cast<int64_t>(numeric);
+    }
+    parsed.has_object_id = true;
   }
   const game_develop_autopilot::util::JsonValue *oid_str_p = value.Find("object_id_str");
   if (oid_str_p != nullptr) {
@@ -188,12 +204,13 @@ inline LocatorFieldStatus parse_object_locator(
       if (bad_field != nullptr) *bad_field = "object_id_str";
       return LocatorFieldStatus::WrongType;
     }
-    if (!parse_decimal_int64(oid_str_p->GetString(), out.object_id)) {
+    if (!parse_decimal_int64(oid_str_p->GetString(), parsed.object_id)) {
       if (bad_field != nullptr) *bad_field = "object_id_str";
       return LocatorFieldStatus::OutOfRange;
     }
-    out.has_object_id = true;
+    parsed.has_object_id = true;
   }
+  out = std::move(parsed);
   return LocatorFieldStatus::Ok;
 }
 
@@ -208,10 +225,13 @@ inline std::string parse_locator_string(const std::string &text,
              (text.rfind("res://", 0) == 0 || text.rfind("user://", 0) == 0)) {
     out.path = text;
   } else if (is_decimal_digits(text)) {
-    if (!parse_decimal_int64(text, out.object_id)) {
+    int64_t parsed_id = 0;
+    if (!parse_decimal_int64(text, parsed_id)) {
       out_of_range = true;
+    } else {
+      out.object_id = parsed_id;
+      out.has_object_id = true;
     }
-    out.has_object_id = true;
   } else if (!text.empty()) {
     out.name = text;
   }
@@ -277,13 +297,18 @@ inline bool resource_template_value(
 inline bool normalize_resource_uri_path(const std::string &raw,
                                         std::string &out) {
   std::string path = raw;
+  if (path.rfind("res://", 0) == 0) {
+    path = path.substr(6);
+  } else if (!path.empty() && (path[0] == '/' || path[0] == '\\')) {
+    return false;
+  }
+  if (path.find(':') != std::string::npos) {
+    return false;
+  }
   for (char &c : path) {
     if (c == '\\') {
       c = '/';
     }
-  }
-  if (path.rfind("res://", 0) == 0) {
-    path = path.substr(6);
   }
   std::vector<std::string> parts;
   size_t start = 0;

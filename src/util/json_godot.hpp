@@ -67,8 +67,21 @@ inline game_develop_autopilot::util::JsonValue vec3_to_json(const godot::Vector3
                                                {"z", game_develop_autopilot::util::JsonValue(v.z)}});
 }
 
+inline int64_t rid_int_from_json(const game_develop_autopilot::util::JsonValue &j) {
+  if (j.IsInt())
+    return j.GetInt();
+  if (j.IsObject()) {
+    for (const char *key : {"rid", "id"}) {
+      const game_develop_autopilot::util::JsonValue *value = j.Find(key);
+      if (value != nullptr && value->IsInt())
+        return value->GetInt();
+    }
+  }
+  return 0;
+}
+
 inline godot::RID rid_from_json(const game_develop_autopilot::util::JsonValue &j) {
-  return godot::UtilityFunctions::rid_from_int64(j.GetInt());
+  return godot::UtilityFunctions::rid_from_int64(rid_int_from_json(j));
 }
 
 inline game_develop_autopilot::util::JsonValue rid_to_json(const godot::RID &rid) {

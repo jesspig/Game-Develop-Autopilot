@@ -52,12 +52,17 @@ inline game_develop_autopilot::util::JsonValue rid_required_error(const char *ke
   return util::error_json(unresolved_rid_hint(key));
 }
 
+inline bool rid_handle_is_int(const game_develop_autopilot::util::JsonValue &args,
+                              const char *key) {
+  const auto *it = args.Find(key);
+  return it != nullptr && it->IsInt();
+}
+
 template <typename Domain>
 inline godot::RID resolve_rid(const game_develop_autopilot::util::JsonValue &args, const char *key) {
-  auto *it = args.Find(key);
-  if (!it || !it->IsNumber())
+  if (!rid_handle_is_int(args, key))
     return godot::RID();
-  return rid_store<Domain>().get(it->GetInt());
+  return rid_store<Domain>().get(args.Find(key)->GetInt());
 }
 
 } // namespace util
