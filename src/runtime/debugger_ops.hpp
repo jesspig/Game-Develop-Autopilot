@@ -58,8 +58,9 @@ public:
                 int32_t p_session_id) override;
   void _setup_session(int32_t p_session_id) override;
   static DebugCapturePlugin *get_instance() {
-    return s_instance.load(std::memory_order_relaxed);
+    return s_instance.load(std::memory_order_acquire);
   }
+  void _notification(int p_what);
   std::vector<int32_t> get_session_ids() const {
     std::lock_guard<std::mutex> lock(session_mtx_);
     return session_ids_;
