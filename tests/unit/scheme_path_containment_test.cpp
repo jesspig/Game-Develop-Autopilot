@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <thread>
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -263,6 +264,29 @@ TEST_F(SchemePathContainmentTest, ThrowingProviderFailsClosed) {
       normalize_project_path("res://themes/ui.tres", false, false).valid());
 }
 
+TEST_F(SchemePathContainmentTest, ProviderReplacementIsThreadSafe) {
+  const std::string expected = (root / "themes/ui.tres").generic_string();
+  set_scheme_globalize_provider([expected](const std::string &) -> std::string {
+    return expected;
+  });
+  std::thread writer([&]() {
+    for (int i = 0; i < 200; ++i) {
+      set_scheme_globalize_provider([expected](const std::string &) -> std::string {
+        return expected;
+      });
+    }
+  });
+  std::thread reader([&]() {
+    for (int i = 0; i < 200; ++i) {
+      std::string absolute;
+      EXPECT_TRUE(game_develop_autopilot::util::project_path_globalize(
+          "res://themes/ui.tres", absolute));
+      EXPECT_EQ(absolute, expected);
+    }
+  });
+  writer.join();
+  reader.join();
+}
 #ifndef _WIN32
 TEST_F(SchemePathContainmentTest, SymlinkLoopIsUnresolvedAndRejected) {
   std::error_code ec;

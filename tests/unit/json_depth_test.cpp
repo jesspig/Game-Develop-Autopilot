@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <type_traits>
+#include <utility>
 
 #include "util/json_value.hpp"
 
@@ -111,6 +113,29 @@ TEST(JsonDepthTest, ParseLimitsByteQuotaRejected) {
                        SmallLimits()),
       JsonError);
 }
+
+TEST(JsonDepthTest, NestingDepthIterativeMeasurement) {
+  EXPECT_EQ(game_develop_autopilot::util::json_nesting_depth(JsonValue(1)), size_t{1});
+  EXPECT_EQ(game_develop_autopilot::util::json_nesting_depth(JsonValue::Parse("[[], {}]")), size_t{2});
+  EXPECT_EQ(game_develop_autopilot::util::json_nesting_depth(
+                JsonValue::Parse(MakeNestedArray(40))),
+            size_t{40});
+  EXPECT_EQ(game_develop_autopilot::util::json_nesting_depth(
+                JsonValue::Parse(MakeNestedArray(1000))),
+            size_t{1000});
+}
+
+namespace {
+
+template <typename T, typename = void> struct HasCharIndex : std::false_type {};
+template <typename T>
+struct HasCharIndex<T, std::void_t<decltype(std::declval<T &>()['a'])>>
+    : std::true_type {};
+
+} // namespace
+
+static_assert(!HasCharIndex<JsonValue>::value,
+              "char index must not silently select the array overload");
 
 TEST(JsonDepthTest, ParseLimitsDepthRejected) {
   game_develop_autopilot::util::ParseLimits depth_limits = SmallLimits();

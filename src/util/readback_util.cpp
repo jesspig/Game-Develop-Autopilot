@@ -273,6 +273,12 @@ ReadbackStatus check_readback(const godot::Variant &expected_value,
           "engine adjusted value: " + expected_dump + " -> " + actual_dump;
       return ReadbackStatus::CONVERTED;
     }
+    if (variants_equal_exact(actual_value, old_value)) {
+      out_detail =
+          "value not applied: property stayed at old value (expected " +
+          expected_dump + ", readback " + actual_dump + ")";
+      return ReadbackStatus::REJECTED;
+    }
   }
 
   if (expected_value.get_type() != godot::Variant::NIL &&

@@ -885,6 +885,24 @@ bool JsonValue::Contains(std::string_view key) const {
 JsonValue& JsonValue::operator[](size_t i) { return GetArray()[i]; }
 const JsonValue& JsonValue::operator[](size_t i) const { return GetArray()[i]; }
 
+namespace {
+void require_non_negative_index(int i) {
+  if (i < 0) {
+    throw JsonError(JsonErrorCode::deserialization_failed,
+                    "JsonValue: negative array index: " + std::to_string(i));
+  }
+}
+} // namespace
+
+JsonValue& JsonValue::operator[](int i) {
+  require_non_negative_index(i);
+  return (*this)[static_cast<size_t>(i)];
+}
+const JsonValue& JsonValue::operator[](int i) const {
+  require_non_negative_index(i);
+  return (*this)[static_cast<size_t>(i)];
+}
+
 JsonValue& JsonValue::operator[](std::string_view key) {
   auto& obj = GetObject();
   auto pos = obj.emplace(std::string(key), nullptr).first;

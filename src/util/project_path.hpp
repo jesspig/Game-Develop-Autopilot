@@ -5,6 +5,7 @@
 #include "error_util.hpp"
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -124,14 +125,24 @@ inline std::function<std::string(const std::string &)> &scheme_globalize_provide
   return provider;
 }
 
+inline std::mutex &scheme_globalize_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
 inline void set_scheme_globalize_provider(std::function<std::string(const std::string &)> provider) {
+  std::lock_guard<std::mutex> lock(scheme_globalize_mutex());
   scheme_globalize_provider() = std::move(provider);
 }
 
 inline bool project_path_globalize(const std::string &scheme_path,
                                    std::string &absolute_path) {
   absolute_path.clear();
-  const auto &provider = scheme_globalize_provider();
+  std::function<std::string(const std::string &)> provider;
+  {
+    std::lock_guard<std::mutex> lock(scheme_globalize_mutex());
+    provider = scheme_globalize_provider();
+  }
   if (!provider) {
     return false;
   }

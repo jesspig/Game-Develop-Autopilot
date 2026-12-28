@@ -2,6 +2,7 @@
 #define GDA_CSHARP_PROJECT_PROBE_HPP
 
 #include <cctype>
+#include <cstddef>
 #include <string>
 
 #include <godot_cpp/classes/dir_access.hpp>
@@ -23,6 +24,72 @@ struct Result {
   std::string project_file;
   std::string reason;
 };
+
+inline size_t find_ci(const std::string &text, const std::string &needle,
+                      size_t from = 0) {
+  if (needle.empty())
+    return from <= text.size() ? from : std::string::npos;
+  for (size_t i = from; i + needle.size() <= text.size(); ++i) {
+    size_t j = 0;
+    for (; j < needle.size(); ++j) {
+      if (std::tolower(static_cast<unsigned char>(text[i + j])) !=
+          std::tolower(static_cast<unsigned char>(needle[j])))
+        break;
+    }
+    if (j == needle.size())
+      return i;
+  }
+  return std::string::npos;
+}
+
+inline std::string csproj_trim_ci_value(const std::string &value) {
+  const size_t begin = value.find_first_not_of(" \t\r\n");
+  if (begin == std::string::npos)
+    return "";
+  const size_t end = value.find_last_not_of(" \t\r\n");
+  std::string lowered;
+  for (size_t i = begin; i <= end; ++i) {
+    lowered.push_back(static_cast<char>(
+        std::tolower(static_cast<unsigned char>(value[i]))));
+  }
+  return lowered;
+}
+
+inline bool csproj_property_is_false(const std::string &content,
+                                     const std::string &name) {
+  size_t search = 0;
+  while (search < content.size()) {
+    const size_t open = find_ci(content, "<" + name, search);
+    if (open == std::string::npos)
+      return false;
+    const size_t name_end = open + 1 + name.size();
+    const size_t open_end = content.find('>', name_end);
+    if (open_end == std::string::npos)
+      return false;
+    if (name_end < open_end) {
+      const char next = content[name_end];
+      if (next != ' ' && next != '\t' && next != '\r' &&
+          next != '\n' && next != '/') {
+        search = open_end + 1;
+        continue;
+      }
+    }
+    const size_t close = find_ci(content, "</" + name, open_end + 1);
+    if (close == std::string::npos)
+      return false;
+    const std::string value = csproj_trim_ci_value(
+        content.substr(open_end + 1, close - open_end - 1));
+    if (value == "false" || value == "0" || value == "no")
+      return true;
+    search = close + name.size() + 2;
+  }
+  return false;
+}
+
+inline bool csproj_disables_default_compile_items(const std::string &content) {
+  return csproj_property_is_false(content, "EnableDefaultCompileItems") ||
+         csproj_property_is_false(content, "EnableDefaultItems");
+}
 
 inline bool text_contains_ci(const std::string &text, const std::string &needle) {
   if (needle.empty())
@@ -82,14 +149,7 @@ inline bool csproj_covers(const std::string &project_file,
   const std::string content = util::to_std(file->get_as_text());
   file->close();
   const bool sdk_style = text_contains_ci(content, "Sdk=");
-  size_t marker = content.find("EnableDefaultCompileItems");
-  if (marker == std::string::npos)
-    marker = content.find("enabledefaultcompileitems");
-  bool disables_glob = false;
-  if (marker != std::string::npos) {
-    const size_t hit = content.find("false", marker);
-    disables_glob = hit != std::string::npos && hit < marker + 120;
-  }
+  const bool disables_glob = csproj_disables_default_compile_items(content);
   if (sdk_style && !disables_glob)
     return true;
   return text_contains_ci(content, "Compile") &&

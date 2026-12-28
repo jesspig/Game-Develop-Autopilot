@@ -48,8 +48,11 @@ game_develop_autopilot::util::JsonValue *find_result_or_data(game_develop_autopi
 }
 
 std::string to_std(const godot::String &s) {
-  godot::CharString utf8 = s.utf8();
-  return std::string(utf8.ptr());
+  const godot::CharString utf8 = s.utf8();
+  if (utf8.ptr() == nullptr || utf8.length() <= 0) {
+    return std::string();
+  }
+  return std::string(utf8.ptr(), static_cast<size_t>(utf8.length()));
 }
 
 game_develop_autopilot::util::JsonValue error_detail(const std::string &fact,

@@ -675,4 +675,31 @@ TEST(ResourceTransactionTest, CompensationRefusesConcurrentTargetOverwrite) {
   EXPECT_EQ(read_bytes(source), "resource");
 }
 
+TEST(ResourceTransactionTest, OverwriteCommitFailureRestoresBackedUpTarget) {
+  TempTree tree;
+  ASSERT_TRUE(tree.valid()) << tree.error() << " root=" << tree.root().string();
+  const std::string source = tree.path("source.tres");
+  const std::string destination = tree.path("destination.tres");
+  write_bytes(source, "new-content");
+  write_bytes(destination, "old-content");
+  FileTransactionPlan plan;
+  plan.operations = {
+      {FileTransactionKind::kWrite, {}, tree.path("dependency.tscn"),
+       "new-dependency", true, true},
+      {FileTransactionKind::kCopy, source, destination, {}, false, true},
+  };
+  write_bytes(tree.path("dependency.tscn"), "old-dependency");
+  InjectedFileTransactionFs file_system;
+  file_system.fail_commit_at = 2;
+  FileTransactionJournal journal;
+  const FileTransactionResult result =
+      commit_file_transaction(plan, journal, file_system);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.compensated);
+  EXPECT_TRUE(result.compensation_errors.empty());
+  EXPECT_EQ(read_bytes(destination), "old-content");
+  EXPECT_EQ(read_bytes(tree.path("dependency.tscn")), "old-dependency");
+  EXPECT_FALSE(has_transaction_residue(tree));
+}
+
 } // namespace

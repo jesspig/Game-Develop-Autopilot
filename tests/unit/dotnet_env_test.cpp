@@ -1,3 +1,5 @@
+#include "util/csharp_project_probe.hpp"
+#include "util/csharp_project_setup.hpp"
 #include "util/dotnet_env.hpp"
 
 #include <gtest/gtest.h>
@@ -54,6 +56,29 @@ TEST(DotnetEnv, UnknownVersionAcceptsEitherFeatureName) {
 TEST(DotnetEnv, PlainEditorIsNotDotnetEnvironment) {
   EXPECT_FALSE(is_dotnet_environment(probe(false, false, false, 4, 7)));
   EXPECT_FALSE(is_dotnet_environment(probe(false, false, false, 4, 3)));
+}
+
+TEST(DotnetEnv, SdkVersionUsesNumericComponents) {
+  using game_develop_autopilot::csharp_setup::sdk_version_numbers;
+  EXPECT_EQ(sdk_version_numbers(4, 4, 1), "4.4.1");
+  EXPECT_EQ(sdk_version_numbers(4, 8, 0), "4.8.0");
+  EXPECT_EQ(sdk_version_numbers(4, 4, -1), "");
+}
+
+TEST(DotnetEnv, CsprojGlobDisablingIsCaseInsensitive) {
+  using game_develop_autopilot::csharp_project_probe::csproj_disables_default_compile_items;
+  EXPECT_TRUE(csproj_disables_default_compile_items(
+      "<Project Sdk=\"Godot.NET.Sdk/4.4.1\">"
+      "<PropertyGroup><EnableDefaultCompileItems>False</EnableDefaultCompileItems>"
+      "</PropertyGroup></Project>"));
+  EXPECT_TRUE(csproj_disables_default_compile_items(
+      "<enableDefaultCompileItems>0</enableDefaultCompileItems>"));
+  EXPECT_TRUE(csproj_disables_default_compile_items(
+      "<EnableDefaultItems>NO</EnableDefaultItems>"));
+  EXPECT_FALSE(csproj_disables_default_compile_items(
+      "<EnableDefaultCompileItems>true</EnableDefaultCompileItems>"));
+  EXPECT_FALSE(csproj_disables_default_compile_items(
+      "<Project Sdk=\"Godot.NET.Sdk/4.4.1\"><PropertyGroup /></Project>"));
 }
 
 } // namespace

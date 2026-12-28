@@ -311,8 +311,18 @@ class GodotTextWriteFs final : public TextWriteFs {
       last_error_ = godot::ERR_FILE_CANT_READ;
       return false;
     }
-    const godot::CharString utf8 = file_->get_as_text().utf8();
-    out.assign(utf8.ptr(), static_cast<size_t>(utf8.length()));
+    const int64_t size = length();
+    if (size < 0) {
+      last_error_ = godot::ERR_FILE_CANT_READ;
+      return false;
+    }
+    const godot::PackedByteArray bytes = file_->get_buffer(size);
+    if (bytes.size() > 0 && bytes.ptr() != nullptr) {
+      out.assign(reinterpret_cast<const char *>(bytes.ptr()),
+                 static_cast<size_t>(bytes.size()));
+    } else {
+      out.clear();
+    }
     const godot::Error error = file_->get_error();
     return error == godot::OK || error == godot::ERR_FILE_EOF;
   }
@@ -1258,7 +1268,7 @@ inline FileTransactionResult commit_file_transaction(
       }
       item.backed_up = true;
       journal.entries.push_back({FileTransactionJournalKind::kTargetBackedUp, i,
-                                 item.op.destination, item.backup, item.backup,
+                                 item.op.source, item.op.destination, item.backup,
                                  item.destination_before, item.destination_before});
       FileTransactionSnapshot backup_now;
       if (!fs.inspect(item.backup, backup_now, error) ||

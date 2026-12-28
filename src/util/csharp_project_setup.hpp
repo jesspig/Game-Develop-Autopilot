@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/project_settings.hpp>
 
 #include <cctype>
+#include <cstdint>
 #include <string>
 
 #include "util/error_util.hpp"
@@ -14,17 +15,27 @@
 namespace game_develop_autopilot {
 namespace csharp_setup {
 
+inline std::string sdk_version_numbers(int64_t major, int64_t minor,
+                                       int64_t patch) {
+  if (major < 0 || minor < 0 || patch < 0)
+    return "";
+  return std::to_string(major) + "." + std::to_string(minor) + "." +
+         std::to_string(patch);
+}
+
 inline std::string engine_version_short() {
   auto *engine = godot::Engine::get_singleton();
   if (engine == nullptr)
     return "";
   const godot::Dictionary info = engine->get_version_info();
-  if (!info.has("string"))
+  if (!info.has("major") || !info.has("minor"))
     return "";
-  const std::string full =
-      util::to_std(godot::String(info["string"]));
-  const size_t dash = full.find('-');
-  return dash == std::string::npos ? full : full.substr(0, dash);
+  const int64_t major = static_cast<int64_t>(info["major"]);
+  const int64_t minor = static_cast<int64_t>(info["minor"]);
+  const int64_t patch = info.has("patch")
+                            ? static_cast<int64_t>(info["patch"])
+                            : 0;
+  return sdk_version_numbers(major, minor, patch);
 }
 
 inline std::string project_name() {
