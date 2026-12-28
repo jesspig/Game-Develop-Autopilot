@@ -99,3 +99,34 @@ TEST(JsonParse, RejectsInvalidDocument) {
   EXPECT_FALSE(parse_json("{", value, error));
   EXPECT_FALSE(error.empty());
 }
+
+TEST(JsonParse, RejectsDuplicateObjectKeys) {
+  JsonValue value;
+  std::string error;
+  EXPECT_FALSE(parse_json("{\"op\":\"ping\",\"op\":\"delete\"}", value, error));
+  EXPECT_FALSE(error.empty());
+}
+
+TEST(JsonParse, RejectsExcessiveNesting) {
+  constexpr int kDepth = 300;
+  std::string text;
+  text.reserve(static_cast<std::size_t>(kDepth) * 2);
+  for (int i = 0; i < kDepth; ++i) text.push_back('[');
+  for (int i = 0; i < kDepth; ++i) text.push_back(']');
+  JsonValue value;
+  std::string error;
+  EXPECT_FALSE(parse_json(text, value, error));
+  EXPECT_FALSE(error.empty());
+}
+
+TEST(JsonParse, AcceptsAllowedNestingDepth) {
+  constexpr int kDepth = 100;
+  std::string text;
+  text.reserve(static_cast<std::size_t>(kDepth) * 2 + 2);
+  for (int i = 0; i < kDepth; ++i) text.push_back('[');
+  text.push_back('1');
+  for (int i = 0; i < kDepth; ++i) text.push_back(']');
+  JsonValue value;
+  std::string error;
+  EXPECT_TRUE(parse_json(text, value, error)) << error;
+}
