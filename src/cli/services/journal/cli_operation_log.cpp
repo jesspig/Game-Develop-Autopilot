@@ -145,8 +145,7 @@ std::string command_token(const std::vector<std::string>& argv, std::size_t star
     if (token.rfind("--", 0) == 0) {
       const std::size_t eq = token.find('=');
       if (eq != std::string::npos) continue;
-      gda::cli::spec::FlagType type = gda::cli::spec::FlagType::kString;
-      if (gda::cli::spec::global_flag_type(token, type) && type != gda::cli::spec::FlagType::kBoolean && index + 1 < argv.size()) {
+      if (takes_separate_value(token) && index + 1 < argv.size()) {
         ++index;
       }
       continue;
@@ -257,15 +256,39 @@ CliOperationLog& CliOperationLog::instance() {
   return log;
 }
 
-bool CliOperationLog::enabled() const { return enabled_; }
+bool CliOperationLog::enabled() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return enabled_;
+}
 
-const std::string& CliOperationLog::run_id() const { return run_id_; }
+const std::string& CliOperationLog::run_id() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return run_id_;
+}
 
-const std::string& CliOperationLog::project_root() const { return project_root_; }
+const std::string& CliOperationLog::project_root() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return project_root_;
+}
 
-void CliOperationLog::reset() { *this = CliOperationLog(); }
+void CliOperationLog::reset() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  enabled_ = false;
+  run_id_.clear();
+  project_root_.clear();
+  log_dir_.clear();
+  run_dir_.clear();
+  events_path_.clear();
+  meta_path_.clear();
+  latest_path_.clear();
+  seq_ = 0;
+  started_ms_ = 0;
+  exit_code_ = 0;
+  ended_ = false;
+}
 
 bool CliOperationLog::begin(const std::string& project_root, const std::vector<std::string>& argv) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   reset();
   const auto installation = services::target::executable_installation();
   if (!installation.project_local || !installation.error.empty()) return false;
@@ -277,6 +300,7 @@ bool CliOperationLog::begin(const std::string& project_root, const std::vector<s
 }
 
 bool CliOperationLog::begin_at(const std::string& project_root, const std::vector<std::string>& argv) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   reset();
   if (project_root.empty()) return false;
   project_root_ = project_root;
@@ -328,6 +352,7 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
 }
 
 void CliOperationLog::end(int exit_code) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!enabled_) return;
   exit_code_ = exit_code;
   ended_ = true;
@@ -340,11 +365,13 @@ void CliOperationLog::end(int exit_code) {
 
 void CliOperationLog::event(std::string_view type, std::string_view message, std::string_view severity,
                             const std::vector<CliLogDataEntry>& data) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   append_event(type, message, severity, {}, {}, 0, data);
 }
 
 void CliOperationLog::event(std::string_view type, std::string_view message, std::string_view severity,
                             const JsonValue& data) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<CliLogDataEntry> entries;
   if (data.is_object()) {
     for (const auto& member : data.members()) {
@@ -355,6 +382,7 @@ void CliOperationLog::event(std::string_view type, std::string_view message, std
 }
 
 void CliOperationLog::request_prepared(std::string_view request_id, std::string_view method, int timeout_millis) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::vector<CliLogDataEntry> data = {{"request_id", std::string(request_id)},
                                              {"method", std::string(method)},
                                              {"timeout_ms", std::to_string(timeout_millis)}};
@@ -363,6 +391,7 @@ void CliOperationLog::request_prepared(std::string_view request_id, std::string_
 
 void CliOperationLog::target_resolved(std::string_view target_project, std::string_view instance_id,
                                       std::string_view chain, bool ok, std::string_view message) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::vector<CliLogDataEntry> data = {{"target_project", std::string(target_project)},
                                              {"instance_id", std::string(instance_id)},
                                              {"chain", std::string(chain)}};
@@ -370,16 +399,19 @@ void CliOperationLog::target_resolved(std::string_view target_project, std::stri
 }
 
 void CliOperationLog::connection_failed(std::string_view message) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   append_event("connection.failed", message, "error", {}, {}, 0, {});
 }
 
 void CliOperationLog::auth_failed(std::string_view message) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   append_event("auth.failed", message, "error", {}, {}, 0, {});
 }
 
 void CliOperationLog::request_outcome(std::string_view request_id, std::string_view outcome,
                                       bool request_sent, std::int64_t duration_ms,
                                       std::string_view message, std::string_view task_id) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<CliLogDataEntry> data = {{"outcome", std::string(outcome)},
                                        {"request_sent", request_sent ? "true" : "false"}};
   if (!message.empty()) data.push_back({"message", sanitize_log_text(message)});
