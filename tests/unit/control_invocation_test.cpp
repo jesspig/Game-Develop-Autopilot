@@ -203,4 +203,34 @@ TEST(ControlInvocationTest, DependencyReconfigurationIsThreadSafe) {
   EXPECT_EQ(sink.calls, 200);
 }
 
+TEST(ControlInvocationTest, CancelRequiresNonEmptyTaskOwner) {
+  FixedClock clock(1000);
+  StaticExportProbe probe;
+  JobService jobs;
+  game_develop_autopilot::CommandQueue queue;
+  queue.drain();
+  FakeSink sink;
+  InvocationService service(
+      InvocationDeps{&clock, &probe, &sink, &jobs, true});
+  const TaskKey key = jobs.create("inst-1", 1, "task-ownerless").key;
+  auto execution = std::make_shared<game_develop_autopilot::CommandQueue::Execution>();
+  ASSERT_TRUE(jobs.bind_execution(key, queue, execution));
+  const InvocationResult rejected = service.cancel(
+      "inst-1", 1, "task-ownerless", LedgerOwner{9, "inst-1", 1}, "cancel-1");
+  EXPECT_EQ(rejected.status, gcp::Status::error);
+  EXPECT_EQ(rejected.error, gcp::ErrorCode::result_unknown);
+  EXPECT_EQ(queue.stats().cancelled, 0u);
+  EXPECT_TRUE(jobs.exists(key));
+  const TaskOwner owner{9, "run-9", "proj-9", "req-9"};
+  const TaskKey owned = jobs.create("inst-1", 1, "task-owned", 0, 1000, owner).key;
+  ASSERT_TRUE(jobs.bind_execution(owned, queue, execution));
+  EXPECT_EQ(service.cancel("inst-1", 1, "task-owned", LedgerOwner{9, "inst-1", 1},
+                           "cancel-2", TaskOwner{}).status,
+            gcp::Status::error);
+  EXPECT_EQ(service.cancel("inst-1", 1, "task-owned", LedgerOwner{9, "inst-1", 1},
+                           "cancel-3", TaskOwner{10, "run-10", "proj-other", "req-10"}).status,
+            gcp::Status::error);
+  EXPECT_TRUE(jobs.exists(owned));
+}
+
 } // namespace

@@ -1,5 +1,6 @@
 #include "core/control/gcp_dispatcher.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -168,17 +169,14 @@ gcp::GcpEnvelope event_envelope(const EventRecord &record) {
 GcpDispatcher::GcpDispatcher(ControlService &service,
                              const std::string &instance_id,
                              InvocationSink *sink)
-    : service_(service), instance_id_(instance_id), sink_(sink) {
-  if (sink_ != nullptr) {
-    service_.invocation().set_sink(sink_);
+    : service_(service), instance_id_(instance_id) {
+  if (sink != nullptr) {
+    service_.invocation().set_sink(sink);
   }
 }
 
 void GcpDispatcher::set_sink(InvocationSink *sink) {
-  sink_ = sink;
-  if (sink_ != nullptr) {
-    service_.invocation().set_sink(sink_);
-  }
+  service_.invocation().set_sink(sink);
 }
 
 void GcpDispatcher::set_instance_id(const std::string &instance_id) {
@@ -649,21 +647,41 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                   "subscription not found",
                   DispatchState::validation_failed);
     }
+    const std::int64_t requested_limit =
+        param_int(request.params, "limit", 20);
+    if (requested_limit <= 0 ||
+        requested_limit > static_cast<std::int64_t>(kEventOutboxHardLimit)) {
+      return fail(request, gcp::ErrorCode::result_unknown,
+                  "limit must be between 1 and " +
+                      std::to_string(kEventOutboxHardLimit),
+                  DispatchState::validation_failed);
+    }
+    const std::size_t available = kEventOutboxHardLimit > outbox_.size()
+                                      ? kEventOutboxHardLimit - outbox_.size()
+                                      : 0;
+    if (available == 0) {
+      return fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  "event outbox hard limit reached",
+                  DispatchState::validation_failed);
+    }
     gcp::Backpressure pressure = gcp::Backpressure::none;
-    const std::size_t limit = static_cast<std::size_t>(
-        param_int(request.params, "limit", 20));
+    const std::size_t limit = std::min<std::size_t>(
+        static_cast<std::size_t>(requested_limit), available);
     const std::vector<EventRecord> records =
         service_.events().poll(id, limit, &pressure);
     bool truncated = pressure == gcp::Backpressure::hard;
     JsonValue delivered(JsonValue::array_tag);
+    std::size_t delivered_count = 0;
     for (const EventRecord &record : records) {
-      delivered.PushBack(event_record_json(record));
       if (!enqueue_event(event_envelope(record), connection_id)) {
         truncated = true;
+        break;
       }
+      delivered.PushBack(event_record_json(record));
+      ++delivered_count;
     }
     JsonValue result(JsonValue::object_tag);
-    result["delivered"] = JsonValue(static_cast<std::int64_t>(records.size()));
+    result["delivered"] = JsonValue(static_cast<std::int64_t>(delivered_count));
     result["events"] = std::move(delivered);
     if (truncated) {
       result["status"] = JsonValue("backpressure_truncated");

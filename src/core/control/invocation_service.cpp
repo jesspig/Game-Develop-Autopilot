@@ -274,6 +274,11 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
   if (!deps.jobs->exists(key)) {
     return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
   }
+  if (task_owner.connection_id == 0 && task_owner.client_run_id.empty() &&
+      task_owner.client_project.empty() && task_owner.request_id.empty()) {
+    return reject(id, gcp::ErrorCode::result_unknown,
+                  "task owner is required", owner);
+  }
   if (!deps.jobs->is_owner(key, task_owner)) {
     return reject(id, gcp::ErrorCode::task_not_found,
                   "task is owned by another caller", owner);

@@ -112,7 +112,6 @@ private:
 
   ControlService &service_;
   std::string instance_id_;
-  InvocationSink *sink_;
   LogStream *log_stream_ = nullptr;
   std::vector<OutboxEntry> outbox_;
   DispatchState state_ = DispatchState::idle;
