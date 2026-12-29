@@ -302,9 +302,14 @@ function checkInvocation(file: string, line: number, tokens: string[], contract:
   const locator = capability.locator_overrides?.[refs[0]];
   const required = locator?.member_required ?? capability.member_required;
   const what = locator?.what ?? capability.what;
-  const category = tokens.indexOf("--what");
+  const whatValues: string[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index] === "--what" && index + 1 < tokens.length) whatValues.push(tokens[index + 1]);
+    else if (tokens[index].startsWith("--what=")) whatValues.push(tokens[index].slice("--what=".length));
+  }
+  const badCategory = whatValues.some((value) => value === "" || !what?.includes(value));
   if (refs.length !== 1 || new Set(flags).size !== flags.length ||
-      (category >= 0 && !what?.includes(tokens[category + 1])) ||
+      badCategory ||
       (locator?.target === "request_id" && members.length > 0) ||
       (flags.includes("--args") && flags.includes("--args-file")) ||
       members.length > 1 || (required && !members.length) ||
@@ -460,11 +465,13 @@ function markdownLinkTargets(content: string): Array<{ target: string; line: num
 }
 
 function resolveRelativeLink(sourceRelative: string, rawTarget: string): string | null {
-  if (rawTarget === "" || rawTarget.startsWith("#")) return null;
-  if (/^https?:\/\//i.test(rawTarget)) return null;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(rawTarget)) return null;
-  if (rawTarget.includes("<") || rawTarget.includes(">")) return null;
-  const targetPath = rawTarget.split("#")[0].split("?")[0];
+  let target = rawTarget.trim();
+  if (target.startsWith("<") && target.endsWith(">")) target = target.slice(1, -1).trim();
+  if (target === "" || target.startsWith("#")) return null;
+  if (/^https?:\/\//i.test(target)) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+  if (target.includes("<") || target.includes(">")) return null;
+  const targetPath = target.split("#")[0].split("?")[0];
   if (targetPath === "") return null;
   let decoded = targetPath;
   try {
@@ -669,7 +676,7 @@ function runSelfTest(contract: Contract): void {
   if (valid.length) failures.push(`valid examples rejected: ${JSON.stringify(valid)}`);
   for (const example of ["--backend godot get --method nope", "get --method --help", "driver unknown",
     "get --managed . --confirm", "get --managed . --property Score --confirm=false", "get --managed . --property Score --confirm=0",
-    "list --managed . --what enums --confirm", "get --runtime 1 --property name",
+    "list --managed . --what enums --confirm", "list --managed . --what=bogus --confirm", "get --runtime 1 --property name",
     "get --scene . --scene Child", "tree --scene . --args {} --args-file tree.json"]) {
     const invalid: Violation[] = [];
     checkCommands("example", `gda ${example}`, contract, invalid);
@@ -728,7 +735,7 @@ function runSelfTest(contract: Contract): void {
     }
   }
   const goodTree = sampleTree({
-    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n\n[good](references/good.md) [web](https://example.invalid/references/nope.md) [anchor](#references/nope.md) [placeholder](references/<name>.md)\n",
+    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n\n[good](references/good.md) [spaced](<references/good.md>) [web](https://example.invalid/references/nope.md) [anchor](#references/nope.md) [placeholder](references/<name>.md)\n",
     "gda-bootstrap/references/good.md": "# good\n",
     "gda-bootstrap/assets/template.md": "# template\n\n[placeholder](references/missing-in-template.md)\n",
   });

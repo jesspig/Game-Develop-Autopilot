@@ -10,7 +10,10 @@ const cli = join(build, process.platform === "win32" ? "gda.exe" : "gda");
 const library = process.platform === "win32" ? "game-develop-autopilot.dll" :
   `libgame-develop-autopilot.${process.platform === "darwin" ? "dylib" : "so"}`;
 mkdirSync(".handoff", { recursive: true });
-if (!existsSync(".handoff/.gitignore")) writeFileSync(".handoff/.gitignore", "*\n", { flag: "wx" });
+if (!existsSync(".handoff/.gitignore")) {
+  try { writeFileSync(".handoff/.gitignore", "*\n", { flag: "wx" }); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+}
 assert.equal(readFileSync(".handoff/.gitignore", "utf8").trim(), "*");
 const evidence = resolve(".handoff/evidence");
 mkdirSync(evidence, { recursive: true });
