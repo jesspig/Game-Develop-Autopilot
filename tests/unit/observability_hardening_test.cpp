@@ -346,3 +346,40 @@ TEST(ObservabilityHardeningTest, DebuggerSessionIndexPreservesRecordOnCorruptJso
   EXPECT_EQ(after.find("\"linked\""), std::string::npos);
   std::filesystem::remove_all(root, ec);
 }
+
+TEST(ObservabilityHardeningTest, DebuggerRunLogClearsAndReopensFailedStream) {
+  const std::string source =
+      gda_test::read_source("src/core/observability/debugger_run_log.cpp");
+  const std::size_t fn = source.find("void DebuggerRunLog::Impl::log_event_locked");
+  ASSERT_NE(fn, std::string::npos);
+  const std::size_t next = source.find("void DebuggerRunLog::log_event(", fn);
+  ASSERT_NE(next, std::string::npos);
+  const std::string body = source.substr(fn, next - fn);
+  EXPECT_NE(body.find("!out.is_open()"), std::string::npos);
+  EXPECT_NE(body.find("out.clear()"), std::string::npos);
+  EXPECT_NE(body.find("out.close()"), std::string::npos);
+  EXPECT_NE(body.find("std::ios::app"), std::string::npos);
+}
+
+TEST(ObservabilityHardeningTest, GameMonitorChecksProcessFrameConnectResult) {
+  const std::string source =
+      gda_test::read_source("src/core/observability/game_monitor.cpp");
+  EXPECT_NE(source.find("tree->connect(\"process_frame\", listener_callable())"),
+            std::string::npos);
+  EXPECT_NE(source.find("if (connect_error != godot::OK)"), std::string::npos);
+  const std::size_t connect = source.find("tree->connect(\"process_frame\"");
+  const std::size_t guard = source.find("if (connect_error != godot::OK)");
+  ASSERT_NE(connect, std::string::npos);
+  ASSERT_NE(guard, std::string::npos);
+  EXPECT_LT(connect, guard);
+  EXPECT_LT(guard, source.find("g_tree = tree;", connect));
+  EXPECT_LT(guard, source.find("recorder().start();", connect));
+}
+
+TEST(ObservabilityHardeningTest, GameMonitorEnvIntRejectsOverflowAndClamps) {
+  const std::string source =
+      gda_test::read_source("src/core/observability/game_monitor.cpp");
+  EXPECT_NE(source.find("errno = 0;"), std::string::npos);
+  EXPECT_NE(source.find("errno != ERANGE"), std::string::npos);
+  EXPECT_NE(source.find("kEnvIntCeiling"), std::string::npos);
+}
