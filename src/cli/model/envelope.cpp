@@ -20,7 +20,7 @@ JsonValue meta_value(const EnvelopeMeta& meta) {
   result.set("project", JsonValue::string(meta.project));
   result.set("duration_ms", JsonValue::number(meta.duration_ms));
   for (const std::pair<std::string, JsonValue>& member : meta.extra) {
-    result.set(member.first, member.second);
+    if (result.find(member.first) == nullptr) result.set(member.first, member.second);
   }
   return result;
 }
@@ -80,7 +80,12 @@ JsonValue normalize_error(const JsonValue& value, bool ok) {
     result.set("code", JsonValue::string(std::string(error_code_name(fallback_code))));
   }
   result.set("message", raw_message != nullptr && raw_message->is_string() ? *raw_message : JsonValue::string(""));
-  result.set("retryable", JsonValue::boolean(retryable != nullptr && retryable->is_boolean() && retryable->as_boolean()));
+  const bool transport_code = !ok && raw_code != nullptr && raw_code->is_string() &&
+                              raw_code->as_string() == error_code_name(ExitCode::kTransport);
+  const bool default_retryable = transport_code;
+  result.set("retryable", JsonValue::boolean(retryable != nullptr && retryable->is_boolean()
+                                                 ? retryable->as_boolean()
+                                                 : default_retryable));
   bool sent = false;
   if (request_sent != nullptr && request_sent->is_boolean()) sent = request_sent->as_boolean();
   else if (request_sent_camel != nullptr && request_sent_camel->is_boolean()) sent = request_sent_camel->as_boolean();
