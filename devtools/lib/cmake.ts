@@ -149,7 +149,14 @@ export async function run(
 
 export function purge(target: string): void {
   console.log(`\n[AUTO-CLEAN] Removing ${target} (preserving _deps/)...`);
-  for (const name of fs.readdirSync(target)) {
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(target);
+  } catch (error) {
+    console.error(`[WARN] cannot inspect ${target} during purge: ${errorMessage(error)}`);
+    return;
+  }
+  for (const name of entries) {
     if (name === "_deps") continue;
     try {
       fs.rmSync(path.join(target, name), { recursive: true, force: true });
@@ -157,9 +164,13 @@ export function purge(target: string): void {
   }
 }
 
-function cacheEntry(cache: string, key: string): string | null {
-  if (!fs.existsSync(cache)) return null;
-  const text = fs.readFileSync(cache, "utf8");
+export function cacheEntry(cache: string, key: string): string | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(cache, "utf8");
+  } catch {
+    return null;
+  }
   for (const line of text.split(/\r?\n/)) {
     const colon = line.indexOf(":");
     if (colon < 0) continue;
@@ -171,9 +182,13 @@ function cacheEntry(cache: string, key: string): string | null {
   return null;
 }
 
-function generatorChanged(target: string, wantNinja: boolean): boolean {
+const PORTABLE_GENERATORS = ["Visual Studio", "Unix Makefiles", "Xcode"];
+
+export function generatorChanged(target: string, wantNinja: boolean): boolean {
   const cached = cachedGenerator(target);
-  return cached !== null && (cached === "Ninja") !== wantNinja;
+  if (cached === null) return false;
+  if (wantNinja) return cached !== "Ninja";
+  return !PORTABLE_GENERATORS.some((prefix) => cached === prefix || cached.startsWith(`${prefix} `));
 }
 
 function fileTail(file: string, count: number): string {
@@ -283,7 +298,7 @@ function failureStamp(): string {
   );
 }
 
-function preserveFailureScene(preset: string, target: string): string | null {
+export function preserveFailureScene(preset: string, target: string): string | null {
   const stamp = failureStamp();
   let scene = path.join(BUILD_DIR, `${preset}.failed-${stamp}`);
   let suffix = 1;
@@ -303,7 +318,12 @@ function preserveFailureScene(preset: string, target: string): string | null {
     [path.join(target, "configure.log"), "configure.log"],
   ];
   for (const [source, relative] of sources) {
-    if (!fs.existsSync(source) || !fs.statSync(source).isFile()) continue;
+    try {
+      if (!fs.existsSync(source) || !fs.statSync(source).isFile()) continue;
+    } catch (error) {
+      console.error(`[WARN] cannot inspect ${source}: ${errorMessage(error)}`);
+      continue;
+    }
     const destination = path.join(scene, relative);
     try {
       fs.mkdirSync(path.dirname(destination), { recursive: true });
@@ -389,15 +409,26 @@ function configureStampPath(target: string): string {
   return path.join(target, ".gda-configure-stamp");
 }
 
-function configureCacheFresh(target: string): boolean {
+export function configureCacheFresh(target: string, policy: string): boolean {
   try {
     if (!fs.existsSync(path.join(target, "CMakeCache.txt"))) return false;
     const stamp = configureStampPath(target);
-    if (!fs.existsSync(stamp)) return false;
+    if (fs.readFileSync(stamp, "utf8").trim() !== policy) return false;
     return fs.statSync(stamp).mtimeMs >= configureInputNewestMtime();
   } catch {
     return false;
   }
+}
+
+export function launcherPolicy(): string {
+  if (isTruthyEnvFlag(process.env.GDA_NO_SCCACHE)) return "disabled";
+  return findSccache() ? "sccache" : "none";
+}
+
+function writeConfigureStamp(target: string, policy: string): void {
+  try {
+    fs.writeFileSync(configureStampPath(target), policy, "utf8");
+  } catch {}
 }
 function isTruthyEnvFlag(value: string | undefined): boolean {
   return value !== undefined && /^(1|on|yes|true|y|[1-9][0-9]*)$/i.test(value.trim());
@@ -415,15 +446,23 @@ function findSccache(): boolean {
     return false;
   }
 }
-export async function configure(preset: string): Promise<boolean> {
+type ConfigureRunner = (cmd: string[], options: { cwd?: string; logPath?: string | null }) => Promise<boolean>;
+
+export async function configureImpl(
+  preset: string,
+  runner: ConfigureRunner = run,
+  diagnose: (name: string) => void = diagnoseConfigureFailure,
+  buildDir: string = BUILD_DIR,
+): Promise<boolean> {
   const resolved = resolvePreset(preset);
-  const target = path.join(BUILD_DIR, preset);
+  const target = path.join(buildDir, preset);
   const wantNinja = resolved === preset;
   const configureLog = path.join(target, "configure.log");
   const command = ["cmake", "--preset", resolved];
-  if (isTruthyEnvFlag(process.env.GDA_NO_SCCACHE)) {
+  const policy = launcherPolicy();
+  if (policy === "disabled") {
     command.push("-DCMAKE_CXX_COMPILER_LAUNCHER=");
-  } else if (findSccache()) {
+  } else if (policy === "sccache") {
     command.push("-DCMAKE_CXX_COMPILER_LAUNCHER=sccache");
   }
 
@@ -435,33 +474,36 @@ export async function configure(preset: string): Promise<boolean> {
     purge(target);
   }
 
-  if (configureCacheFresh(target)) {
+  if (configureCacheFresh(target, policy)) {
     console.log(`\n[CONFIGURE] cache fresh, skipping configure (${resolved})`);
     return true;
   }
 
-  if (await run(command, { logPath: configureLog })) {
-    try {
-      fs.writeFileSync(configureStampPath(target), "", "utf8");
-    } catch {
-      // stamp is advisory; a write failure only loses the skip fast-path
-    }
+  if (await runner(command, { logPath: configureLog })) {
+    writeConfigureStamp(target, policy);
     return true;
   }
 
-  diagnoseConfigureFailure(preset);
+  diagnose(preset);
 
   if (generatorChanged(target, wantNinja)) {
     console.log("\n[AUTO-CLEAN] Generator still mismatched; purging and retrying configure once");
     purge(target);
-    return run(command, { logPath: configureLog });
+    const retried = await runner(command, { logPath: configureLog });
+    if (retried) writeConfigureStamp(target, policy);
+    else diagnose(preset);
+    return retried;
   }
 
   console.log("\n[AUTO-CLEAN] Skipped: configure failure reason unchanged (原因未变，跳过无意义重试).");
   return false;
 }
 
-function buildParallel(cache: string): string | null {
+export async function configure(preset: string): Promise<boolean> {
+  return configureImpl(preset);
+}
+
+export function buildParallel(cache: string): string | null {
   for (const key of [
     "GDA_COMPILE_JOBS_EFFECTIVE",
     "GDA_COMPILE_JOBS",
@@ -470,8 +512,8 @@ function buildParallel(cache: string): string | null {
     const value = cacheEntry(cache, key);
     if (value === null) continue;
     if (!/^[1-9][0-9]*$/.test(value)) {
-      console.log(`[WARN] ${key}=${value} is not a positive integer; ignoring build parallelism`);
-      return null;
+      console.log(`[WARN] ${key}=${value} is not a positive integer; ignoring this value`);
+      continue;
     }
     return value;
   }
