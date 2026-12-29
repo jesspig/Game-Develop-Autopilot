@@ -12,6 +12,7 @@
 #include <godot_cpp/core/object.hpp>
 
 #include "composition/grammar.hpp"
+#include "composition/reflection_access.hpp"
 #include "util/api_host_context.hpp"
 #include "util/project_path.hpp"
 #include "util/scene_path.hpp"
@@ -284,32 +285,19 @@ bool mutable_singleton(const std::string &cls) {
 }
 
 void check_access(Object *object, const std::string &name, bool write) {
-  if (name.empty() || name.front() == '_' || name.find(char(0)) != std::string::npos)
-    throw RuntimeError("invalid or internal member");
+  if (const std::string error = invalid_member_name_error(name); !error.empty())
+    throw RuntimeError(error);
   if (object->is_class("Script") || object->is_class("GDExtension") || object->is_class("EditorSettings"))
     throw RuntimeError("restricted object");
   const std::string cls = to_std(object->get_class());
-  if (contains({"OS", "JavaScriptBridge", "Marshalls", "ResourceLoader", "ResourceSaver",
-                "ClassDB", "ResourceUID", "IP", "GDExtensionManager"}, cls))
+  if (is_restricted_singleton_class(cls))
     throw RuntimeError("restricted singleton");
   if (auto *node = Object::cast_to<Node>(object); node && !in_scene(scene_root(), node))
     throw RuntimeError("node outside the editable scene");
   if (write && !Object::cast_to<Node>(object) && !Object::cast_to<Resource>(object) && !mutable_singleton(cls))
     throw RuntimeError("singleton mutation is restricted");
-  if (contains({"free", "queue_free", "call", "callv", "call_deferred", "call_thread_safe",
-                "call_deferred_thread_group", "set", "set_indexed", "set_deferred", "set_thread_safe",
-                "set_deferred_thread_group", "emit_signal", "emit_signal_thread_safe",
-                "emit_signal_deferred_thread_group", "set_script", "script", "set_path", "take_over_path",
-                "set_path_cache", "set_scene_file_path", "register_script_language", "unregister_script_language",
-                "set_owner", "owner", "add_child", "add_sibling", "remove_child", "reparent",
-                "replace_by", "duplicate", "duplicate_deep", "instantiate", "propagate_call",
-                "notification", "propagate_notification", "request_ready", "rpc", "rpc_id",
-                "register_singleton", "unregister_singleton", "reference", "unreference", "init_ref"}, name))
-    throw RuntimeError("restricted reflection member: " + name);
-  if (write && contains({"resource_path", "scene_file_path"}, name)) throw RuntimeError("restricted path mutation");
-  for (const char *part : {"save", "load", "export", "import", "to_file", "from_file", "to_disk", "capture"}) {
-    if (name.find(part) != std::string::npos) throw RuntimeError("file operations require a dedicated verb");
-  }
+  if (const std::string error = member_access_error(name, write); !error.empty())
+    throw RuntimeError(error);
 }
 
 Variant property(Variant target, const std::string &name, const Json *input, const std::string &hint) {

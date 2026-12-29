@@ -37,6 +37,7 @@
 #include "composition/engine.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "ui/gda_log_dock.hpp"
+#include "plugin_teardown.hpp"
 
 using game_develop_autopilot::OperationCategory;
 using game_develop_autopilot::OperationEvent;
@@ -262,52 +263,58 @@ void GameDevelopAutopilotPlugin::_process(double delta) {
 
 void GameDevelopAutopilotPlugin::_exit_tree() {
   OperationLog &journal = OperationLog::instance();
-  try {
-    s_queue.close();
-    game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
-    if (g_server_ctx) {
-      g_server_ctx->stop();
-      g_server_ctx.reset();
-    }
-    if (export_guard_.is_valid()) {
-      remove_export_plugin(export_guard_);
-      export_guard_.unref();
-    }
-
-    if (debug_plugin_.is_valid()) {
-      remove_debugger_plugin(debug_plugin_);
-      debug_plugin_.unref();
-    }
-
-    if (output_logger_.is_valid()) {
-      auto *os = godot::OS::get_singleton();
-      if (os) {
-        os->remove_logger(output_logger_);
-      }
-      output_logger_.unref();
-    }
-
-    if (log_dock) {
-      remove_dock(log_dock);
-      memdelete(log_dock);
-      log_dock = nullptr;
-    }
-    journal.log_typed(LogSeverity::Info, OperationCategory::System,
-                      "plugin.exit_tree", "plugin", "Editor plugin exited",
-                      Json(Json::object_tag));
-  } catch (const std::exception &e) {
+  auto report = [&](const std::string &step, const std::string &error) {
     Json data(Json::object_tag);
-    data["exception"] = e.what();
-    data["exception_type"] = typeid(e).name();
+    data["exception"] = error;
+    data["exception_type"] = step;
     journal.log_typed(LogSeverity::Error, OperationCategory::System,
                       "plugin.exit_exception", "plugin",
                       "exit tree exception", std::move(data));
-  } catch (...) {
-    journal.log_typed(LogSeverity::Error, OperationCategory::System,
-                      "plugin.exit_exception", "plugin",
-                      "exit tree exception: unknown exception",
-                      Json(Json::object_tag));
-  }
+  };
+  game_develop_autopilot::TeardownSteps steps(report);
+  steps.run_all({
+      {"queue", [&]() { s_queue.close(); }},
+      {"runtime_queue", [&]() {
+        game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
+      }},
+      {"server_context", [&]() {
+        if (g_server_ctx) {
+          g_server_ctx->stop();
+          g_server_ctx.reset();
+        }
+      }},
+      {"export_guard", [&]() {
+        if (export_guard_.is_valid()) {
+          remove_export_plugin(export_guard_);
+          export_guard_.unref();
+        }
+      }},
+      {"debug_plugin", [&]() {
+        if (debug_plugin_.is_valid()) {
+          remove_debugger_plugin(debug_plugin_);
+          debug_plugin_.unref();
+        }
+      }},
+      {"output_logger", [&]() {
+        if (output_logger_.is_valid()) {
+          auto *os = godot::OS::get_singleton();
+          if (os) os->remove_logger(output_logger_);
+          output_logger_.unref();
+        }
+      }},
+      {"dock_remove", [&]() {
+        if (log_dock) remove_dock(log_dock);
+      }},
+      {"dock_delete", [&]() {
+        if (log_dock) {
+          memdelete(log_dock);
+          log_dock = nullptr;
+        }
+      }},
+  });
+  journal.log_typed(LogSeverity::Info, OperationCategory::System,
+                    "plugin.exit_tree", "plugin", "Editor plugin exited",
+                    Json(Json::object_tag));
   journal.shutdown();
   game_develop_autopilot::EditorOutputLog::instance().shutdown();
 }
