@@ -1,5 +1,6 @@
 #include "core/control/trace_service.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -13,15 +14,13 @@ namespace control {
 namespace {
 
 std::uint64_t next_trace_counter() {
-  static std::uint64_t counter = 0;
-  ++counter;
-  return counter;
+  static std::atomic<std::uint64_t> counter{0};
+  return counter.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
 std::uint64_t next_span_counter() {
-  static std::uint64_t counter = 0;
-  ++counter;
-  return counter;
+  static std::atomic<std::uint64_t> counter{0};
+  return counter.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
 std::string trace_hex_id(std::uint64_t seed, std::size_t width) {
