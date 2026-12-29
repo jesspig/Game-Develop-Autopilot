@@ -256,9 +256,9 @@ void decode_line(std::string_view raw, bool redact, LogStreamItem& item) {
   JsonValue doc;
   bool parsed = false;
   try {
-    doc = JsonValue::Parse(text, DuplicateKeyPolicy::strict);
+    doc = JsonValue::Parse(text, DuplicateKeyPolicy::compat);
     parsed = doc.IsObject();
-  } catch (...) {
+  } catch (const game_develop_autopilot::util::JsonError&) {
     parsed = false;
   }
   if (parsed) {
@@ -326,6 +326,16 @@ bool LogStream::subscribe(std::uint64_t connection_id, const std::string& source
     error = "log stream subscription limit reached";
     return false;
   }
+  const auto existing = subscriptions_.find(connection_id);
+  if (existing != subscriptions_.end()) {
+    Subscription& subscription = existing->second;
+    subscription.source = source;
+    subscription.severity = severity;
+    subscription.redact = redact;
+    subscription.primed = false;
+    prime_cursors(subscription);
+    return true;
+  }
   Subscription subscription;
   subscription.connection_id = connection_id;
   subscription.source = source;
@@ -349,6 +359,8 @@ std::size_t LogStream::subscription_count() const { return subscriptions_.size()
 void LogStream::prime_cursors(Subscription& subscription) {
   for (const ls::SourceSpec& spec : ls::kSources) {
     if (subscription.source != "all" && subscription.source != spec.name) continue;
+    if (subscription.cursors.find(std::string(spec.name)) !=
+        subscription.cursors.end()) continue;
     const std::vector<std::string> segments = ls::list_segments(logs_root_, spec);
     Cursor cursor;
     cursor.initialized = true;
@@ -367,19 +379,22 @@ bool LogStream::collect_source(Subscription& subscription,
   const ls::SourceSpec* spec = ls::find_source(source_name);
   if (spec == nullptr) return true;
   const std::vector<std::string> segments = ls::list_segments(logs_root_, *spec);
+  const std::size_t limit = out.size() + budget;
   Cursor& cursor = subscription.cursors[source_name];
   std::size_t start = 0;
   if (cursor.initialized && !cursor.segment.empty()) {
     const auto found = std::find(segments.begin(), segments.end(), cursor.segment);
     if (found != segments.end()) {
       start = static_cast<std::size_t>(found - segments.begin());
-    } else if (!segments.empty()) {
+    } else {
       ++subscription.dropped;
+      cursor.segment.clear();
       cursor.offset = 0;
+      cursor.initialized = !segments.empty();
     }
   }
   for (std::size_t index = start; index < segments.size(); ++index) {
-    if (out.size() >= budget) return false;
+    if (out.size() >= limit) return false;
     const std::string& segment = segments[index];
     const auto path = std::filesystem::path(logs_root_) /
                       std::string(spec->directory) / segment /
@@ -409,7 +424,7 @@ bool LogStream::collect_source(Subscription& subscription,
       continue;
     }
     std::string raw;
-    while (out.size() < budget) {
+    while (out.size() < limit) {
       const std::uint64_t line_start = offset;
       raw.clear();
       bool terminated = false;
@@ -451,7 +466,7 @@ bool LogStream::collect_source(Subscription& subscription,
       cursor.offset = offset;
       cursor.initialized = true;
     }
-    if (out.size() >= budget) {
+    if (out.size() >= limit) {
       cursor.segment = segment;
       cursor.offset = offset;
       cursor.initialized = true;
@@ -472,16 +487,16 @@ std::vector<LogStreamItem> LogStream::poll(std::int64_t now_ms) {
     }
     subscription.primed = true;
     subscription.last_poll_ms = now_ms;
+    const std::size_t source_budget =
+        subscription.source == "all"
+            ? std::max<std::size_t>(1, kMaxItemsPerTick / ls::kSources.size())
+            : kMaxItemsPerTick;
     for (const ls::SourceSpec& spec : ls::kSources) {
       if (subscription.source != "all" && subscription.source != spec.name) {
         continue;
       }
-      if (!collect_source(subscription, std::string(spec.name), out,
-                          kMaxItemsPerTick)) {
-        break;
-      }
+      collect_source(subscription, std::string(spec.name), out, source_budget);
     }
-    if (out.size() >= kMaxItemsPerTick) break;
   }
   return out;
 }

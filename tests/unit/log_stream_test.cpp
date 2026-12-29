@@ -1,5 +1,6 @@
 #include "core/control/log_stream.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <system_error>
 #include <cstdint>
@@ -222,6 +223,120 @@ TEST(LogStreamTest, TruncatedSegmentBelowCursorResetsAndDeliversFreshLines) {
   const std::vector<LogStreamItem> after = stream.poll(1900);
   ASSERT_EQ(after.size(), 1u);
   EXPECT_EQ(after[0].message, "next line");
+}
+
+TEST(LogStreamTest, SourceAllDoesNotStarveLaterSources) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-a/output.log", "init\n");
+  fixture.write("debugger/runs/run-a/events.jsonl", "init\n");
+  fixture.write("operations/sessions/seg-a/events.jsonl", "init\n");
+  fixture.write("cli/operations/runs/run-a/events.jsonl", "init\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(1, "all", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+
+  const std::string many_lines = [] {
+    std::string text;
+    for (int i = 0; i < 40; ++i) text += "line\n";
+    return text;
+  }();
+  fixture.write("editor-output/segments/seg-a/output.log", many_lines);
+  fixture.write("debugger/runs/run-a/events.jsonl", many_lines);
+  fixture.write("operations/sessions/seg-a/events.jsonl", many_lines);
+  fixture.write("cli/operations/runs/run-a/events.jsonl", many_lines);
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  EXPECT_EQ(items.size(), LogStream::kMaxItemsPerTick);
+  EXPECT_GT(std::count_if(items.begin(), items.end(), [](const LogStreamItem& item) {
+              return item.source == "editor";
+            }), 0);
+  EXPECT_GT(std::count_if(items.begin(), items.end(), [](const LogStreamItem& item) {
+              return item.source == "debugger";
+            }), 0);
+  EXPECT_GT(std::count_if(items.begin(), items.end(), [](const LogStreamItem& item) {
+              return item.source == "plugin";
+            }), 0);
+  EXPECT_GT(std::count_if(items.begin(), items.end(), [](const LogStreamItem& item) {
+              return item.source == "cli";
+            }), 0);
+}
+
+TEST(LogStreamTest, NoisySubscriptionDoesNotStarveLaterSubscription) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-a/output.log", "init\n");
+  fixture.write("debugger/runs/run-a/events.jsonl", "init\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(1, "editor", "all", true, error)) << error;
+  ASSERT_TRUE(stream.subscribe(2, "debugger", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+
+  std::string many_lines;
+  for (int i = 0; i < 40; ++i) many_lines += "line\n";
+  fixture.write("editor-output/segments/seg-a/output.log", many_lines);
+  fixture.write("debugger/runs/run-a/events.jsonl", "late line\n");
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  EXPECT_GT(std::count_if(items.begin(), items.end(), [](const LogStreamItem& item) {
+              return item.connection_id == 1;
+            }), 0u);
+  EXPECT_GT(std::count_if(items.begin(), items.end(), [](const LogStreamItem& item) {
+              return item.connection_id == 2 && item.message == "late line";
+            }), 0u);
+}
+
+TEST(LogStreamTest, DuplicateKeyJsonKeepsStructuredFields) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-dup/output.log", "init\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(29, "editor", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  fixture.write("editor-output/segments/seg-dup/output.log",
+                "{\"severity\":\"error\",\"message\":\"first\","
+                "\"message\":\"second\",\"request_id\":\"req-dup\"}\n");
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0].severity, "error");
+  EXPECT_EQ(items[0].request_id, "req-dup");
+}
+
+TEST(LogStreamTest, DisappearedEmptySegmentResetsCursor) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-gone/output.log", "first\nsecond\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(31, "editor", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  std::filesystem::remove_all(fixture.root / "editor-output/segments/seg-gone",
+                              fixture.ec);
+  ASSERT_FALSE(fixture.ec);
+  EXPECT_TRUE(stream.poll(1300).empty());
+  fixture.write("editor-output/segments/seg-gone/output.log",
+                "first\nsecond\nthird\n", false);
+  const std::vector<LogStreamItem> items = stream.poll(1600);
+  ASSERT_EQ(items.size(), 3u);
+  EXPECT_EQ(items[0].message, "first");
+  EXPECT_EQ(items[2].message, "third");
+}
+
+TEST(LogStreamTest, ResubscribePreservesCursorsAndSequence) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-sub/output.log", "first\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(37, "editor", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  fixture.write("editor-output/segments/seg-sub/output.log", "second\n");
+  const std::vector<LogStreamItem> first = stream.poll(1300);
+  ASSERT_EQ(first.size(), 1u);
+  ASSERT_EQ(first[0].seq, 1u);
+
+  ASSERT_TRUE(stream.subscribe(37, "editor", "all", true, error)) << error;
+  fixture.write("editor-output/segments/seg-sub/output.log", "third\n");
+  const std::vector<LogStreamItem> second = stream.poll(1500);
+  ASSERT_EQ(second.size(), 1u);
+  EXPECT_EQ(second[0].message, "third");
+  EXPECT_EQ(second[0].seq, 2u);
 }
 
 } // namespace
