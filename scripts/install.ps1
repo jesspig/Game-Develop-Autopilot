@@ -47,6 +47,7 @@ function Find-ProjectRoot([string]$Start) {
 
 function Get-Platform {
   $arch = $env:PROCESSOR_ARCHITECTURE
+  if ($arch -eq "x86" -and -not [string]::IsNullOrEmpty($env:PROCESSOR_ARCHITEW6432)) { $arch = $env:PROCESSOR_ARCHITEW6432 }
   if ($arch -eq "AMD64" -or $arch -eq "x86_64") {
     return @{ Platform = "windows-x64"; Ext = "zip" }
   }
@@ -166,7 +167,7 @@ function Write-UpdateManifest([string]$File) {
     builtin = $false
   }
   $tmp = Join-Path $manifestDir "cli-$Version.json.$PID"
-  ($manifest | ConvertTo-Json) | Set-Content -LiteralPath $tmp -Encoding utf8
+  [IO.File]::WriteAllText($tmp, (($manifest | ConvertTo-Json) + [Environment]::NewLine), $utf8NoBom)
   Move-Item -LiteralPath $tmp -Destination (Join-Path $manifestDir "cli-$Version.json") -Force
 }
 

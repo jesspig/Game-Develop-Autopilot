@@ -16,6 +16,10 @@ mkdir -p .handoff/evidence
 out=$(mktemp -d "$PWD/.handoff/evidence/macos-cli.XXXXXXXX")
 echo "Evidence: $out"
 version=$(tr -d "[:space:]" < VERSION)
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+  echo "Invalid VERSION: $version" >&2
+  exit 2
+fi
 git rev-parse HEAD > "$out/commit.txt"
 export TMPDIR="$out"
 for arch in arm64 x86_64; do
