@@ -317,6 +317,20 @@ TEST(CliOperationLog, CommandTokenSkipsComposedFlagValues) {
   EXPECT_EQ(events.find("SecretAfterScene"), std::string::npos);
 }
 
+TEST(GcpRequestFrame, TraceparentFollowsW3CLength) {
+  const std::string frame = gda::cli::services::gcp::build_request_frame("hello", {}, "inst-1", 1000, "id-1");
+  JsonValue doc;
+  std::string error;
+  ASSERT_TRUE(gda::cli::model::parse_json(frame, doc, error)) << error;
+  const JsonValue* trace = doc.find("trace");
+  ASSERT_NE(trace, nullptr);
+  const JsonValue* traceparent = trace->find("traceparent");
+  ASSERT_NE(traceparent, nullptr);
+  ASSERT_TRUE(traceparent->is_string());
+  EXPECT_EQ(traceparent->as_string().size(), 55u);
+  EXPECT_TRUE(gda::gcp::valid_traceparent(traceparent->as_string()));
+}
+
 TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
   const std::string frame = gda::cli::services::gcp::build_request_frame(
       "program.run", {}, "inst-1", 5000, "id-1", "run-1", "C:/owner");
