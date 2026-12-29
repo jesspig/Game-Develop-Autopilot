@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <cstdint>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include "platform/lock.hpp"
 #include "platform/platform.hpp"
@@ -43,6 +46,39 @@ class LockTest : public ::testing::Test {
 };
 
 }  // namespace
+
+TEST_F(LockTest, ConcurrentStaleStealsLeaveOneLiveOwner) {
+  for (int round = 0; round < 12; ++round) {
+    const std::string lock = path(("concurrent-" + std::to_string(round) + ".lock").c_str());
+    ASSERT_EQ(fs_create_exclusive(lock, "2147483646", error_), FileCreateResult::Created) << error_;
+    constexpr int kThreads = 12;
+    std::atomic<int> ready{0};
+    std::atomic<bool> go{false};
+    std::atomic<int> acquired{0};
+    std::atomic<int> busy{0};
+    std::vector<std::thread> workers;
+    for (int i = 0; i < kThreads; ++i) {
+      workers.emplace_back([&] {
+        ++ready;
+        while (!go.load(std::memory_order_acquire)) std::this_thread::yield();
+        const LockAttempt attempt = lock_acquire(lock, 0, 0);
+        if (attempt.outcome == LockOutcome::Acquired) ++acquired;
+        else if (attempt.outcome == LockOutcome::Busy) ++busy;
+      });
+    }
+    while (ready.load() < kThreads) std::this_thread::yield();
+    go.store(true, std::memory_order_release);
+    for (auto& worker : workers) worker.join();
+    EXPECT_EQ(acquired.load(), 1) << "round " << round;
+    EXPECT_EQ(busy.load(), kThreads - 1) << "round " << round;
+    std::string content;
+    ASSERT_TRUE(fs_read_file(lock, content, error_)) << error_;
+    EXPECT_EQ(content, std::to_string(process_current_pid()));
+    EXPECT_FALSE(fs_exists(lock + ".steal"));
+    lock_release(lock);
+    EXPECT_FALSE(fs_exists(lock));
+  }
+}
 
 TEST(PlatformFileCreate, CreatesOnlyOnceAndKeepsTheFirstPayload) {
   const std::string directory = scratch_directory("gda-cli-create-");
