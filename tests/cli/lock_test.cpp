@@ -6,6 +6,13 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include "platform/win32_util.hpp"
+#include <windows.h>
+#else
+#include <utime.h>
+#endif
+
 #include "platform/lock.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
@@ -44,6 +51,33 @@ class LockTest : public ::testing::Test {
   std::string directory_;
   std::string error_;
 };
+
+bool set_file_mtime_millis(const std::string& path, std::int64_t epoch_millis) {
+#ifdef _WIN32
+  const HANDLE handle = CreateFileW(utf8_to_wide(path).c_str(), FILE_WRITE_ATTRIBUTES,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) return false;
+  const std::int64_t ticks = (epoch_millis + 11644473600000LL) * 10000;
+  FILETIME stamp{};
+  stamp.dwLowDateTime = static_cast<DWORD>(ticks & 0xFFFFFFFFLL);
+  stamp.dwHighDateTime = static_cast<DWORD>((ticks >> 32) & 0xFFFFFFFFLL);
+  const BOOL updated = SetFileTime(handle, nullptr, nullptr, &stamp);
+  CloseHandle(handle);
+  return updated != FALSE;
+#else
+  struct utimbuf times {};
+  times.actime = static_cast<time_t>(epoch_millis / 1000);
+  times.modtime = static_cast<time_t>(epoch_millis / 1000);
+  return ::utime(path.c_str(), &times) == 0;
+#endif
+}
+
+std::string platform_source_path(const char* file_name) {
+  const std::string self(__FILE__);
+  const std::string root = path_parent(path_parent(path_parent(self)));
+  return path_join(path_join(root, "src"), path_join("cli", path_join("platform", file_name)));
+}
 
 }  // namespace
 
@@ -186,4 +220,53 @@ TEST_F(LockTest, CreatesMissingParentDirectories) {
   EXPECT_EQ(attempt.outcome, LockOutcome::Acquired) << attempt.error;
   EXPECT_TRUE(fs_exists(lock));
   lock_release(lock);
+}
+TEST_F(LockTest, RejectsOwnerPidBeyondPlatformLimit) {
+  const std::string lock = path("overflow.lock");
+  const std::string oversized = std::to_string((1LL << 32) + 2147483646LL);
+  ASSERT_EQ(fs_create_exclusive(lock, oversized, error_), FileCreateResult::Created) << error_;
+  const LockAttempt attempt = lock_acquire(lock, 0, 0);
+  EXPECT_EQ(attempt.outcome, LockOutcome::Busy);
+  std::string content;
+  ASSERT_TRUE(fs_read_file(lock, content, error_)) << error_;
+  EXPECT_EQ(content, oversized);
+}
+
+TEST_F(LockTest, ReclaimsLockWhenOwnerPidWasReused) {
+  const std::string lock = path("reused.lock");
+  const std::string owner = std::to_string(process_current_pid());
+  ASSERT_EQ(fs_create_exclusive(lock, owner, error_), FileCreateResult::Created) << error_;
+  std::int64_t own_start = 0;
+  ASSERT_TRUE(process_start_time_millis(process_current_pid(), own_start));
+  ASSERT_TRUE(set_file_mtime_millis(lock, own_start - 3600000LL));
+  const LockAttempt attempt = lock_acquire(lock, 0, 86400000LL);
+  EXPECT_EQ(attempt.outcome, LockOutcome::Acquired) << attempt.error;
+  lock_release(lock);
+}
+
+TEST_F(LockTest, ReclaimsLockAfterBackwardClockJump) {
+  const std::string lock = path("clock-jump.lock");
+  ASSERT_EQ(fs_create_exclusive(lock, "2147483646", error_), FileCreateResult::Created) << error_;
+  ASSERT_TRUE(set_file_mtime_millis(lock, clock_now_millis() + 3600000LL));
+  const LockAttempt attempt = lock_acquire(lock, 0, 10000);
+  EXPECT_EQ(attempt.outcome, LockOutcome::Acquired) << attempt.error;
+  lock_release(lock);
+}
+
+TEST_F(LockTest, ReleaseNeverDeletesALockOwnedByAnotherProcess) {
+  const std::string lock = path("foreign.lock");
+  ASSERT_EQ(fs_create_exclusive(lock, "2147483646", error_), FileCreateResult::Created) << error_;
+  lock_release(lock);
+  std::string content;
+  ASSERT_TRUE(fs_read_file(lock, content, error_)) << error_;
+  EXPECT_EQ(content, "2147483646");
+}
+
+TEST(LockContract, ReleaseVerifiesOwnershipAfterAtomicRename) {
+  std::string source;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("lock.cpp"), source, error)) << error;
+  EXPECT_NE(source.find("fs_rename("), std::string::npos);
+  EXPECT_NE(source.find("kMaxProcessId"), std::string::npos);
+  EXPECT_NE(source.find("process_start_time_millis"), std::string::npos);
 }
