@@ -20,6 +20,8 @@ constexpr std::size_t kMaxProgramSteps = 1024;
 constexpr std::string_view kProgramPrefix = "{\"steps\":[";
 constexpr std::string_view kProgramSuffix = "]}";
 constexpr std::size_t kFrameEnvelopeReserve = 4096;
+constexpr int kMaxConsecutivePollFailures = 5;
+constexpr std::int64_t kMaxFailureBackoffMillis = 800;
 
 std::size_t program_frame_overhead() {
   constexpr std::size_t kStatic =
@@ -169,9 +171,12 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
   if (!fetch) return outcome;
   const std::chrono::steady_clock::time_point deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_millis);
+  const std::int64_t base_interval = interval_millis > 0 ? interval_millis : 1;
+  int consecutive_failures = 0;
   while (true) {
     const NativeCall call = fetch();
     if (call.ok) {
+      consecutive_failures = 0;
       std::string state;
       model::JsonValue payload;
       std::string error_message;
@@ -186,12 +191,27 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
         outcome.error_code = error_code;
         return outcome;
       }
+    } else {
+      ++consecutive_failures;
+      if (consecutive_failures >= kMaxConsecutivePollFailures) {
+        outcome.terminal = true;
+        outcome.succeeded = false;
+        outcome.error_message = call.message.empty() ? "native task polling failed" : call.message;
+        outcome.exit_code = call.exit_code > 0 ? call.exit_code : 2;
+        outcome.request_sent = call.request_sent;
+        return outcome;
+      }
     }
     if (std::chrono::steady_clock::now() >= deadline) return outcome;
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
         deadline - std::chrono::steady_clock::now()).count();
     if (remaining <= 0) return outcome;
-    platform::sleep_millis(std::min<std::int64_t>(remaining, interval_millis > 0 ? interval_millis : 1));
+    std::int64_t delay = base_interval;
+    if (consecutive_failures > 0) {
+      const int shift = std::min(consecutive_failures - 1, 6);
+      delay = std::min<std::int64_t>(kMaxFailureBackoffMillis, base_interval * (1LL << shift));
+    }
+    platform::sleep_millis(std::min<std::int64_t>(remaining, delay));
     if (std::chrono::steady_clock::now() >= deadline) return outcome;
   }
 }
@@ -270,10 +290,13 @@ static int execute_request(const CommandContext& context, const std::string& com
       return 0;
     }
     if (waited.terminal) {
-      const int exit_code =
-          waited.error_code == 0 ? 1 : model::exit_value(model::exit_code_for_gcp_error(waited.error_code));
+      const int exit_code = waited.exit_code > 0
+                                ? waited.exit_code
+                                : (waited.error_code == 0
+                                       ? 1
+                                       : model::exit_value(model::exit_code_for_gcp_error(waited.error_code)));
       return report_failure(context, command, waited.error_message,
-                            std::string(), exit_code, true, true, &waited.payload);
+                            std::string(), exit_code, waited.request_sent, true, &waited.payload);
     }
   }
   write_payload(context, call.result, command, true);

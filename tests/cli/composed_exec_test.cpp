@@ -2,15 +2,21 @@
 
 #include <algorithm>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "app/commands/composed_exec.hpp"
 #include "app/commands/helpers.hpp"
+#include "app/native.hpp"
+#include "app/test_command.hpp"
 #include "spec/composed_tokens.hpp"
 #include "model/json_parse.hpp"
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
+#include "services/gcp/request.hpp"
 #include "services/session/session.hpp"
 #include "services/target/probe.hpp"
 #include "spec/parse_options.hpp"
@@ -502,6 +508,108 @@ TEST_F(ComposedExecLiveTest, SingleAndBatchSendOneProgramWithOrderedPlans) {
       EXPECT_EQ(steps.back().dump_compact(), expected);
     }
   }
+}
+
+
+TEST(ComposedExec, AwaitPendingTaskAbortsPersistentTransportFailures) {
+  int calls = 0;
+  const auto fetch = [&calls]() {
+    ++calls;
+    gda::cli::app::NativeCall call;
+    call.ok = false;
+    call.exit_code = 2;
+    call.request_sent = false;
+    call.message = "native IPC connection failed";
+    return call;
+  };
+  const gda::cli::app::TaskWaitResult outcome = gda::cli::app::await_pending_task(fetch, 30000, 10);
+  EXPECT_LE(calls, 8);
+  EXPECT_TRUE(outcome.terminal);
+  EXPECT_FALSE(outcome.succeeded);
+  EXPECT_EQ(outcome.exit_code, 2);
+  EXPECT_FALSE(outcome.request_sent);
+  EXPECT_NE(outcome.error_message.find("native IPC connection failed"), std::string::npos);
+}
+
+TEST(ComposedExec, AwaitPendingTaskRecoversFromTransientFailures) {
+  int calls = 0;
+  const auto fetch = [&calls]() {
+    ++calls;
+    gda::cli::app::NativeCall call;
+    if (calls <= 2) {
+      call.ok = false;
+      call.exit_code = 2;
+      call.message = "transient failure";
+      return call;
+    }
+    call.ok = true;
+    gda::cli::model::JsonValue poll = gda::cli::model::JsonValue::object();
+    poll.set("state", gda::cli::model::JsonValue::string("succeeded"));
+    poll.set("result", gda::cli::model::JsonValue::string("{\"value\":7}"));
+    call.result = poll;
+    return call;
+  };
+  const gda::cli::app::TaskWaitResult outcome = gda::cli::app::await_pending_task(fetch, 5000, 1);
+  EXPECT_EQ(calls, 3);
+  EXPECT_TRUE(outcome.terminal);
+  EXPECT_TRUE(outcome.succeeded);
+  EXPECT_EQ(outcome.exit_code, 0);
+  EXPECT_TRUE(outcome.request_sent);
+}
+
+TEST(ComposedExec, ConcurrentNativeCallsGenerateUniqueRequestIds) {
+  using namespace gda::cli;
+  std::mutex mutex;
+  std::set<std::string> ids;
+  std::vector<std::thread> threads;
+  for (int t = 0; t < 8; ++t) {
+    threads.emplace_back([&]() {
+      for (int i = 0; i < 15; ++i) {
+        const auto failed_factory = [](const services::session::Endpoint&, int, std::string& out)
+            -> std::unique_ptr<services::session::Channel> {
+          out = "unavailable";
+          return nullptr;
+        };
+        const app::NativeCall call = app::native_call(services::session::Endpoint(), "hello", {},
+                                                      "inst-1", 100, failed_factory, 100);
+        std::lock_guard<std::mutex> lock(mutex);
+        ids.insert(call.request_id);
+      }
+    });
+  }
+  for (auto& thread : threads) thread.join();
+  EXPECT_EQ(ids.size(), 120u);
+}
+
+TEST(ComposedExec, ExportPresetPathTokenContainsNoTraversal) {
+  using gda::cli::app::export_preset_path_token;
+  for (const char* hostile : {"../../escape", "..\\..\\evil", "/etc/passwd", "C:\\windows", ".", "..", "",
+                              "\x01\x02"}) {
+    std::string token;
+    const bool ok = export_preset_path_token(hostile, token);
+    if (std::string(hostile).empty() || std::string(hostile) == "." || std::string(hostile) == "..") {
+      EXPECT_FALSE(ok) << hostile;
+      continue;
+    }
+    ASSERT_TRUE(ok) << hostile;
+    EXPECT_FALSE(token.empty());
+    EXPECT_EQ(token.find('/'), std::string::npos) << hostile;
+    EXPECT_EQ(token.find('\\'), std::string::npos) << hostile;
+    EXPECT_EQ(token.find(".."), std::string::npos) << hostile;
+    EXPECT_EQ(token.find_first_of("\x01"), std::string::npos) << hostile;
+    EXPECT_NE(token.front(), '.');
+  }
+  std::string token;
+  ASSERT_TRUE(export_preset_path_token("Linux/X11", token));
+  EXPECT_EQ(token.find('/'), std::string::npos);
+}
+
+TEST(ComposedExec, PostAuthRequestFrameAbove8KiBIsAllowed) {
+  const std::string big(10000, 'x');
+  const std::string frame = gda::cli::services::gcp::build_request_frame(
+      "program.run", {{"program", big}}, "inst-1", 1000, "id-1");
+  EXPECT_GT(frame.size() + 4, gda::cli::services::session::SessionLimits{}.max_pre_auth_frame_bytes);
+  EXPECT_LE(frame.size(), gda::cli::services::session::SessionLimits{}.max_frame_bytes);
 }
 
 TEST_F(ComposedExecLiveTest, LaterUnconfirmedStepPreventsEntireRequest) {

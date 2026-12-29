@@ -511,7 +511,12 @@ bool enumerate_export_packs(const TestOptions& options,
   bool all_ok = true;
   std::string dir_error;
   for (const auto& preset : presets) {
-    const auto pck_path = paths(root, ".gda", "run", token + "_" + preset.name + ".pck");
+    std::string safe_name;
+    if (!export_preset_path_token(preset.name, safe_name)) {
+      all_ok = false;
+      continue;
+    }
+    const auto pck_path = paths(root, ".gda", "run", token + "_" + safe_name + ".pck");
     std::string remove_error;
     platform::fs_remove_file(pck_path, remove_error);
     const int export_code = run_godot_once(godot, root,
@@ -529,7 +534,7 @@ bool enumerate_export_packs(const TestOptions& options,
       all_ok = false;
       continue;
     }
-    const auto out_path = paths(tmp, "export_" + preset.name + ".paths");
+    const auto out_path = paths(tmp, "export_" + safe_name + ".paths");
     int inspect_code = -1;
     std::string paths_text;
     if (export_code == 0) {
@@ -1266,6 +1271,24 @@ int dispatch_test(const CommandContext& context, const TestOptions& options) {
   return usage_error_for_test(context, "unknown test subcommand: " + sub);
 }
 }  // namespace
+
+bool export_preset_path_token(std::string_view name, std::string& out) {
+  out.clear();
+  if (name.empty() || name.find_first_not_of('.') == std::string_view::npos) return false;
+  constexpr std::size_t kMaxToken = 96;
+  for (unsigned char ch : name) {
+    if (out.size() >= kMaxToken) break;
+    const bool alnum = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
+    if (alnum || ch == '_' || ch == '-' || (ch == '.' && !out.empty() && out.back() != '.')) {
+      out.push_back(static_cast<char>(ch));
+    } else {
+      out.push_back('_');
+    }
+  }
+  while (!out.empty() && out.back() == '.') out.pop_back();
+  if (out.empty() || out.front() == '.' || out.find("..") != std::string::npos) return false;
+  return true;
+}
 
 int test_command(const CommandContext& context, const std::vector<std::string>& args) {
   TestOptions options;
