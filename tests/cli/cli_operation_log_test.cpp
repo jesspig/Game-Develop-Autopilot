@@ -455,6 +455,36 @@ TEST(CliOperationLog, LogTailRedactionUsesTokenBoundaries) {
   platform::fs_remove_tree(root, error);
 }
 
+TEST(CliOperationLog, LogTailRedactsNestedJsonInsideDataContainer) {
+  using namespace gda::cli;
+  const std::string root = case_root("tail-nested-data");
+  const std::string seg = platform::path_join(
+      platform::path_join(platform::path_join(root, "editor-output"), "segments"), "seg-1");
+  std::string error;
+  ASSERT_TRUE(platform::fs_make_directories(seg, error)) << error;
+  const std::string content =
+      "{\"seq\":2,\"type\":\"debugger.error\",\"message\":\"token=\\\"abc123\\\"\","
+      "\"data\":{\"api_key\":\"super-secret\",\"nested\":{\"password\":\"p@ss\"}},\"token\":\"xyz\"}\n";
+  ASSERT_TRUE(platform::fs_write_file(platform::path_join(seg, "output.log"), content, error)) << error;
+  app::LogQuery query;
+  query.source = "editor";
+  query.redact = true;
+  model::JsonValue out;
+  ASSERT_TRUE(app::collect_log_tail(root, query, out, error)) << error;
+  const model::JsonValue* lines = out.find("lines");
+  ASSERT_NE(lines, nullptr);
+  ASSERT_TRUE(lines->is_array() && !lines->items().empty());
+  const model::JsonValue* line = lines->items().front().find("line");
+  ASSERT_NE(line, nullptr);
+  const std::string text = line->as_string();
+  EXPECT_NE(text.find("\"api_key\":\"["), std::string::npos) << text;
+  EXPECT_NE(text.find("\"password\":\"["), std::string::npos) << text;
+  EXPECT_EQ(text.find("super-secret"), std::string::npos) << text;
+  EXPECT_EQ(text.find("p@ss"), std::string::npos) << text;
+  EXPECT_EQ(text.find("abc123"), std::string::npos) << text;
+  platform::fs_remove_tree(root, error);
+}
+
 TEST(GcpRequestFrame, TraceparentFollowsW3CLength) {
   const std::string frame = gda::cli::services::gcp::build_request_frame("hello", {}, "inst-1", 1000, "id-1");
   JsonValue doc;

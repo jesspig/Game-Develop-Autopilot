@@ -121,6 +121,8 @@ std::string lower_ascii(std::string_view raw) {
 }
 
 bool sensitive_key(std::string_view raw) {
+  const std::string key = lower_ascii(raw);
+  if (key == "data") return false;
   return game_develop_autopilot::sanitize_policy::is_sensitive_key(raw);
 }
 
