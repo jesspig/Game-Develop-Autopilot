@@ -2,16 +2,24 @@ param([Parameter(Mandatory)][string]$Godot, [Parameter(Mandatory)][string]$Proje
 $ErrorActionPreference = 'Stop'
 $out = (New-Item -ItemType Directory $OutputRoot).FullName
 $Project = (Resolve-Path $Project).Path
+function Read-FrameBytes($Stream, [int]$Count) {
+    $buffer = [byte[]]::new($Count)
+    $offset = 0
+    while ($offset -lt $Count) {
+        $read = $Stream.Read($buffer, $offset, $Count - $offset)
+        if ($read -le 0) { throw "Unexpected end of IPC frame stream" }
+        $offset += $read
+    }
+    return $buffer
+}
 function Send-Frame($Stream, [string]$Text) {
     $data = [Text.Encoding]::UTF8.GetBytes($Text)
     $Stream.Write([BitConverter]::GetBytes([Net.IPAddress]::HostToNetworkOrder($data.Length)))
     $Stream.Write($data)
-    $header = [byte[]]::new(4)
-    $Stream.ReadExactly($header, 0, 4)
+    $header = Read-FrameBytes $Stream 4
     $size = [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($header, 0))
     if ($size -lt 1 -or $size -gt 16777216) { throw "Invalid response length" }
-    $reply = [byte[]]::new($size)
-    $Stream.ReadExactly($reply, 0, $size)
+    $reply = Read-FrameBytes $Stream $size
     [Text.Encoding]::UTF8.GetString($reply) | ConvertFrom-Json
 }
 $envs = @{ GDA_FORCE_HEADLESS = "1" }
@@ -20,14 +28,27 @@ foreach ($name in 'GDA_HOME', 'APPDATA', 'LOCALAPPDATA') {
 }
 foreach ($cycle in 1, 2) {
     $argsList = '--headless --editor --path "{0}" --log-file "{1}/{2}.log" --quit-after 240 --max-fps 60' -f $Project, $out, $cycle
-    $child = Start-Process $Godot -ArgumentList $argsList -Environment $envs -PassThru
+    $savedEnv = @{}
+    foreach ($name in $envs.Keys) {
+        $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, $envs[$name])
+    }
+    try {
+        $child = Start-Process $Godot -ArgumentList $argsList -PassThru
+    } finally {
+        foreach ($name in $savedEnv.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnv[$name])
+        }
+    }
     $client = [Net.Sockets.TcpClient]::new()
     try {
         $record = $null
+        $instancesDir = "$Project/.gda/instances"
         $limit = [DateTime]::UtcNow.AddSeconds(60)
         while (!$record -and !$child.HasExited -and [DateTime]::UtcNow -lt $limit) {
             Start-Sleep -Milliseconds 100
-            $record = Get-ChildItem "$Project/.gda/instances" -Recurse -Force -Filter "*.json" | ForEach-Object {
+            if (!(Test-Path $instancesDir)) { continue }
+            $record = Get-ChildItem $instancesDir -Recurse -Force -Filter "*.json" | ForEach-Object {
                 $entry = Get-Content -Raw $_.FullName | ConvertFrom-Json
                 if ($entry.pid -eq $child.Id -and $entry.endpoints.ipc) { $entry }
             }
