@@ -44,3 +44,35 @@ TEST(GameResponseMatchTest, MismatchChecksUseSnapshot) {
   EXPECT_FALSE(match::response_op_mismatches(snapshot, "eval"));
   EXPECT_TRUE(match::response_op_mismatches(snapshot, "status"));
 }
+
+#include "support/source_tree.hpp"
+
+namespace {
+
+std::string readback_source() {
+  return gda_test::read_source("src/util/readback_util.cpp");
+}
+
+} // namespace
+
+TEST(ReadbackUtilGuard, ExactEqualShortCircuitBeforeTolerance) {
+  const std::string source = readback_source();
+  const std::size_t fn = source.find("bool approx_equal(T a, T b)");
+  ASSERT_NE(fn, std::string::npos);
+  const std::size_t exact = source.find("if (da == db)", fn);
+  ASSERT_NE(exact, std::string::npos);
+  EXPECT_LT(exact, source.find("return std::abs(da - db) <= tolerance;", fn));
+}
+
+TEST(ReadbackUtilGuard, StaleTargetIsNotReportedAsNoop) {
+  const std::string source = readback_source();
+  EXPECT_EQ(source.find("value already at target (default)"), std::string::npos);
+  EXPECT_EQ(source.find("return ReadbackStatus::NOOP;"), std::string::npos);
+}
+
+TEST(ReadbackUtilGuard, DumpsAreComputedLazily) {
+  const std::string source = readback_source();
+  EXPECT_EQ(source.find("std::string expected_dump ="), std::string::npos);
+  EXPECT_EQ(source.find("std::string actual_dump ="), std::string::npos);
+  EXPECT_NE(source.find("dump_value("), std::string::npos);
+}
