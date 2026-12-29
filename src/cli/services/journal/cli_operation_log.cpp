@@ -151,7 +151,13 @@ std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv
 }
 
 bool write_atomically(const std::string& path, const std::string& text) {
-  const std::string temp = path + "." + std::to_string(platform::process_current_pid()) + "." +
+#ifdef _WIN32
+  const std::string extended =
+      path.size() >= 3 && path[1] == ':' && path[2] == '\\' ? "\\\\?\\" + path : path;
+#else
+  const std::string& extended = path;
+#endif
+  const std::string temp = extended + "." + std::to_string(platform::process_current_pid()) + "." +
                            random_hex(8) + ".tmp";
   std::string error;
   if (!platform::fs_write_file(temp, text, error)) {
@@ -159,7 +165,7 @@ bool write_atomically(const std::string& path, const std::string& text) {
     platform::fs_remove_file(temp, remove_error);
     return false;
   }
-  if (!platform::fs_rename(temp, path, error)) {
+  if (!platform::fs_rename(temp, extended, error)) {
     std::string remove_error;
     platform::fs_remove_file(temp, remove_error);
     return false;
