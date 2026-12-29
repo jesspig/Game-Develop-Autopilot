@@ -81,10 +81,19 @@ std::string redact_json_value(std::string_view text) {
   return sanitize_log_text(text, kMaxArgText);
 }
 
+std::string lower_ascii(std::string_view text) {
+  std::string out(text);
+  for (char& ch : out) {
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+  }
+  return out;
+}
+
 std::string redact_argument(std::string_view name, std::string_view value, bool sensitive_property) {
   if (sensitive_key(name)) return "[redacted]";
-  if (name == "--value") return sensitive_property ? std::string("[redacted]") : redact_json_value(value);
-  if (name == "--args") return redact_json_args(value);
+  const std::string lowered = lower_ascii(name);
+  if (lowered == "--value") return sensitive_property ? std::string("[redacted]") : redact_json_value(value);
+  if (lowered == "--args") return redact_json_args(value);
   return sanitize_log_text(value, kMaxArgText);
 }
 
@@ -183,10 +192,10 @@ struct RunEntry {
   std::int64_t bytes = 0;
 };
 
-void prune_runs(const std::string& runs_root, const std::string& active_run_dir) {
+bool prune_runs(const std::string& runs_root, const std::string& active_run_dir, std::string& error) {
   std::vector<std::string> names;
-  std::string error;
-  if (!platform::fs_list_directory(runs_root, names, error)) return;
+  error.clear();
+  if (!platform::fs_list_directory(runs_root, names, error)) return false;
   std::vector<RunEntry> entries;
   for (const auto& name : names) {
     const std::string dir = platform::path_join(runs_root, name);
@@ -195,10 +204,19 @@ void prune_runs(const std::string& runs_root, const std::string& active_run_dir)
     entry.name = name;
     entry.path = dir;
     platform::fs_file_mtime_millis(dir, entry.modified);
-    for (const char* file : {"events.jsonl", "meta.json"}) {
-      std::string content;
-      if (platform::fs_read_file(platform::path_join(dir, file), content, error)) {
-        entry.bytes += static_cast<std::int64_t>(content.size());
+    std::vector<std::string> files;
+    if (!platform::fs_list_directory(dir, files, error)) {
+      entry.bytes = kRotationMaxBytes;
+    } else {
+      for (const std::string& file : files) {
+        const std::string full = platform::path_join(dir, file);
+        if (platform::fs_is_directory(full)) continue;
+        std::string content;
+        if (!platform::fs_read_file(full, content, error)) {
+          entry.bytes += kRotationMaxBytes;
+        } else {
+          entry.bytes += static_cast<std::int64_t>(content.size());
+        }
       }
     }
     entries.push_back(std::move(entry));
@@ -212,11 +230,13 @@ void prune_runs(const std::string& runs_root, const std::string& active_run_dir)
   std::size_t count = entries.size();
   for (const auto& entry : entries) {
     if (count <= kRotationMaxFiles - 1 && total <= kRotationMaxBytes) break;
-    if (platform::fs_remove_tree(entry.path, error)) {
+    std::string remove_error;
+    if (platform::fs_remove_tree(entry.path, remove_error)) {
       total -= entry.bytes;
       --count;
     }
   }
+  return true;
 }
 
 std::string random_hex(std::size_t bytes) {
@@ -238,6 +258,7 @@ std::string make_cli_run_id() {
   const std::string pid = std::to_string(platform::process_current_pid());
   const std::string millis = std::to_string(platform::clock_now_millis());
   const std::string random = random_hex(8);
+  if (random.empty()) return std::string();
   const std::string id = "run-" + pid + "-" + millis + "-" + random;
   return id.size() <= 128 ? id : id.substr(0, 128);
 }
@@ -251,22 +272,27 @@ std::string make_request_id(const std::string& cli_run_id, std::uint64_t sequenc
 std::string sanitize_log_text(std::string_view text, std::size_t limit) {
   std::string out;
   out.reserve(std::min(text.size(), limit));
+  bool truncated = false;
   for (const char ch : text) {
     const unsigned char value = static_cast<unsigned char>(ch);
     if (value < 0x20) {
-      if (out.size() + 2 > limit) break;
+      if (out.size() + 6 > limit) { truncated = true; break; }
       out += "\\u00";
       constexpr char kHex[] = "0123456789abcdef";
       out.push_back(kHex[(value >> 4) & 0xF]);
       out.push_back(kHex[value & 0xF]);
       continue;
     }
-    if (out.size() >= limit) break;
+    if (out.size() >= limit) { truncated = true; break; }
     out.push_back(ch);
   }
-  if (text.size() > limit && out.size() >= 2) {
-    out[out.size() - 1] = '.';
-    out[out.size() - 2] = '.';
+  if (truncated) {
+    if (out.size() + 2 <= limit) {
+      out += "..";
+    } else if (out.size() >= 2) {
+      out[out.size() - 1] = '.';
+      out[out.size() - 2] = '.';
+    }
   }
   return out;
 }
@@ -334,7 +360,7 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
   latest_path_ = platform::path_join(platform::path_join(log_dir_, "cli"), "latest.json");
   std::string error;
   if (!platform::fs_make_directories(run_dir_, error)) return false;
-  prune_runs(platform::path_join(operations, "runs"), run_dir_);
+  if (!prune_runs(platform::path_join(operations, "runs"), run_dir_, error)) return false;
   enabled_ = true;
   started_ms_ = platform::clock_now_millis();
 

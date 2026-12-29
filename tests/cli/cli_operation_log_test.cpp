@@ -539,3 +539,63 @@ TEST(GcpEnvelopeClient, EnvelopeCarriesClientIdentity) {
   EXPECT_TRUE(legacy.client_run_id.empty());
   EXPECT_TRUE(legacy.client_project.empty());
 }
+
+TEST(CliOperationLog, SanitizeLogTextBudgetsEscapedControls) {
+  using gda::cli::services::journal::sanitize_log_text;
+  EXPECT_EQ(sanitize_log_text(std::string(3, '\x01'), 20), "\\u0001\\u0001\\u0001");
+  EXPECT_EQ(sanitize_log_text(std::string(4, '\x01'), 20), "\\u0001\\u0001\\u0001..");
+  EXPECT_EQ(sanitize_log_text(std::string(30, 'a'), 10), "aaaaaaaa..");
+}
+
+TEST(CliOperationLog, RedactsUppercaseValueAndArgsFlags) {
+  const std::string events = events_for(
+      {"gda", "--VALUE={\"api_secret\":\"UpperValueSecret\"}", "--ARGS={\"password\":\"UpperArgsSecret\"}"},
+      "upper-flags");
+  EXPECT_EQ(events.find("UpperValueSecret"), std::string::npos);
+  EXPECT_EQ(events.find("UpperArgsSecret"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, RunIdAndRotationGuardEntropyAndDiskAccounting) {
+  using namespace gda::cli;
+  const std::string self(__FILE__);
+  const std::string root = platform::path_parent(platform::path_parent(platform::path_parent(self)));
+  const std::string source_path = platform::path_join(platform::path_join(root, "src"),
+      platform::path_join(platform::path_join("cli", "services"),
+          platform::path_join("journal", "cli_operation_log.cpp")));
+  std::string source;
+  std::string error;
+  ASSERT_TRUE(platform::fs_read_file(source_path, source, error)) << error;
+  EXPECT_NE(source.find("if (random.empty()) return std::string();"), std::string::npos);
+  EXPECT_NE(source.find("for (const std::string& file : files)"), std::string::npos);
+  EXPECT_NE(source.find("if (!platform::fs_read_file(full, content, error))"), std::string::npos);
+  EXPECT_NE(source.find("if (!platform::fs_list_directory(dir, files, error))"), std::string::npos);
+  const std::string run_id = services::journal::make_cli_run_id();
+  ASSERT_GT(run_id.size(), 20u);
+  EXPECT_EQ(run_id.find("run-"), 0u);
+  const std::string suffix = run_id.substr(run_id.size() - 16);
+  EXPECT_EQ(suffix.find_first_not_of("0123456789abcdef"), std::string::npos);
+  const std::string case_dir = case_root("rotation");
+  services::journal::CliOperationLog& log = services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(case_dir, {"gda"}));
+  const std::string runs = platform::path_join(
+      platform::path_join(platform::path_join(platform::path_join(case_dir, ".gda"), "logs"), "cli"),
+      platform::path_join("operations", "runs"));
+  for (int index = 0; index < 25; ++index) {
+    const std::string dir = platform::path_join(runs, "run-old-" + std::to_string(index));
+    ASSERT_TRUE(platform::fs_make_directories(dir, error)) << error;
+    ASSERT_TRUE(platform::fs_write_file(platform::path_join(dir, "events.jsonl"), "{}", error)) << error;
+    ASSERT_TRUE(platform::fs_write_file(platform::path_join(dir, "meta.json"), "{}", error)) << error;
+    ASSERT_TRUE(platform::fs_write_file(platform::path_join(dir, "leftover.tmp"), "x", error)) << error;
+  }
+  log.reset();
+  ASSERT_TRUE(log.begin_at(case_dir, {"gda"}));
+  std::vector<std::string> entries;
+  ASSERT_TRUE(platform::fs_list_directory(runs, entries, error)) << error;
+  EXPECT_LE(entries.size(), 24u);
+  EXPECT_TRUE(platform::fs_exists(platform::path_join(platform::path_join(runs, log.run_id()), "events.jsonl")));
+  log.end(0);
+  log.reset();
+  ASSERT_TRUE(platform::fs_remove_tree(case_dir, error)) << error;
+}
