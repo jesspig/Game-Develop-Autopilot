@@ -496,7 +496,12 @@ function crossFileViolations(files: ReadonlyMap<string, string>): Violation[] {
         ? name.slice("game_develop_autopilot::".length) : name;
       const pattern = new RegExp(`\\b${escapeRegExp(target)}\\s*\\(`, "g");
       for (const match of masked.matchAll(pattern)) {
-        const line = lineOf(starts, match.index ?? 0);
+        const offset = match.index ?? 0;
+        const before = masked.slice(0, offset);
+        const linePrefix = before.slice(before.lastIndexOf("\n") + 1);
+        if (/\.\s*$|->\s*$/.test(linePrefix)) continue;
+        if (/^\s*(?:inline\s+|static\s+|virtual\s+|extern\s+)*(?:void|bool|int|auto|const\s+[\w:]+|[\w:]+(?:\s*[*&])?)\s+(?:[A-Za-z_]\w*::)*$/.test(linePrefix)) continue;
+        const line = lineOf(starts, offset);
         const snippet = Array.from(sourceLines[line - 1]?.trim() ?? "").slice(0, SNIPPET_MAX).join("");
         violations.push([rel, line, snippet, "cross-file", name]);
       }
@@ -609,6 +614,16 @@ function runSelfTests(): number {
     'namespace game_develop_autopilot { void f() { Object::foo(); } }';
   if (scanFile(fixtureRel, unqualifiedWithoutUsing).length !== 0) {
     console.error("self-test FAIL: unqualified Object:: without using namespace godot was flagged");
+    return 1;
+  }
+  const memberAndDeclarationFiles = new Map<string, string>([
+    ["src/core/editor_coords.cpp",
+      "void godot_probe() { godot::Engine::get_singleton(); }"],
+    ["src/core/self_test_fixture.cpp",
+      "void godot_probe();\nvoid f(Probe* p) { p->godot_probe(); Probe q; q.godot_probe(); }"],
+  ]);
+  if (crossFileViolations(memberAndDeclarationFiles).length !== 0) {
+    console.error("self-test FAIL: member calls and declarations were flagged as cross-file violations");
     return 1;
   }
   console.log("main-thread-guard self-test OK");

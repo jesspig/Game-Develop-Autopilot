@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,8 @@ namespace {
 
 constexpr int kFlushFrames = 120;
 constexpr int64_t kFlushMicros = 1000000;
+constexpr int64_t kEnvIntCeiling = 2LL * 1024LL * 1024LL * 1024LL;
+constexpr int64_t kEnvFileCeiling = 100000LL;
 
 struct CustomInfo {
   std::string id;
@@ -45,10 +49,14 @@ struct CustomInfo {
 
 int64_t env_int(const char *name, int64_t fallback) {
   if (const char *value = std::getenv(name)) {
+    errno = 0;
     char *end = nullptr;
     const long long parsed = std::strtoll(value, &end, 10);
-    if (end != nullptr && *end == '\0' && parsed > 0) {
-      return static_cast<int64_t>(parsed);
+    if (errno != ERANGE && end != nullptr && *end == '\0' && parsed > 0) {
+      const int64_t ceiling = std::strcmp(name, "GDA_MONITOR_MAX_FILES") == 0
+                                  ? kEnvFileCeiling
+                                  : kEnvIntCeiling;
+      return static_cast<int64_t>(std::min<long long>(parsed, ceiling));
     }
   }
   return fallback;
@@ -430,7 +438,11 @@ void connect_listener(godot::SceneTree *tree) {
   if (g_listener.is_null()) {
     return;
   }
-  tree->connect("process_frame", listener_callable());
+  const godot::Error connect_error =
+      tree->connect("process_frame", listener_callable());
+  if (connect_error != godot::OK) {
+    return;
+  }
   g_tree = tree;
   g_connected = true;
   recorder().start();

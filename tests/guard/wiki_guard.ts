@@ -175,8 +175,11 @@ function checkReleaseNoteLinks(root: string, violations: Violation[]): number {
         const target = match[1];
         if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
         count += 1;
-        const clean = target.replace(/#.*$/, "");
+        let clean = target.replace(/#.*$/, "");
         if (clean === "") continue;
+        try {
+          clean = decodeURIComponent(clean);
+        } catch {}
         const resolved = path.resolve(path.dirname(file), clean);
         if (relativeWithin(root, resolved) === null) {
           violations.push({
@@ -466,6 +469,11 @@ function selfTest(): number {
     {
       name: "release note valid relative link",
       fixture: { releaseNotes: { "ok.md": "[tests](../wiki/tests.md)" } },
+      expected: [],
+    },
+    {
+      name: "release note percent-encoded relative link",
+      fixture: { releaseNotes: { "ok.md": "[page](../wiki/my%20page.md)" }, wikiPages: { "my page.md": "# 页面" } },
       expected: [],
     },
     {

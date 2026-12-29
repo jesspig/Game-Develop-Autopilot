@@ -13,7 +13,17 @@ namespace Gda.TestKit
         private static string Escape(string value)
         {
             if (value == null) return "";
-            return value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
+            var result = new System.Text.StringBuilder(value.Length);
+            foreach (char c in value)
+            {
+                if (c == '\\') result.Append("\\\\");
+                else if (c == '"') result.Append("\\\"");
+                else if (c == '\n') result.Append("\\n");
+                else if (c == '\r') result.Append("\\r");
+                else if (c < 0x20) result.Append("\\u").Append(((int)c).ToString("x4"));
+                else result.Append(c);
+            }
+            return result.ToString();
         }
 
         private static string ResultLine(string id, string status, string reason, string trace, long durationMs)
@@ -94,6 +104,7 @@ namespace Gda.TestKit
                         testCase.AssertNoLeaks();
                         foreach (var hook in FindHooks(type, "AfterEachAttribute")) hook.Invoke(instance, null);
                         testCase.AfterAll();
+                        foreach (var hook in FindHooks(type, "AfterAllAttribute")) hook.Invoke(instance, null);
                         testCase.Cleanup();
                         instance.Free();
                         continue;

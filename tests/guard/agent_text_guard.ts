@@ -104,28 +104,67 @@ function checkAgentsMd(root: string, violations: Violation[]): void {
   checkBanned(fileLabel, content, violations);
 }
 
+function markdownLinks(content: string): Array<[number, string]> {
+  const links: Array<[number, string]> = [];
+  for (const match of content.matchAll(/\[[^\]\n]*\]\(/g)) {
+    let cursor = match.index + match[0].length;
+    let target = "";
+    if (content[cursor] === "<") {
+      const end = content.indexOf(">", cursor + 1);
+      if (end === -1) continue;
+      target = content.slice(cursor + 1, end).trim();
+      cursor = end + 1;
+    } else {
+      let depth = 1;
+      while (cursor < content.length && depth > 0) {
+        const ch = content[cursor];
+        if (ch === "\n") break;
+        if (ch === "\\" && cursor + 1 < content.length) {
+          target += content.slice(cursor, cursor + 2);
+          cursor += 2;
+          continue;
+        }
+        if (ch === "(") depth += 1;
+        else if (ch === ")") {
+          depth -= 1;
+          if (depth === 0) break;
+        }
+        target += ch;
+        cursor += 1;
+      }
+      if (depth !== 0) continue;
+      target = target.trim();
+    }
+    if (content[cursor] !== ")") continue;
+    links.push([lineOf(content, match.index ?? 0), target]);
+  }
+  return links;
+}
+
 function checkLinks(root: string, bookDir: string, file: string, content: string, violations: Violation[]): void {
   const label = rel(root, file);
   const sourceRel = toPosix(path.relative(bookDir, file));
   const sourceIsReference = sourceRel.startsWith("references/") && sourceRel.endsWith(".md");
-  for (const match of content.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
-    const target = match[1];
+  for (const [lineno, target] of markdownLinks(content)) {
     if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
-    const clean = target.replace(/#.*$/, "");
+    let clean = target.replace(/#.*$/, "");
     if (clean === "") continue;
+    try {
+      clean = decodeURIComponent(clean);
+    } catch {}
     const resolved = path.resolve(path.dirname(file), clean);
     const insideBook = resolved === bookDir || resolved.startsWith(bookDir + path.sep);
     if (!insideBook) {
-      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "cross-tree-reference", message: `link escapes its own skill book: ${target}` });
+      violations.push({ file: label, line: lineno, rule: "cross-tree-reference", message: `link escapes its own skill book: ${target}` });
       continue;
     }
     if (!fs.existsSync(resolved)) {
-      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "broken-link", message: "link target does not exist: " + target });
+      violations.push({ file: label, line: lineno, rule: "broken-link", message: "link target does not exist: " + target });
       continue;
     }
     const targetRel = toPosix(path.relative(bookDir, resolved));
     if (sourceIsReference && targetRel.startsWith("references/") && targetRel.endsWith(".md")) {
-      violations.push({ file: label, line: lineOf(content, match.index ?? 0), rule: "reference-to-reference", message: "references must not link to other references: " + target });
+      violations.push({ file: label, line: lineno, rule: "reference-to-reference", message: "references must not link to other references: " + target });
     }
   }
 }
@@ -146,7 +185,6 @@ function checkAgentsSkills(root: string, violations: Violation[]): void {
     const skillFile = path.join(bookDir, "SKILL.md");
     if (!fs.existsSync(skillFile)) {
       violations.push({ file: rel(root, bookDir), line: 1, rule: "missing-skill", message: `missing ${book}/SKILL.md` });
-      continue;
     }
     const referenceFiles: string[] = [];
     let skillContent: string | null = null;
@@ -193,11 +231,13 @@ function checkAgentsSkills(root: string, violations: Violation[]): void {
     }
     if (skillContent !== null) {
       const linked = new Set<string>();
-      for (const match of skillContent.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
-        const target = match[1];
+      for (const [, target] of markdownLinks(skillContent)) {
         if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
-        const clean = target.replace(/#.*$/, "");
+        let clean = target.replace(/#.*$/, "");
         if (clean === "") continue;
+        try {
+          clean = decodeURIComponent(clean);
+        } catch {}
         const resolved = path.resolve(bookDir, clean);
         const targetRel = toPosix(path.relative(bookDir, resolved));
         if (targetRel.startsWith("references/") && targetRel.endsWith(".md")) linked.add(targetRel);
@@ -224,7 +264,10 @@ function checkTemplateHeadings(root: string, violations: Violation[]): void {
       continue;
     }
     const content = readText(root, file);
-    if (content === null) continue;
+    if (content === null) {
+      violations.push({ file: req.rel, line: 1, rule: "read-error", message: "template is not readable UTF-8: " + req.rel });
+      continue;
+    }
     const headings = new Set<string>();
     for (const line of content.split(/\r?\n/)) {
       const headingMatch = line.match(/^#{1,6}\s+(.*?)\s*$/);
@@ -259,10 +302,9 @@ function checkUserSkillsIsolation(root: string, violations: Violation[]): void {
     if (!file.endsWith(".md")) continue;
     const content = readText(root, file);
     if (content === null) continue;
-    for (const match of content.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
-      const target = match[1];
+    for (const [lineno, target] of markdownLinks(content)) {
       if (target.includes(".agents/skills")) {
-        violations.push({ file: rel(root, file), line: lineOf(content, match.index ?? 0), rule: "cross-tree-reference", message: `user skills must not reference .agents/skills: ${target}` });
+        violations.push({ file: rel(root, file), line: lineno, rule: "cross-tree-reference", message: `user skills must not reference .agents/skills: ${target}` });
       }
     }
   }
@@ -296,7 +338,7 @@ function cleanFixture(): Record<string, string> {
 }
 
 function selfTest(): number {
-  const cases: Array<{ name: string; mutate: (files: Record<string, string>) => void; expected: string[] }> = [
+  const cases: Array<{ name: string; mutate: (files: Record<string, string>) => void; expected: string[]; afterWrite?: (root: string) => void }> = [
     { name: "clean", mutate: () => {}, expected: [] },
     {
       name: "name mismatch",
@@ -406,6 +448,34 @@ function selfTest(): number {
       },
       expected: ["template-headings"],
     },
+    {
+      name: "missing SKILL.md still checks other book files",
+      mutate: (f) => {
+        delete f[".agents/skills/gda-demo/SKILL.md"];
+        f[".agents/skills/gda-demo/references/ref.md"] = "# Ref\n\nport 9527\n";
+      },
+      expected: ["missing-skill", "port-9527"],
+    },
+    {
+      name: "unreadable template is reported",
+      mutate: () => {},
+      afterWrite: (root) => {
+        const book = path.join(root, ".agents/skills/gda-composed-e2e");
+        const template = path.join(book, "assets/coverage-report.template.md");
+        fs.mkdirSync(path.dirname(template), { recursive: true });
+        fs.writeFileSync(path.join(book, "SKILL.md"), "---\nname: gda-composed-e2e\ndescription: \"demo\"\n---\n\n# Demo\n");
+        fs.writeFileSync(template, Buffer.from([0xff, 0xfe]));
+      },
+      expected: ["read-error"],
+    },
+    {
+      name: "angle bracket link with spaces",
+      mutate: (f) => {
+        f[".agents/skills/gda-demo/references/my ref.md"] = "# My Ref\n";
+        f[".agents/skills/gda-demo/SKILL.md"] += "\n[my ref](<references/my ref.md>)\n";
+      },
+      expected: [],
+    },
   ];
   for (const testCase of cases) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "gda-agent-text-"));
@@ -413,6 +483,7 @@ function selfTest(): number {
       const files = cleanFixture();
       testCase.mutate(files);
       for (const [relative, content] of Object.entries(files)) writeSample(root, relative, content);
+      testCase.afterWrite?.(root);
       const actual = [...new Set(scan(root).map((v) => v.rule))].sort();
       const expected = [...testCase.expected].sort();
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {

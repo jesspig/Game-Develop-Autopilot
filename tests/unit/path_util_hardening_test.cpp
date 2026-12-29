@@ -21,6 +21,7 @@
 #endif
 
 using game_develop_autopilot::atomic_temp_path;
+using game_develop_autopilot::normalize_path_separators;
 using game_develop_autopilot::parent_dir;
 using game_develop_autopilot::write_file_atomically;
 
@@ -89,4 +90,20 @@ TEST(PathUtilHardeningTest, WindowsOwnerOnlyCreatesRestrictedTempFile) {
   EXPECT_NE(source.find("CreateFileW"), std::string::npos);
   EXPECT_NE(source.find("SECURITY_ATTRIBUTES"), std::string::npos);
   EXPECT_NE(source.find("SetEntriesInAclW"), std::string::npos);
+}
+
+TEST(PathUtilHardeningTest, NormalizePathSeparatorsGuardsWindowsOnlyRewrite) {
+  const std::string source = gda_test::read_source("src/core/path_util.hpp");
+  const std::size_t fn = source.find("inline std::string normalize_path_separators");
+  ASSERT_NE(fn, std::string::npos);
+  const std::size_t guard = source.find("#ifdef _WIN32", fn);
+  const std::size_t rewrite = source.find("ch = '/'", fn);
+  ASSERT_NE(rewrite, std::string::npos);
+  ASSERT_NE(guard, std::string::npos);
+  EXPECT_LT(guard, rewrite);
+#ifndef _WIN32
+  EXPECT_EQ(normalize_path_separators("/tmp/project\\name"), "/tmp/project\\name");
+#else
+  EXPECT_EQ(normalize_path_separators("C:\\dir\\file"), "C:/dir/file");
+#endif
 }

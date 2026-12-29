@@ -467,10 +467,6 @@ private:
   }
 };
 
-char ascii_upper(char c) {
-  return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-}
-
 godot::Key parse_keycode(const JV &keycode) {
   auto parse_int_key = [](int64_t value) -> godot::Key {
     if (value > 0 && value <= 0xFFFFFF)

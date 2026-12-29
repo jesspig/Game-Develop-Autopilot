@@ -90,6 +90,13 @@ public partial class GdaCSharpBridge : RefCounted
                 {
                     string conversionError = string.Empty;
                     callArgs[i] = WrapResult(eventArgs[i], 1, ref conversionError);
+                    if (conversionError.Length > 0)
+                    {
+                        _lastError = "argument " + i + " conversion failed: " + conversionError;
+                        _failureCount++;
+                        GD.PushWarning("GDA event forward to '" + _method + "' argument " + i + " failed: " + conversionError);
+                        return;
+                    }
                 }
                 _target.Call(_method, callArgs);
             }

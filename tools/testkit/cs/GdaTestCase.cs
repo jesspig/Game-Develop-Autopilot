@@ -29,6 +29,7 @@ namespace Gda.TestKit
             GodotObject instance = null;
             if (resource is PackedScene packed) instance = packed.Instantiate();
             else if (resource is GDScript gdScript) instance = gdScript.New().AsGodotObject();
+            else if (resource is CSharpScript csharpScript) instance = csharpScript.New().AsGodotObject();
             if (instance != null) AutoFree(instance);
             return instance;
         }
@@ -42,26 +43,33 @@ namespace Gda.TestKit
         public void AssertNoLeaks()
         {
             var leaked = new List<string>();
-            foreach (var item in _leakWatch)
+            var snapshot = _leakWatch.ToArray();
+            _leakWatch.Clear();
+            foreach (var item in snapshot)
             {
                 if (item != null && GodotObject.IsInstanceValid(item))
                 {
                     leaked.Add(item.GetClass().ToString());
-                    item.Free();
+                    try { item.Free(); }
+                    catch (Exception e) { GdaAssert.ReportError("leak free failed: " + e.Message); }
                 }
             }
-            _leakWatch.Clear();
             GdaAssert.RecordLeaks(leaked, "objects leaked by test");
         }
 
         public void Cleanup()
         {
-            for (int i = _autofree.Count - 1; i >= 0; i--)
-            {
-                var item = _autofree[i];
-                if (item != null && GodotObject.IsInstanceValid(item)) item.Free();
-            }
+            var snapshot = _autofree.ToArray();
             _autofree.Clear();
+            for (int i = snapshot.Length - 1; i >= 0; i--)
+            {
+                var item = snapshot[i];
+                if (item != null && GodotObject.IsInstanceValid(item))
+                {
+                    try { item.Free(); }
+                    catch (Exception e) { GdaAssert.ReportError("autofree failed: " + e.Message); }
+                }
+            }
         }
     }
 }

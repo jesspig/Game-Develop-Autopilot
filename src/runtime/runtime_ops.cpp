@@ -1298,7 +1298,8 @@ JV poll_response(int64_t request_id) {
     std::lock_guard<std::mutex> lock(g_pending_mtx);
     const auto it = g_pending.find(request_id);
     if (it == g_pending.end())
-      return JV::Object{{"ok", false}, {"error", "runtime request not found or already collected"}};
+      return JV::Object{{"ok", false}, {"error", "runtime request not found or already collected"},
+                        {"request_id", request_id}};
     auto &pending = *it->second;
     std::lock_guard<std::mutex> guard(pending.mtx);
     if (pending.state == PendingRequest::State::Waiting &&
@@ -1308,6 +1309,7 @@ JV poll_response(int64_t request_id) {
   JV result = wait_pending_response(request_id, 0);
   if (result.Contains("error")) {
     result["ok"] = JV(false);
+    if (!result.Contains("request_id")) result["request_id"] = JV(request_id);
     return result;
   }
   return JV::Object{{"ok", true}, {"pending", false}, {"request_id", request_id},

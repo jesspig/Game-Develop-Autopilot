@@ -194,3 +194,21 @@ TEST(JsonValueTest, ObjectIterationIsKeyOrdered) {
   }
   EXPECT_EQ(keys, "abc");
 }
+
+#include "support/source_tree.hpp"
+
+#include <climits>
+
+TEST(JsonValueTest, IndentUsesSizeTArithmetic) {
+  const std::string source = gda_test::read_source("src/util/json_value.cpp");
+  EXPECT_EQ(source.find("int n = level * indent"), std::string::npos);
+  size_t count = 0;
+  size_t pos = 0;
+  const std::string expected =
+      "size_t n = static_cast<size_t>(level) * static_cast<size_t>(indent)";
+  while ((pos = source.find(expected, pos)) != std::string::npos) {
+    ++count;
+    pos += expected.size();
+  }
+  EXPECT_EQ(count, 2u);
+}

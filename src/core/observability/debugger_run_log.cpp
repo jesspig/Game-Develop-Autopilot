@@ -180,7 +180,6 @@ bool DebuggerRunLog::initialize(const std::string &project_root) {
   d.out.open(std::filesystem::u8path(d.events_path), std::ios::app | std::ios::binary);
   if (!d.out.is_open()) {
     d.writer_failed = true;
-    return false;
   }
   d.next_seq = 1;
   d.started_ms = now;
@@ -238,6 +237,15 @@ std::string DebuggerRunLog::log_root() const {
 void DebuggerRunLog::Impl::log_event_locked(const char *severity, const std::string &type,
                                             const std::string &message, Json data) {
   if (!active) return;
+  if (!out.is_open()) {
+    out.clear();
+    out.open(std::filesystem::u8path(events_path), std::ios::app | std::ios::binary);
+    if (!out.is_open()) {
+      writer_failed = true;
+      return;
+    }
+  }
+  const bool was_failed = writer_failed;
   const std::int64_t now = debugger_now_ms();
   Json doc(Json::object_tag);
   doc["schema_version"] = 1;
@@ -257,7 +265,16 @@ void DebuggerRunLog::Impl::log_event_locked(const char *severity, const std::str
   out.write(line.data(), static_cast<std::streamsize>(line.size()));
   out.put('\n');
   out.flush();
-  if (!out.good()) writer_failed = true;
+  if (!out.good()) {
+    writer_failed = true;
+    out.clear();
+    out.close();
+    return;
+  }
+  if (was_failed) {
+    writer_failed = false;
+    write_meta(false);
+  }
 }
 
 void DebuggerRunLog::log_event(const char *severity, const std::string &type, const std::string &message, Json data) {
@@ -327,19 +344,31 @@ void DebuggerSessionIndex::Impl::update_record_locked(std::int32_t id, const std
   }
   if (!has_game) return;
   std::string text;
+  bool read_ok = false;
   {
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-    if (in) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    read_ok = static_cast<bool>(in);
+    if (read_ok) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  if (!read_ok) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session record read failed: " + path);
+    return;
   }
   Json record(Json::object_tag);
-  if (!text.empty()) {
-    try {
-      Json parsed = Json::Parse(text);
-      if (parsed.IsObject()) record = std::move(parsed);
-    } catch (...) {
+  try {
+    Json parsed = Json::Parse(text);
+    if (!parsed.IsObject()) {
+      OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                   "Debugger session record is not an object: " + path);
+      return;
     }
+    record = std::move(parsed);
+  } catch (const std::exception &ex) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session record parse failed: " + path + ": " + ex.what());
+    return;
   }
-  if (!record.IsObject()) record = Json(Json::object_tag);
   record["game_run_id"] = game_run_id;
   record["scene_ready"] = scene_ready;
   record["status"] = "linked";

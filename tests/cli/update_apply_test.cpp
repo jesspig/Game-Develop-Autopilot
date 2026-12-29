@@ -268,3 +268,53 @@ TEST_F(ApplyTest, CleansStaleArtifactsBeforeTheNextUpdate) {
                 flags("4.7"), plugin_root_, target_, 0),
             0);
 }
+
+
+TEST_F(ApplyTest, ResultDocumentStartedAtPrecedesParentWait) {
+  using namespace gda::cli::platform;
+  const std::int64_t parent = process_parent_pid();
+  ApplyFlags pending = flags("4.7");
+  pending.parent_pid = parent;
+  EXPECT_EQ(gda::cli::services::update::apply_update(pending, plugin_root_, target_, 0, 150), 1);
+  std::string text, error;
+  ASSERT_TRUE(fs_read_file(gda::cli::services::update::update_result_path(plugin_root_), text, error)) << error;
+  gda::cli::model::JsonValue document;
+  ASSERT_TRUE(gda::cli::model::parse_json(text, document, error)) << error;
+  std::int64_t started = 0, finished = 0;
+  ASSERT_TRUE(clock_parse_iso_millis(document.find("started_at")->as_string(), started));
+  ASSERT_TRUE(clock_parse_iso_millis(document.find("finished_at")->as_string(), finished));
+  EXPECT_GE(finished - started, 80);
+}
+
+TEST_F(ApplyTest, ReportsWriteResultFailureAndCleansTemp) {
+  using namespace gda::cli::platform;
+  std::string error;
+  ASSERT_TRUE(fs_write_file(path_join(plugin_root_, "cache"), "blocking", error)) << error;
+  EXPECT_NE(gda::cli::services::update::apply_update(flags("4.7"), plugin_root_, target_, 0), 0);
+  std::vector<std::string> entries;
+  ASSERT_TRUE(fs_list_directory(plugin_root_, entries, error)) << error;
+  for (const std::string& entry : entries) EXPECT_EQ(entry.find(".tmp"), std::string::npos) << entry;
+}
+
+TEST_F(ApplyTest, GuardsPostUpdateLogReadAndWriteErrors) {
+  using namespace gda::cli::platform;
+  const std::string self(__FILE__);
+  const std::string root = path_parent(path_parent(path_parent(self)));
+  const std::string source_path = path_join(path_join(root, "src"),
+      path_join(path_join("cli", "services"), path_join("update", "apply.cpp")));
+  std::string source, error;
+  ASSERT_TRUE(fs_read_file(source_path, source, error)) << error;
+  EXPECT_NE(source.find("if (!gda::cli::platform::fs_read_file(flags.log_path, existing, read_error))"), std::string::npos);
+  EXPECT_NE(source.find("if (!gda::cli::platform::fs_write_file(flags.log_path, existing, write_error))"), std::string::npos);
+#ifndef _WIN32
+  ApplyFlags pending = flags("4.7");
+  pending.log_path = path_join(root_, "update.log");
+  ASSERT_TRUE(fs_write_file(pending.log_path, "prior entry\n", error)) << error;
+  ASSERT_EQ(::chmod(pending.log_path.c_str(), 0200), 0);
+  EXPECT_EQ(gda::cli::services::update::apply_update(pending, plugin_root_, target_, 0), 0);
+  ASSERT_EQ(::chmod(pending.log_path.c_str(), 0600), 0);
+  std::string log_text;
+  ASSERT_TRUE(fs_read_file(pending.log_path, log_text, error)) << error;
+  EXPECT_NE(log_text.find("prior entry"), std::string::npos);
+#endif
+}

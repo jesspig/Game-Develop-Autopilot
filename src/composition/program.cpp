@@ -154,6 +154,13 @@ Json resolve_step(Json step, const Bindings &names, const Json::Array &results, 
   return step;
 }
 
+std::string truncate_utf8(const std::string &text, std::size_t max_bytes) {
+  if (text.size() <= max_bytes) return text;
+  std::size_t cut = max_bytes;
+  while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0U) == 0x80U) --cut;
+  return text.substr(0, cut) + "...";
+}
+
 Json failure(std::string message) {
   return Json::Object{{"ok", false}, {"error", std::move(message)}};
 }
@@ -193,7 +200,7 @@ Json run_program(const Json &program, const std::function<Json(const Json &)> &e
       const bool ok = result.At("ok").GetBool();
       require(ok ? result.Contains("value") : !text(result, "error").empty(), "invalid step result");
     } catch (const std::exception &error) {
-      result = failure(std::string(error.what()).substr(0, 1024));
+      result = failure(truncate_utf8(error.what(), 1024));
     } catch (...) {
       result = failure("step execution failed");
     }

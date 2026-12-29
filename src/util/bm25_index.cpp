@@ -70,27 +70,6 @@ char32_t decode_utf8_codepoint(const std::string &text, size_t pos,
   return cp;
 }
 
-std::string compact_for_search(const std::string &source) {
-  std::string out;
-  size_t i = 0;
-  while (i < source.size()) {
-    const unsigned char c = static_cast<unsigned char>(source[i]);
-    if (c < 0x80) {
-      if (std::isalnum(c)) {
-        out.push_back(game_develop_autopilot::util::ascii_tolower(static_cast<char>(c)));
-      }
-      ++i;
-      continue;
-    }
-    const size_t len = utf8_sequence_length(source, i);
-    if (len > 0 &&
-        is_cjk_codepoint(decode_utf8_codepoint(source, i, len))) {
-      out.append(source, i, len);
-    }
-    i += len > 0 ? len : 1;
-  }
-  return out;
-}
 constexpr std::array<bool, 256> make_ascii_alnum_table() {
   std::array<bool, 256> table{};
   for (int i = 0; i < 256; ++i) {
@@ -111,6 +90,27 @@ constexpr std::array<char, 256> make_ascii_lower_table() {
 
 constexpr std::array<bool, 256> kAsciiAlnum = make_ascii_alnum_table();
 constexpr std::array<char, 256> kAsciiLower = make_ascii_lower_table();
+std::string compact_for_search(const std::string &source) {
+  std::string out;
+  size_t i = 0;
+  while (i < source.size()) {
+    const unsigned char c = static_cast<unsigned char>(source[i]);
+    if (c < 0x80) {
+      if (kAsciiAlnum[c]) {
+        out.push_back(kAsciiLower[c]);
+      }
+      ++i;
+      continue;
+    }
+    const size_t len = utf8_sequence_length(source, i);
+    if (len > 0 &&
+        is_cjk_codepoint(decode_utf8_codepoint(source, i, len))) {
+      out.append(source, i, len);
+    }
+    i += len > 0 ? len : 1;
+  }
+  return out;
+}
 } // namespace
 
 namespace game_develop_autopilot {

@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "app/commands/log_tail.hpp"
+#include "app/test_command.hpp"
+#include "spec/parse_options.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
@@ -355,6 +357,39 @@ TEST(CliOperationLog, CapsEventsFileDuringLongRunningCommand) {
 }
 
 
+TEST(CliOperationLog, TailPreservesLaterSourceCursorWhenByteBudgetExhausted) {
+  using namespace gda::cli;
+  const std::string root = case_root("tail-budget");
+  const std::string editor_dir = platform::path_join(
+      platform::path_join(root, "editor-output/segments"), "20260101T000000Z-100-editor");
+  const std::string debugger_dir = platform::path_join(
+      platform::path_join(root, "debugger/runs"), "20260101T000000Z-200-game");
+  std::string error;
+  ASSERT_TRUE(platform::fs_make_directories(editor_dir, error)) << error;
+  ASSERT_TRUE(platform::fs_make_directories(debugger_dir, error)) << error;
+  const std::string long_line = std::string(2200, 'x') + "\n";
+  std::string editor_text;
+  editor_text.reserve(1100 * long_line.size());
+  for (int i = 0; i < 1100; ++i) editor_text += long_line;
+  ASSERT_TRUE(platform::fs_write_file(platform::path_join(editor_dir, "output.log"), editor_text, error)) << error;
+  ASSERT_TRUE(platform::fs_write_file(platform::path_join(debugger_dir, "events.jsonl"),
+                                      "{\"seq\":1,\"message\":\"game boot\"}\n", error)) << error;
+  app::LogCursor cursor;
+  cursor.source = "debugger";
+  cursor.segment = "debugger/runs/20260101T000000Z-200-game";
+  cursor.offset = 10;
+  std::string encoded;
+  ASSERT_TRUE(app::encode_log_cursor(cursor, encoded));
+  app::LogQuery query;
+  query.limit = 1000;
+  query.cursors["debugger"] = cursor;
+  JsonValue out;
+  ASSERT_TRUE(app::collect_log_tail(root, query, out, error)) << error;
+  ASSERT_TRUE(out.find("truncated")->as_boolean());
+  EXPECT_EQ(out.find("cursors")->find("debugger")->as_string(), encoded);
+  platform::fs_remove_tree(root, error);
+}
+
 TEST(CliOperationLog, RedactsCookieAndKeepsOrdinaryWordBoundaries) {
   const std::string events = events_for(
       {"gda", "call", "--scene", ".", "--method", "run", "--args",
@@ -538,4 +573,193 @@ TEST(GcpEnvelopeClient, EnvelopeCarriesClientIdentity) {
   gda::gcp::GcpEnvelope legacy;
   EXPECT_TRUE(legacy.client_run_id.empty());
   EXPECT_TRUE(legacy.client_project.empty());
+
 }
+
+TEST(CliOperationLog, SanitizeLogTextBudgetsEscapedControls) {
+  using gda::cli::services::journal::sanitize_log_text;
+  EXPECT_EQ(sanitize_log_text(std::string(3, '\x01'), 20), "\\u0001\\u0001\\u0001");
+  EXPECT_EQ(sanitize_log_text(std::string(4, '\x01'), 20), "\\u0001\\u0001\\u0001..");
+  EXPECT_EQ(sanitize_log_text(std::string(30, 'a'), 10), "aaaaaaaa..");
+}
+
+TEST(CliOperationLog, RedactsUppercaseValueAndArgsFlags) {
+  const std::string events = events_for(
+      {"gda", "--VALUE={\"api_secret\":\"UpperValueSecret\"}", "--ARGS={\"password\":\"UpperArgsSecret\"}"},
+      "upper-flags");
+  EXPECT_EQ(events.find("UpperValueSecret"), std::string::npos);
+  EXPECT_EQ(events.find("UpperArgsSecret"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, RunIdAndRotationGuardEntropyAndDiskAccounting) {
+  using namespace gda::cli;
+  const std::string self(__FILE__);
+  const std::string root = platform::path_parent(platform::path_parent(platform::path_parent(self)));
+  const std::string source_path = platform::path_join(platform::path_join(root, "src"),
+      platform::path_join(platform::path_join("cli", "services"),
+          platform::path_join("journal", "cli_operation_log.cpp")));
+  std::string source;
+  std::string error;
+  ASSERT_TRUE(platform::fs_read_file(source_path, source, error)) << error;
+  EXPECT_NE(source.find("if (random.empty()) return std::string();"), std::string::npos);
+  EXPECT_NE(source.find("for (const std::string& file : files)"), std::string::npos);
+  EXPECT_NE(source.find("if (!platform::fs_read_file(full, content, error))"), std::string::npos);
+  EXPECT_NE(source.find("if (!platform::fs_list_directory(dir, files, error))"), std::string::npos);
+  const std::string run_id = services::journal::make_cli_run_id();
+  ASSERT_GT(run_id.size(), 20u);
+  EXPECT_EQ(run_id.find("run-"), 0u);
+  const std::string suffix = run_id.substr(run_id.size() - 16);
+  EXPECT_EQ(suffix.find_first_not_of("0123456789abcdef"), std::string::npos);
+  const std::string case_dir = case_root("rotation");
+  services::journal::CliOperationLog& log = services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(case_dir, {"gda"}));
+  const std::string runs = platform::path_join(
+      platform::path_join(platform::path_join(platform::path_join(case_dir, ".gda"), "logs"), "cli"),
+      platform::path_join("operations", "runs"));
+  for (int index = 0; index < 25; ++index) {
+    const std::string dir = platform::path_join(runs, "run-old-" + std::to_string(index));
+    ASSERT_TRUE(platform::fs_make_directories(dir, error)) << error;
+    ASSERT_TRUE(platform::fs_write_file(platform::path_join(dir, "events.jsonl"), "{}", error)) << error;
+    ASSERT_TRUE(platform::fs_write_file(platform::path_join(dir, "meta.json"), "{}", error)) << error;
+    ASSERT_TRUE(platform::fs_write_file(platform::path_join(dir, "leftover.tmp"), "x", error)) << error;
+  }
+  log.reset();
+  ASSERT_TRUE(log.begin_at(case_dir, {"gda"}));
+  std::vector<std::string> entries;
+  ASSERT_TRUE(platform::fs_list_directory(runs, entries, error)) << error;
+  EXPECT_LE(entries.size(), 24u);
+  EXPECT_TRUE(platform::fs_exists(platform::path_join(platform::path_join(runs, log.run_id()), "events.jsonl")));
+  log.end(0);
+  log.reset();
+  ASSERT_TRUE(platform::fs_remove_tree(case_dir, error)) << error;
+}
+std::string test_project_root(const char* label) {
+  const std::string root = case_root(label);
+  std::string error;
+  if (!gda::cli::platform::fs_make_directories(
+          gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "testkit"), error))
+    return std::string();
+  if (!gda::cli::platform::fs_make_directories(gda::cli::platform::path_join(root, "test"), error))
+    return std::string();
+  if (!gda::cli::platform::fs_make_directories(
+          gda::cli::platform::path_join(root, "addons/game-develop-autopilot/testkit"), error))
+    return std::string();
+  gda::cli::platform::fs_write_file(gda::cli::platform::path_join(root, "project.godot"),
+                                    "config_version=5\n", error);
+  gda::cli::platform::fs_write_file(
+      gda::cli::platform::path_join(root, "addons/game-develop-autopilot/testkit/runner.tscn"),
+      "[gd_scene format=3]\n", error);
+  gda::cli::platform::fs_write_file(
+      gda::cli::platform::path_join(root, "test/sample_test.gd"),
+      "extends \"res://addons/game-develop-autopilot/testkit/gda_test_case.gd\"\n"
+      "# gda: tags=smoke layer=unit\nfunc test_one() -> void:\n    assertions.eq(1, 1)\n", error);
+  return root;
+}
+
+TEST(TestCommand, InventoryRejectsNonNumericLayerMinCases) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("inventory-type");
+  ASSERT_FALSE(root.empty());
+  std::string error;
+  ASSERT_TRUE(platform::fs_write_file(
+      gda::cli::platform::path_join(platform::path_join(root, ".gda/testkit"), "inventory_baseline.json"),
+      "{\"layer_min_cases\":{\"unit\":\"3\"}}", error)) << error;
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "inventory-check", "--project", root}), 1);
+  platform::fs_remove_tree(root, error);
+}
+
+TEST(TestCommand, DiscoverFailsWhenManifestCannotBeWritten) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("discover-write");
+  ASSERT_FALSE(root.empty());
+  std::string error;
+  const std::string manifest = platform::path_join(platform::path_join(root, ".gda/testkit"), "manifest.json");
+  ASSERT_TRUE(platform::fs_make_directories(manifest, error)) << error;
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--project", root}), 2);
+  platform::fs_remove_tree(root, error);
+}
+
+TEST(TestCommand, RejectsTrailingGarbageInIntegerOptions) {
+  using namespace gda::cli;
+  app::CommandContext context;
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--shards", "12abc", "--help"}), 3);
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--shards=1x", "--help"}), 3);
+}
+
+TEST(TestCommand, ValidatesGlobalFormatOption) {
+  using namespace gda::cli;
+  spec::OptionsView options;
+  spec::OptionValue format;
+  format.name = "format";
+  format.type = spec::FlagType::kString;
+  format.text = "bogus";
+  options.add_keyed("formatText", format);
+  app::CommandContext context;
+  context.options = &options;
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--help"}), 3);
+}
+
+TEST(TestCommand, RejectsOutOfRangeShardIndex) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("shard-range");
+  ASSERT_FALSE(root.empty());
+  std::string executable;
+  ASSERT_TRUE(platform::process_executable_path(executable));
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "run", "--project", root, "--godot", executable,
+                                        "--shards", "2", "--shard", "5"}), 3);
+  std::string error;
+  platform::fs_remove_tree(root, error);
+}
+
+
+TEST(TestCommand, DiscoverBoundsRecursiveDirectoryDepth) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("dep");
+  ASSERT_FALSE(root.empty());
+  std::string deep = platform::path_join(root, "test");
+  std::string error;
+  for (int i = 0; i < 30; ++i) {
+    deep = platform::path_join(deep, "d");
+    ASSERT_TRUE(platform::fs_make_directories(deep, error)) << error;
+  }
+  ASSERT_TRUE(platform::fs_write_file(
+      platform::path_join(deep, "a.gd"),
+      "extends \"res://addons/game-develop-autopilot/testkit/gda_test_case.gd\"\n"
+      "# gda: tags=smoke layer=unit\nfunc test_deep() -> void:\n    assertions.eq(1, 1)\n", error)) << error;
+  ASSERT_TRUE(platform::fs_write_file(
+      platform::path_join(platform::path_join(root, ".gda/testkit"), "inventory_baseline.json"),
+      "{\"min_cases\":2}", error)) << error;
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "inventory-check", "--project", root}), 1);
+  platform::fs_remove_tree(root, error);
+}
+
+TEST(TestCommand, ExportCheckRequiresLoadPackSuccess) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("export-load-pack");
+  ASSERT_FALSE(root.empty());
+  std::string error;
+  ASSERT_TRUE(platform::fs_write_file(
+      platform::path_join(root, "export_presets.cfg"),
+      "[preset.0]\nname=\"Linux\"\nexclude_filter=\"res://test/*,res://addons/game-develop-autopilot/testkit/*\"\n",
+      error)) << error;
+  std::string executable;
+  ASSERT_TRUE(platform::process_executable_path(executable));
+  const std::string helper = platform::path_join(platform::path_parent(executable),
+      std::string("gda_cli_process_helper") + (platform::path_separator() == '\\' ? ".exe" : ""));
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "export-check", "--confirm", "--project", root,
+                                        "--godot", helper}), 1);
+  platform::fs_remove_tree(root, error);
+}
+

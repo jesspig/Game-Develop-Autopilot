@@ -46,3 +46,43 @@ describe("embed_skills symlink containment", () => {
     }
   });
 });
+
+describe("embed_skills NUL byte rejection", () => {
+  test("rejects NUL bytes in embedded reference bodies", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gda-embed-nul-"));
+    try {
+      const skills = path.join(temp, "skills");
+      const output = path.join(temp, "generated.h");
+      fs.mkdirSync(skills, { recursive: true });
+      for (let i = 0; i < 6; i += 1) makeSkill(skills, i);
+      fs.writeFileSync(path.join(skills, "gda-probe-0", "references", "bad.md"), "before\0after", "utf8");
+      const result = Bun.spawnSync(["bun", EMBED, "--skills", skills, "--output", output], { cwd: ROOT });
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain("NUL");
+      expect(fs.existsSync(output)).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  test("rejects NUL bytes in skill descriptions", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gda-embed-nul-desc-"));
+    try {
+      const skills = path.join(temp, "skills");
+      const output = path.join(temp, "generated.h");
+      fs.mkdirSync(skills, { recursive: true });
+      for (let i = 0; i < 6; i += 1) makeSkill(skills, i);
+      fs.writeFileSync(
+        path.join(skills, "gda-probe-0", "SKILL.md"),
+        "---\nname: gda-probe-0\ndescription: \"probe\0skill\"\n---\n\n# Probe\n",
+        "utf8",
+      );
+      const result = Bun.spawnSync(["bun", EMBED, "--skills", skills, "--output", output], { cwd: ROOT });
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain("NUL");
+      expect(fs.existsSync(output)).toBe(false);
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  });
+});

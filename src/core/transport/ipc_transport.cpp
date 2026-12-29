@@ -494,6 +494,8 @@ bool IpcTransport::listen_unix(const std::string &socket_path,
   struct stat bound_stat{};
   if (::stat(socket_path.c_str(), &bound_stat) != 0) {
     close_socket(handle);
+    std::error_code remove_error;
+    std::filesystem::remove(std::filesystem::path(socket_path), remove_error);
     error = "stat() failed for the bound socket (" +
             std::to_string(last_socket_error()) + ")";
     return false;

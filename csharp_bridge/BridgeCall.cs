@@ -6,6 +6,19 @@ using Godot.Collections;
 public partial class GdaCSharpBridge : RefCounted
 {
 
+    private static int CompareCosts(int[] left, int[] right)
+    {
+        int length = left.Length < right.Length ? left.Length : right.Length;
+        for (int i = 0; i < length; i++)
+        {
+            if (left[i] != right[i])
+            {
+                return left[i] < right[i] ? -1 : 1;
+            }
+        }
+        return 0;
+    }
+
     public Godot.Collections.Dictionary call_method(Variant obj, StringName method, Godot.Collections.Array args)
     {
         beginRequest();
@@ -51,6 +64,7 @@ public partial class GdaCSharpBridge : RefCounted
             System.Collections.Generic.List<MethodInfo> applicable = new System.Collections.Generic.List<MethodInfo>();
             System.Collections.Generic.List<object[]> applicableArgs = new System.Collections.Generic.List<object[]>();
             System.Collections.Generic.List<int> applicableScores = new System.Collections.Generic.List<int>();
+            System.Collections.Generic.List<int[]> applicableCosts = new System.Collections.Generic.List<int[]>();
             string lastError = string.Empty;
             for (int i = 0; i < candidates.Count; i++)
             {
@@ -60,6 +74,7 @@ public partial class GdaCSharpBridge : RefCounted
                 if (!isParams)
                 {
                     object[] callArgs = new object[count];
+                    int[] costs = new int[count];
                     int total = 0;
                     bool convertible = true;
                     for (int j = 0; j < count; j++)
@@ -73,6 +88,7 @@ public partial class GdaCSharpBridge : RefCounted
                             break;
                         }
                         callArgs[j] = one;
+                        costs[j] = oneCost;
                         total = total + oneCost;
                     }
                     if (!convertible)
@@ -82,6 +98,7 @@ public partial class GdaCSharpBridge : RefCounted
                     applicable.Add(mi);
                     applicableArgs.Add(callArgs);
                     applicableScores.Add(total);
+                    applicableCosts.Add(costs);
                     continue;
                 }
                 int fixedCount = ps.Length - 1;
@@ -92,6 +109,7 @@ public partial class GdaCSharpBridge : RefCounted
                     continue;
                 }
                 object[] paramsArgs = new object[ps.Length];
+                int[] paramsCosts = new int[count];
                 int paramsTotal = 1;
                 bool paramsConvertible = true;
                 for (int j = 0; j < fixedCount; j++)
@@ -105,6 +123,7 @@ public partial class GdaCSharpBridge : RefCounted
                         break;
                     }
                     paramsArgs[j] = one;
+                    paramsCosts[j] = oneCost;
                     paramsTotal = paramsTotal + oneCost;
                 }
                 if (!paramsConvertible)
@@ -125,6 +144,7 @@ public partial class GdaCSharpBridge : RefCounted
                         break;
                     }
                     packed.SetValue(one, j);
+                    paramsCosts[fixedCount + j] = oneCost;
                     if (oneCost > packedMax)
                     {
                         packedMax = oneCost;
@@ -138,6 +158,7 @@ public partial class GdaCSharpBridge : RefCounted
                 applicable.Add(mi);
                 applicableArgs.Add(paramsArgs);
                 applicableScores.Add(paramsTotal + packedMax);
+                applicableCosts.Add(paramsCosts);
             }
             if (applicable.Count == 0)
             {
@@ -152,17 +173,28 @@ public partial class GdaCSharpBridge : RefCounted
                     best = i;
                 }
             }
-            int tied = 0;
             for (int i = 0; i < applicable.Count; i++)
             {
-                if (applicableScores[i] == applicableScores[best])
+                if (applicableScores[i] != applicableScores[best])
                 {
-                    tied = tied + 1;
+                    continue;
+                }
+                if (i != best && CompareCosts(applicableCosts[i], applicableCosts[best]) < 0)
+                {
+                    best = i;
                 }
             }
-            if (tied > 1)
+            int unresolved = 0;
+            for (int i = 0; i < applicable.Count; i++)
             {
-                return withConversionError(Fail("ambiguous call to '" + key + "' on " + t.FullName + " with " + count + " argument(s): " + tied + " overload(s) match"));
+                if (applicableScores[i] == applicableScores[best] && CompareCosts(applicableCosts[i], applicableCosts[best]) == 0)
+                {
+                    unresolved = unresolved + 1;
+                }
+            }
+            if (unresolved > 1)
+            {
+                return withConversionError(Fail("ambiguous call to '" + key + "' on " + t.FullName + " with " + count + " argument(s): " + unresolved + " overload(s) match"));
             }
             try
             {

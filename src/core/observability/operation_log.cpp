@@ -172,7 +172,7 @@ bool operation_parse_category(std::string_view text, OperationCategory *out) {
 
 TraceIds parse_traceparent(std::string_view traceparent) {
   TraceIds ids;
-  if (traceparent.size() < 55) {
+  if (traceparent.size() != 55) {
     return ids;
   }
   const std::string version(traceparent.substr(0, 2));
@@ -182,7 +182,9 @@ TraceIds parse_traceparent(std::string_view traceparent) {
   const std::string span(traceparent.substr(36, 16));
   const char dash3 = traceparent[52];
   if (version != "00" || dash1 != '-' || dash2 != '-' || dash3 != '-' ||
-      !log_is_hex(trace) || !log_is_hex(span)) {
+      !log_is_hex(trace) || !log_is_hex(span) ||
+      trace.find_first_not_of('0') == std::string::npos ||
+      span.find_first_not_of('0') == std::string::npos) {
     return ids;
   }
   ids.trace_id = trace;

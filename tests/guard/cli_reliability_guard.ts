@@ -35,7 +35,7 @@ function check(root: string): Diagnostics {
   if (!/connect_start/.test(net) || !/remaining|spent/.test(net)) errors.push(NET + ": connect timeout does not subtract the first attempt");
   if (!/EAGAIN/.test(net) || !/EWOULDBLOCK/.test(net)) errors.push(NET + ": recv does not handle non-blocking reads");
   if (/error == 0 && response.error_message.empty/.test(request)) errors.push(REQUEST + ": response failure still depends on non-contract fields");
-  if (!/status == "ok" || response.status == "pending"/.test(request)) errors.push(REQUEST + ": response status is not classified by contract");
+  if (!/response\.status == "ok"/.test(request) || !/response\.status == "pending"/.test(request)) errors.push(REQUEST + ": response status is not classified by contract");
   if (!/unknown backend/.test(driver)) errors.push(DRIVER + ": unknown backend is silently accepted");
   if (/harness setup\s+--project <dir> \[--headless\]/.test(devtoolsMain)) errors.push(DEVTOOLS_MAIN + ": harness setup still exposes --headless");
   if (/setupCommandSequence\(project: string, headless/.test(harness)) errors.push(HARNESS + ": harness setup still has a GUI default");
@@ -77,6 +77,8 @@ function selfTest(): number {
       ["connect", NET, `const int remaining = timeout_millis;`, "first attempt"],
       ["recv", NET, `if (code == EINTR) continue;`, "non-blocking reads"],
       ["status", REQUEST, `if (response.error == 0 && response.error_message.empty()) return false;`, "contract"],
+      ["status_ok", REQUEST, `if (response.status == "ok") return false;`, "contract"],
+      ["status_pending", REQUEST, `if (response.status == "pending") return false;`, "contract"],
       ["backend", DRIVER, `if (find_backend(name) == nullptr) return true;`, "unknown backend"],
       ["harness_headless", HARNESS, `setupCommandSequence(project: string, headless: boolean)`, "GUI default"],
     ];

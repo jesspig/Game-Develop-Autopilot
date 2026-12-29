@@ -10,7 +10,10 @@ const cli = join(build, process.platform === "win32" ? "gda.exe" : "gda");
 const library = process.platform === "win32" ? "game-develop-autopilot.dll" :
   `libgame-develop-autopilot.${process.platform === "darwin" ? "dylib" : "so"}`;
 mkdirSync(".handoff", { recursive: true });
-if (!existsSync(".handoff/.gitignore")) writeFileSync(".handoff/.gitignore", "*\n", { flag: "wx" });
+if (!existsSync(".handoff/.gitignore")) {
+  try { writeFileSync(".handoff/.gitignore", "*\n", { flag: "wx" }); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+}
 assert.equal(readFileSync(".handoff/.gitignore", "utf8").trim(), "*");
 const evidence = resolve(".handoff/evidence");
 mkdirSync(evidence, { recursive: true });
@@ -18,11 +21,14 @@ const run = mkdtempSync(join(evidence, "scene-"));
 console.log("fixture", relative(process.cwd(), run));
 const project = join(run, "fixture");
 const addon = join(project, "addons/game-develop-autopilot");
-const env = { ...process.env, GDA_FORCE_HEADLESS: "1", GDA_HOME: join(run, "home"),
+const env: Record<string, string> = { ...process.env as Record<string, string>, GDA_FORCE_HEADLESS: "1",
+  GDA_HOME: join(run, "home"), HOME: join(run, "home"), USERPROFILE: join(run, "home"),
+  TMPDIR: join(run, "tmp"), TEMP: join(run, "tmp"), TMP: join(run, "tmp"),
   APPDATA: join(run, "app"), LOCALAPPDATA: join(run, "local"), XDG_DATA_HOME: join(run, "data"),
   XDG_CONFIG_HOME: join(run, "config"), XDG_CACHE_HOME: join(run, "cache") };
-for (const dir of [project, env.APPDATA, env.LOCALAPPDATA, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME]) {
-  mkdirSync(dir);
+for (const dir of [project, env.GDA_HOME, env.TMPDIR, env.APPDATA, env.LOCALAPPDATA,
+  env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME]) {
+  mkdirSync(dir, { recursive: true });
 }
 const managed = process.argv.includes("--managed");
 const main = join(project, "Main.tscn");
@@ -40,7 +46,9 @@ if (managed) {
   for (const name of ["BridgeCall", "BridgeConvert", "BridgeEvents", "BridgeGetSet", "GdaCSharpBridge", "GdaCSharpRuntime"]) {
     copyFileSync(`csharp_bridge/${name}.cs`, join(addon, `${name}.cs`));
   }
-  const packages = join(dirname(resolve(godot)), "GodotSharp/Tools/nupkgs").replaceAll("&", "&amp;");
+  const rawPackages = join(dirname(resolve(godot)), "GodotSharp/Tools/nupkgs");
+  const packages = rawPackages.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
   writeFileSync(join(project, "NuGet.Config"),
     `<configuration><packageSources><clear/><add key="Godot" value="${packages}"/></packageSources></configuration>`);
   writeFileSync(join(project, "NativeComposition.csproj"), [

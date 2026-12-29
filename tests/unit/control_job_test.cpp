@@ -290,4 +290,52 @@ TEST(ControlJobTest, ExpireCancelsDeadlineExecutionAndAvoidsSignedOverflow) {
   EXPECT_TRUE(service.exists(overflow_record.key));
 }
 
+static_assert(std::is_same<decltype(&JobService::expire),
+                           std::size_t (JobService::*)(std::int64_t) const>::value,
+              "expire must be const");
+static_assert(
+    std::is_same<decltype(&JobService::request_cancel),
+                 bool (JobService::*)(const TaskKey &, std::int64_t) const>::value,
+    "request_cancel must be const");
+
+TEST(ControlJobTest, ConstGetAndListExpireWithoutConstCast) {
+  JobService mutable_service;
+  const TaskRecord record =
+      mutable_service.create("inst-1", 1, "task-const", 100, 1000);
+  ASSERT_TRUE(mutable_service.set_result(record.key, "ok", 1010));
+  const JobService &service = mutable_service;
+  EXPECT_FALSE(service.get(record.key, 1111).has_value());
+  EXPECT_TRUE(service.list("inst-1", 1, 1111).empty());
+}
+
+TEST(ControlJobTest, CreateSaturatesDeadlineOverflow) {
+  const std::int64_t max = std::numeric_limits<std::int64_t>::max();
+  JobService service;
+  const TaskRecord record = service.create("inst-1", 1, "sat", 0, max - 10,
+                                           "program", 1, "", max - 5);
+  EXPECT_EQ(record.deadline_ms, max);
+  const auto fetched = service.get(record.key);
+  ASSERT_TRUE(fetched.has_value());
+  EXPECT_EQ(fetched->deadline_ms, max);
+  EXPECT_EQ(service.expire(max), 0u);
+}
+
+TEST(ControlJobTest, RestoreRejectsInconsistentStateAndNegativeFields) {
+  const auto line = [](int state, int stage, std::int64_t request_id,
+                       std::int64_t deadline_ms) {
+    return "inst-1\t1\ttask-1\t" + std::to_string(state) +
+           "\t0\tm\tr\t0\te\t" + std::to_string(stage) +
+           "\t1000\t1000\t1000\tprogram\t" + std::to_string(request_id) +
+           "\t\t" + std::to_string(deadline_ms) + "\t0\t\t\t";
+  };
+  JobService service;
+  EXPECT_FALSE(service.restore(line(3, 3, 5, 0)));
+  EXPECT_FALSE(service.restore(line(4, 0, 5, 0)));
+  EXPECT_FALSE(service.restore(line(0, 2, 5, 0)));
+  EXPECT_FALSE(service.restore(line(0, 0, -1, 0)));
+  EXPECT_FALSE(service.restore(line(0, 0, 5, -5)));
+  EXPECT_TRUE(service.restore(line(3, 1, 5, 0)));
+  EXPECT_TRUE(service.restore(line(4, 3, 5, 10000)));
+}
+
 } // namespace

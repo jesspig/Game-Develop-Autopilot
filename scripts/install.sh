@@ -273,7 +273,7 @@ CACHE_DIR="${DATA_ROOT}/cache/cli/${VERSION}/${PLATFORM}"
 verify_checksum() {
   local file="$1" sums="$2" name="${3:-$ASSET}" expected actual
   if [ ! -f "$sums" ]; then fail "checksum file missing: $sums"; fi
-  expected="$(grep "  ${name}$" "$sums" | awk '{print $1}' || true)"
+  expected="$(awk -v name="$name" '$2 == name { print $1; exit }' "$sums" || true)"
   if [ -z "$expected" ]; then
     if [ "$NO_VERIFY" -eq 1 ]; then fail "$name is not listed in $sums; --skip-checksum cannot install an unverified archive"; fi
     fail "$name is not listed in $sums"

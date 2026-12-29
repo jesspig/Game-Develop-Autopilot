@@ -25,7 +25,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # clang 编译选项），Debug 由 Embedded CodeView 经链接器 /debug /pdb:<TARGET_PDB>
         # 汇总为外部 game-develop-autopilot.pdb，deploy 再随 DLL 一并复制。
         set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug>:Embedded>" CACHE INTERNAL "")
-        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_OSX_ARCHITECTURES)
             add_compile_options($<$<CONFIG:Release>:/arch:AVX2>)
         endif()
         message(STATUS "[gda] clang-cl flags applied")
@@ -34,7 +34,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             -Wall -Wextra -Wpedantic
             -Wno-unused-parameter
         )
-        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+        if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_OSX_ARCHITECTURES)
             add_compile_options($<$<CONFIG:Release>:-march=native>)
         endif()
         message(STATUS "[gda] Clang flags applied (native arch: ${GDA_NATIVE_ARCH})")
@@ -65,7 +65,7 @@ elseif(MSVC)
     # 保持 Embedded（/Z7），不新增发布期符号产物。
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
         "$<IF:$<CONFIG:Debug>,ProgramDatabase,Embedded>" CACHE INTERNAL "")
-    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_OSX_ARCHITECTURES)
         add_compile_options($<$<CONFIG:Release>:/arch:AVX2>)
     endif()
     message(STATUS "[gda] MSVC flags applied")
@@ -76,7 +76,7 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         -Wall -Wextra -Wpedantic
         -Wno-unused-parameter
     )
-    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI)
+    if(GDA_NATIVE_ARCH AND NOT GDA_IS_CI AND NOT CMAKE_OSX_ARCHITECTURES)
         add_compile_options($<$<CONFIG:Release>:-march=native>)
     endif()
     message(STATUS "[gda] GCC flags applied (native arch: ${GDA_NATIVE_ARCH})")
@@ -88,6 +88,7 @@ endif()
 # ── Threads — required for std::thread on macOS/Clang (Unity builds) ──
 include(FindThreads)
 find_package(Threads REQUIRED)
+link_libraries(Threads::Threads)
 
 # ── PIC ──
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)

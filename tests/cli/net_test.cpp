@@ -165,3 +165,47 @@ TEST(NetPrimitives, ConcurrentStartupAndShutdownStayConsistent) {
   net_close(listener);
   net_shutdown();
 }
+
+#ifdef _WIN32
+TEST(NetPrimitives, ZeroCapacityRecvKeepsConnectionHealthy) {
+  net_startup();
+  std::uint16_t port = 0;
+  SocketHandle listener = net_invalid_handle();
+  ASSERT_TRUE(net_ok(net_listen_loopback(port, listener)));
+  SocketHandle client = net_invalid_handle();
+  ASSERT_TRUE(net_ok(net_connect_tcp("127.0.0.1", port, 2000, client)));
+  SocketHandle server = net_invalid_handle();
+  ASSERT_TRUE(net_ok(net_accept(listener, 2000, server)));
+  char buffer[16];
+  std::size_t received = 1;
+  const NetStatus empty = net_recv(server, buffer, 0, received);
+  EXPECT_EQ(empty.error, NetError::kNone);
+  EXPECT_EQ(received, 0u);
+  ASSERT_TRUE(net_ok(net_send_all(client, "x")));
+  ASSERT_TRUE(net_ok(net_recv(server, buffer, sizeof(buffer), received)));
+  EXPECT_EQ(std::string(buffer, received), "x");
+  net_close(server);
+  net_close(client);
+  net_close(listener);
+  net_shutdown();
+}
+#endif
+
+TEST(NetContract, Win32StartupAndPollEventsAreClassified) {
+  std::string win32;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("net_win32.cpp"), win32, error)) << error;
+  EXPECT_NE(win32.find("status = make_status(NetError::kStartupFailed"), std::string::npos);
+  EXPECT_NE(win32.find("POLLNVAL"), std::string::npos);
+  EXPECT_NE(win32.find("POLLERR"), std::string::npos);
+  EXPECT_NE(win32.find("POLLHUP"), std::string::npos);
+  EXPECT_NE(win32.find("if (capacity == 0)"), std::string::npos);
+#ifdef _WIN32
+  net_startup();
+  const SocketHandle invalid{static_cast<std::intptr_t>(123456)};
+  bool readable = true;
+  const NetStatus status = net_wait_readable(invalid, 10, readable);
+  EXPECT_FALSE(readable);
+  EXPECT_EQ(status.error, NetError::kOther);
+#endif
+}

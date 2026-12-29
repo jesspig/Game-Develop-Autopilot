@@ -142,17 +142,97 @@ std::string trim_left(const std::string &s) {
   return s.substr(i);
 }
 
+std::size_t skip_tscn_token(const std::string &s, std::size_t pos) {
+  while (pos < s.size() && s[pos] != ' ' && s[pos] != '\t') {
+    if (s[pos] == '"') {
+      pos++;
+      while (pos < s.size()) {
+        if (s[pos] == '\\' && pos + 1 < s.size()) {
+          pos += 2;
+          continue;
+        }
+        if (s[pos] == '"') {
+          pos++;
+          break;
+        }
+        pos++;
+      }
+    } else {
+      pos++;
+    }
+  }
+  return pos;
+}
+
+std::string unescape_tscn_string(const std::string &raw) {
+  std::string out;
+  out.reserve(raw.size());
+  for (std::size_t i = 0; i < raw.size(); ++i) {
+    if (raw[i] == '\\' && i + 1 < raw.size()) {
+      const char next = raw[++i];
+      switch (next) {
+      case 'n':
+        out.push_back('\n');
+        break;
+      case 'r':
+        out.push_back('\r');
+        break;
+      case 't':
+        out.push_back('\t');
+        break;
+      case '"':
+        out.push_back('"');
+        break;
+      case '\\':
+        out.push_back('\\');
+        break;
+      default:
+        out.push_back('\\');
+        out.push_back(next);
+        break;
+      }
+    } else {
+      out.push_back(raw[i]);
+    }
+  }
+  return out;
+}
+
 bool extract_attr(const std::string &section, const std::string &attr, std::string &out) {
   const std::string key = attr + "=\"";
-  std::size_t pos = section.find(key);
-  if (pos == std::string::npos)
-    return false;
-  pos += key.size();
-  std::size_t end = section.find('"', pos);
-  if (end == std::string::npos)
-    return false;
-  out = section.substr(pos, end - pos);
-  return true;
+  std::size_t pos = 0;
+  while (pos < section.size()) {
+    while (pos < section.size() && (section[pos] == ' ' || section[pos] == '\t'))
+      pos++;
+    if (pos >= section.size())
+      break;
+    const std::size_t start = pos;
+    pos = skip_tscn_token(section, pos);
+    const std::string token = section.substr(start, pos - start);
+    if (token.compare(0, key.size(), key) != 0)
+      continue;
+    std::size_t cur = key.size();
+    std::string raw;
+    bool closed = false;
+    while (cur < token.size()) {
+      if (token[cur] == '\\' && cur + 1 < token.size()) {
+        raw.push_back(token[cur]);
+        raw.push_back(token[cur + 1]);
+        cur += 2;
+        continue;
+      }
+      if (token[cur] == '"') {
+        closed = true;
+        break;
+      }
+      raw.push_back(token[cur++]);
+    }
+    if (!closed)
+      return false;
+    out = unescape_tscn_string(raw);
+    return true;
+  }
+  return false;
 }
 
 } // namespace
@@ -171,10 +251,10 @@ std::vector<std::string> parse_tscn_paths(const std::string &tscn_text, int64_t 
     std::string t = trim_left(line);
     if (t.compare(0, 6, "[node ") != 0)
       continue;
-    out_count++;
     std::string name;
     if (!extract_attr(t, "name", name) || name.empty())
       continue;
+    out_count++;
     std::string parent;
     const bool has_parent = extract_attr(t, "parent", parent);
     if (!has_parent) {

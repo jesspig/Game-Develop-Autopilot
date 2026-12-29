@@ -257,10 +257,28 @@ void require_flat_components(const game_develop_autopilot::util::JsonValue &j, c
   throw RuntimeError(std::string("invalid ") + type_name + ": expected an array or object");
 }
 
+std::string reject_embedded_nul(const std::string &value, const char *what) {
+  if (value.find('\0') != std::string::npos)
+    throw RuntimeError(std::string("invalid ") + what + ": embedded NUL in JSON string");
+  return value;
+}
+
+void reject_embedded_nul_tree(const game_develop_autopilot::util::JsonValue &j) {
+  if (j.IsString()) {
+    reject_embedded_nul(j.GetString(), "string");
+  } else if (j.IsArray()) {
+    for (const auto &elem : j.GetArray())
+      reject_embedded_nul_tree(elem);
+  } else if (j.IsObject()) {
+    for (const auto &[key, val] : j.GetObject()) {
+      reject_embedded_nul(key, "object key");
+      reject_embedded_nul_tree(val);
+    }
+  }
+}
+
 std::string get_string_or_dump(const game_develop_autopilot::util::JsonValue &j) {
-  if (j.IsString())
-    return j.GetString();
-  return j.Dump();
+  return reject_embedded_nul(j.IsString() ? j.GetString() : j.Dump(), "string");
 }
 
 bool try_deserialize_node_ref(const game_develop_autopilot::util::JsonValue &j,
@@ -810,6 +828,9 @@ int64_t strict_int64_value(const game_develop_autopilot::util::JsonValue &v,
     throw RuntimeError(std::string("invalid ") + type_name + ": '" + path +
                        "' must be an integer in int64 range");
   }
+  if (std::trunc(value) != value)
+    throw RuntimeError(std::string("invalid ") + type_name + ": '" + path +
+                       "' must be an integer");
   return static_cast<int64_t>(value);
 }
 const game_develop_autopilot::util::JsonValue *strict_required_number(const game_develop_autopilot::util::JsonValue &obj,
@@ -1978,6 +1999,7 @@ void require_deserialize_depth(const game_develop_autopilot::util::JsonValue &j)
 godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::JsonValue &j,
                                         const std::string &type_hint) {
   require_deserialize_depth(j);
+  reject_embedded_nul_tree(j);
   if (!type_hint.empty()) {
     auto type = parse_type_hint(type_hint);
     if (type.has_value()) {
@@ -1998,6 +2020,7 @@ godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::Json
             "variant_json: resource load failed (path=" +
                 to_std_string(res_path) + ", type_hint=" + type_hint + ")");
       }
+      return godot::Variant();
     }
     if (j.IsObject()) {
       godot::Variant obj = deserialize_as_object(j, type_hint);
@@ -2012,6 +2035,7 @@ godot::Variant VariantJson::deserialize(const game_develop_autopilot::util::Json
 godot::Variant VariantJson::deserialize_strict(const game_develop_autopilot::util::JsonValue &j,
                                                const std::string &type_hint) {
   require_deserialize_depth(j);
+  reject_embedded_nul_tree(j);
   if (!type_hint.empty()) {
     auto type = parse_type_hint(type_hint);
     if (type.has_value()) {

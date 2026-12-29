@@ -33,11 +33,17 @@ export type ZipArchiveEntry = {
 };
 
 function dosDateTime(mtime: Date): { time: number; date: number } {
-  const year = Math.max(mtime.getFullYear(), 1980);
+  if (Number.isNaN(mtime.getTime())) return { time: 0, date: (1 << 5) | 1 };
+  const year = Math.min(2107, Math.max(1980, mtime.getFullYear()));
   const time =
     (mtime.getHours() << 11) | (mtime.getMinutes() << 5) | Math.floor(mtime.getSeconds() / 2);
   const date = ((year - 1980) << 9) | ((mtime.getMonth() + 1) << 5) | mtime.getDate();
   return { time, date };
+}
+
+function isSafeZipName(name: string): boolean {
+  if (name === "" || name.startsWith("/") || name.includes("\\") || /^[A-Za-z]:/.test(name)) return false;
+  return !name.split("/").some((part) => part === "..");
 }
 
 function isAscii(value: string): boolean {
@@ -48,7 +54,11 @@ export function writeZip(archivePath: string, entries: ZipSourceEntry[]): void {
   const localParts: Buffer[] = [];
   const centralParts: Buffer[] = [];
   let offset = 0;
+  const seenNames = new Set<string>();
   for (const entry of entries) {
+    if (!isSafeZipName(entry.name)) throw new Error(`unsafe zip entry name: ${entry.name}`);
+    if (seenNames.has(entry.name)) throw new Error(`duplicate zip entry name: ${entry.name}`);
+    seenNames.add(entry.name);
     const nameBytes = Buffer.from(entry.name, "utf8");
     const raw = Buffer.from(entry.data);
     const isDirectory = entry.name.endsWith("/");
@@ -116,7 +126,10 @@ function findEndOfCentralDirectory(buffer: Buffer): number {
   if (buffer.length < 22) return -1;
   const start = Math.max(0, buffer.length - 22 - 0xffff);
   for (let offset = buffer.length - 22; offset >= start; offset -= 1) {
-    if (buffer.readUInt32LE(offset) === 0x06054b50) return offset;
+    if (buffer.readUInt32LE(offset) !== 0x06054b50) continue;
+    if (buffer.readUInt16LE(offset + 4) !== 0 || buffer.readUInt16LE(offset + 6) !== 0) continue;
+    if (buffer.readUInt16LE(offset + 20) !== buffer.length - offset - 22) continue;
+    return offset;
   }
   return -1;
 }
@@ -169,17 +182,23 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
   const end = findEndOfCentralDirectory(buffer);
   if (end < 0) throw new Error("end of central directory not found");
   const count = buffer.readUInt16LE(end + 10);
+  const centralSize = buffer.readUInt32LE(end + 12);
   const directoryOffset = buffer.readUInt32LE(end + 16);
-  if (directoryOffset === 0xffffffff) throw new Error("zip64 archives are not supported");
+  if (count === 0xffff || centralSize === 0xffffffff || directoryOffset === 0xffffffff) {
+    throw new Error("zip64 archives are not supported");
+  }
   const entries: ZipArchiveEntry[] = [];
   let cursor = directoryOffset;
-  if (directoryOffset < 0 || directoryOffset + 46 > buffer.length) throw new Error("broken central directory");
-  if (buffer.readUInt32LE(cursor) !== 0x02014b50) {
+  if (cursor < 0 || cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) {
     let found = -1;
-    for (let candidate = 0; candidate + 46 <= end; candidate += 1) {
-      if (buffer.readUInt32LE(candidate) !== 0x02014b50) continue;
+    const signature = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+    let from = 0;
+    for (let attempt = 0; attempt < 64; attempt += 1) {
+      const candidate = buffer.indexOf(signature, from);
+      if (candidate < 0 || candidate + 46 > end) break;
+      from = candidate + 1;
       let probe = candidate;
-      let valid = true;
+      let valid = count > 0 && centralSize > 0;
       for (let index = 0; index < count; index += 1) {
         if (probe + 46 > end || buffer.readUInt32LE(probe) !== 0x02014b50) {
           valid = false;
@@ -194,7 +213,7 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
           break;
         }
       }
-      if (valid && probe <= end) {
+      if (valid && probe === end && probe - candidate === centralSize) {
         found = candidate;
         break;
       }
@@ -213,6 +232,17 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
     const commentLength = buffer.readUInt16LE(cursor + 32);
     const localOffset = buffer.readUInt32LE(cursor + 42);
     if (cursor + 46 + nameLength + extraLength + commentLength > end) throw new Error("broken central directory");
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+      throw new Error("zip64 archives are not supported");
+    }
+    let extraCursor = cursor + 46 + nameLength;
+    const extraEnd = extraCursor + extraLength;
+    while (extraCursor + 4 <= extraEnd) {
+      const headerId = buffer.readUInt16LE(extraCursor);
+      const headerSize = buffer.readUInt16LE(extraCursor + 2);
+      if (headerId === 0x0001) throw new Error("zip64 archives are not supported");
+      extraCursor += 4 + headerSize;
+    }
     const name = buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString("utf8");
     if (name.endsWith("/")) {
       entries.push({ name, data: Buffer.alloc(0) });

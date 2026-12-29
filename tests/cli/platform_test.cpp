@@ -289,3 +289,62 @@ TEST(PlatformWin32Contract, GuardsEncodingUncAndWriteProgress) {
   EXPECT_GE(count_occurrences(util_source, "converted <= 0"), 2u);
 }
 #endif
+
+TEST(PlatformClock, RejectsImpossibleCalendarDatesAndLeapSeconds) {
+  std::int64_t parsed = 0;
+  EXPECT_FALSE(clock_parse_iso_millis("2023-02-30T00:00:00.000Z", parsed));
+  EXPECT_FALSE(clock_parse_iso_millis("2023-04-31T00:00:00.000Z", parsed));
+  EXPECT_FALSE(clock_parse_iso_millis("2024-02-29T23:59:60.000Z", parsed));
+  EXPECT_TRUE(clock_parse_iso_millis("2024-02-29T23:59:59.999Z", parsed));
+}
+
+TEST(PlatformContract, PosixDirectoryErrorsBackupRollbackAndGenericEntropyHeader) {
+  std::string posix;
+  std::string random;
+  std::string stdio;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("platform_posix.cpp"), posix, error)) << error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("random.cpp"), random, error)) << error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("stdio_windows.cpp"), stdio, error)) << error;
+  EXPECT_NE(posix.find("if (!fs_remove_file(backup_path, remove_error))"), std::string::npos);
+  EXPECT_NE(posix.find("if (created_backup)"), std::string::npos);
+  EXPECT_NE(posix.find("read_error != 0"), std::string::npos);
+  EXPECT_GE(count_occurrences(random, "#include <sys/random.h>"), 3u);
+  EXPECT_NE(stdio.find("_isatty("), std::string::npos);
+}
+#ifndef _WIN32
+TEST(PlatformFs, PosixBackupReplaceFailureLeavesNoBackup) {
+  const std::string base = path_join(temp_root(), temp_name("gda-cli-backup-"));
+  std::string error;
+  ASSERT_TRUE(fs_make_directories(base, error)) << error;
+  const std::string target = path_join(base, "target-dir");
+  ASSERT_TRUE(fs_make_directories(target, error)) << error;
+  const std::string from = path_join(base, "staged");
+  ASSERT_TRUE(fs_write_file(from, "x", error)) << error;
+  const std::string backup = path_join(base, "backup");
+  EXPECT_FALSE(fs_replace_file_with_backup(from, target, backup, error));
+  EXPECT_FALSE(fs_exists(backup));
+  ASSERT_TRUE(fs_remove_tree(base, error)) << error;
+}
+#endif
+#ifdef _WIN32
+TEST(PlatformPath, DriveRootedSingleSeparatorIsAbsolute) {
+  std::string current;
+  std::string error;
+  ASSERT_TRUE(fs_current_directory(current, error)) << error;
+  ASSERT_GE(current.size(), 2u);
+  EXPECT_TRUE(path_is_absolute("\\foo"));
+  EXPECT_EQ(path_absolute("\\foo"), current.substr(0, 2) + "\\foo");
+}
+
+TEST(PlatformContract, Win32EnumerationEnvEntropySleepAndArguments) {
+  std::string platform;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("platform_win32.cpp"), platform, error)) << error;
+  EXPECT_NE(platform.find("ERROR_NO_MORE_FILES"), std::string::npos);
+  EXPECT_NE(platform.find("LocalFree(wide_arguments)"), std::string::npos);
+  EXPECT_NE(platform.find("MAXDWORD"), std::string::npos);
+  EXPECT_NE(platform.find("capacity = written"), std::string::npos);
+  EXPECT_NE(platform.find("kEmptyEnvSentinel"), std::string::npos);
+}
+#endif

@@ -23,7 +23,7 @@ foreach ($force in 0, 1) {
                 New-Item -ItemType Directory $addon | Out-Null
                 $bridge | Copy-Item -Destination $addon
             } elseif ($kind -in 'native', 'full') {
-                bun run gda-dev-tools deploy --debug --project $project
+                bun --cwd $repo run gda-dev-tools deploy --debug --project $project
                 if ($LASTEXITCODE) { throw "Deploy failed ($LASTEXITCODE)" }
                 if ($kind -eq 'native') {
                     foreach ($source in $bridge) { Remove-Item -LiteralPath (Resolve-Path "$addon/$($source.Name)") }

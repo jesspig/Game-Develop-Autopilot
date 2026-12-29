@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -68,16 +69,19 @@ std::string normalize_project_path(const std::string &path) {
 
 #ifdef _WIN32
 bool equals_ignore_case(const std::string &left, const std::string &right) {
-  if (left.size() != right.size()) {
+  if (left == right) {
+    return true;
+  }
+  const std::wstring wide_left = std::filesystem::u8path(left).wstring();
+  const std::wstring wide_right = std::filesystem::u8path(right).wstring();
+  if (wide_left.size() != wide_right.size()) {
     return false;
   }
-  for (size_t index = 0; index < left.size(); ++index) {
-    if (std::tolower(static_cast<unsigned char>(left[index])) !=
-        std::tolower(static_cast<unsigned char>(right[index]))) {
-      return false;
-    }
-  }
-  return true;
+  return ::CompareStringOrdinal(wide_left.c_str(),
+                                static_cast<int>(wide_left.size()),
+                                wide_right.c_str(),
+                                static_cast<int>(wide_right.size()), TRUE) ==
+         CSTR_EQUAL;
 }
 #endif
 
@@ -211,18 +215,14 @@ bool process_is_alive(int pid) {
   }
 #ifdef _WIN32
   HANDLE handle =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE,
                   static_cast<DWORD>(pid));
   if (handle == nullptr) {
     return GetLastError() == ERROR_ACCESS_DENIED;
   }
-  DWORD exit_code = 0;
-  const bool queried = GetExitCodeProcess(handle, &exit_code) != FALSE;
+  const DWORD wait_result = WaitForSingleObject(handle, 0);
   CloseHandle(handle);
-  if (!queried) {
-    return false;
-  }
-  return exit_code == STILL_ACTIVE;
+  return wait_result == WAIT_TIMEOUT;
 #else
   if (kill(static_cast<pid_t>(pid), 0) == 0) {
     return true;

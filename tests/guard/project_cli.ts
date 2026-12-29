@@ -24,5 +24,21 @@ export function projectLocalCli(executable: string): ProjectCli {
   }));
   const localExe = path.join(bin, path.basename(executable));
   fs.copyFileSync(executable, localExe);
-  return { executable: localExe, cwd: project, cleanup: () => fs.rmSync(base, { recursive: true, force: true }) };
+  fs.chmodSync(localExe, 0o755);
+  return {
+    executable: localExe,
+    cwd: project,
+    cleanup: () => {
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        try {
+          fs.rmSync(base, { recursive: true, force: true });
+          return;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (attempt === 9 || (code !== "EBUSY" && code !== "EPERM" && code !== "EACCES")) throw error;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+        }
+      }
+    },
+  };
 }
