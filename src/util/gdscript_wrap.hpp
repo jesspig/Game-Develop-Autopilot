@@ -38,7 +38,8 @@ inline std::vector<std::string> undeclared_identifiers(
     const size_t name_start = pos + head.size();
     const size_t tail_at = captured_errors.find(tail, name_start);
     if (tail_at == std::string::npos) {
-      break;
+      pos = name_start;
+      continue;
     }
     std::string name =
         captured_errors.substr(name_start, tail_at - name_start);
@@ -224,6 +225,8 @@ inline bool defines_function_named(const std::string &code,
     size_t pos = line.find_first_not_of(" \t");
     if (pos == std::string::npos || line[pos] == '#')
       continue;
+    if (line.compare(pos, 7, "static ") == 0)
+      pos += 7;
     if (line.compare(pos, 5, "func ") != 0)
       continue;
     size_t name_start = line.find_first_not_of(" \t", pos + 5);
@@ -324,7 +327,7 @@ inline IndentStyle scan_indent_style(const std::string &code) {
     std::string indent = line.substr(0, pos);
     if (indent.find('\t') != std::string::npos)
       style.uses_tabs = true;
-    if (indent.find("    ") != std::string::npos)
+    if (indent.find(' ') != std::string::npos)
       style.uses_spaces = true;
   }
   return style;
@@ -489,7 +492,21 @@ inline std::string map_error_line_numbers(const std::string &error_text,
       continue;
     }
     std::string name = error_text.substr(name_start, name_end - name_start);
-    int original = std::stoi(error_text.substr(num_start, num_end - num_start));
+    int original = 0;
+    bool number_overflow = false;
+    for (size_t digit = num_start; digit < num_end; ++digit) {
+      int value = error_text[digit] - '0';
+      if (original > (2147483647 - value) / 10) {
+        number_overflow = true;
+        break;
+      }
+      original = original * 10 + value;
+    }
+    if (number_overflow) {
+      mapped.append(marker);
+      pos = name_start;
+      continue;
+    }
     if (original - line_offset > 0) {
       mapped += "gdscript://" + name + ".gd:" +
                 std::to_string(original - line_offset) +
@@ -528,7 +545,61 @@ inline std::string deadline_break_line() {
 }
 
 inline bool declares_return_type(const std::string &signature) {
-  return signature.find("->") != std::string::npos;
+  char quote = 0;
+  for (size_t i = 0; i < signature.size(); ++i) {
+    const char current = signature[i];
+    if (quote != 0) {
+      if (current == '\\') {
+        ++i;
+        continue;
+      }
+      if (current == quote) {
+        quote = 0;
+      }
+      continue;
+    }
+    if (current == '"' || current == '\'') {
+      quote = current;
+      continue;
+    }
+    if (current == '#')
+      break;
+    if (current == '-' && i + 1 < signature.size() && signature[i + 1] == '>')
+      return true;
+  }
+  return false;
+}
+
+inline void scan_signature_line(const std::string &line, int &depth,
+                                bool &completed) {
+  char quote = 0;
+  for (size_t i = 0; i < line.size(); ++i) {
+    const char current = line[i];
+    if (quote != 0) {
+      if (current == '\\') {
+        ++i;
+        continue;
+      }
+      if (current == quote) {
+        quote = 0;
+      }
+      continue;
+    }
+    if (current == '"' || current == '\'') {
+      quote = current;
+      continue;
+    }
+    if (current == '#')
+      break;
+    if (current == '(' || current == '[' || current == '{') {
+      ++depth;
+    } else if (current == ')' || current == ']' || current == '}') {
+      --depth;
+    } else if (current == ':' && depth <= 0) {
+      completed = true;
+      return;
+    }
+  }
 }
 
 inline bool is_function_signature_line(const std::string &trimmed) {
@@ -585,10 +656,17 @@ inline size_t find_top_level_colon(const std::string &text) {
   for (size_t index = 0; index < text.size(); ++index) {
     const char current = text[index];
     if (quote != 0) {
+      if (current == '\\') {
+        ++index;
+        continue;
+      }
       if (current == quote) {
         quote = 0;
       }
       continue;
+    }
+    if (current == '#') {
+      break;
     }
     if (current == '"' || current == '\'') {
       quote = current;
@@ -646,13 +724,32 @@ inline DeadlineTransform inject_deadline_checks(const std::string &source) {
   out.reserve(lines.size());
   bool enclosing_function_typed = false;
   int64_t enclosing_function_indent = -1;
+  bool signature_active = false;
+  int signature_depth = 0;
+  std::string signature_text;
   for (size_t index = 0; index < lines.size(); ++index) {
     const std::string &current = lines[index];
     const std::string indent = leading_whitespace(current);
     const std::string trimmed = current.substr(indent.size());
-    if (!trimmed.empty() && is_function_signature_line(trimmed)) {
+    if (signature_active) {
+      signature_text += "\n" + trimmed;
+      bool completed = false;
+      scan_signature_line(trimmed, signature_depth, completed);
+      if (completed || signature_depth <= 0) {
+        enclosing_function_typed = declares_return_type(signature_text);
+        signature_active = false;
+        signature_text.clear();
+      }
+    } else if (!trimmed.empty() && is_function_signature_line(trimmed)) {
       enclosing_function_typed = declares_return_type(trimmed);
       enclosing_function_indent = static_cast<int64_t>(indent.size());
+      signature_depth = 0;
+      signature_text = trimmed;
+      bool completed = false;
+      scan_signature_line(trimmed, signature_depth, completed);
+      signature_active = !completed && signature_depth > 0;
+      if (!signature_active)
+        signature_text.clear();
     } else if (!trimmed.empty() && enclosing_function_indent >= 0 &&
                static_cast<int64_t>(indent.size()) <=
                    enclosing_function_indent) {
@@ -690,18 +787,23 @@ inline DeadlineTransform inject_deadline_checks(const std::string &source) {
     }
     out.push_back(current);
     size_t scan = index + 1;
+    std::vector<std::string> deferred;
     while (scan < lines.size()) {
       const std::string next_indent = leading_whitespace(lines[scan]);
       const std::string next_trimmed = lines[scan].substr(next_indent.size());
       if (next_trimmed.empty() || is_comment_only(next_trimmed)) {
+        deferred.push_back(lines[scan]);
         ++scan;
         continue;
       }
       if (next_indent.size() > indent.size()) {
+        for (const std::string &line : deferred)
+          out.push_back(line);
         out.push_back(next_indent + loop_check);
       }
       break;
     }
+    index = scan - 1;
   }
   result.source = join_lines(out);
   return result;
@@ -750,7 +852,8 @@ inline std::string insert_entry_check(const std::string &source,
     }
     const std::string indent = leading_whitespace(current);
     const std::string trimmed = current.substr(indent.size());
-    if (trimmed.compare(0, signature.size(), signature) != 0) {
+    if (trimmed.compare(0, signature.size(), signature) != 0 &&
+        trimmed.compare(0, signature.size() + 7, "static " + signature) != 0) {
       continue;
     }
     if (declares_return_type(trimmed)) {
