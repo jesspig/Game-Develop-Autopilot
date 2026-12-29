@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Godot;
 using Godot.Collections;
 
@@ -19,8 +21,25 @@ public partial class ProbeShadowDerived : ProbeShadowBase
     public new string Shadowed { get; set; }
 }
 
+public partial class ProbeLeakNode : Node
+{
+    public Action OnExit;
+    public override void _Notification(int what) { if (what == 1) OnExit?.Invoke(); }
+}
+
+public partial class ProbeSkipCase : Gda.TestKit.GdaTestCase
+{
+    public static bool AfterAllFromSkip;
+    [Gda.TestKit.AfterAll]
+    public void HookAfterAll() { if (!string.IsNullOrEmpty(SkippedReason)) AfterAllFromSkip = true; }
+    public void RunSkip() => Skip("probe skip");
+    public void RunControlChars() => Gda.TestKit.GdaAssert.True(false, "tab\there\bback\f\0nul");
+}
+
 public partial class BridgeProbe : Node
 {
+    public float FloatField { get; set; }
+    public Godot.Collections.Array Items { get; set; } = new Godot.Collections.Array();
     public int Overload(object a, int b) => 1;
     public int Overload(int a, object b) => 2;
     public int PointList(System.Collections.Generic.List<Vector2I> values) => values.Count;
@@ -132,6 +151,46 @@ public partial class BridgeProbe : Node
             var health = bridge.subscriptionHealth(sub["token"].AsUInt64());
             Check(health["failures"].AsInt64() > 0 && health["last_error"].AsString().Length > 0, "event conversion error health");
             bridge.unsubscribe(sub["token"].AsUInt64());
+            bridge.unsubscribe(sub["token"].AsUInt64());
+            var refProbe = new Gda.TestKit.GdScriptRef(this);
+            bool normalizedOk = true;
+            bool ignoredCaught = false;
+            try { refProbe.Set("FloatField", 0.1d); } catch (Exception) { normalizedOk = false; }
+            try
+            {
+                var ignored = new Node();
+                new Gda.TestKit.GdScriptRef(ignored).Set("process_mode", "not_a_mode");
+            }
+            catch (Gda.TestKit.GdScriptCallException e) { ignoredCaught = e.ReasonCode == "property_mismatch"; }
+            bool arrayOk = true;
+            try { refProbe.Set("Items", new Godot.Collections.Array { 1, 2 }); } catch (Exception) { arrayOk = false; }
+            Check(normalizedOk && ignoredCaught && arrayOk, "testkit tolerant readback");
+            var skipCase = new ProbeSkipCase();
+            ProbeSkipCase.AfterAllFromSkip = false;
+            string caseFile = Path.Combine(Path.GetTempPath(), "gda_probe_cases.txt");
+            string resultFile = Path.Combine(Path.GetTempPath(), "gda_probe_results.txt");
+            File.WriteAllLines(caseFile, new[] { "ProbeSkipCase|RunSkip|skip_probe", "ProbeSkipCase|RunControlChars|ctrl_probe" });
+            new Gda.TestKit.GdaCSharpRunner().RunCases(caseFile, resultFile);
+            var resultLines = File.ReadAllLines(resultFile);
+            Check(ProbeSkipCase.AfterAllFromSkip, "skip runs AfterAll hooks");
+            Check(resultLines.Length == 2 && resultLines.All(line =>
+            {
+                try { System.Text.Json.JsonDocument.Parse(line); return true; } catch { return false; }
+            }) && resultLines[1].Contains("\\u0009"), "runner escapes control chars");
+            var script = GD.Load("res://BridgeProbe.cs");
+            var testCase = new Gda.TestKit.GdaTestCase();
+            var instantiated = testCase.InstantiateAutofree("res://BridgeProbe.cs");
+            Check(script is CSharpScript && instantiated != null, "testkit instantiates CSharpScript");
+            instantiated?.Free();
+            testCase.Cleanup();
+            var leakCase = new ProbeSkipCase();
+            var leakNode = new ProbeLeakNode();
+            leakNode.OnExit = () => leakCase.LeakWatch(new Node());
+            leakCase.LeakWatch(leakNode);
+            Gda.TestKit.GdaAssert.Reset();
+            bool leaksOk = true;
+            try { leakCase.AssertNoLeaks(); } catch (Exception) { leaksOk = false; }
+            Check(leaksOk && Gda.TestKit.GdaAssert.Errors.Count == 0, "teardown collection mutation");
         }
         catch (Exception error)
         {

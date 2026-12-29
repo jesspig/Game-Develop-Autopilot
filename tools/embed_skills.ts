@@ -358,6 +358,10 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
       errors.push(`${label}/SKILL.md: frontmatter name ${pyRepr(parsedName)} 与目录名不一致`);
       continue;
     }
+    if (description.includes("\0")) {
+      errors.push(`${label}/SKILL.md: description 含 NUL 字节`);
+      continue;
+    }
     if (description === "") {
       errors.push(`${label}/SKILL.md: description 须为非空字符串`);
       continue;
@@ -436,6 +440,11 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
             const decoded = decodeUtf8(raw);
             if (decoded === undefined) {
               errors.push(`${label}: ${relative} 非 UTF-8`);
+              filesOk = false;
+              continue;
+            }
+            if (decoded.includes("\0")) {
+              errors.push(`${label}: ${relative} 含 NUL 字节`);
               filesOk = false;
               continue;
             }
