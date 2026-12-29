@@ -4,6 +4,10 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include "platform/win32_util.hpp"
+#endif
+
 #include "platform/platform.hpp"
 
 namespace {
@@ -21,6 +25,22 @@ std::string temp_root() {
 
 std::string temp_name(const char* prefix) {
   return std::string(prefix) + std::to_string(clock_now_millis());
+}
+
+std::string platform_source_path(const char* name) {
+  const std::string self(__FILE__);
+  const std::string root = path_parent(path_parent(path_parent(self)));
+  return path_join(path_join(root, "src"), path_join("cli", path_join("platform", name)));
+}
+
+std::size_t count_occurrences(const std::string& text, const std::string& needle) {
+  std::size_t count = 0;
+  std::size_t position = 0;
+  while ((position = text.find(needle, position)) != std::string::npos) {
+    ++count;
+    position += needle.size();
+  }
+  return count;
 }
 
 }  // namespace
@@ -150,3 +170,60 @@ TEST(PlatformArguments, ReturnsTheProcessCommandLine) {
     EXPECT_LT(token.size(), 4096u);
   }
 }
+
+#ifdef _WIN32
+TEST(PlatformPath, JoinRootDoesNotDuplicateSeparator) {
+  EXPECT_EQ(path_join("\\", "tmp"), "\\tmp");
+  EXPECT_EQ(path_join("\\\\", "tmp"), "\\\\tmp");
+  EXPECT_EQ(path_join("C:\\", "tmp"), "C:\\tmp");
+}
+
+TEST(PlatformFs, MakeDirectoriesSkipsUncRoot) {
+  std::string error;
+  EXPECT_TRUE(fs_make_directories("\\\\server\\share", error)) << error;
+  EXPECT_TRUE(error.empty());
+}
+
+TEST(PlatformEnv, TempDirectoryIsValidUtf8) {
+  std::string original_tmp;
+  std::string original_temp;
+  const bool had_tmp = env_get("TMP", original_tmp);
+  const bool had_temp = env_get("TEMP", original_temp);
+  const std::string unicode = path_join(temp_root(), "中文 temp");
+  std::string error;
+  ASSERT_TRUE(fs_make_directories(unicode, error)) << error;
+  ASSERT_TRUE(env_set("TMP", unicode));
+  ASSERT_TRUE(env_set("TEMP", unicode));
+  const std::string reported = temp_directory();
+  if (had_tmp) {
+    EXPECT_TRUE(env_set("TMP", original_tmp));
+  }
+  if (had_temp) {
+    EXPECT_TRUE(env_set("TEMP", original_temp));
+  }
+  EXPECT_EQ(reported, unicode + "\\");
+  EXPECT_TRUE(fs_is_directory(reported));
+  fs_remove_tree(unicode, error);
+}
+
+TEST(PlatformWin32Util, RoundTripsUtf8AndWide) {
+  const std::string text = "中文路径\\测试 \xF0\x9F\x8E\x89";
+  EXPECT_EQ(wide_to_utf8(utf8_to_wide(text)), text);
+  EXPECT_TRUE(utf8_to_wide(std::string()).empty());
+  EXPECT_TRUE(wide_to_utf8(std::wstring()).empty());
+}
+
+TEST(PlatformWin32Contract, GuardsEncodingUncAndWriteProgress) {
+  std::string platform_source;
+  std::string util_source;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("platform_win32.cpp"), platform_source, error)) << error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("win32_util.hpp"), util_source, error)) << error;
+  EXPECT_NE(platform_source.find("GetTempPathW"), std::string::npos);
+  EXPECT_EQ(platform_source.find("GetTempPathA"), std::string::npos);
+  EXPECT_GE(count_occurrences(platform_source, "written == 0"), 2u);
+  EXPECT_NE(platform_source.find("normalized[0] == '\\\\'"), std::string::npos);
+  EXPECT_GE(count_occurrences(util_source, "INT_MAX"), 2u);
+  EXPECT_GE(count_occurrences(util_source, "converted <= 0"), 2u);
+}
+#endif
