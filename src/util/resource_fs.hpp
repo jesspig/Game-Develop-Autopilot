@@ -9,14 +9,22 @@
 #include "util/sha256.hpp"
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <filesystem>
 #include <limits>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace game_develop_autopilot {
 namespace resource_fs {
@@ -57,7 +65,100 @@ struct TextWriteReplaceResult {
   TextWriteStage stage = TextWriteStage::kNone;
   godot::Error error = godot::OK;
   std::string message;
+  bool rollback_failed = false;
+  bool backup_cleanup_failed = false;
+  std::string backup_path;
 };
+
+inline uint64_t next_text_write_serial();
+
+struct TextWriteCommitIo {
+  std::function<bool(const std::filesystem::path &, std::error_code &)> exists;
+  std::function<std::error_code(const std::filesystem::path &,
+                                const std::filesystem::path &)> rename;
+  std::function<std::error_code(const std::filesystem::path &)> remove;
+};
+
+inline bool text_write_staged_is_owned(
+    const TextWriteReplaceResult &stage_result) {
+  return !(stage_result.stage == TextWriteStage::kOpen &&
+           stage_result.error == godot::ERR_FILE_ALREADY_IN_USE);
+}
+
+inline std::string resource_fs_process_token() {
+#ifdef _WIN32
+  const std::uint64_t pid = static_cast<std::uint64_t>(_getpid());
+#else
+  const std::uint64_t pid = static_cast<std::uint64_t>(getpid());
+#endif
+  return std::to_string(pid) + "-" + std::to_string(std::random_device{}());
+}
+
+inline std::string text_write_staged_path(const std::string &path) {
+  return path + ".gda-write-" + resource_fs_process_token() + "-" +
+         std::to_string(next_text_write_serial()) + ".tmp";
+}
+
+inline TextWriteReplaceResult commit_text_write_replace(
+    const std::string &path, const std::filesystem::path &staged_fs,
+    const std::filesystem::path &target_fs,
+    const std::filesystem::path &backup_fs,
+    const TextWriteCommitIo &io) {
+  TextWriteReplaceResult result;
+  std::error_code rename_error = io.rename(staged_fs, target_fs);
+  if (rename_error) {
+    std::error_code exists_ec;
+    const bool target_exists = io.exists(target_fs, exists_ec);
+    if (target_exists && !exists_ec) {
+      std::error_code backup_error = io.rename(target_fs, backup_fs);
+      if (!backup_error) {
+        rename_error = io.rename(staged_fs, target_fs);
+        if (!rename_error) {
+          const std::error_code cleanup_error = io.remove(backup_fs);
+          if (cleanup_error) {
+            result.backup_cleanup_failed = true;
+            result.backup_path = backup_fs.u8string();
+            result.message =
+                "replacement succeeded but backup cleanup failed: " +
+                result.backup_path;
+          }
+        } else {
+          const std::error_code restore_error = io.rename(backup_fs, target_fs);
+          if (restore_error) {
+            result.rollback_failed = true;
+            result.backup_path = backup_fs.u8string();
+            rename_error = restore_error;
+          }
+        }
+      } else {
+        rename_error = backup_error;
+      }
+    }
+  }
+  if (rename_error) {
+    std::error_code staged_cleanup;
+    io.remove(staged_fs);
+    (void)staged_cleanup;
+    result.ok = false;
+    result.stage = TextWriteStage::kRename;
+    result.error = godot::ERR_FILE_CANT_WRITE;
+    if (result.rollback_failed) {
+      result.message =
+          "failed to replace text write target and rollback failed; backup "
+          "retained at " +
+          result.backup_path + ": " + path;
+    } else {
+      result.message = "failed to replace text write target: " + path;
+    }
+    return result;
+  }
+  result.ok = true;
+  result.stage = TextWriteStage::kNone;
+  result.error = godot::OK;
+  if (!result.backup_cleanup_failed)
+    result.message.clear();
+  return result;
+}
 
 struct TextWriteResult {
   bool ok = false;
@@ -209,12 +310,11 @@ class GodotTextWriteFs final : public TextWriteFs {
   TextWriteReplaceResult replace(const std::string &path,
                                  const std::string &content) override {
     TextWriteReplaceResult result;
-    const std::string staged =
-        path + ".gda-write-" + std::to_string(next_text_write_serial()) +
-        ".tmp";
+    const std::string staged = text_write_staged_path(path);
     result = stage_text_write(staged, content);
     if (!result.ok) {
-      remove_text_write_path_best_effort(staged);
+      if (text_write_staged_is_owned(result))
+        remove_text_write_path_best_effort(staged);
       return result;
     }
     auto *settings = godot::ProjectSettings::get_singleton();
@@ -229,50 +329,32 @@ class GodotTextWriteFs final : public TextWriteFs {
         godot::String::utf8(staged.c_str()));
     const godot::String target_global =
         settings->globalize_path(godot::String::utf8(path.c_str()));
-    std::error_code rename_error;
-    std::filesystem::rename(
-        std::filesystem::u8path(staged_global.utf8().get_data()),
-        std::filesystem::u8path(target_global.utf8().get_data()),
-        rename_error);
-    if (rename_error) {
-      const std::filesystem::path target_fs =
-          std::filesystem::u8path(target_global.utf8().get_data());
-      std::error_code target_exists;
-      if (std::filesystem::exists(target_fs, target_exists) && !target_exists) {
-        const std::filesystem::path backup_fs = std::filesystem::u8path(
-            target_global.utf8().get_data() +
-            std::string(".gda-backup-") +
-            std::to_string(next_text_write_serial()));
-        std::error_code backup_error;
-        std::filesystem::rename(target_fs, backup_fs, backup_error);
-        if (!backup_error) {
-          std::filesystem::rename(
-              std::filesystem::u8path(staged_global.utf8().get_data()),
-              target_fs, rename_error);
-          if (!rename_error) {
-            std::error_code ignored_error;
-            std::filesystem::remove(backup_fs, ignored_error);
-          } else {
-            std::error_code restore_error;
-            std::filesystem::rename(backup_fs, target_fs, restore_error);
-          }
-        } else {
-          rename_error = backup_error;
-        }
-      }
-    }
-    if (rename_error) {
-      remove_text_write_path_best_effort(staged);
-      result.stage = TextWriteStage::kRename;
-      result.error = godot::ERR_FILE_CANT_WRITE;
-      result.message = "failed to replace text write target: " + path;
-      return result;
-    }
-    result.ok = true;
-    result.stage = TextWriteStage::kNone;
-    result.error = godot::OK;
-    result.message.clear();
-    return result;
+    const godot::String backup_global = settings->globalize_path(
+        godot::String::utf8(
+            (path + ".gda-backup-" + resource_fs_process_token() + "-" +
+             std::to_string(next_text_write_serial())).c_str()));
+    const std::filesystem::path staged_fs =
+        std::filesystem::u8path(staged_global.utf8().get_data());
+    const std::filesystem::path target_fs =
+        std::filesystem::u8path(target_global.utf8().get_data());
+    const std::filesystem::path backup_fs =
+        std::filesystem::u8path(backup_global.utf8().get_data());
+    TextWriteCommitIo io;
+    io.exists = [](const std::filesystem::path &p, std::error_code &ec) {
+      return std::filesystem::exists(p, ec);
+    };
+    io.rename = [](const std::filesystem::path &from,
+                   const std::filesystem::path &to) {
+      std::error_code ec;
+      std::filesystem::rename(from, to, ec);
+      return ec;
+    };
+    io.remove = [](const std::filesystem::path &p) {
+      std::error_code ec;
+      std::filesystem::remove(p, ec);
+      return ec;
+    };
+    return commit_text_write_replace(path, staged_fs, target_fs, backup_fs, io);
   }
 
   bool open(const std::string &path,
@@ -958,8 +1040,8 @@ inline std::string sha256_hex(std::string_view content) {
 
 inline std::string file_transaction_temp_path(const std::string &destination,
                                               uint64_t serial, size_t index) {
-  return destination + ".gda-txn-" + std::to_string(serial) + "-" +
-         std::to_string(index);
+  return destination + ".gda-txn-" + resource_fs_process_token() + "-" +
+         std::to_string(serial) + "-" + std::to_string(index);
 }
 
 inline FileTransactionResult commit_file_transaction(
