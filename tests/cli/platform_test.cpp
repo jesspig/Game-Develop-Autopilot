@@ -6,6 +6,9 @@
 
 #ifdef _WIN32
 #include "platform/win32_util.hpp"
+#else
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #include "platform/platform.hpp"
@@ -144,6 +147,65 @@ TEST(PlatformFs, WritesDeepNestedPath) {
   ASSERT_TRUE(fs_is_directory(deep));
   ASSERT_TRUE(fs_remove_tree(base, error)) << error;
 }
+
+TEST(PlatformPosixContract, GuardsDirectoryPermissionsDescriptorsAndSleep) {
+  std::string source;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("platform_posix.cpp"), source, error)) << error;
+  EXPECT_NE(source.find("result.back() != '/'"), std::string::npos);
+  EXPECT_NE(source.find("parent traversal is not allowed"), std::string::npos);
+  EXPECT_NE(source.find("errno != EEXIST || !fs_is_directory(current)"), std::string::npos);
+  EXPECT_GE(count_occurrences(source, "0600"), 2u);
+  EXPECT_GE(count_occurrences(source, "O_CLOEXEC"), 3u);
+  EXPECT_NE(source.find("::unlink(target.c_str())"), std::string::npos);
+  EXPECT_NE(source.find("nanosleep(&request, &remaining)"), std::string::npos);
+  EXPECT_NE(source.find("clock_monotonic_millis() + millis"), std::string::npos);
+}
+
+#ifndef _WIN32
+TEST(PlatformPath, PosixJoinRootDoesNotDoubleSeparator) {
+  EXPECT_EQ(path_join("/", "tmp"), "/tmp");
+}
+
+TEST(PlatformFs, PosixMakeDirectoriesRejectsParentTraversal) {
+  const std::string base = path_join(temp_root(), temp_name("gda-cli-traversal-"));
+  std::string error;
+  ASSERT_TRUE(fs_make_directories(base, error)) << error;
+  EXPECT_FALSE(fs_make_directories(base + "/nonexistent/../child", error));
+  EXPECT_FALSE(fs_exists(path_join(base, "child")));
+  EXPECT_FALSE(fs_exists(path_join(base, "nonexistent")));
+  ASSERT_TRUE(fs_remove_tree(base, error)) << error;
+}
+
+TEST(PlatformFs, PosixMakeDirectoriesRejectsFileComponent) {
+  const std::string base = path_join(temp_root(), temp_name("gda-cli-component-"));
+  std::string error;
+  ASSERT_TRUE(fs_make_directories(base, error)) << error;
+  const std::string file = path_join(base, "plain-file");
+  ASSERT_TRUE(fs_write_file(file, "x", error)) << error;
+  EXPECT_FALSE(fs_make_directories(path_join(file, "child"), error));
+  EXPECT_FALSE(error.empty());
+  ASSERT_TRUE(fs_remove_tree(base, error)) << error;
+}
+
+TEST(PlatformFs, PosixCreatesOwnerOnlyFiles) {
+  const std::string base = path_join(temp_root(), temp_name("gda-cli-mode-"));
+  std::string error;
+  ASSERT_TRUE(fs_make_directories(base, error)) << error;
+  const mode_t previous = ::umask(0022);
+  const std::string written = path_join(base, "written");
+  const std::string exclusive = path_join(base, "exclusive");
+  ASSERT_TRUE(fs_write_file(written, "x", error)) << error;
+  ASSERT_EQ(fs_create_exclusive(exclusive, "x", error), FileCreateResult::Created) << error;
+  ::umask(previous);
+  struct stat info {};
+  ASSERT_EQ(::stat(written.c_str(), &info), 0);
+  EXPECT_EQ(info.st_mode & 0777, 0600);
+  ASSERT_EQ(::stat(exclusive.c_str(), &info), 0);
+  EXPECT_EQ(info.st_mode & 0777, 0600);
+  ASSERT_TRUE(fs_remove_tree(base, error)) << error;
+}
+#endif
 
 TEST(PlatformInterrupt, ExposesExitCode130) { EXPECT_EQ(interrupt_exit_code(), 130); }
 
