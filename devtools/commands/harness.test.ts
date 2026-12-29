@@ -95,7 +95,7 @@ describe("harness composition coverage", () => {
     expect(fs.readFileSync(ignore, "utf8").trim()).toBe("*");
     const root = fs.mkdtempSync(path.join(container, "harness-"));
     const round = path.join(root, "2026-12-10_22-37-15");
-    const start = new Date(2026, 11, 10, 22, 37, 15).getTime();
+    const start = Date.UTC(2026, 11, 10, 22, 37, 15);
     const output: string[] = [];
     const spy = spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {
       output.push(String(chunk));
@@ -132,7 +132,7 @@ describe("harness composition coverage", () => {
     const root = fs.mkdtempSync(path.join(container, "harness-cli-"));
     const projectRoot = path.join(root, "project");
     const round = path.join(root, "round", "2026-12-10_22-37-15");
-    const start = new Date(2026, 11, 10, 22, 37, 15).getTime();
+    const start = Date.UTC(2026, 11, 10, 22, 37, 15);
     const secret = "DoNotLeakThisValue";
     try {
       writeCliRun(projectRoot, "run-ok", [

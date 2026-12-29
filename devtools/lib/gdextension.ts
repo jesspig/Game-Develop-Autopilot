@@ -40,8 +40,33 @@ export function generateGdextension(targetAddonDir: string): void {
   console.log(`  ${EDITOR_PLUGIN_SCRIPT_NAME}  (generated)`);
 }
 
+function stripConfigComment(line: string): string {
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const ch = line[index] ?? "";
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quoted && ch === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (!quoted && ch === ";") return line.slice(0, index);
+  }
+  return line;
+}
+
 function stripQuotes(value: string): string {
-  return value.replace(/^"+/, "").replace(/"+$/, "");
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    return value.slice(1, -1).replace(/\\"/g, '"');
+  }
+  return value;
 }
 
 export type GdextensionLibrary = {
@@ -53,7 +78,7 @@ export function libraries(text: string): GdextensionLibrary[] {
   const entries: GdextensionLibrary[] = [];
   let inLibraries = false;
   for (const line of text.split(/\r?\n/)) {
-    const stripped = line.trim();
+    const stripped = stripConfigComment(line).trim();
     if (stripped.startsWith("[")) {
       inLibraries = stripped === "[libraries]";
       continue;

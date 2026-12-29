@@ -247,36 +247,6 @@ function objectOpen(tokens: Token[], name: string): number {
   return -1;
 }
 
-function parseNamedNumbers(tokens: Token[], name: string): Map<string, number> {
-  const result = new Map<string, number>();
-  const open = objectOpen(tokens, name);
-  const end = braceEnd(tokens, open);
-  if (end < 0) return result;
-  for (const part of splitTopLevel(tokens, open + 1, end)) {
-    const colon = part.findIndex((token) => token.value === ":");
-    if (colon < 0) continue;
-    const keyTokens = part.slice(0, colon);
-    let key: string | null = null;
-    if (keyTokens[0]?.value === "[" && keyTokens[keyTokens.length - 1]?.value === "]") {
-      const numeric = integerOf(keyTokens.slice(1, -1));
-      if (numeric !== null) key = String(numeric);
-    } else if (keyTokens.length === 1) {
-      const token = keyTokens[0];
-      if (token !== undefined && (token.kind === "number" || token.kind === "string" || token.kind === "word")) key = token.value;
-    }
-    const value = integerOf(part.slice(colon + 1)) ?? parseExitAlias(part.slice(colon + 1), tokens);
-    if (key !== null && value !== null) result.set(key, value);
-  }
-  return result;
-}
-
-function parseExitAlias(valueTokens: Token[], tokens: Token[]): number | null {
-  const name = lastName(valueTokens);
-  if (name === null) return null;
-  const exits = parseNamedNumbers(tokens, "ExitCode");
-  return exits.get(name) ?? null;
-}
-
 function findConstValue(tokens: Token[], marker: ReadonlyArray<string | null>): string | number | null {
   const start = findSequence(tokens, marker);
   if (start < 0) return null;

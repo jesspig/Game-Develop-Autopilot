@@ -41,6 +41,18 @@ function readSource(file: string): string | null {
   }
 }
 
+function normalizeInclude(rel: string, include: string): string {
+  const value = toPosix(include.replace(/\\/g, "/"));
+  if (!value.startsWith(".")) return value;
+  const base = path.posix.dirname(toPosix(rel)).split("/").filter((part) => part !== "" && part !== ".");
+  for (const part of value.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") base.pop();
+    else base.push(part);
+  }
+  return base.join("/");
+}
+
 function scanSource(rel: string, text: string): Violation[] {
   const violations: Violation[] = [];
   const lines = text.split(/\r?\n/);
@@ -48,7 +60,9 @@ function scanSource(rel: string, text: string): Violation[] {
     if (!rule.area.test(rel)) continue;
     lines.forEach((line, index) => {
       const match = INCLUDE.exec(line);
-      if (match === null || !rule.forbidden.test(toPosix(match[1]))) return;
+      if (match === null) return;
+      const normalized = normalizeInclude(rel, match[1]);
+      if (!rule.forbidden.test(normalized)) return;
       violations.push([rule.id, rel, index + 1, match[1]]);
     });
   }
@@ -75,6 +89,7 @@ function runSelfTests(): number {
     ["src/core/server_context.hpp", '#include "composition/executor.hpp"', 0],
     ["src/core/control/service.hpp", '#include <composition/engine.hpp>', 1],
     ["src/cli/spec/invocation_plan.hpp", '#include "../../composition/grammar.hpp"', 0],
+    ["src/cli/spec/invocation_plan.hpp", '#include "../../composition/engine.hpp"', 1],
     ["src/cli/backend.cpp", '#include "../composition/reflection.hpp"', 1],
     ["src/composition/program.cpp", '#include "composition/grammar.hpp"', 0],
     ["src/composition/program.cpp", '#include "engine.hpp"', 1],
