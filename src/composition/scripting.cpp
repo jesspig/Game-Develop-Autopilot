@@ -142,7 +142,8 @@ Json execute_code(Node *scene, Node *target, const Json &args) {
   if (!clock) return failure("Time unavailable");
   constexpr uint64_t timeout_ms = 5000;
   static_assert(timeout_ms <= GDA_CODE_EXEC_MAX_TIMEOUT_MS);
-  const auto deadline = clock->get_ticks_msec() + timeout_ms;
+  const int64_t deadline = gdscript_wrap::compute_deadline_ms(
+      clock->get_ticks_msec(), static_cast<int64_t>(timeout_ms));
   auto guarded = gdscript_wrap::inject_deadline_checks(source);
   if (!guarded.ok) return failure(guarded.error);
   const auto declarations = gdscript_wrap::deadline_declaration(deadline) + "\n" +

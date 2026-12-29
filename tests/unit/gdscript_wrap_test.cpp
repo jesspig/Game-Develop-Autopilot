@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -422,4 +423,19 @@ TEST(GdscriptWrapGuard, BlockLoopKeepsBlankAndCommentBeforeCheck) {
   ASSERT_NE(check, std::string::npos);
   EXPECT_LT(blank, comment);
   EXPECT_LT(comment, check);
+}
+
+TEST(GdscriptWrapGuard, ExecutionDeadlineUsesSignedSaturation) {
+  const std::string source = gda_test::read_source("src/composition/scripting.cpp");
+  EXPECT_NE(source.find("compute_deadline_ms"), std::string::npos);
+  EXPECT_EQ(source.find("clock->get_ticks_msec() + timeout_ms"), std::string::npos);
+}
+
+TEST(GdscriptWrapGuard, ComputeDeadlineRejectsNegativeTicksAndSaturates) {
+  using game_develop_autopilot::gdscript_wrap::compute_deadline_ms;
+  EXPECT_EQ(compute_deadline_ms(-100, 5000), 5000);
+  EXPECT_EQ(compute_deadline_ms(0, 5000), 5000);
+  EXPECT_EQ(compute_deadline_ms(1000, 5000), 6000);
+  EXPECT_EQ(compute_deadline_ms(std::numeric_limits<int64_t>::max() - 10, 5000),
+            std::numeric_limits<int64_t>::max());
 }

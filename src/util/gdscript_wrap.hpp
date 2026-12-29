@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -523,6 +524,13 @@ inline std::string map_error_line_numbers(const std::string &error_text,
 constexpr const char *DEADLINE_CONST_NAME = "__gda_deadline_ms";
 constexpr const char *TIMEOUT_SENTINEL_NAME = "__GDA_TIMEOUT__";
 constexpr const char *TIMEOUT_SENTINEL_VALUE = "__GDA_TIMEOUT__";
+
+inline int64_t compute_deadline_ms(int64_t ticks_ms, int64_t timeout_ms) {
+  if (ticks_ms < 0) return timeout_ms;
+  if (ticks_ms > std::numeric_limits<int64_t>::max() - timeout_ms)
+    return std::numeric_limits<int64_t>::max();
+  return ticks_ms + timeout_ms;
+}
 
 inline std::string deadline_declaration(int64_t deadline_ms) {
   return std::string("const ") + DEADLINE_CONST_NAME + " := " +
