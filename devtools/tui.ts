@@ -25,6 +25,10 @@ type MenuAction = (typeof MENU_ACTIONS)[number];
 
 class Cancelled extends Error {}
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function unwrap<T>(value: T): Exclude<T, symbol> {
   if (isCancel(value)) {
     cancel("已取消");
@@ -59,10 +63,13 @@ function pad(text: string, width: number): string {
 }
 
 function formatMtime(target: string): string {
-  if (!fs.existsSync(target)) return "✗";
-  const value = new Date(fs.statSync(target).mtime);
-  const two = (input: number): string => String(input).padStart(2, "0");
-  return `✓ ${two(value.getMonth() + 1)}-${two(value.getDate())} ${two(value.getHours())}:${two(value.getMinutes())}`;
+  try {
+    const value = new Date(fs.statSync(target).mtime);
+    const two = (input: number): string => String(input).padStart(2, "0");
+    return `✓ ${two(value.getMonth() + 1)}-${two(value.getDate())} ${two(value.getHours())}:${two(value.getMinutes())}`;
+  } catch {
+    return "✗";
+  }
 }
 
 function statusRows(projects: readonly string[]): Array<[string, string, string]> {
@@ -296,6 +303,7 @@ export async function runTui(): Promise<number> {
     return 2;
   }
   intro("Game-Develop-Autopilot 构建控制台");
+  try {
   for (;;) {
     let action: MenuAction;
     try {
@@ -325,5 +333,14 @@ export async function runTui(): Promise<number> {
       }
       throw error;
     }
+  }
+  } catch (error) {
+    log.error(`TUI 异常：${errorMessage(error)}`);
+    try {
+      outro("异常退出");
+    } catch {
+      console.error(`[ERROR] TUI 无法关闭终端会话：${errorMessage(error)}`);
+    }
+    return 1;
   }
 }

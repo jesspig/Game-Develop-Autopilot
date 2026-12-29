@@ -188,7 +188,10 @@ function validateAddonIntegrity(targetAddonDir: string, platform: string): boole
 }
 
 function validateOwnedFiles(targetAddonDir: string, files: ReadonlySet<string>): boolean {
-  const missing = [...files].filter((file) => !fs.lstatSync(path.join(targetAddonDir, file)).isFile());
+  const missing = [...files].filter((file) => {
+    const stat = lstatOrNull(path.join(targetAddonDir, file));
+    return stat === null || !stat.isFile();
+  });
   if (missing.length === 0) return true;
   for (const file of missing) {
     console.log(`[ERROR] Owned addon file is missing or invalid: ${file}`);
@@ -271,7 +274,7 @@ export function deployArtifacts(
   const hooks = options.hooks ?? {};
   const copyArtifact = hooks.copyFile ?? copyFile;
   const copyExistingDirectory = hooks.copyDirectory ?? copyDirectory;
-  const libName = PLATFORM_LIBS[platform];
+  const libName = Object.hasOwn(PLATFORM_LIBS, platform) ? PLATFORM_LIBS[platform] : undefined;
   if (libName === undefined) {
     console.log(`[ERROR] Unsupported platform: ${platform}`);
     return 1;
@@ -344,7 +347,7 @@ export function missingDeployArtifacts(
   platform: string,
   requirePdb = true,
 ): string[] {
-  const libName = PLATFORM_LIBS[platform];
+  const libName = Object.hasOwn(PLATFORM_LIBS, platform) ? PLATFORM_LIBS[platform] : undefined;
   if (libName === undefined) return ["unsupported platform: " + platform];
   const missing: string[] = [];
   if (!fs.existsSync(path.join(binaryDir, libName))) missing.push(libName);
