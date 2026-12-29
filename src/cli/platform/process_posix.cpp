@@ -270,14 +270,16 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
 }
 
 bool process_is_alive(std::int64_t pid) {
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   if (kill(static_cast<pid_t>(pid), 0) != 0) return errno == EPERM;
   return !process_is_zombie(static_cast<pid_t>(pid));
 }
 
+bool process_tree_alive(std::int64_t pid) { return process_is_alive(pid); }
+
 bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
   exit_code = -1;
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   const std::int64_t deadline = clock_monotonic_millis() + (timeout_millis <= 0 ? 600000 : timeout_millis);
   for (;;) {
     int status = 0;
@@ -295,7 +297,7 @@ bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
 }
 
 void process_reap(std::int64_t pid) {
-  if (pid <= 0) return;
+  if (!valid_process_id(pid)) return;
   int status = 0;
   while (waitpid(static_cast<pid_t>(pid), &status, WNOHANG) < 0 && errno == EINTR) {
   }
@@ -303,7 +305,7 @@ void process_reap(std::int64_t pid) {
 
 bool process_start_time_millis(std::int64_t pid, std::int64_t& epoch_millis) {
   epoch_millis = 0;
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   return read_start_time_from_proc(static_cast<pid_t>(pid), epoch_millis);
 }
 
@@ -337,11 +339,13 @@ bool process_executable_path(std::string& out) {
 
 StopRequest process_request_graceful_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 0) {
+  if (!valid_process_id(pid)) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
-  if (kill(static_cast<pid_t>(pid), SIGTERM) == 0) {
+  const pid_t target = static_cast<pid_t>(pid);
+  const bool own_group = getpgid(target) == target && getpgrp() != target;
+  if (kill(own_group ? -target : target, SIGTERM) == 0) {
     request.requested = true;
     request.detail = "SIGTERM sent to " + std::to_string(pid);
     return request;
@@ -352,7 +356,7 @@ StopRequest process_request_graceful_stop(std::int64_t pid) {
 
 StopRequest process_request_force_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 1 || pid == static_cast<std::int64_t>(getpid())) {
+  if (!valid_process_id(pid) || pid <= 1 || pid == static_cast<std::int64_t>(getpid())) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }

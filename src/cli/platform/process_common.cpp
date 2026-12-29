@@ -14,7 +14,7 @@ constexpr std::int64_t kTerminatePollMillis = 100;
 
 Termination process_terminate(std::int64_t pid, bool graceful) {
   Termination result;
-  if (pid <= 0 || pid > kMaxProcessId) {
+  if (!valid_process_id(pid)) {
     result.outcome = TerminationOutcome::AlreadyExited;
     result.detail = "invalid pid " + std::to_string(pid);
     return result;
@@ -32,7 +32,7 @@ Termination process_terminate(std::int64_t pid, bool graceful) {
   }
   const std::int64_t deadline = clock_monotonic_millis() + kTerminateConfirmMillis;
   for (;;) {
-    if (!process_is_alive(pid)) {
+    if (!process_tree_alive(pid)) {
       process_reap(pid);
       result.outcome = TerminationOutcome::Terminated;
       return result;

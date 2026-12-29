@@ -16,6 +16,22 @@ namespace {
 
 using namespace gda::cli::platform;
 
+std::string platform_source_path(const char* name) {
+  const std::string self(__FILE__);
+  const std::string root = path_parent(path_parent(path_parent(self)));
+  return path_join(path_join(root, "src"), path_join("cli", path_join("platform", name)));
+}
+
+std::size_t count_occurrences(const std::string& text, const std::string& needle) {
+  std::size_t count = 0;
+  std::size_t position = 0;
+  while ((position = text.find(needle, position)) != std::string::npos) {
+    ++count;
+    position += needle.size();
+  }
+  return count;
+}
+
 std::string temp_root() {
   std::string configured;
   if (env_get_non_empty("GDA_TEST_TMPDIR", configured)) return configured;
@@ -230,6 +246,36 @@ TEST(ProcessText, MatchesTheFrozenWording) {
   EXPECT_EQ(process_manual_kill_command(42), manual);
   EXPECT_EQ(process_termination_note(TerminationOutcome::Failed, 42),
             "the editor process (pid 42) could not be terminated, stop it manually: " + manual);
+}
+
+TEST(ProcessIdentity, RejectsOverflowPidAliasingCurrentProcess) {
+  const std::int64_t aliased = (1LL << 32) + process_current_pid();
+  EXPECT_FALSE(process_is_alive(aliased));
+  std::int64_t start = 0;
+  EXPECT_FALSE(process_start_time_millis(aliased, start));
+  EXPECT_FALSE(process_request_graceful_stop(aliased).requested);
+}
+
+TEST(ProcessIdentity, RefusesToForceStopCurrentProcess) {
+  EXPECT_FALSE(process_request_force_stop(process_current_pid()).requested);
+  EXPECT_TRUE(process_is_alive(process_current_pid()));
+}
+
+TEST(ProcessContract, GuardsPidLimitsJobBreakawayAndTreeTermination) {
+  std::string common;
+  std::string posix;
+  std::string win32;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("process_common.cpp"), common, error)) << error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("process_posix.cpp"), posix, error)) << error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("process_win32.cpp"), win32, error)) << error;
+  EXPECT_NE(common.find("process_tree_alive(pid)"), std::string::npos);
+  EXPECT_NE(posix.find("kill(own_group ? -target : target, SIGTERM)"), std::string::npos);
+  EXPECT_NE(win32.find("error_code == ERROR_ACCESS_DENIED"), std::string::npos);
+  EXPECT_NE(win32.find("std::unordered_set<DWORD>"), std::string::npos);
+  EXPECT_NE(win32.find("GetCurrentProcessId()"), std::string::npos);
+  EXPECT_GE(count_occurrences(win32, "valid_process_id(pid)"), 5u);
+  EXPECT_GE(count_occurrences(posix, "valid_process_id(pid)"), 6u);
 }
 
 TEST(ProcessIdentity, ReportsItsOwnProcess) {
