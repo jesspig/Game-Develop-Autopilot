@@ -56,7 +56,7 @@ bool ensure_startup(NetStatus& status) {
   const int result = WSAStartup(MAKEWORD(2, 2), &data);
   if (result != 0) {
     g_startup_failed = true;
-    status = classify(result, "WSAStartup");
+    status = make_status(NetError::kStartupFailed, "WSAStartup: win32 socket error " + std::to_string(result));
     return false;
   }
   g_started = true;
@@ -280,6 +280,12 @@ NetStatus net_wait_readable(SocketHandle handle, int timeout_millis, bool& reada
   const int ready = WSAPoll(&entry, 1, to_native_timeout(timeout_millis));
   if (ready == 0) return make_status(NetError::kTimeout, "wait_readable timed out");
   if (ready == SOCKET_ERROR) return classify(WSAGetLastError(), "WSAPoll");
+  if ((entry.revents & POLLNVAL) != 0) {
+    return make_status(NetError::kOther, "wait_readable: invalid socket");
+  }
+  if ((entry.revents & (POLLERR | POLLHUP)) != 0) {
+    return make_status(NetError::kPeerClosed, "wait_readable: socket error or hung up");
+  }
   readable = true;
   return make_status(NetError::kNone, std::string());
 }
@@ -301,6 +307,7 @@ NetStatus net_send_all(SocketHandle handle, std::string_view bytes) {
 
 NetStatus net_recv(SocketHandle handle, char* buffer, std::size_t capacity, std::size_t& received) {
   received = 0;
+  if (capacity == 0) return make_status(NetError::kNone, std::string());
   const int chunk = static_cast<int>(std::min<std::size_t>(capacity, 65536));
   while (true) {
     const int count = ::recv(static_cast<SOCKET>(handle.value), buffer, chunk, 0);
