@@ -48,6 +48,13 @@ bool EventService::matches(const Subscription &subscription,
          subscription.event_type == event.event_type;
 }
 
+std::optional<std::uint64_t> EventService::subscription_connection(
+    const std::string &id) const {
+  const std::optional<Subscription> found = ledger().subscription(id);
+  if (!found.has_value() || !found->active) return std::nullopt;
+  return found->owner.connection_id;
+}
+
 std::size_t EventService::pending_count(
     const Subscription &subscription) const {
   std::size_t count = 0;
