@@ -11,6 +11,7 @@
 
 #include "core/command_queue.hpp"
 #include "core/control/gcp_dispatcher.hpp"
+#include "core/control/trace_service.hpp"
 #include "composition/executor.hpp"
 #include "core/export_guard.hpp"
 #include "core/observability/operation_log.hpp"
@@ -161,8 +162,17 @@ public:
     OperationContext worker_context{request_id, task_id, trace_ids.trace_id,
                                     trace_ids.span_id, event_cli_run_id,
                                     event_cli_project};
+    gda::gcp::GcpEnvelope error_request;
+    error_request.id = request.request_id;
+    error_request.instance_id = request.instance_id;
+    error_request.method = "program.run";
+    error_request.trace.traceparent = request.traceparent;
+    error_request.client_run_id = request.client_run_id;
+    error_request.client_project = request.client_project;
+    error_request.deadline_ms = request.deadline_ms;
     auto on_exception = [jobs = jobs_, key, release_once, request_id, connection_id,
-                         worker_context, dispatch_start, elapsed, log_event]() {
+                         error_request, instance_id, worker_context,
+                         dispatch_start, elapsed, log_event]() {
       release_once();
       if (!jobs->fail(key, gda::gcp::ErrorCode::result_unknown,
                       "GCP worker exception", gda::control::SystemClock().now_ms())) {
@@ -174,14 +184,9 @@ public:
       log_event(LogSeverity::Error, "operation.failed",
                 "operation failed: GCP worker exception",
                 worker_context.task_id, std::move(data), elapsed(dispatch_start));
-      gda::gcp::GcpEnvelope envelope;
-      envelope.kind = gda::gcp::Kind::response;
-      envelope.id = request_id;
-      envelope.instance_id = key.instance_id;
-      envelope.status = gda::gcp::Status::error;
-      envelope.error = gda::gcp::ErrorCode::result_unknown;
-      envelope.error_message = "GCP worker exception";
-      envelope.request_id = request_id;
+      const gda::gcp::GcpEnvelope envelope =
+          GcpInvocationSink::worker_exception_envelope(
+              error_request, worker_context.task_id, instance_id);
       std::string frame;
       if (gda::control::GcpDispatcher::encode(envelope, frame)) {
         if (!ipc_transport::ipc_transport_instance().queue_line(
@@ -340,6 +345,46 @@ public:
     result.task_id = task_id;
     result.payload = "pending";
     return result;
+  }
+
+public:
+  static gda::gcp::GcpEnvelope
+  worker_exception_envelope(const gda::gcp::GcpEnvelope &request,
+                            const std::string &task_id,
+                            const std::string &instance_id) {
+    gda::gcp::GcpEnvelope envelope;
+    envelope.v = gda::gcp::kEnvelopeVersion;
+    envelope.kind = gda::gcp::Kind::response;
+    const std::string id = "r-" + request.id;
+    envelope.id = id.size() <= gda::gcp::kMaxIdLength
+                      ? id
+                      : id.substr(0, gda::gcp::kMaxIdLength);
+    envelope.instance_id =
+        request.instance_id.empty() ? instance_id : request.instance_id;
+    envelope.method = gda::gcp::is_known_method(request.method)
+                          ? request.method
+                          : std::string("program.run");
+    envelope.trace = request.trace;
+    if (!gda::gcp::valid_traceparent(envelope.trace.traceparent)) {
+      envelope.trace.traceparent = gda::control::TraceService::make_traceparent(
+          gda::control::TraceService::new_trace_id(),
+          gda::control::TraceService::new_span_id());
+    }
+    envelope.deadline_ms = request.deadline_ms > 0
+                               ? request.deadline_ms
+                               : gda::gcp::kDefaultDeadlineMs;
+    envelope.request_id = request.id.empty()
+                              ? std::string("unknown")
+                              : request.id.substr(0, gda::gcp::kMaxIdLength);
+    envelope.client_run_id = request.client_run_id;
+    envelope.client_project = request.client_project;
+    envelope.status = gda::gcp::Status::error;
+    envelope.error = gda::gcp::ErrorCode::result_unknown;
+    envelope.error_message = "GCP worker exception";
+    if (!task_id.empty()) {
+      envelope.task_id = task_id;
+    }
+    return envelope;
   }
 
 private:

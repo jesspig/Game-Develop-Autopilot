@@ -1060,3 +1060,25 @@ TEST(GcpDispatcherTest, HandleFrameValidatesIdBeforeLedgerReservation) {
   EXPECT_LE(long_response.id.size(), gcp::kMaxIdLength);
   EXPECT_LE(long_response.request_id->size(), gcp::kMaxIdLength);
 }
+
+TEST(GcpDispatcherTest, WorkerExceptionEnvelopeSatisfiesProtocolValidation) {
+  gcp::GcpEnvelope request;
+  request.id = std::string(gcp::kMaxIdLength + 10, 'x');
+  request.instance_id = "inst-1";
+  request.method = "program.run";
+  request.client_run_id = "run-1";
+  request.client_project = "proj-1";
+  const gcp::GcpEnvelope envelope =
+      game_develop_autopilot::GcpInvocationSink::worker_exception_envelope(
+          request, "task-1", "inst-1");
+  EXPECT_TRUE(gcp::validate_envelope(envelope).empty());
+  EXPECT_EQ(envelope.v, gcp::kEnvelopeVersion);
+  EXPECT_EQ(envelope.kind, gcp::Kind::response);
+  EXPECT_EQ(envelope.method, "program.run");
+  EXPECT_EQ(envelope.client_run_id, "run-1");
+  EXPECT_EQ(envelope.client_project, "proj-1");
+  EXPECT_TRUE(gcp::valid_traceparent(envelope.trace.traceparent));
+  EXPECT_EQ(envelope.status, gcp::Status::error);
+  EXPECT_EQ(envelope.error, gcp::ErrorCode::result_unknown);
+  EXPECT_LE(envelope.id.size(), gcp::kMaxIdLength);
+}
