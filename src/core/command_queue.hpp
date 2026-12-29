@@ -108,18 +108,11 @@ class CommandQueue {
     const auto lock_start = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_);
     lock_wait_ns_.fetch_add(elapsed_ns(lock_start), std::memory_order_relaxed);
-    task->task_id = next_task_id_++;
-    if (assigned_id != nullptr) {
-      *assigned_id = task->task_id;
+    if (execution != nullptr && execution->stopped_) {
+      cancelled_.fetch_add(1, std::memory_order_relaxed);
+      task->reject(std::make_exception_ptr(std::runtime_error(kTaskCancelledMessage)));
+      return false;
     }
-    if (execution != nullptr) {
-      if (execution->stopped_) {
-        task->reject(std::make_exception_ptr(std::runtime_error(kTaskCancelledMessage)));
-        return false;
-      }
-      execution->id_ = task->task_id;
-    }
-    task->enqueued_ns = now_ns();
     if (closed_) {
       rejected_closed_.fetch_add(1, std::memory_order_relaxed);
       task->reject(std::make_exception_ptr(
@@ -132,6 +125,14 @@ class CommandQueue {
           Rejected("CommandQueue is full; task was not submitted")));
       return false;
     }
+    task->task_id = next_task_id_++;
+    if (assigned_id != nullptr) {
+      *assigned_id = task->task_id;
+    }
+    if (execution != nullptr) {
+      execution->id_ = task->task_id;
+    }
+    task->enqueued_ns = now_ns();
     submitted_.fetch_add(1, std::memory_order_relaxed);
     tasks_.push_back(std::move(task));
     return true;
@@ -269,11 +270,9 @@ class CommandQueue {
       if (execution.stopped_) {
         return false;
       }
+      execution.stopped_ = true;
       id = execution.id_;
-      if (!id) {
-        execution.stopped_ = true;
-        return true;
-      }
+      if (!id) return true;
     }
     return cancel(id);
   }
