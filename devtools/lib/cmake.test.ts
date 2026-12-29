@@ -191,7 +191,7 @@ describe("GDA cmake modules", () => {
       "project(CacheProbe C)",
       "list(PREPEND CMAKE_MODULE_PATH \"__ROOT__/cmake\")",
       "include(Cache)",
-    ].join("\n"), ["-DCMAKE_C_COMPILER_LAUNCHER=", "-DGDA_NO_SCCACHE=OFF"], 30000);
+    ].join("\n"), ["-DCMAKE_C_COMPILER_LAUNCHER=", "-DGDA_NO_SCCACHE=OFF"]);
     expect(result.exitCode).toBe(0);
     expect(result.cache).toContain(`CMAKE_C_COMPILER_LAUNCHER:STRING=${sccache.replaceAll("\\", "/")}`);
     expect(result.cache).toContain(`GDA_AUTO_C_COMPILER_LAUNCHER:INTERNAL=${sccache.replaceAll("\\", "/")}`);
@@ -210,7 +210,7 @@ describe("GDA cmake modules", () => {
       'message(STATUS "PROBE_GDA_IS_CI=${GDA_IS_CI}")',
       'message(STATUS "PROBE_COMPILE_OPTIONS=${_opts}")',
       'message(STATUS "PROBE_LINK_LIBRARIES=${_libs}")',
-    ].join("\n"), ["-DCMAKE_BUILD_TYPE=Release", "-DGDA_IS_CI=ON", "-DGDA_NATIVE_ARCH=ON"], 30000);
+    ].join("\n"), ["-DCMAKE_BUILD_TYPE=Release", "-DGDA_IS_CI=ON", "-DGDA_NATIVE_ARCH=ON"]);
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain("PROBE_GDA_IS_CI=ON");
     expect(result.output).not.toContain("/arch:AVX2");
@@ -225,7 +225,7 @@ describe("GDA cmake modules", () => {
       "list(PREPEND CMAKE_MODULE_PATH \"__ROOT__/cmake\")",
       "unset(CMAKE_CXX_COMPILER_LINKER_ID)",
       "include(Lto)",
-    ].join("\n"), ["-DCMAKE_BUILD_TYPE=Release"], 30000);
+    ].join("\n"), ["-DCMAKE_BUILD_TYPE=Release"]);
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain("[gda] LTO: thin");
   }, 30000);
