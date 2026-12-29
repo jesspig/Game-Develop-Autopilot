@@ -49,12 +49,22 @@ class CommandQueue {
       try {
         if constexpr (std::is_void_v<std::invoke_result_t<Fn>>) {
           fn();
-          promise.set_value();
+          try {
+            promise.set_value();
+          } catch (...) {
+          }
         } else {
-          promise.set_value(fn());
+          auto value = fn();
+          try {
+            promise.set_value(std::move(value));
+          } catch (...) {
+          }
         }
       } catch (...) {
-        promise.set_exception(std::current_exception());
+        try {
+          promise.set_exception(std::current_exception());
+        } catch (...) {
+        }
       }
     }
     void reject(std::exception_ptr error) noexcept override {
@@ -303,7 +313,6 @@ class CommandQueue {
   static constexpr int64_t kFrameDrainBudgetMs = 8;
 
   bool drain(int64_t budget_ms = 0) {
-    last_drain_ns_.store(now_ns(), std::memory_order_relaxed);
     uint64_t frame_end;
     {
       const auto lock_start = std::chrono::steady_clock::now();
@@ -319,6 +328,7 @@ class CommandQueue {
       }
       frame_end = next_task_id_;
     }
+    last_drain_ns_.store(now_ns(), std::memory_order_relaxed);
     const auto execute_start = std::chrono::steady_clock::now();
     for (;;) {
       std::unique_ptr<TaskBase> task;

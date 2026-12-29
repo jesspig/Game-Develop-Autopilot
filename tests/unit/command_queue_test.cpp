@@ -255,3 +255,28 @@ TEST(CommandQueueTest, CloseRejectsPendingTasksAndClearsBinding) {
     EXPECT_EQ(q.stats().dropped_on_close, 1u);
     EXPECT_THROW(pending.get(), CommandQueue::Rejected);
 }
+
+TEST(CommandQueueTest, AbandonedFutureDoesNotInterruptDrain) {
+    CommandQueue q;
+    bool second_ran = false;
+    {
+        auto first = q.submit_tracked([] { return 1; });
+        first.future = std::future<int>();
+    }
+    auto second = q.submit_tracked([&second_ran] { second_ran = true; });
+    EXPECT_TRUE(q.drain());
+    EXPECT_TRUE(second_ran);
+    EXPECT_EQ(q.stats().executed, 2u);
+}
+
+TEST(CommandQueueTest, FailedDrainDoesNotRefreshLastDrainAge) {
+    CommandQueue q;
+    EXPECT_TRUE(q.drain());
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::thread other([&] { EXPECT_FALSE(q.drain()); });
+    other.join();
+    EXPECT_GE(q.last_drain_age_ms(), 5);
+    q.close();
+    EXPECT_FALSE(q.drain());
+    EXPECT_GE(q.last_drain_age_ms(), 5);
+}
