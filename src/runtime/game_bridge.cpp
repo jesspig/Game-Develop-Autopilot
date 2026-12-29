@@ -2254,6 +2254,16 @@ public:
       if (cancel_p->IsBool())
         is_cancel = cancel_p->GetBool();
     }
+    if (op.size() > response_binding::kMaxResponseBindingOpBytes) {
+      JV body = error_result(
+          "invalid op: exceeds maximum length of " +
+          std::to_string(response_binding::kMaxResponseBindingOpBytes) + " bytes");
+      body[GDA_FIELD_OK] = JV(false);
+      body[GDA_FIELD_OP] =
+          JV(op.substr(0, response_binding::kMaxResponseBindingOpBytes));
+      send_response(request_id, std::move(body));
+      return true;
+    }
     if (!record_response_binding(request_id, op, is_cancel)) {
       JV body = error_result(
           "too many in-flight requests (limit " +

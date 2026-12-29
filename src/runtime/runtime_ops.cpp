@@ -1,4 +1,6 @@
 #include "runtime/runtime_ops.hpp"
+#include "runtime/game_response_match.hpp"
+#include "runtime/runtime_cancellation.hpp"
 #include "composition/grammar.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "runtime/capture_retention.hpp"
@@ -271,29 +273,27 @@ CommandQueue *current_editor_queue() {
 }
 
 void cancel_all_pending(const std::string &reason) {
-  std::vector<std::shared_ptr<PendingRequest>> pending_requests;
+  int released_suppressions = 0;
   {
     std::lock_guard<std::mutex> lock(g_pending_mtx);
-    for (auto &entry : g_pending)
-      pending_requests.push_back(entry.second);
-    g_pending.clear();
-  }
-
-  int released_suppressions = 0;
-  for (const auto &pending : pending_requests) {
-    std::lock_guard<std::mutex> lock(pending->mtx);
-    if (pending->state != PendingRequest::State::Waiting)
-      continue;
-    pending->state = PendingRequest::State::Cancelled;
-    pending->response = error_json(reason);
-    if (pending->error_breaks_suppressed) {
-      pending->error_breaks_suppressed = false;
-      ++released_suppressions;
+    for (auto &entry : g_pending) {
+      const auto &pending = entry.second;
+      std::lock_guard<std::mutex> pending_lock(pending->mtx);
+      if (pending->state != PendingRequest::State::Waiting)
+        continue;
+      pending->state = PendingRequest::State::Cancelled;
+      pending->response = error_json(reason);
+      if (pending->error_breaks_suppressed) {
+        pending->error_breaks_suppressed = false;
+        ++released_suppressions;
+      }
+      pending->cv.notify_all();
     }
-    pending->cv.notify_all();
+    g_pending.clear();
+    runtime_ops_detail::CancellationOrderState order;
+    runtime_ops_detail::finish_cancellation_under_lock(
+        order, released_suppressions, []() { restore_error_breaks(); });
   }
-  for (int i = 0; i < released_suppressions; ++i)
-    restore_error_breaks();
 }
 
 JV session_selection_error(const std::string &code, const std::string &message,
@@ -1515,12 +1515,13 @@ void handle_game_response(const std::string &json_str, int32_t session_id) {
     record_late_result(request_id, parsed);
     return;
   }
-  if (pending->session_id >= 0 && session_id >= 0 && pending->session_id != session_id) {
+  const auto snapshot = runtime::snapshot_pending_response(*pending);
+  if (runtime::response_session_mismatches(snapshot, session_id)) {
     OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response session mismatch discarded (request_id " + std::to_string(request_id) + ")");
     return;
   }
-  if (!response_op.empty() && !pending->op.empty() && response_op != pending->op) {
+  if (runtime::response_op_mismatches(snapshot, response_op)) {
     OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response op mismatch discarded (request_id " + std::to_string(request_id) + ")");
     return;
