@@ -294,10 +294,14 @@ void EditorOutputLog::append(const std::string &text, bool is_error) {
   std::lock_guard<std::mutex> lock(d.mutex);
   if (!d.active || !d.out.is_open()) return;
   d.out.write(text.data(), static_cast<std::streamsize>(text.size()));
-  if (text.empty() || text.back() != '\n') d.out.put('\n');
+  const bool added_newline = text.empty() || text.back() != '\n';
+  if (added_newline) d.out.put('\n');
   d.out.flush();
-  d.bytes += text.size() + 1;
-  if (!d.out.good()) d.writer_failed = true;
+  if (!d.out.good()) {
+    d.writer_failed = true;
+  } else {
+    d.bytes += text.size() + (added_newline ? 1u : 0u);
+  }
 }
 
 void EditorOutputLog::begin_segment(const std::string &reason) {

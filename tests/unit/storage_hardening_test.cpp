@@ -16,6 +16,10 @@
 #include <vector>
 
 #ifdef _WIN32
+#include <windows.h>
+#endif
+
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
@@ -30,6 +34,8 @@ using game_develop_autopilot::InstanceRecord;
 using game_develop_autopilot::InstanceRegistry;
 using game_develop_autopilot::ProjectStore;
 using game_develop_autopilot::port_is_in_use;
+using game_develop_autopilot::InstanceGuard;
+using game_develop_autopilot::process_is_alive;
 
 namespace {
 
@@ -190,3 +196,31 @@ TEST(StorageHardeningTest, PortProbeIgnoresTimeWaitEndpoint) {
   WSACleanup();
 #endif
 }
+
+#ifdef _WIN32
+TEST(StorageHardeningTest, ProcessIsAliveRejectsStillActiveExitCode) {
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
+  PROCESS_INFORMATION process{};
+  wchar_t command[] = L"cmd.exe /c exit 259";
+  ASSERT_TRUE(CreateProcessW(nullptr, command, nullptr, nullptr, FALSE,
+                             CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+                             &process))
+      << GetLastError();
+  ASSERT_EQ(WaitForSingleObject(process.hProcess, 5000), WAIT_OBJECT_0);
+  DWORD code = 0;
+  ASSERT_TRUE(GetExitCodeProcess(process.hProcess, &code));
+  ASSERT_EQ(code, 259u);
+  EXPECT_FALSE(process_is_alive(static_cast<int>(process.dwProcessId)));
+  CloseHandle(process.hThread);
+  CloseHandle(process.hProcess);
+}
+
+TEST(StorageHardeningTest, SameProjectComparesNonAsciiCaseInsensitively) {
+  const std::string lower = "C:/Projects/\xc3\xa4pfel";
+  const std::string upper = "C:/Projects/\xc3\x84pfel";
+  EXPECT_TRUE(InstanceGuard::same_project(lower, upper));
+  EXPECT_TRUE(InstanceGuard::same_project(upper, lower));
+  EXPECT_FALSE(InstanceGuard::same_project(lower, "C:/Projects/birne"));
+}
+#endif

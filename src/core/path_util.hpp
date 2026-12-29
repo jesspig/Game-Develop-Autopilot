@@ -36,6 +36,7 @@ inline std::filesystem::path to_fs_path(const std::string &value) {
 }
 
 inline std::string normalize_path_separators(const std::string &path) {
+#ifdef _WIN32
   std::string out = path;
   for (char &ch : out) {
     if (ch == '\\') {
@@ -43,6 +44,9 @@ inline std::string normalize_path_separators(const std::string &path) {
     }
   }
   return out;
+#else
+  return path;
+#endif
 }
 
 inline std::string trim_path_trailing_separators(const std::string &path) {
