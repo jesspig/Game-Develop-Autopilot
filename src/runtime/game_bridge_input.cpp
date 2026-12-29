@@ -6,6 +6,7 @@
 #include "gda_protocol.hpp"
 #include "runtime/runtime_budget.hpp"
 #include "runtime/key_name.hpp"
+#include "runtime/game_cancel_guard.hpp"
 #include "util/error_util.hpp"
 #include <cctype>
 #include <functional>
@@ -24,6 +25,7 @@
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
@@ -798,6 +800,12 @@ protected:
   static void _bind_methods() {}
 
 public:
+  void _notification(int p_what) {
+    if (p_what == godot::Object::NOTIFICATION_PREDELETE && request_id_ != 0 &&
+        !finished_)
+      unregister_cancel_handler(request_id_);
+  }
+
   void setup(int64_t request_id, std::vector<FrameInputItem> items,
              int64_t timeout_ms) {
     request_id_ = request_id;
@@ -1167,7 +1175,16 @@ JV op_input_sequence(const JV &params, int64_t request_id) {
 
   GameBridgeFrameSequence *seq = memnew(GameBridgeFrameSequence);
   seq->setup(request_id, std::move(timed), timeout_ms);
-  register_cancel_handler(request_id, [seq] { seq->cancel(); });
+  register_cancel_handler(request_id,
+                          make_id_cancel_handler<uint64_t, GameBridgeFrameSequence>(
+                              static_cast<uint64_t>(seq->get_instance_id()),
+                              [](uint64_t id) -> GameBridgeFrameSequence * {
+                                return godot::Object::cast_to<GameBridgeFrameSequence>(
+                                    godot::ObjectDB::get_instance(id));
+                              },
+                              [](GameBridgeFrameSequence *target) {
+                                target->cancel();
+                              }));
   return JV();
 }
 

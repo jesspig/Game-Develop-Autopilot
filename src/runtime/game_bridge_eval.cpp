@@ -1,4 +1,5 @@
 #include "game_bridge.hpp"
+#include "runtime/game_scope_guard.hpp"
 
 #include "core/config.hpp"
 #include "runtime/runtime_budget.hpp"
@@ -519,6 +520,13 @@ JV op_eval_script(const JV &params, int64_t request_id) {
   uint64_t run_seq_before = current_error_seq();
   auto cancel_flag = std::make_shared<bool>(false);
   register_cancel_handler(request_id, [cancel_flag]() { *cancel_flag = true; });
+  auto cleanup = make_scope_exit_guard([&]() {
+    unregister_cancel_handler(request_id);
+    if (!persist) {
+      parent->remove_child(temp_node);
+      memdelete(temp_node);
+    }
+  });
   godot::Variant result = temp_node->call(run_fn);
   unregister_cancel_handler(request_id);
 
@@ -542,14 +550,11 @@ JV op_eval_script(const JV &params, int64_t request_id) {
     awaiter->setup(request_id, godot::Ref<godot::RefCounted>(result), temp_node,
                    parent, persist, persist_path, remaining_ms,
                    run_seq_before, wrapped_attempt);
+    cleanup.release();
     return JV();
   }
 
   if (*cancel_flag) {
-    if (!persist) {
-      parent->remove_child(temp_node);
-      memdelete(temp_node);
-    }
     JV body = error_result(
         "eval script was cancelled by the host before the script finished");
     JV details(JV::object_tag);
@@ -562,20 +567,12 @@ JV op_eval_script(const JV &params, int64_t request_id) {
     return body;
   }
   if (is_eval_timeout_sentinel(result) || elapsed_ms >= timeout_ms) {
-    if (!persist) {
-      parent->remove_child(temp_node);
-      memdelete(temp_node);
-    }
     JV body = eval_timeout_result(timeout_ms, elapsed_ms, "");
     append_eval_runtime_errors(body, run_seq_before);
     return body;
   }
 
   JV body = bridge_ok_result(VariantJson::serialize(result));
-  if (!persist) {
-    parent->remove_child(temp_node);
-    memdelete(temp_node);
-  }
 
   append_eval_runtime_errors(body, run_seq_before);
   if (persist) {

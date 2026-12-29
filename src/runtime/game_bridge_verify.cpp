@@ -1,4 +1,5 @@
 #include "game_bridge.hpp"
+#include "runtime/game_validate_element.hpp"
 
 #include "core/config.hpp"
 #include "runtime/gda_protocol.hpp"
@@ -287,8 +288,7 @@ JV evidence_status() {
   return r;
 }
 
-struct ValidateElement {
-  std::string path;
+struct ValidateElement : public ValidateElementBase {
   std::string type;
   double x = 0.0;
   double y = 0.0;
@@ -330,6 +330,7 @@ void walk_validate_elements(godot::Node *node, int depth, int64_t max_elements,
       return;
     }
     ValidateElement element;
+    element.instance_id = static_cast<uint64_t>(node->get_instance_id());
     element.path = util::to_std(godot::String(node->get_path()));
     element.type = util::to_std(godot::String(node->get_class()));
     element.mouse_filter = static_cast<int>(ctrl->get_mouse_filter());
@@ -707,8 +708,16 @@ JV op_validate_ui_layout(const JV &params) {
   std::vector<VisibleItem> visible;
   int64_t skipped_invisible = 0;
   for (const ValidateElement &element : elements) {
-    godot::Node *node = root->get_node_or_null(
-        godot::NodePath(godot::String::utf8(element.path.c_str())));
+    godot::Node *node = resolve_validate_node<godot::Node>(
+        element,
+        [&](const std::string &path) -> godot::Node * {
+          return root->get_node_or_null(
+              godot::NodePath(godot::String::utf8(path.c_str())));
+        },
+        [](uint64_t id) -> godot::Node * {
+          return godot::Object::cast_to<godot::Node>(
+              godot::ObjectDB::get_instance(id));
+        });
     if (!node)
       continue;
     auto *ctrl = godot::Object::cast_to<godot::Control>(node);
