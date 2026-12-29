@@ -312,4 +312,33 @@ TEST(VariantJsonTypedTest, PackedInt32ArrayRejectsWrongKind) {
       std::runtime_error);
 }
 
+#include "support/source_tree.hpp"
 
+TEST(VariantJsonStrictTest, F6FractionalDoubleRejectedForStrictIntVector) {
+  const std::string source = gda_test::read_source("src/util/variant_json.cpp");
+  const std::size_t fn = source.find("int64_t strict_int64_value(");
+  ASSERT_NE(fn, std::string::npos);
+  EXPECT_NE(source.find("std::trunc(value) != value", fn), std::string::npos);
+  EXPECT_THROW(strict_parse(R"({"x":1.5,"y":2})", "Vector2i"), std::runtime_error);
+  EXPECT_THROW(strict_parse("1.5", "int"), std::runtime_error);
+}
+
+TEST(VariantJsonStrictTest, F6MissingResourceReturnsNil) {
+  const std::string source = gda_test::read_source("src/util/variant_json.cpp");
+  const std::size_t fn = source.find("godot::Variant VariantJson::deserialize(");
+  ASSERT_NE(fn, std::string::npos);
+  const std::size_t block = source.find("if (j.IsString()) {", fn);
+  ASSERT_NE(block, std::string::npos);
+  const std::size_t nil = source.find("return godot::Variant();", block);
+  ASSERT_NE(nil, std::string::npos);
+  EXPECT_LT(nil, source.find("return deserialize_inferred(j);", fn));
+}
+
+TEST(VariantJsonStrictTest, F6EmbeddedNulIsRejected) {
+  const std::string source = gda_test::read_source("src/util/variant_json.cpp");
+  EXPECT_NE(source.find("reject_embedded_nul("), std::string::npos);
+  EXPECT_THROW(strict_parse(R"("abc\u0000def")", "String"), std::runtime_error);
+  EXPECT_THROW(strict_parse(R"({"a":"b\u0000c"})", ""), std::runtime_error);
+  EXPECT_THROW(strict_parse(R"({"a":"b\u0000c"})", "packed_string_array"),
+               std::runtime_error);
+}
