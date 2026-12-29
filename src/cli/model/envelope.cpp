@@ -25,6 +25,11 @@ JsonValue meta_value(const EnvelopeMeta& meta) {
   return result;
 }
 
+bool is_error_control_key(std::string_view key) {
+  return key == "code" || key == "message" || key == "retryable" || key == "request_sent" ||
+         key == "requestSent" || key == "suggestion";
+}
+
 JsonValue error_value(ExitCode code, std::string_view message, bool request_sent,
                       std::string_view suggestion, const JsonValue* details) {
   JsonValue error = JsonValue::object();
@@ -35,7 +40,7 @@ JsonValue error_value(ExitCode code, std::string_view message, bool request_sent
   if (!suggestion.empty()) error.set("suggestion", JsonValue::string(std::string(suggestion)));
   if (details != nullptr && details->is_object()) {
     for (const JsonValue::Member& member : details->members()) {
-      error.set(member.first, member.second);
+      if (!is_error_control_key(member.first)) error.set(member.first, member.second);
     }
   }
   return error;
@@ -76,15 +81,13 @@ JsonValue normalize_error(const JsonValue& value, bool ok) {
   }
   result.set("message", raw_message != nullptr && raw_message->is_string() ? *raw_message : JsonValue::string(""));
   result.set("retryable", JsonValue::boolean(retryable != nullptr && retryable->is_boolean() && retryable->as_boolean()));
-  const bool sent = (request_sent != nullptr && request_sent->is_boolean() && request_sent->as_boolean()) ||
-                    (request_sent_camel != nullptr && request_sent_camel->is_boolean() && request_sent_camel->as_boolean());
+  bool sent = false;
+  if (request_sent != nullptr && request_sent->is_boolean()) sent = request_sent->as_boolean();
+  else if (request_sent_camel != nullptr && request_sent_camel->is_boolean()) sent = request_sent_camel->as_boolean();
   result.set("request_sent", JsonValue::boolean(sent));
   if (suggestion != nullptr && suggestion->is_string()) result.set("suggestion", *suggestion);
   for (const JsonValue::Member& member : value.members()) {
-    if (member.first == "code" || member.first == "message" || member.first == "retryable" ||
-        member.first == "request_sent" || member.first == "requestSent" || member.first == "suggestion") {
-      continue;
-    }
+    if (is_error_control_key(member.first)) continue;
     result.set(member.first, member.second);
   }
   return result;
