@@ -310,6 +310,13 @@ TEST(ProcessContract, GuardsChildStartupErrorsAndCaseInsensitiveEnvironment) {
   std::string error;
   ASSERT_TRUE(fs_read_file(platform_source_path("process_win32.cpp"), win32, error)) << error;
   ASSERT_TRUE(fs_read_file(platform_source_path("process_posix.cpp"), posix, error)) << error;
+  for (std::string *text : {&win32, &posix}) {
+    size_t at = 0;
+    while ((at = text->find("\r\n", at)) != std::string::npos) {
+      text->replace(at, 2, "\n");
+      ++at;
+    }
+  }
   EXPECT_NE(win32.find("if (application.empty())"), std::string::npos);
   EXPECT_NE(win32.find("ascii_case_equal"), std::string::npos);
   EXPECT_NE(win32.find("replaced = true;\n        break;"), std::string::npos);

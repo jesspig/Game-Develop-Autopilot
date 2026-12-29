@@ -594,6 +594,11 @@ TEST(SessionSocket, TreatsTransientReceiveTimeoutAsEmptyChunk) {
   std::string source;
   std::string error;
   ASSERT_TRUE(gda::cli::platform::fs_read_file(path, source, error)) << error;
+  size_t at = 0;
+  while ((at = source.find("\r\n", at)) != std::string::npos) {
+    source.replace(at, 2, "\n");
+    ++at;
+  }
   EXPECT_NE(source.find("if (status.error == gda::cli::platform::NetError::kTimeout) return true;"),
             std::string::npos);
   EXPECT_NE(source.find("if (status.error == gda::cli::platform::NetError::kPeerClosed) {\n    closed = true;\n    close();"),
