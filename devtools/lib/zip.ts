@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
+const MAX_UNCOMPRESSED_SIZE = 256 * 1024 * 1024;
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let index = 0; index < 256; index += 1) {
@@ -128,16 +130,18 @@ function readEntryData(
   checksum: number,
   name: string,
 ): Buffer {
-  if (buffer.readUInt32LE(localOffset) !== 0x04034b50) {
+  if (uncompressedSize > MAX_UNCOMPRESSED_SIZE) throw new Error(`entry too large for ${name}`);
+  if (localOffset < 0 || localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) {
     throw new Error(`broken local header for ${name}`);
   }
   const nameLength = buffer.readUInt16LE(localOffset + 26);
   const extraLength = buffer.readUInt16LE(localOffset + 28);
   const dataStart = localOffset + 30 + nameLength + extraLength;
+  if (dataStart + compressedSize > buffer.length) throw new Error(`truncated payload for ${name}`);
   const payload = buffer.subarray(dataStart, dataStart + compressedSize);
   let data: Buffer;
   if (method === 0) data = Buffer.from(payload);
-  else if (method === 8) data = inflateRawSync(payload);
+  else if (method === 8) data = inflateRawSync(payload, { maxOutputLength: uncompressedSize });
   else throw new Error(`unsupported compression method ${method} for ${name}`);
   if (data.length !== uncompressedSize) throw new Error(`size mismatch for ${name}`);
   if (crc32(data) !== checksum) throw new Error(`crc mismatch for ${name}`);
@@ -154,7 +158,7 @@ export function validateZipLayout(archivePath: string): string | null {
   if (centralOffset + centralSize !== end) {
     return `central directory range ${centralOffset}+${centralSize} does not end at ${end}`;
   }
-  if (count > 0 && buffer.readUInt32LE(centralOffset) !== 0x02014b50) {
+  if (count > 0 && (centralOffset + 46 > end || buffer.readUInt32LE(centralOffset) !== 0x02014b50)) {
     return "central directory signature mismatch";
   }
   return null;
@@ -169,6 +173,7 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
   if (directoryOffset === 0xffffffff) throw new Error("zip64 archives are not supported");
   const entries: ZipArchiveEntry[] = [];
   let cursor = directoryOffset;
+  if (directoryOffset < 0 || directoryOffset + 46 > buffer.length) throw new Error("broken central directory");
   if (buffer.readUInt32LE(cursor) !== 0x02014b50) {
     let found = -1;
     for (let candidate = 0; candidate + 46 <= end; candidate += 1) {
@@ -184,6 +189,10 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
         const extraLength = buffer.readUInt16LE(probe + 30);
         const commentLength = buffer.readUInt16LE(probe + 32);
         probe += 46 + nameLength + extraLength + commentLength;
+        if (probe > end) {
+          valid = false;
+          break;
+        }
       }
       if (valid && probe <= end) {
         found = candidate;
@@ -194,7 +203,7 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
     cursor = found;
   }
   for (let index = 0; index < count; index += 1) {
-    if (buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error("broken central directory");
+    if (cursor + 46 > end || buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error("broken central directory");
     const method = buffer.readUInt16LE(cursor + 10);
     const checksum = buffer.readUInt32LE(cursor + 16);
     const compressedSize = buffer.readUInt32LE(cursor + 20);
@@ -203,6 +212,7 @@ export function readZip(archivePath: string): ZipArchiveEntry[] {
     const extraLength = buffer.readUInt16LE(cursor + 30);
     const commentLength = buffer.readUInt16LE(cursor + 32);
     const localOffset = buffer.readUInt32LE(cursor + 42);
+    if (cursor + 46 + nameLength + extraLength + commentLength > end) throw new Error("broken central directory");
     const name = buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString("utf8");
     if (name.endsWith("/")) {
       entries.push({ name, data: Buffer.alloc(0) });
