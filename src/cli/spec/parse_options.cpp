@@ -137,8 +137,7 @@ bool parse_global_options(const std::vector<std::string>& argv, OptionsView& out
         if (lowered == "false" || lowered == "0" || lowered == "no" ||
             lowered == "off") {
           value.boolean = false;
-        } else if (lowered == "true" || lowered == "1" || lowered == "yes" ||
-                   lowered == "on" || lowered.empty()) {
+        } else if (lowered == "true" || lowered == "1" || lowered == "yes" || lowered == "on") {
           value.boolean = true;
         } else {
           failure.message =
@@ -154,9 +153,9 @@ bool parse_global_options(const std::vector<std::string>& argv, OptionsView& out
     std::string text;
     if (eq != std::string::npos) text = token.substr(eq + 1);
     else if (i + 1 < argv.size() && argv[i + 1].rfind("-", 0) != 0) text = argv[++i];
-    text = trim(text);
-    if (name == "--format" && text != "json") { failure.message = "expected --format json"; return false; }
+    if (name != "--id" && name != "--project" && name != "--socket") text = trim(text);
     if (text.empty()) { failure.message = "option " + name + " requires a value"; return false; }
+    if (name == "--format" && text != "json") { failure.message = "expected --format json"; return false; }
     if (name == "--fields") {
       bool has_key = false;
       for (char ch : text) {
