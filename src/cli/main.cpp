@@ -136,6 +136,7 @@ int append_step(const app::CommandContext& context, app::Program& program,
     } else if (path.empty() || !platform::fs_read_file(path, content, error)) {
       return fail("cannot read --args-file");
     }
+    if (content.compare(0, 3, "\xEF\xBB\xBF") == 0) content.erase(0, 3);
     if (content.find('\0') != std::string::npos) return fail("invalid --args-file content");
     args[i] = "--args=" + content;
   }
@@ -155,6 +156,7 @@ int run_batch(const app::CommandContext& context, const std::string& backend, bo
   program.command = "batch";
   std::string line;
   while (std::getline(std::cin, line)) {
+    if (program.count == 0 && line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
     model::JsonValue row;
     std::string error;
     std::vector<std::string> args;
