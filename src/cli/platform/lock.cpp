@@ -15,6 +15,7 @@ namespace {
 constexpr std::int64_t kStealRetryWindowMillis = 250;
 constexpr std::int64_t kClaimStaleMillis = 10000;
 constexpr std::int64_t kClockSkewToleranceMillis = 1000;
+constexpr int kTransientFailureRetries = 3;
 std::atomic<std::uint64_t> g_release_token{0};
 
 bool parse_lock_owner(std::string_view text, std::int64_t& pid) {
@@ -100,6 +101,7 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
   const std::int64_t start = clock_monotonic_millis();
   const std::int64_t deadline = start + timeout_millis;
   const std::int64_t steal_deadline = deadline + kStealRetryWindowMillis;
+  int transient_failures = 0;
   for (;;) {
     const FileCreateResult created = fs_create_exclusive(path, owner, error);
     if (created == FileCreateResult::Created) {
@@ -107,10 +109,16 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
       return attempt;
     }
     if (created == FileCreateResult::Failed) {
+      if (transient_failures < kTransientFailureRetries) {
+        ++transient_failures;
+        sleep_millis(kLockRetryIntervalMillis);
+        continue;
+      }
       attempt.outcome = LockOutcome::Failed;
       attempt.error = error;
       return attempt;
     }
+    transient_failures = 0;
     const std::int64_t now = clock_monotonic_millis();
     if (now >= deadline) {
       if (now < steal_deadline) {
