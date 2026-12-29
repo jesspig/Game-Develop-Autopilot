@@ -818,7 +818,7 @@ godot::Node *resolve_game_node_suffixed(godot::Node *root,
                           suffix) == 0)
       return node;
     const int64_t n = node->get_child_count();
-    for (int64_t i = 0; i < n; ++i)
+    for (int64_t i = n - 1; i >= 0; --i)
       if (godot::Node *child = node->get_child(i))
         stack.push_back(child);
   }
@@ -1011,6 +1011,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
     final_width = planned_size.width;
     final_height = planned_size.height;
   }
+  const UniformColorProbe uniform_probe = probe_uniform_color(image);
 
   JV annotated_elements(JV::array_tag);
   if (request.annotate) {
@@ -1168,7 +1169,6 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
   r["path"] = JV(path);
   r["width"] = JV(static_cast<int64_t>(final_width));
   r["height"] = JV(static_cast<int64_t>(final_height));
-  const UniformColorProbe uniform_probe = probe_uniform_color(image);
   if (uniform_probe.uniform) {
     r["uniform_color"] = JV(uniform_probe.color);
     r["diagnostic"] = JV(
@@ -2420,13 +2420,22 @@ JV op_scene_tree(const JV &params) {
       return error_result("call_group arguments must be an array");
     const godot::StringName group_name(group_p->GetString().c_str());
     const godot::StringName method(method_p->GetString().c_str());
+    std::vector<godot::Variant> call_arguments;
     if (arguments_p) {
-      godot::Array call_arguments;
-      for (const auto &item : arguments_p->GetArray())
+      const auto &items = arguments_p->GetArray();
+      if (items.size() > 5)
+        return error_result("call_group accepts at most 5 positional arguments");
+      call_arguments.reserve(items.size());
+      for (const auto &item : items)
         call_arguments.push_back(VariantJson::deserialize(item));
-      tree->call_group(group_name, method, call_arguments);
-    } else {
-      tree->call_group(group_name, method);
+    }
+    switch (call_arguments.size()) {
+    case 0: tree->call_group(group_name, method); break;
+    case 1: tree->call_group(group_name, method, call_arguments[0]); break;
+    case 2: tree->call_group(group_name, method, call_arguments[0], call_arguments[1]); break;
+    case 3: tree->call_group(group_name, method, call_arguments[0], call_arguments[1], call_arguments[2]); break;
+    case 4: tree->call_group(group_name, method, call_arguments[0], call_arguments[1], call_arguments[2], call_arguments[3]); break;
+    default: tree->call_group(group_name, method, call_arguments[0], call_arguments[1], call_arguments[2], call_arguments[3], call_arguments[4]); break;
     }
     JV r(JV::object_tag);
     r["result"] = JV("ok");
