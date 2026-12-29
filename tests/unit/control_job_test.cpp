@@ -217,8 +217,10 @@ TEST(ControlJobTest, SnapshotRestorePreservesTaskOwner) {
   EXPECT_EQ(recovered->owner.client_project, "proj-42");
   EXPECT_EQ(recovered->owner.request_id, "req-42");
   EXPECT_FALSE(restored.is_owner(record.key, TaskOwner{}));
+  EXPECT_TRUE(restored.is_owner(
+      record.key, TaskOwner{43, "run-43", "proj-42", "req-43"}));
   EXPECT_FALSE(restored.is_owner(
-      record.key, TaskOwner{43, "run-42", "proj-42", "req-42"}));
+      record.key, TaskOwner{42, "run-42", "proj-other", "req-42"}));
   EXPECT_TRUE(restored.is_owner(record.key, owner));
 }
 
