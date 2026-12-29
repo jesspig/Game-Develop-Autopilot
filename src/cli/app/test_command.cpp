@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -204,14 +205,16 @@ std::string template_root_for(const CommandContext& context) {
   return {};
 }
 
-void collect_files(const std::string& directory, std::vector<std::string>& files) {
+void collect_files(const std::string& directory, std::vector<std::string>& files, int depth = 0) {
+  constexpr int kMaxCollectDepth = 24;
+  if (depth > kMaxCollectDepth) return;
   std::vector<std::string> entries;
   std::string error;
   if (!platform::fs_list_directory(directory, entries, error)) return;
   for (const auto& entry : entries) {
     if (entry == "." || entry == "..") continue;
     const auto full = paths(directory, entry);
-    if (platform::fs_is_directory(full)) collect_files(full, files);
+    if (platform::fs_is_directory(full)) collect_files(full, files, depth + 1);
     else files.push_back(full);
   }
 }
@@ -445,7 +448,10 @@ std::vector<PresetInfo> parse_export_presets(const std::string& content) {
     } else if (trimmed.rfind("script_export_mode=", 0) == 0) {
       current.mode = std::atoi(trim(trimmed.substr(19)).c_str());
     } else if (trimmed.rfind("exclude_filter=", 0) == 0) {
-      current.exclude = trim(trimmed.substr(16));
+      std::string value = trim(trimmed.substr(15));
+      if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+        value = value.substr(1, value.size() - 2);
+      current.exclude = value;
     }
   }
   flush();
@@ -548,7 +554,9 @@ bool enumerate_export_packs(const TestOptions& options,
     std::istringstream stream(paths_text);
     JsonValue residuals = JsonValue::array();
     int residual_count = 0;
+    bool load_pack = false;
     while (std::getline(stream, line)) {
+      if (line.rfind("LOAD_PACK=", 0) == 0) load_pack = line.substr(10) == "true";
       if (line.rfind("PCK_FILE=", 0) != 0) continue;
       const auto file = line.substr(9);
       const bool is_test_residue =
@@ -561,7 +569,7 @@ bool enumerate_export_packs(const TestOptions& options,
       }
     }
     platform::fs_remove_file(pck_path, remove_error);
-    const bool ok = export_code == 0 && inspect_code == 0 && residual_count == 0;
+    const bool ok = export_code == 0 && inspect_code == 0 && residual_count == 0 && load_pack;
     if (!ok) all_ok = false;
     JsonValue entry = JsonValue::object();
     entry.set("preset", JsonValue::string(preset.name));
@@ -981,9 +989,14 @@ int run_tests_impl(const CommandContext& context, const TestOptions& options, bo
       if (options.shard >= 0 && options.shard != index) continue;
       if (buckets[index].empty()) continue;
       workers.emplace_back([&, index]() {
-        int budget = options.timeout_ms;
-        for (const auto& item : buckets[index]) budget = std::max(budget, item.timeout_ms);
-        outcomes[index] = run_shard(options, root, godot, buckets[index], index, run_dir, budget);
+        std::int64_t budget = options.timeout_ms;
+        if (!options.explicit_timeout) {
+          budget = 5000;
+          for (const auto& item : buckets[index]) budget += item.timeout_ms;
+        }
+        outcomes[index] = run_shard(options, root, godot, buckets[index], index, run_dir,
+                                    static_cast<int>(std::min<std::int64_t>(
+                                        budget, std::numeric_limits<int>::max())));
       });
     }
     for (auto& worker : workers) worker.join();

@@ -660,3 +660,47 @@ TEST(TestCommand, RejectsOutOfRangeShardIndex) {
   platform::fs_remove_tree(root, error);
 }
 
+
+TEST(TestCommand, DiscoverBoundsRecursiveDirectoryDepth) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("dep");
+  ASSERT_FALSE(root.empty());
+  std::string deep = platform::path_join(root, "test");
+  std::string error;
+  for (int i = 0; i < 30; ++i) {
+    deep = platform::path_join(deep, "d");
+    ASSERT_TRUE(platform::fs_make_directories(deep, error)) << error;
+  }
+  ASSERT_TRUE(platform::fs_write_file(
+      platform::path_join(deep, "a.gd"),
+      "extends \"res://addons/game-develop-autopilot/testkit/gda_test_case.gd\"\n"
+      "# gda: tags=smoke layer=unit\nfunc test_deep() -> void:\n    assertions.eq(1, 1)\n", error)) << error;
+  ASSERT_TRUE(platform::fs_write_file(
+      platform::path_join(platform::path_join(root, ".gda/testkit"), "inventory_baseline.json"),
+      "{\"min_cases\":2}", error)) << error;
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "inventory-check", "--project", root}), 1);
+  platform::fs_remove_tree(root, error);
+}
+
+TEST(TestCommand, ExportCheckRequiresLoadPackSuccess) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("export-load-pack");
+  ASSERT_FALSE(root.empty());
+  std::string error;
+  ASSERT_TRUE(platform::fs_write_file(
+      platform::path_join(root, "export_presets.cfg"),
+      "[preset.0]\nname=\"Linux\"\nexclude_filter=\"res://test/*,res://addons/game-develop-autopilot/testkit/*\"\n",
+      error)) << error;
+  std::string executable;
+  ASSERT_TRUE(platform::process_executable_path(executable));
+  const std::string helper = platform::path_join(platform::path_parent(executable),
+      std::string("gda_cli_process_helper") + (platform::path_separator() == '\\' ? ".exe" : ""));
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "export-check", "--confirm", "--project", root,
+                                        "--godot", helper}), 1);
+  platform::fs_remove_tree(root, error);
+}
+
