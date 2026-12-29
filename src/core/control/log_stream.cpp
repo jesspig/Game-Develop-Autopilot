@@ -122,7 +122,12 @@ std::string redact_plain_text(std::string_view text, bool& changed) {
     std::string key;
     std::size_t cursor = i + (quoted_key ? 1 : 0);
     if (quoted_key) {
-      while (cursor < text.size() && text[cursor] != '"' && text[cursor] != '\n') {
+      while (cursor < text.size() && text[cursor] != '"' &&
+             text[cursor] != '\n' && text[cursor] != '\r') {
+        if (text[cursor] == '\\' && cursor + 1 < text.size()) {
+          cursor += 2;
+          continue;
+        }
         key.push_back(text[cursor]);
         ++cursor;
       }
@@ -174,6 +179,10 @@ std::string redact_plain_text(std::string_view text, bool& changed) {
     if (quoted_value) ++cursor;
     const std::size_t value_start = cursor;
     while (cursor < text.size() && text[cursor] != '\n' && text[cursor] != '\r') {
+      if (quoted_value && text[cursor] == '\\' && cursor + 1 < text.size()) {
+        cursor += 2;
+        continue;
+      }
       if (quoted_value && text[cursor] == quote_char) break;
       if (!quoted_value && (text[cursor] == ' ' || text[cursor] == ',' ||
                             text[cursor] == ';' || text[cursor] == '}')) {
@@ -384,6 +393,14 @@ bool LogStream::collect_source(Subscription& subscription,
     }
     std::uint64_t offset =
         (cursor.initialized && segment == cursor.segment) ? cursor.offset : 0;
+    const std::uint64_t current_size = ls::segment_size(logs_root_, *spec, segment);
+    if (offset > current_size) {
+      ++subscription.dropped;
+      offset = 0;
+      cursor.offset = 0;
+      cursor.segment = segment;
+      cursor.initialized = true;
+    }
     input.seekg(static_cast<std::streamoff>(offset));
     if (!input) {
       cursor.segment = segment;

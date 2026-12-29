@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "core/control/trace_service.hpp"
+#include "core/transport/api_token.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "support/control_fixture.hpp"
 
@@ -54,6 +57,24 @@ TEST(ControlTraceTest, InvalidIncomingStartsNewTrace) {
   EXPECT_EQ(TraceService::new_span_id().size(), 16u);
   service.clear();
   EXPECT_TRUE(service.stack().empty());
+}
+
+TEST(ControlTraceTest, GeneratedIdsComeFromEntropyProvider) {
+  using game_develop_autopilot::api_token::random_bytes_slot;
+  using game_develop_autopilot::api_token::register_random_bytes;
+  using game_develop_autopilot::api_token::RandomBytesFn;
+  const RandomBytesFn previous = random_bytes_slot();
+  register_random_bytes([](std::uint8_t *buffer, std::size_t size) {
+    for (std::size_t i = 0; i < size; ++i) {
+      buffer[i] = 0xABu;
+    }
+    return true;
+  });
+  const std::string trace_id = TraceService::new_trace_id();
+  const std::string span_id = TraceService::new_span_id();
+  register_random_bytes(previous);
+  EXPECT_EQ(trace_id, "abababababababababababababababab");
+  EXPECT_EQ(span_id, "abababababababab");
 }
 
 } // namespace

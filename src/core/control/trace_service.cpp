@@ -1,6 +1,5 @@
 #include "core/control/trace_service.hpp"
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -8,39 +7,29 @@
 
 #include "core/control/control_types.hpp"
 #include "core/protocol/gcp_envelope.hpp"
+#include "core/transport/api_token.hpp"
 
 namespace gda {
 namespace control {
 namespace {
 
-std::uint64_t next_trace_counter() {
-  static std::atomic<std::uint64_t> counter{0};
-  return counter.fetch_add(1, std::memory_order_relaxed) + 1;
-}
-
-std::uint64_t next_span_counter() {
-  static std::atomic<std::uint64_t> counter{0};
-  return counter.fetch_add(1, std::memory_order_relaxed) + 1;
-}
-
-std::string trace_hex_id(std::uint64_t seed, std::size_t width) {
-  std::string out;
-  out.reserve(width);
-  while (out.size() < width) {
-    seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-    out += fnv1a_hex(std::to_string(seed));
+std::string trace_hex_id(std::size_t width) {
+  std::uint8_t buffer[16];
+  if (!game_develop_autopilot::api_token::random_bytes(buffer, sizeof(buffer))) {
+    return std::string();
   }
-  return out.substr(0, width);
+  return game_develop_autopilot::api_token::to_hex(buffer, sizeof(buffer))
+      .substr(0, width);
 }
 
 } // namespace
 
 std::string TraceService::new_trace_id() {
-  return trace_hex_id(next_trace_counter(), 32);
+  return trace_hex_id(32);
 }
 
 std::string TraceService::new_span_id() {
-  return trace_hex_id(next_span_counter() + 0x1000000ULL, 16);
+  return trace_hex_id(16);
 }
 
 SpanContext TraceService::parse(const std::string &traceparent) {
