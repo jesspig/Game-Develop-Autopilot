@@ -65,12 +65,14 @@ TEST(ControlEventTest, BackpressureHardTruncatesPollAndAdvancesCursor) {
   const std::vector<EventRecord> first = service.poll(id, 1, &pressure);
   ASSERT_EQ(first.size(), 1u);
   EXPECT_EQ(first[0].seq, 1u);
-  EXPECT_EQ(pressure, gcp::Backpressure::hard);
+  EXPECT_EQ(pressure, gcp::Backpressure::soft);
+  EXPECT_EQ(service.backpressure(id), gcp::Backpressure::soft);
   EXPECT_EQ(service.pending_for(id), 1u);
   const std::vector<EventRecord> second = service.poll(id, 10, &pressure);
   ASSERT_EQ(second.size(), 1u);
   EXPECT_EQ(second[0].seq, 2u);
   EXPECT_EQ(service.pending_for(id), 0u);
+  EXPECT_EQ(pressure, gcp::Backpressure::none);
 }
 
 TEST(ControlEventTest, RingBufferEvictionRaisesFloorAndExpiresCursor) {
@@ -275,6 +277,58 @@ TEST(RequestLedgerTest, SubscriptionReturnsIndependentSnapshot) {
   EXPECT_FALSE(ledger.subscription("sub-snapshot").has_value());
   EXPECT_EQ(snapshot->cursor, 7u);
   EXPECT_EQ(snapshot->id, "sub-snapshot");
+}
+
+TEST(ControlEventTest, PollReportsPostDeliveryBackpressure) {
+  EventService service(1, 2);
+  service.publish("inst-1", "task.updated", "1");
+  service.publish("inst-1", "task.updated", "2");
+  service.publish("inst-1", "task.updated", "3");
+  const std::string id = service.subscribe("inst-1", "", 0);
+  ASSERT_FALSE(id.empty());
+  gcp::Backpressure pressure = gcp::Backpressure::hard;
+  const std::vector<EventRecord> first = service.poll(id, 2, &pressure);
+  ASSERT_EQ(first.size(), 2u);
+  EXPECT_EQ(service.pending_for(id), 1u);
+  EXPECT_EQ(pressure, gcp::Backpressure::soft);
+  const std::vector<EventRecord> second = service.poll(id, 2, &pressure);
+  ASSERT_EQ(second.size(), 1u);
+  EXPECT_EQ(service.pending_for(id), 0u);
+  EXPECT_EQ(pressure, gcp::Backpressure::none);
+}
+
+TEST(ControlEventTest, FailedSubscribeDoesNotConsumeIdAndClearKeepsIdsMonotonic) {
+  RequestLedger external;
+  const LedgerOwner owner{41, "inst-1", 1};
+  for (std::size_t i = 0; i < RequestLedger::kSubscriptionLimit; ++i) {
+    LedgerSubscription filled;
+    filled.id = "filler-" + std::to_string(i);
+    filled.owner = owner;
+    ASSERT_TRUE(external.subscribe(owner, filled));
+  }
+  EventService service;
+  service.set_ledger(&external);
+  service.publish("inst-1", "task.updated", "1");
+  EXPECT_TRUE(service.subscribe("inst-1", "", 0, owner).empty());
+  ASSERT_TRUE(external.unsubscribe("filler-0"));
+  EXPECT_EQ(service.subscribe("inst-1", "", 0, owner), "sub-1");
+  service.set_ledger(nullptr);
+  service.clear();
+  EXPECT_EQ(service.subscribe("inst-1", "", 0), "sub-2");
+  EXPECT_TRUE(external.subscription("sub-1").has_value());
+}
+
+TEST(RequestLedgerTest, ClockRegressionDoesNotEvictFreshIdempotentWrite) {
+  RequestLedger ledger;
+  const LedgerOwner owner{51, "inst-1", 1};
+  for (std::size_t i = 0; i < RequestLedger::kRequestLimit; ++i) {
+    ledger.mark_written(owner, "old-" + std::to_string(i), 1000);
+  }
+  ledger.mark_written(owner, "fresh", 500);
+  EXPECT_TRUE(ledger.was_written(owner, "fresh", 500));
+  EXPECT_EQ(ledger.reserve(owner, "fresh", 500),
+            RequestLedger::Admission::duplicate);
+  EXPECT_FALSE(ledger.was_written(owner, "old-0", 1000));
 }
 
 } // namespace
