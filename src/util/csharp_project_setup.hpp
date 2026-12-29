@@ -96,6 +96,8 @@ inline std::string project_file_name() {
 
 inline std::string project_template(const std::string &target_framework_value) {
   const std::string sdk = engine_version_short();
+  if (sdk.empty())
+    return "";
   const std::string assembly = assembly_name();
   std::string out = "<Project Sdk=\"Godot.NET.Sdk/" + sdk + "\">\n";
   out += "  <PropertyGroup>\n";
@@ -122,13 +124,20 @@ inline game_develop_autopilot::util::JsonValue missing_project_error(const std::
       assembly + "\"; then retry dotnet_environment and run create_csharp_script"
       " and build_csharp_assembly.");
   game_develop_autopilot::util::JsonValue template_info(game_develop_autopilot::util::JsonValue::object_tag);
-  template_info["path"] = game_develop_autopilot::util::JsonValue(project_file);
-  template_info["content"] =
-      game_develop_autopilot::util::JsonValue(project_template(tfm.empty() ? "net8.0" : tfm));
-  template_info["target_framework"] =
-      game_develop_autopilot::util::JsonValue(tfm.empty() ? "net8.0" : tfm);
-  template_info["assembly_name"] = game_develop_autopilot::util::JsonValue(assembly);
-  error["template"] = std::move(template_info);
+  const std::string template_content =
+      project_template(tfm.empty() ? "net8.0" : tfm);
+  if (!template_content.empty()) {
+    template_info["path"] = game_develop_autopilot::util::JsonValue(project_file);
+    template_info["content"] =
+        game_develop_autopilot::util::JsonValue(template_content);
+    template_info["target_framework"] =
+        game_develop_autopilot::util::JsonValue(tfm.empty() ? "net8.0" : tfm);
+    template_info["assembly_name"] = game_develop_autopilot::util::JsonValue(assembly);
+    error["template"] = std::move(template_info);
+  } else {
+    error["hint"] = game_develop_autopilot::util::JsonValue(
+        "cannot generate csproj template without Godot engine version information");
+  }
   return error;
 }
 

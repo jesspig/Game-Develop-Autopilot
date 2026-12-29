@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #ifdef _WIN32
@@ -35,7 +36,7 @@ inline size_t utf8_sequence_length(unsigned char lead) {
 
 inline bool utf8_sequence_is_valid(const unsigned char *bytes, size_t remaining,
                                    size_t length) {
-  if (length == 0 || remaining < length)
+  if (length == 0 || length > 4 || remaining < length)
     return false;
   if (length == 1)
     return (bytes[0] & 0x80) == 0;
@@ -110,7 +111,13 @@ inline bool decode_utf8_codepoint(const std::string &text, size_t offset,
 }
 
 inline bool is_cjk_ideograph(uint32_t codepoint) {
-  return codepoint >= 0x4E00 && codepoint <= 0x9FFF;
+  return (codepoint >= 0x3400 && codepoint <= 0x4DBF) ||
+         (codepoint >= 0x4E00 && codepoint <= 0x9FFF) ||
+         (codepoint >= 0xF900 && codepoint <= 0xFAFF) ||
+         (codepoint >= 0x20000 && codepoint <= 0x2A6DF) ||
+         (codepoint >= 0x2A700 && codepoint <= 0x2EBEF) ||
+         (codepoint >= 0x2F800 && codepoint <= 0x2FA1F) ||
+         (codepoint >= 0x30000 && codepoint <= 0x3134F);
 }
 
 inline bool contains_cjk_ideograph(const std::string &text) {
@@ -148,6 +155,8 @@ inline bool convert_console_code_page(const std::string &text,
     utf8_out.clear();
     return true;
   }
+  if (text.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
+    return false;
   const int byte_count = static_cast<int>(text.size());
   const int wide_length = MultiByteToWideChar(
       code_page, 0, text.data(), byte_count, nullptr, 0);
@@ -172,6 +181,8 @@ inline bool convert_console_code_page(const std::string &text,
 inline bool repair_acp_mojibake(const std::string &text,
                                 std::string &utf8_out) {
   if (text.empty() || GetACP() == static_cast<UINT>(CP_UTF8))
+    return false;
+  if (text.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
     return false;
   const int byte_count = static_cast<int>(text.size());
   const int wide_length =

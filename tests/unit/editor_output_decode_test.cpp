@@ -156,3 +156,39 @@ TEST(EditorOutputDecode, StrictUtf8RejectsOverlongSurrogateAndOutOfRange) {
 }
 
 } // namespace
+
+#include "support/source_tree.hpp"
+
+#include <limits>
+
+using game_develop_autopilot::util::is_cjk_ideograph;
+using game_develop_autopilot::util::utf8_sequence_is_valid;
+
+TEST(EditorOutputDecode, RejectsOverlongUtf8SequenceLength) {
+  const unsigned char bytes[8] = {0xFF, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80};
+  EXPECT_FALSE(utf8_sequence_is_valid(bytes, sizeof(bytes), 5));
+  EXPECT_FALSE(utf8_sequence_is_valid(bytes, sizeof(bytes), 8));
+  EXPECT_NE(gda_test::read_source("src/util/console_encoding.hpp").find(
+                "if (length == 0 || length > 4 || remaining < length)"),
+            std::string::npos);
+}
+
+TEST(EditorOutputDecode, RecognizesExtendedCjkIdeographs) {
+  EXPECT_TRUE(is_cjk_ideograph(0x3400));
+  EXPECT_TRUE(is_cjk_ideograph(0x4E00));
+  EXPECT_TRUE(is_cjk_ideograph(0xF900));
+  EXPECT_TRUE(is_cjk_ideograph(0x20000));
+  EXPECT_FALSE(is_cjk_ideograph('A'));
+}
+
+TEST(EditorOutputDecode, GuardsIntMaxCharacterConversion) {
+  const std::string source = gda_test::read_source("src/util/console_encoding.hpp");
+  size_t count = 0;
+  size_t pos = 0;
+  const std::string expected = "text.size() > static_cast<size_t>(std::numeric_limits<int>::max())";
+  while ((pos = source.find(expected, pos)) != std::string::npos) {
+    ++count;
+    pos += expected.size();
+  }
+  EXPECT_EQ(count, 2u);
+}
