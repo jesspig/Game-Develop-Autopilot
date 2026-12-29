@@ -153,6 +153,8 @@ describe("cmake configure resilience", () => {
       fs.rmSync(buildDir, { recursive: true, force: true });
     }
   });
+});
+
 describe("GDA cmake modules", () => {
   const ROOT = path.resolve(import.meta.dir, "..", "..");
   const ninja = Bun.which("ninja");
