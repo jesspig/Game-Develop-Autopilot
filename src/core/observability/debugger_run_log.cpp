@@ -327,19 +327,31 @@ void DebuggerSessionIndex::Impl::update_record_locked(std::int32_t id, const std
   }
   if (!has_game) return;
   std::string text;
+  bool read_ok = false;
   {
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-    if (in) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    read_ok = static_cast<bool>(in);
+    if (read_ok) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  if (!read_ok) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session record read failed: " + path);
+    return;
   }
   Json record(Json::object_tag);
-  if (!text.empty()) {
-    try {
-      Json parsed = Json::Parse(text);
-      if (parsed.IsObject()) record = std::move(parsed);
-    } catch (...) {
+  try {
+    Json parsed = Json::Parse(text);
+    if (!parsed.IsObject()) {
+      OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                   "Debugger session record is not an object: " + path);
+      return;
     }
+    record = std::move(parsed);
+  } catch (const std::exception &ex) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session record parse failed: " + path + ": " + ex.what());
+    return;
   }
-  if (!record.IsObject()) record = Json(Json::object_tag);
   record["game_run_id"] = game_run_id;
   record["scene_ready"] = scene_ready;
   record["status"] = "linked";

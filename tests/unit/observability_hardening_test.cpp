@@ -21,6 +21,7 @@ using game_develop_autopilot::DebuggerRunLog;
 using game_develop_autopilot::DebuggerSessionIndex;
 using game_develop_autopilot::EditorOutputLog;
 using game_develop_autopilot::OperationLog;
+using Json = game_develop_autopilot::util::JsonValue;
 
 namespace {
 
@@ -276,5 +277,72 @@ TEST(ObservabilityHardeningTest, OperationLogMarksWriterFailureOnMetadataFailure
   EXPECT_TRUE(log.initialize(root.u8string()));
   EXPECT_FALSE(log.writer_failed());
   log.shutdown();
+  std::filesystem::remove_all(root, ec);
+}
+
+TEST(ObservabilityHardeningTest, EditorOutputLogCountsActuallyWrittenBytes) {
+  auto &out = EditorOutputLog::instance();
+  out.shutdown();
+  const auto root = gda_test::test_temp_root() / "f4-editor-bytes";
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  ASSERT_TRUE(out.initialize(root.u8string()));
+  out.append("first line\n", false);
+  out.append("second line", false);
+  out.append("", false);
+  out.append("third\n", false);
+  out.shutdown();
+  const std::filesystem::path log_path =
+      std::filesystem::u8path(out.output_path());
+  const auto actual_bytes = static_cast<std::int64_t>(std::filesystem::file_size(log_path, ec));
+  ASSERT_FALSE(ec);
+  EXPECT_EQ(actual_bytes, 30);
+  const Json meta = Json::Parse(read_all(
+      std::filesystem::u8path(out.segment_dir()) / "meta.json"));
+  ASSERT_NE(meta.Find("bytes"), nullptr);
+  EXPECT_EQ(meta.Find("bytes")->GetInt(), actual_bytes);
+  const auto segments = out.list_segments();
+  ASSERT_EQ(segments.size(), 1u);
+  EXPECT_EQ(segments.front().bytes, static_cast<std::uint64_t>(actual_bytes));
+  std::filesystem::remove_all(root, ec);
+}
+
+TEST(ObservabilityHardeningTest, ParseTraceparentEnforcesExactLengthAndNonZeroIds) {
+  using game_develop_autopilot::parse_traceparent;
+  const auto valid = parse_traceparent(
+      "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+  EXPECT_EQ(valid.trace_id, "4bf92f3577b34da6a3ce929d0e0e4736");
+  EXPECT_EQ(valid.span_id, "00f067aa0ba902b7");
+  EXPECT_TRUE(parse_traceparent(
+      "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra"
+      ).trace_id.empty());
+  EXPECT_TRUE(parse_traceparent(
+      "00-00000000000000000000000000000000-00f067aa0ba902b7-01"
+      ).trace_id.empty());
+  EXPECT_TRUE(parse_traceparent(
+      "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01"
+      ).trace_id.empty());
+}
+
+TEST(ObservabilityHardeningTest, DebuggerSessionIndexPreservesRecordOnCorruptJson) {
+  auto &index = DebuggerSessionIndex::instance();
+  const auto root = gda_test::test_temp_root() / "f4-session-corrupt";
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  ASSERT_TRUE(index.initialize(root.u8string()));
+  index.session_started(11);
+  const std::filesystem::path record =
+      std::filesystem::u8path(index.session_record_path(11));
+  const std::string original = read_all(record);
+  ASSERT_NE(original.find("\"started_at_ms\""), std::string::npos);
+  ASSERT_NE(original.find("\"editor_pid\""), std::string::npos);
+  {
+    std::ofstream corrupt(record, std::ios::binary | std::ios::trunc);
+    corrupt << "{broken-json";
+  }
+  index.game_ready(11, "run-corrupt", true);
+  const std::string after = read_all(record);
+  EXPECT_EQ(after, "{broken-json");
+  EXPECT_EQ(after.find("\"linked\""), std::string::npos);
   std::filesystem::remove_all(root, ec);
 }
