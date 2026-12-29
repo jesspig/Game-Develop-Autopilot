@@ -29,6 +29,15 @@ struct HandleGuard {
   bool valid() const { return handle != INVALID_HANDLE_VALUE && handle != nullptr; }
 };
 
+wchar_t ascii_lower(wchar_t ch) { return ch >= L'A' && ch <= L'Z' ? ch + (L'a' - L'A') : ch; }
+
+bool ascii_case_equal(const wchar_t* left, const wchar_t* right, std::size_t count) {
+  for (std::size_t index = 0; index < count; ++index) {
+    if (ascii_lower(left[index]) != ascii_lower(right[index])) return false;
+  }
+  return true;
+}
+
 struct AttributeList {
   STARTUPINFOEXW startup{};
   std::vector<char> storage;
@@ -99,9 +108,10 @@ bool build_environment_block(const std::vector<std::pair<std::string, std::strin
     const std::wstring prefix = name + L"=";
     bool replaced = false;
     for (std::wstring& entry : entries) {
-      if (entry.size() >= prefix.size() && _wcsnicmp(entry.c_str(), prefix.c_str(), prefix.size()) == 0) {
+      if (entry.size() >= prefix.size() && ascii_case_equal(entry.c_str(), prefix.c_str(), prefix.size())) {
         entry = prefix + utf8_to_wide(item.second);
         replaced = true;
+        break;
       }
     }
     if (!replaced) entries.push_back(prefix + utf8_to_wide(item.second));
@@ -226,6 +236,10 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   std::wstring environment_block;
   const bool has_environment = build_environment_block(launch.environment, environment_block);
   const std::wstring application = utf8_to_wide(launch.executable);
+  if (application.empty()) {
+    result.error = "cannot start \"" + launch.executable + "\": invalid executable path";
+    return result;
+  }
   const std::wstring directory = utf8_to_wide(launch.working_directory);
   std::vector<wchar_t> command_line_buffer(command_line.begin(), command_line.end());
   command_line_buffer.push_back(L'\0');

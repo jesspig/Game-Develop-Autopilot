@@ -41,6 +41,26 @@ void close_fd(int fd) {
 
 bool set_close_on_exec(int fd) { return fcntl(fd, F_SETFD, FD_CLOEXEC) == 0; }
 
+void write_child_errno(int fd, int code) {
+  const auto* cursor = reinterpret_cast<const char*>(&code);
+  std::size_t remaining = sizeof(code);
+  while (remaining > 0) {
+    const ssize_t written = ::write(fd, cursor, remaining);
+    if (written > 0) {
+      cursor += written;
+      remaining -= static_cast<std::size_t>(written);
+      continue;
+    }
+    if (written < 0 && errno == EINTR) continue;
+    break;
+  }
+}
+
+bool redirect_fd(int source, int target) {
+  if (dup2(source, target) < 0) return false;
+  return true;
+}
+
 std::string resolve_executable(std::string_view executable) {
   if (executable.empty()) return std::string();
   if (executable.find('/') != std::string_view::npos) return std::string(executable);
@@ -227,24 +247,29 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   }
   if (child == 0) {
     close_fd(failure_pipe[0]);
-    setsid();
+    if (setsid() < 0) {
+      const int code = errno;
+      write_child_errno(failure_pipe[1], code);
+      _exit(127);
+    }
     if (!launch.working_directory.empty()) {
       if (chdir(launch.working_directory.c_str()) != 0) {
         const int code = errno;
-        if (write(failure_pipe[1], &code, sizeof(code)) < 0) {
-        }
+        write_child_errno(failure_pipe[1], code);
         _exit(127);
       }
     }
-    dup2(input, STDIN_FILENO);
-    dup2(output, STDOUT_FILENO);
-    dup2(output, STDERR_FILENO);
-    close_fd(input);
-    close_fd(output);
+    if (!redirect_fd(input, STDIN_FILENO) || !redirect_fd(output, STDOUT_FILENO) ||
+        !redirect_fd(output, STDERR_FILENO)) {
+      const int code = errno;
+      write_child_errno(failure_pipe[1], code);
+      _exit(127);
+    }
+    if (input > 2) close_fd(input);
+    if (output > 2) close_fd(output);
     execve(executable.c_str(), arguments.data(), environment.data());
     const int code = errno;
-    if (write(failure_pipe[1], &code, sizeof(code)) < 0) {
-    }
+    write_child_errno(failure_pipe[1], code);
     _exit(127);
   }
 

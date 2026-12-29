@@ -143,7 +143,11 @@ bool clock_parse_iso_millis(std::string_view text, std::int64_t& epoch_millis) {
   if (text[10] != 'T' || !parse_fixed(text, 11, 2, hour)) return false;
   if (text[13] != ':' || !parse_fixed(text, 14, 2, minute)) return false;
   if (text[16] != ':' || !parse_fixed(text, 17, 2, second)) return false;
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60) return false;
+  if (month < 1 || month > 12) return false;
+  static constexpr int kDaysInMonth[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  const bool leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+  const int max_day = kDaysInMonth[month - 1] + ((month == 2 && leap) ? 1 : 0);
+  if (day < 1 || day > max_day || hour > 23 || minute > 59 || second > 59) return false;
   int millisecond = 0;
   std::size_t cursor = 19;
   if (cursor < text.size() && text[cursor] == '.') {

@@ -32,13 +32,15 @@ BOOL WINAPI console_handler(DWORD event) {
 
 void set_interrupted() { g_interrupted.store(true); }
 
+constexpr std::string_view kEmptyEnvSentinel = "\x01" "gda-empty-env-sentinel";
+
 }  // namespace
 
 char path_separator() { return '\\'; }
 
 bool path_is_absolute(std::string_view path) {
+  if (!path.empty() && is_separator(path[0])) return true;
   if (path.size() >= 3 && path[1] == ':' && is_separator(path[2])) return true;
-  if (path.size() >= 2 && is_separator(path[0]) && is_separator(path[1])) return true;
   return false;
 }
 
@@ -332,7 +334,12 @@ bool fs_list_directory(std::string_view path, std::vector<std::string>& out, std
     if (name == L"." || name == L"..") continue;
     out.push_back(wide_to_utf8(name));
   } while (FindNextFileW(handle, &data));
+  const DWORD enumeration_error = GetLastError();
   FindClose(handle);
+  if (enumeration_error != ERROR_NO_MORE_FILES) {
+    error = win32_error_message(enumeration_error);
+    return false;
+  }
   std::sort(out.begin(), out.end());
   return true;
 }
@@ -424,6 +431,14 @@ bool fs_replace_file_with_backup(std::string_view from, std::string_view to, std
 }
 
 std::string path_absolute(std::string_view path) {
+  if (path.size() >= 2 && is_separator(path[0]) && !is_separator(path[1]) &&
+      !(path.size() >= 3 && path[1] == ':')) {
+    std::string current;
+    std::string error;
+    if (fs_current_directory(current, error) && current.size() >= 2) {
+      return path_normalize(current.substr(0, 2) + std::string(path));
+    }
+  }
   if (path_is_absolute(path)) return path_normalize(path);
   std::string current;
   std::string error;
@@ -433,20 +448,29 @@ std::string path_absolute(std::string_view path) {
 
 bool env_get(std::string_view name, std::string& out) {
   const std::wstring wide_name = utf8_to_wide(name);
-  const DWORD required = GetEnvironmentVariableW(wide_name.c_str(), nullptr, 0);
-  if (required == 0) {
+  SetLastError(ERROR_SUCCESS);
+  DWORD capacity = GetEnvironmentVariableW(wide_name.c_str(), nullptr, 0);
+  if (capacity == 0) {
     out.clear();
-    return GetLastError() != ERROR_ENVVAR_NOT_FOUND;
+    return GetLastError() == ERROR_SUCCESS;
   }
-  std::wstring buffer(static_cast<std::size_t>(required), L'\0');
-  const DWORD written = GetEnvironmentVariableW(wide_name.c_str(), buffer.data(), required);
-  if (written == 0 && GetLastError() == ERROR_ENVVAR_NOT_FOUND) {
-    out.clear();
-    return false;
+  for (;;) {
+    std::wstring buffer(static_cast<std::size_t>(capacity), L'\0');
+    SetLastError(ERROR_SUCCESS);
+    const DWORD written = GetEnvironmentVariableW(wide_name.c_str(), buffer.data(), capacity);
+    if (written == 0) {
+      out.clear();
+      return GetLastError() != ERROR_ENVVAR_NOT_FOUND;
+    }
+    if (written >= capacity) {
+      capacity = written + 1;
+      continue;
+    }
+    buffer.resize(written);
+    out = wide_to_utf8(buffer);
+    if (out == kEmptyEnvSentinel) out.clear();
+    return true;
   }
-  buffer.resize(written);
-  out = wide_to_utf8(buffer);
-  return true;
 }
 
 bool env_get_non_empty(std::string_view name, std::string& out) {
@@ -454,7 +478,8 @@ bool env_get_non_empty(std::string_view name, std::string& out) {
 }
 
 bool env_set(std::string_view name, std::string_view value) {
-  return SetEnvironmentVariableW(utf8_to_wide(name).c_str(), utf8_to_wide(value).c_str()) != 0;
+  const std::wstring wide_value = utf8_to_wide(value.empty() ? kEmptyEnvSentinel : value);
+  return SetEnvironmentVariableW(utf8_to_wide(name).c_str(), wide_value.c_str()) != 0;
 }
 
 std::string env_home_directory() {
@@ -483,10 +508,12 @@ std::vector<std::string> command_line_arguments(int argc, char** argv) {
   std::vector<std::string> result;
   int wide_count = 0;
   LPWSTR* wide_arguments = CommandLineToArgvW(GetCommandLineW(), &wide_count);
-  if (wide_arguments != nullptr && wide_count > 0) {
-    result.reserve(static_cast<std::size_t>(wide_count));
-    for (int index = 0; index < wide_count; ++index) {
-      result.push_back(wide_to_utf8(std::wstring_view(wide_arguments[index])));
+  if (wide_arguments != nullptr) {
+    if (wide_count > 0) {
+      result.reserve(static_cast<std::size_t>(wide_count));
+      for (int index = 0; index < wide_count; ++index) {
+        result.push_back(wide_to_utf8(std::wstring_view(wide_arguments[index])));
+      }
     }
     LocalFree(wide_arguments);
     return result;
@@ -498,8 +525,13 @@ std::vector<std::string> command_line_arguments(int argc, char** argv) {
 }
 
 void sleep_millis(std::int64_t millis) {
-  if (millis <= 0) return;
-  Sleep(static_cast<DWORD>(millis));
+  while (millis > 0) {
+    const DWORD chunk = millis > static_cast<std::int64_t>(MAXDWORD)
+                            ? MAXDWORD
+                            : static_cast<DWORD>(millis);
+    Sleep(chunk);
+    millis -= static_cast<std::int64_t>(chunk);
+  }
 }
 
 void install_interrupt_handler() { SetConsoleCtrlHandler(console_handler, TRUE); }
