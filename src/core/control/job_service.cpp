@@ -156,8 +156,12 @@ bool JobService::is_owner(const TaskRecord &record,
                           const TaskOwner &viewer) const {
   const TaskOwner &held = record.owner;
   if (held.connection_id == 0 && held.client_run_id.empty() &&
-      held.request_id.empty()) {
+      held.client_project.empty() && held.request_id.empty()) {
     return true;
+  }
+  if (!held.client_project.empty() || !viewer.client_project.empty()) {
+    return !held.client_project.empty() &&
+           held.client_project == viewer.client_project;
   }
   return held.connection_id == viewer.connection_id &&
          held.client_run_id == viewer.client_run_id;

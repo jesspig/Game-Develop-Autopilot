@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 
 const exe = process.argv[2];
 if (!exe) {
-  console.error("usage: cli_entry_e2e.ts <gda executable>");
+  console.error("usage: cli_entry_e2e.ts <gda executable> [contract server]");
   process.exit(2);
 }
 
@@ -842,6 +842,105 @@ try {
   const cliRotationOk = cliKept.length <= 24 && !cliKept.includes("run-old-00") && cliKept.includes("run-old-25");
   console.log((cliRotationOk ? "PASS " : "FAIL ") + "cli operation runs rotate oldest first [count=" + cliKept.length + "]");
   if (!cliRotationOk) failed++;
+
+  const contractServerExe = process.argv[3];
+  if (contractServerExe) {
+    const fixtures = join(import.meta.dir, "..", "contract", "fixtures");
+    const token = JSON.parse(readFileSync(join(fixtures, "auth_request.json"), "utf8")).params.gda_token;
+    const server = Bun.spawn([contractServerExe, fixtures, "pending"], {
+      cwd: resolve("."), stdout: "pipe", stderr: "pipe",
+    });
+    try {
+      const reader = server.stdout.getReader();
+      const first = await reader.read();
+      reader.releaseLock();
+      const banner = first.value ? new TextDecoder().decode(first.value) : "";
+      const port = Number(/port=(\d+)/.exec(banner)?.[1]);
+      if (!(port > 0)) throw new Error("contract server did not report a port: " + banner);
+
+      const contractProject = join(root, "task-result-project");
+      const contractData = join(contractProject, ".gda");
+      const contractCli = join(contractData, "bin", basename(exe));
+      mkdirSync(join(contractData, "bin"), { recursive: true });
+      mkdirSync(join(contractData, "instances"), { recursive: true });
+      writeFileSync(join(contractProject, "project.godot"), "config_version=5\n");
+      writeFileSync(join(contractData, "install.json"),
+        JSON.stringify({ schema_version: 1, scope: "project", version: "dev", components: ["cli", "plugin"] }));
+      copyFileSync(exe, contractCli);
+      const instanceId = "gda-test-contract";
+      const now = Date.now();
+      writeFileSync(join(contractData, "instances", instanceId + ".json"), JSON.stringify({
+        instance_id: instanceId,
+        pid: process.pid,
+        project_path: contractProject.replace(/\\/g, "/"),
+        gda_home: contractData.replace(/\\/g, "/"),
+        version: "dev",
+        started_at: now,
+        endpoints: { ipc: {
+          auth: "token", created_at: now, framing: "length-prefixed-json",
+          host: "127.0.0.1", kind: "tcp", pid: process.pid, port,
+          protocol: "gcp-native", token, version: 1,
+        } },
+      }));
+      const g = ["--project", contractProject, "--backend", "godot"];
+      const contractRun = async (args: string[], input = ""): Promise<Result> => {
+        const proc = Bun.spawn([contractCli, ...args], {
+          cwd: contractProject, env, stdin: new Blob([input]), stdout: "pipe", stderr: "pipe",
+        });
+        const [out, err, code] = await Promise.all([
+          new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited,
+        ]);
+        return { code, out, err };
+      };
+
+      const pending = await contractRun(["get", "--scene", ".", "--property", "name", "--wait", "0", ...g]);
+      const pendingEnvelope = pending.code === 0 ? JSON.parse(pending.out) : null;
+      const taskId = pendingEnvelope?.data?.task_id;
+      const fetched = taskId
+        ? await contractRun(["task", "get", taskId, "--wait", "2", ...g])
+        : { code: -1, out: "", err: "no task_id" };
+      const fetchedEnvelope = fetched.code === 0 ? JSON.parse(fetched.out) : null;
+      const fetchedOk = fetchedEnvelope?.ok === true && fetchedEnvelope?.data?.value === "Root";
+      console.log((fetchedOk ? "PASS " : "FAIL ") + "task get retrieves pending result from another CLI process [exit=" + fetched.code + "]");
+      if (!fetchedOk) {
+        failed++;
+        console.log("  stdout: " + fetched.out.trim());
+      }
+
+      const waited = await contractRun(["--wait", "2", "get", "--scene", ".", "--property", "name", ...g]);
+      const waitedEnvelope = waited.code === 0 ? JSON.parse(waited.out) : null;
+      const waitedOk = waitedEnvelope?.ok === true && waitedEnvelope?.data?.value === "Root";
+      console.log((waitedOk ? "PASS " : "FAIL ") + "--wait retrieves pending result [exit=" + waited.code + "]");
+      if (!waitedOk) {
+        failed++;
+        console.log("  stdout: " + waited.out.trim());
+      }
+
+      const stepLine = JSON.stringify(["get", "--scene", ".", "--property", "name"]) + "\n";
+      const batched = await contractRun(["--batch", "--wait", "2", ...g], stepLine);
+      const batchEnvelope = batched.code === 0 ? JSON.parse(batched.out) : null;
+      const batchOk = batchEnvelope?.ok === true &&
+        (batchEnvelope?.data?.value === "Root" || batchEnvelope?.data?.results?.[0]?.value === "Root");
+      console.log((batchOk ? "PASS " : "FAIL ") + "--batch retrieves pending result [exit=" + batched.code + "]");
+      if (!batchOk) {
+        failed++;
+        console.log("  stdout: " + batched.out.trim());
+      }
+
+      const bomBatch = await contractRun(["--batch", "--dry-run"], "\uFEFF" + stepLine);
+      const bomEnvelope = bomBatch.code === 0 ? JSON.parse(bomBatch.out) : null;
+      const bomOk = bomEnvelope?.ok === true && bomEnvelope?.data?.dry_run === true &&
+        bomEnvelope?.data?.plan?.[0]?.verb === "get";
+      console.log((bomOk ? "PASS " : "FAIL ") + "--batch accepts UTF-8 BOM on stdin [exit=" + bomBatch.code + "]");
+      if (!bomOk) {
+        failed++;
+        console.log("  stdout: " + bomBatch.out.trim());
+      }
+    } finally {
+      server.kill();
+      await server.exited;
+    }
+  }
 
 } finally {
   rmSync(root, { recursive: true, force: true });

@@ -361,7 +361,7 @@ set_tests_properties(contract_fixture_guard contract_fixture_guard_self_test PRO
 # 与 cli_unit 里的 skills_contract.test.ts 共享同一实现。
 add_test(NAME cli_entry_e2e
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_entry_e2e.ts"
-            "$<TARGET_FILE:gda_cli>")
+            "$<TARGET_FILE:gda_cli>" "$<TARGET_FILE:gda_contract_server>")
 set_tests_properties(cli_entry_e2e PROPERTIES LABELS "cli_unit" TIMEOUT 60)
 
 add_test(NAME skills_guard

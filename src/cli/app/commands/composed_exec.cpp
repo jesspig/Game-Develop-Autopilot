@@ -262,7 +262,7 @@ static int execute_request(const CommandContext& context, const std::string& com
             params.push_back({"generation", generation});
           }
           return native_call(endpoint, "task.get", params, identity, request_timeout, factory,
-                             auth_timeout_millis(options));
+                             auth_timeout_millis(options), journal.run_id(), journal.project_root());
         },
         wait_budget, 10);
     if (waited.terminal && waited.succeeded) {
