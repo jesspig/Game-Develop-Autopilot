@@ -1,4 +1,5 @@
 #include "gda_log_dock.hpp"
+#include "ui/log_dock_line_cap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -277,6 +278,12 @@ void GdaLogDock::_update_filter_counts() {
   last_filter_counts_ = counts;
 }
 
+void GdaLogDock::_trim_line_limit() {
+  ui_detail::trim_log_paragraphs(
+      [this]() { return log_display->get_paragraph_count(); },
+      [this](int index) { log_display->remove_paragraph(index); }, LINE_LIMIT);
+}
+
 void GdaLogDock::_append_styled(LogSeverity severity, const std::string &line) {
   switch (severity) {
   case LogSeverity::Error: log_display->push_color(theme_cache.error_color); break;
@@ -288,7 +295,7 @@ void GdaLogDock::_append_styled(LogSeverity severity, const std::string &line) {
   log_display->append_text(godot::String::utf8(escaped.c_str()));
   log_display->newline();
   log_display->pop();
-  if (log_display->get_paragraph_count() > LINE_LIMIT) log_display->remove_paragraph(0);
+  _trim_line_limit();
 }
 
 bool GdaLogDock::_add_operation_line(const OperationEvent &entry, int count, const char *source_label) {
@@ -313,6 +320,7 @@ bool GdaLogDock::_add_operation_line(const OperationEvent &entry, int count, con
     log_display->append_text(godot::String::utf8(escaped.c_str()));
     log_display->newline();
     log_display->pop();
+    _trim_line_limit();
   }
   return true;
 }
@@ -361,6 +369,7 @@ bool GdaLogDock::_add_json_line(const std::string &line, const char *source_labe
     log_display->append_text(godot::String::utf8(escaped.c_str()));
     log_display->newline();
     log_display->pop();
+    _trim_line_limit();
   }
   return true;
 }
@@ -378,6 +387,7 @@ void GdaLogDock::_append_raw_text(const std::string &text) {
       const std::string escaped = util::escape_bbcode(line);
       log_display->append_text(godot::String::utf8(escaped.c_str()));
       log_display->newline();
+      _trim_line_limit();
     }
     if (eof) break;
     pos = end + 1;

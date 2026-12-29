@@ -81,6 +81,7 @@ private:
   void _update_theme();
   bool _level_enabled(int level_idx) const;
   bool _check_text(const std::string &haystack) const;
+  void _trim_line_limit();
   void _append_styled(LogSeverity severity, const std::string &line);
   bool _add_operation_line(const OperationEvent &entry, int count = 1, const char *source_label = "");
   bool _add_json_line(const std::string &line, const char *source_label = "");
