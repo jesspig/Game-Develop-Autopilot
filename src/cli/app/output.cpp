@@ -1,5 +1,6 @@
 #include "app/output.hpp"
 
+#include <cstdlib>
 #include <string>
 
 #include "model/envelope.hpp"
@@ -36,7 +37,10 @@ void write_payload_meta(const CommandContext& context, model::JsonValue payload,
   model::project_envelope_data(envelope, context.fields);
   std::string text = model::render_json(envelope, context.pretty);
   text.push_back('\n');
-  gda::cli::platform::write_stdout(text);
+  if (!gda::cli::platform::write_stdout(text)) {
+    error_line("cannot write stdout");
+    std::exit(model::exit_value(model::ExitCode::kUsage));
+  }
 }
 
 void write_payload(const CommandContext& context, model::JsonValue payload, std::string_view command, bool ok) {
@@ -57,7 +61,10 @@ int report_failure(const CommandContext& context, std::string_view command, cons
                                                             details, envelope_meta(context));
   std::string text = model::render_json(envelope, context.pretty);
   text.push_back('\n');
-  gda::cli::platform::write_stdout(text);
+  if (!gda::cli::platform::write_stdout(text)) {
+    error_line("cannot write stdout");
+    std::exit(model::exit_value(model::ExitCode::kUsage));
+  }
   error_line(message);
   if (!suggestion.empty()) {
     std::string line = "[gda] suggestion: ";

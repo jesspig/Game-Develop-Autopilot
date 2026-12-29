@@ -942,6 +942,16 @@ try {
     }
   }
 
+  const brokenPipe = Bun.spawn([cliExe, "driver", "list"], { cwd: project, env, stdout: "pipe", stderr: "pipe" });
+  brokenPipe.stdout.cancel();
+  const brokenPipeErr = await new Response(brokenPipe.stderr).text();
+  const brokenPipeCode = await brokenPipe.exited;
+  const brokenPipeOk = brokenPipeCode === 3 && brokenPipeErr.includes("cannot write stdout");
+  console.log((brokenPipeOk ? "PASS " : "FAIL ") + "stdout write failure exits nonzero [exit=" + brokenPipeCode + "]");
+  if (!brokenPipeOk) {
+    failed++;
+    console.log("  stderr: " + brokenPipeErr.trim());
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
