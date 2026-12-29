@@ -21,6 +21,7 @@ struct ApplyFlags {
 };
 
 bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, std::string& error);
+bool wait_for_parent(std::int64_t parent_pid, int timeout_millis);
 int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
                  const std::string& current_executable, std::int64_t parent_pid,
                  int parent_wait_millis = 60000);

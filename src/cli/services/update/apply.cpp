@@ -72,22 +72,20 @@ void write_result(const std::string& plugin_root, const JsonValue& document) {
   gda::cli::platform::fs_replace_file(temp, target, error);
 }
 
-bool wait_for_parent(std::int64_t parent_pid, int timeout_millis) {
-  if (parent_pid <= 0) return true;
-  const std::int64_t deadline = gda::cli::platform::clock_monotonic_millis() + timeout_millis;
-  while (gda::cli::platform::process_is_alive(parent_pid)) {
-    if (gda::cli::platform::clock_monotonic_millis() >= deadline) {
-      return false;
-    }
-    gda::cli::platform::sleep_millis(50);
-  }
-  return true;
-}
-
 std::string strip_version_prefix(std::string value) {
   if (!value.empty() && value.front() == 'v') value.erase(value.begin());
   return value;
 }
+
+struct TempFileGuard {
+  std::string path;
+  ~TempFileGuard() {
+    if (path.empty()) return;
+    std::string ignored;
+    gda::cli::platform::fs_remove_file(path, ignored);
+  }
+  void release() { path.clear(); }
+};
 
 std::string lower_ascii(std::string value) {
   for (char& ch : value) {
@@ -102,6 +100,7 @@ bool capture_version_output(const std::string& path, std::string& output, std::s
                             std::to_string(gda::cli::platform::clock_now_millis());
   const std::string log_path =
       gda::cli::platform::path_join(directory, ".gda-version-" + stamp + ".out");
+  TempFileGuard log_guard{log_path};
   gda::cli::platform::ProcessLaunch launch;
   launch.executable = path;
   launch.arguments = {"--version"};
@@ -113,8 +112,12 @@ bool capture_version_output(const std::string& path, std::string& output, std::s
   }
   int exit_code = -1;
   if (!gda::cli::platform::process_wait_for(started.pid, 30000, exit_code)) {
-    gda::cli::platform::process_terminate(started.pid, false);
-    error = "timed out waiting for --version";
+    const gda::cli::platform::Termination termination =
+        gda::cli::platform::process_terminate(started.pid, false);
+    gda::cli::platform::process_reap(started.pid);
+    error = termination.outcome == gda::cli::platform::TerminationOutcome::Failed
+                ? "timed out waiting for --version; failed to terminate: " + termination.detail
+                : "timed out waiting for --version";
     return false;
   }
   if (exit_code != 0) {
@@ -124,8 +127,6 @@ bool capture_version_output(const std::string& path, std::string& output, std::s
   if (!gda::cli::platform::fs_read_file(log_path, output, error)) {
     return false;
   }
-  std::string ignored;
-  gda::cli::platform::fs_remove_file(log_path, ignored);
   return true;
 }
 
@@ -155,6 +156,16 @@ bool verify_binary(const std::string& path, const std::string& expected, std::st
   return true;
 }
 }  // namespace
+
+bool wait_for_parent(std::int64_t parent_pid, int timeout_millis) {
+  if (parent_pid <= 0) return true;
+  const std::int64_t deadline = gda::cli::platform::clock_monotonic_millis() + timeout_millis;
+  while (gda::cli::platform::process_is_alive(parent_pid)) {
+    if (gda::cli::platform::clock_monotonic_millis() >= deadline) return false;
+    gda::cli::platform::sleep_millis(50);
+  }
+  return true;
+}
 
 std::string update_result_path(const std::string& plugin_root) {
   return gda::cli::platform::path_join(gda::cli::platform::path_join(plugin_root, "cache"), "update-result.json");
@@ -209,6 +220,31 @@ bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, st
   return true;
 }
 
+bool artifact_is_live(std::string_view entry, std::string_view name, bool staged_new) {
+  std::string_view digits;
+  if (staged_new) {
+    const std::size_t dash = entry.rfind('-');
+    if (dash == std::string_view::npos) return false;
+    digits = entry.substr(dash + 1);
+  } else {
+    const std::string marker = std::string(name) + ".old-";
+    const std::size_t pos = entry.find(marker);
+    if (pos == std::string_view::npos) return false;
+    digits = entry.substr(pos + marker.size());
+    const std::size_t dash = digits.find('-');
+    if (dash != std::string_view::npos) digits = digits.substr(0, dash);
+  }
+  if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) return false;
+  errno = 0;
+  char* end = nullptr;
+  const auto pid = std::strtoll(std::string(digits).c_str(), &end, 10);
+  if (errno == ERANGE || end == nullptr || *end != '\0' ||
+      !gda::cli::platform::valid_process_id(pid)) {
+    return false;
+  }
+  return gda::cli::platform::process_is_alive(pid);
+}
+
 int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::string>& removed) {
   removed.clear();
   const std::string directory = gda::cli::platform::path_parent(target);
@@ -222,6 +258,7 @@ int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::s
     if (!stale_new && !stale_old) continue;
     const std::string path = gda::cli::platform::path_join(directory, entry);
     if (stale_new) {
+      if (artifact_is_live(entry, name, true)) continue;
       std::string remove_error;
       if (gda::cli::platform::fs_remove_file(path, remove_error)) removed.push_back(entry);
       continue;
@@ -231,7 +268,7 @@ int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::s
     for (const char ch : suffix) {
       if (ch < '0' || ch > '9') digits = false;
     }
-    if (!digits) continue;
+    if (!digits || artifact_is_live(entry, name, false)) continue;
     std::string remove_error;
     if (gda::cli::platform::fs_remove_file(path, remove_error)) removed.push_back(entry);
   }
@@ -247,6 +284,7 @@ int cleanup_stale_new_files(const std::string& target) {
   int removed = 0;
   for (const std::string& entry : entries) {
     if (entry.rfind("." + name + "-new-", 0) != 0) continue;
+    if (artifact_is_live(entry, name, true)) continue;
     std::string remove_error;
     if (gda::cli::platform::fs_remove_file(gda::cli::platform::path_join(directory, entry), remove_error)) {
       ++removed;
@@ -278,8 +316,8 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
                                               flags.expected_version));
     return 2;
   }
-  if (parent_pid == 0 && flags.parent_pid > 0 &&
-      flags.parent_pid != gda::cli::platform::process_parent_pid()) {
+  if (effective_parent > 0 &&
+      effective_parent != gda::cli::platform::process_parent_pid()) {
     write_result(plugin_root, result_document(false, false,
                                               "", "--parent-pid does not match the parent process of apply-update",
                                               flags.expected_version));
@@ -295,8 +333,10 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
   const std::string temp = gda::cli::platform::path_join(
       directory, "." + gda::cli::platform::path_filename(flags.target) + "-new-" +
                      std::to_string(gda::cli::platform::process_current_pid()));
-  const std::string backup =
-      flags.target + ".old-" + std::to_string(gda::cli::platform::clock_now_millis());
+  const std::string backup = flags.target + ".old-" +
+                             std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                             std::to_string(gda::cli::platform::clock_now_millis());
+  TempFileGuard staged_guard{temp};
   std::string error;
   std::string bytes;
   if (!gda::cli::platform::fs_make_directories(directory, error) ||
@@ -330,6 +370,7 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
     write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
     return 1;
   }
+  staged_guard.release();
   std::string verify_error;
   if (!verify_binary(flags.target, flags.expected_version, verify_error)) {
     bool restored = false;
