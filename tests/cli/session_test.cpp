@@ -258,6 +258,63 @@ TEST(SessionSocket, AuthenticatesAndExchangesFramesOverLoopback) {
   gda::cli::platform::net_close(listener);
 }
 
+TEST(SessionSocket, ReconnectClosesPreviousHandle) {
+  std::uint16_t port = 0;
+  gda::cli::platform::SocketHandle listener = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_listen_loopback(port, listener)));
+  Endpoint endpoint;
+  endpoint.kind = EndpointKind::kTcp;
+  endpoint.host = "127.0.0.1";
+  endpoint.port = port;
+  endpoint.token = kTestCredential;
+  SocketChannel channel;
+  std::string error;
+  ASSERT_TRUE(channel.connect(endpoint, 2000, error)) << error;
+  gda::cli::platform::SocketHandle first = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_accept(listener, 2000, first)));
+  ASSERT_TRUE(channel.connect(endpoint, 2000, error)) << error;
+  gda::cli::platform::SocketHandle second = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_accept(listener, 2000, second)));
+  bool readable = false;
+  const gda::cli::platform::NetStatus wait =
+      gda::cli::platform::net_wait_readable(first, 500, readable);
+  char buffer[64];
+  std::size_t received = 0;
+  EXPECT_NE(wait.error, gda::cli::platform::NetError::kTimeout);
+  const gda::cli::platform::NetStatus status =
+      wait.error == gda::cli::platform::NetError::kPeerClosed || !readable
+          ? wait
+          : gda::cli::platform::net_recv(first, buffer, sizeof(buffer), received);
+  EXPECT_EQ(status.error, gda::cli::platform::NetError::kPeerClosed);
+  channel.close();
+  gda::cli::platform::net_close(first);
+  gda::cli::platform::net_close(second);
+  gda::cli::platform::net_close(listener);
+}
+
+TEST(SessionSocket, CleanPeerCloseSetsClosedFlag) {
+  std::uint16_t port = 0;
+  gda::cli::platform::SocketHandle listener = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_listen_loopback(port, listener)));
+  Endpoint endpoint;
+  endpoint.kind = EndpointKind::kTcp;
+  endpoint.host = "127.0.0.1";
+  endpoint.port = port;
+  endpoint.token = kTestCredential;
+  SocketChannel channel;
+  std::string error;
+  ASSERT_TRUE(channel.connect(endpoint, 2000, error)) << error;
+  gda::cli::platform::SocketHandle peer = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_accept(listener, 2000, peer)));
+  gda::cli::platform::net_close(peer);
+  std::string out;
+  bool closed = false;
+  EXPECT_FALSE(channel.read_some(out, 2000, closed, error));
+  EXPECT_TRUE(closed);
+  channel.close();
+  gda::cli::platform::net_close(listener);
+}
+
 namespace {
 
 std::string request_id_from(const std::string& frame) {
