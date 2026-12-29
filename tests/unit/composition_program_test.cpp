@@ -198,4 +198,34 @@ TEST(CompositionProgramTest, EnforcesEnvelopeAndInputLimits) {
   rejected(batch({step}));
 }
 
+bool valid_utf8(const std::string &text) {
+  for (std::size_t i = 0; i < text.size();) {
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+    std::size_t length = 1;
+    if (c >= 0xF0 && c <= 0xF4) length = 4;
+    else if (c >= 0xE0 && c <= 0xEF) length = 3;
+    else if (c >= 0xC2 && c <= 0xDF) length = 2;
+    else if (c >= 0x80) return false;
+    if (i + length > text.size()) return false;
+    for (std::size_t j = 1; j < length; ++j) {
+      if ((static_cast<unsigned char>(text[i + j]) & 0xC0U) != 0x80U) return false;
+    }
+    i += length;
+  }
+  return true;
+}
+
+TEST(CompositionProgramTest, ExceptionTruncationPreservesUtf8Boundary) {
+  const std::string prefix(1022, 'a');
+  const std::string message = prefix + "\xE4\xB8\xAD" + std::string(64, 'b');
+  const auto response = run_program(batch({plan()}), [&](const Json &) -> Json {
+    throw std::runtime_error(message);
+  });
+  EXPECT_FALSE(response.At("ok").GetBool());
+  const std::string error = response.At("error").GetString();
+  EXPECT_EQ(prefix + "...", error);
+  EXPECT_TRUE(valid_utf8(error));
+  EXPECT_NO_THROW(Json::Parse(response.Dump()));
+}
+
 }

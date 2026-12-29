@@ -821,30 +821,59 @@ bool plugin_log_matches(const game_develop_autopilot::OperationEvent &entry,
 }
 } // namespace
 
-game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args) {
-  size_t limit = 50;
-  if (auto *l = args.Find("limit")) {
-    if (l->IsInt())
-      limit = l->GetInt() < 0 ? 0 : static_cast<size_t>(l->GetInt());
+constexpr int64_t kMaxDebuggerLogLimit = 1024;
+
+int64_t normalize_debugger_limit(const util::JsonValue *value, int64_t default_limit) {
+  if (!value || !value->IsInt()) return default_limit;
+  const int64_t limit = value->GetInt();
+  if (limit < 0) return 0;
+  if (limit > kMaxDebuggerLogLimit) return kMaxDebuggerLogLimit;
+  return limit;
+}
+
+size_t count_error_lines_in_text(const std::string &text) {
+  size_t count = 0;
+  size_t pos = 0;
+  while (pos < text.size()) {
+    const size_t end = text.find('\n', pos);
+    const std::string line = text.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+    if (line.find("[ERROR]") != std::string::npos ||
+        line.find("ERROR:") != std::string::npos)
+      ++count;
+    if (end == std::string::npos) break;
+    pos = end + 1;
   }
+  return count;
+}
+
+game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args) {
+  const int64_t limit = normalize_debugger_limit(args.Find("limit"), 50);
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   auto &archive = game_develop_autopilot::EditorOutputLog::instance();
   std::string text;
+  size_t error_count = 0;
   if (archive.active()) {
-    const std::size_t max_bytes = limit == 0 ? 0 : limit * 4096;
-    text = archive.read_current(max_bytes);
+    if (limit > 0) {
+      const std::size_t max_bytes = static_cast<std::size_t>(limit) * 4096;
+      text = archive.read_current(max_bytes);
+      error_count = count_error_lines_in_text(text);
+    }
     r["result"] = game_develop_autopilot::util::JsonValue(text);
     r["log_type"] = game_develop_autopilot::util::JsonValue("editor_output");
     r["segment_id"] = game_develop_autopilot::util::JsonValue(archive.segment_id());
     r["log_path"] = game_develop_autopilot::util::JsonValue(archive.output_path());
   } else {
-    text = DebuggerCapture::instance().get_log_text(limit);
+    if (limit > 0) {
+      const size_t capped = static_cast<size_t>(limit);
+      text = DebuggerCapture::instance().get_log_text(capped);
+      error_count = DebuggerCapture::instance().error_count(capped);
+    }
     r["result"] = game_develop_autopilot::util::JsonValue(text);
     r["log_type"] = game_develop_autopilot::util::JsonValue("editor_output");
     r["log_path"] = game_develop_autopilot::util::JsonValue(archive.output_path());
   }
   r["error_count"] = game_develop_autopilot::util::JsonValue(
-      static_cast<int64_t>(DebuggerCapture::instance().error_count(limit)));
+      static_cast<int64_t>(error_count));
   r["log_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(DebuggerCapture::instance().log_count()));
   r["watermark"] = game_develop_autopilot::util::JsonValue(
@@ -900,7 +929,8 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
     if (!s->IsInt() || s->GetInt() < 0)
       return util::error_json(
           "invalid parameter: since_index must be a non-negative integer");
-    entries = log.query_from(static_cast<std::uint64_t>(s->GetInt()), &next_index);
+    const std::uint64_t since_index = static_cast<std::uint64_t>(s->GetInt());
+    entries = log.query_from(since_index, &next_index);
     entries.erase(std::remove_if(entries.begin(), entries.end(),
                                  [&query](const auto &e) {
                                    return !plugin_log_matches(e, query);
@@ -908,8 +938,7 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
                   entries.end());
     if (static_cast<int64_t>(entries.size()) > limit) {
       entries.resize(static_cast<size_t>(limit));
-      if (!entries.empty())
-        next_index = entries.back().seq + 1;
+      next_index = entries.empty() ? since_index : entries.back().seq + 1;
     }
   } else {
     entries = log.query(query);
@@ -1001,7 +1030,8 @@ std::string persisted_debugger_output_text(size_t limit, std::string *out_path) 
     const auto *msg = event.Find("message");
     if (msg && msg->IsString()) lines.push_back(msg->GetString());
   }
-  if (limit > 0 && lines.size() > limit) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+  const size_t keep = std::min(limit, lines.size());
+  lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(keep));
   std::string out;
   for (const auto &line : lines) out += line + "\n";
   return out;
@@ -1033,7 +1063,8 @@ std::string persisted_debugger_errors_text(size_t limit, std::string *out_path) 
     }
     lines.push_back(text);
   }
-  if (limit > 0 && lines.size() > limit) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+  const size_t keep = std::min(limit, lines.size());
+  lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(keep));
   std::string out;
   for (const auto &line : lines) out += line + "\n";
   return out;
@@ -1044,11 +1075,7 @@ std::string persisted_debugger_errors_text(size_t limit, std::string *out_path) 
 game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_develop_autopilot::util::JsonValue &args) {
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger errors called");
-  size_t limit = 20;
-  if (auto *l = args.Find("limit")) {
-    if (l->IsInt())
-      limit = static_cast<size_t>(l->GetInt());
-  }
+  const size_t limit = static_cast<size_t>(normalize_debugger_limit(args.Find("limit"), 20));
   bool grouped = false;
   if (auto *g = args.Find("group")) {
     if (!g->IsBool())
@@ -1103,11 +1130,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_de
 game_develop_autopilot::util::JsonValue handle_debugger_get_output(const game_develop_autopilot::util::JsonValue &args) {
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger output called");
-  size_t limit = 50;
-  if (auto *l = args.Find("limit")) {
-    if (l->IsInt())
-      limit = static_cast<size_t>(l->GetInt());
-  }
+  const size_t limit = static_cast<size_t>(normalize_debugger_limit(args.Find("limit"), 50));
   if (capture_session_active()) {
     game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
     params["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(limit));

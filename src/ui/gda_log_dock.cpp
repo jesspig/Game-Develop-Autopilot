@@ -74,18 +74,7 @@ std::string read_whole_file(const std::string &path) {
 }
 
 std::string latest_events_file(const std::string &runs_dir) {
-  std::error_code ec;
-  std::filesystem::directory_iterator it(to_fs_path(runs_dir), ec);
-  if (ec) return std::string();
-  std::vector<std::string> names;
-  for (const auto &entry : it) {
-    std::error_code entry_ec;
-    if (!entry.is_directory(entry_ec) || entry_ec) continue;
-    names.push_back(entry.path().filename().u8string());
-  }
-  if (names.empty()) return std::string();
-  std::sort(names.begin(), names.end());
-  return join_path(join_path(runs_dir, names.back()), "events.jsonl");
+  return log_dock_detail::find_latest_events_file(runs_dir);
 }
 
 std::string logs_root_from_modules() {
@@ -272,7 +261,8 @@ bool GdaLogDock::_check_text(const std::string &haystack) const {
 
 void GdaLogDock::_update_filter_counts() {
   std::array<std::size_t, 4> counts{0, 0, 0, 0};
-  if (view_mode_ == kViewPluginOperations) counts = OperationLog::instance().severity_counts();
+  if (log_dock_detail::view_counts_plugin_operations(view_mode_))
+    counts = OperationLog::instance().severity_counts();
   if (counts == last_filter_counts_) return;
   for (int i = 0; i < 4; i++) filter_buttons[i]->set_text(godot::String::num_int64(static_cast<int64_t>(counts[i])));
   last_filter_counts_ = counts;
@@ -397,6 +387,8 @@ void GdaLogDock::_append_raw_text(const std::string &text) {
 
 void GdaLogDock::_consume_new_entries(const std::vector<OperationEvent> &entries) {
   if (!collapse) {
+    collapse_state_.reset();
+    last_collapse_line_added_ = false;
     for (const OperationEvent &entry : entries) _add_operation_line(entry);
     return;
   }
@@ -404,7 +396,17 @@ void GdaLogDock::_consume_new_entries(const std::vector<OperationEvent> &entries
   while (index < entries.size()) {
     std::size_t next = index + 1;
     while (next < entries.size() && entries[next].severity == entries[index].severity && entries[next].type == entries[index].type && entries[next].message == entries[index].message) ++next;
-    _add_operation_line(entries[index], static_cast<int>(next - index));
+    const std::string key = log_dock_detail::operation_collapse_key(
+        entries[index].severity, entries[index].type, entries[index].message);
+    const int count = collapse_state_.next(key);
+    if (count > static_cast<int>(next - index) && last_collapse_line_added_) {
+      for (int i = 0; i < (show_detail_ ? 2 : 1); ++i) {
+        const int paragraphs = log_display->get_paragraph_count();
+        if (paragraphs > 0) log_display->remove_paragraph(paragraphs - 1);
+      }
+    }
+    last_collapse_line_added_ = _add_operation_line(entries[index], count);
+    if (!last_collapse_line_added_) collapse_state_.reset();
     index = next;
   }
 }
@@ -432,11 +434,12 @@ void GdaLogDock::_render_file_view(const std::string &relative_dir, const char *
     _append_styled(LogSeverity::Info, std::string("No ") + label + " records yet.");
     return;
   }
-  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-  if (!in) {
+  std::error_code file_ec;
+  if (!std::filesystem::is_regular_file(std::filesystem::u8path(path), file_ec) || file_ec) {
     _append_styled(LogSeverity::Info, std::string("No readable ") + label + " records yet.");
     return;
   }
+  std::istringstream in(log_dock_detail::read_jsonl_tail(path));
   std::string line;
   while (std::getline(in, line)) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -455,6 +458,8 @@ void GdaLogDock::_render_editor_output() {
 void GdaLogDock::_rebuild_log() {
   log_display->clear();
   display_cleared_ = false;
+  collapse_state_.reset();
+  last_collapse_line_added_ = false;
   last_poll_time_ = std::chrono::steady_clock::now();
   has_polled_ = true;
   _update_filter_counts();
@@ -615,6 +620,8 @@ void GdaLogDock::_on_clear() {
   }
   log_display->clear();
   display_cleared_ = true;
+  collapse_state_.reset();
+  last_collapse_line_added_ = false;
   _update_filter_counts();
 }
 

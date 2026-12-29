@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <clocale>
 #include <cstdint>
 #include <string>
 
@@ -103,4 +104,17 @@ TEST(KeycodeAliasTest, FunctionKeysAndNamedPunctuationUseRuntimeTable) {
   EXPECT_EQ(resolve_key_name_code("KEY_MINUS"), 45);
   EXPECT_EQ(resolve_key_name_code("BRACKETLEFT"), 91);
   EXPECT_EQ(resolve_key_name_code("ASCIITILDE"), 126);
+}
+
+TEST(KeycodeAliasTest, TurkishLocaleKeepsAsciiUppercase) {
+  const char *previous = std::setlocale(LC_ALL, nullptr);
+  const std::string original = previous ? previous : "C";
+  const char *turkish = std::setlocale(LC_ALL, "tr_TR.UTF-8");
+  if (!turkish) turkish = std::setlocale(LC_ALL, "tr-TR");
+  ASSERT_NE(turkish, nullptr);
+  EXPECT_EQ(73, resolve_key_name_code("i"));
+  EXPECT_EQ(73, resolve_key_name_code("key_i"));
+  EXPECT_EQ(resolve_key_name_code("KEY_INSERT"), resolve_key_name_code("key_insert"));
+  EXPECT_EQ(0, resolve_key_name_code(""));
+  std::setlocale(LC_ALL, original.c_str());
 }
