@@ -177,6 +177,11 @@ TEST(GcpEnvelopeTest, ParamDigestIsStableAndOrderIndependent) {
   EXPECT_EQ(param_digest(params), param_digest(reordered));
   EXPECT_EQ(param_digest(params).size(), 16u);
 }
+
+TEST(GcpEnvelopeTest, ParamDigestDoesNotCollideAcrossDelimiterBytes) {
+  EXPECT_NE(param_digest(Params{{"a\nb", "c"}}),
+            param_digest(Params{{"a", "b\nc"}}));
+}
 TEST(GcpEnvelopeTest, TaskStateMachineTransitions) {
   EXPECT_TRUE(can_transition(TaskState::pending, TaskState::running));
   EXPECT_TRUE(can_transition(TaskState::running, TaskState::cancelling));
