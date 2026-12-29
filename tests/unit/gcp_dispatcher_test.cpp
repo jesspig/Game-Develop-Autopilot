@@ -531,6 +531,89 @@ TEST(GcpDispatcherTest, EventOutboxEnforcesHardLimitAndBackpressure) {
   EXPECT_EQ(event.seq, 1u);
 }
 
+TEST(GcpDispatcherTest, DecodeRejectsWrappedEnvelopeVersion) {
+  gcp::GcpEnvelope decoded;
+  std::string error;
+  const std::string frame =
+      R"({"v":4294967297,"kind":"request","id":"req-v","instance_id":"inst-1","method":"hello"})";
+  EXPECT_FALSE(GcpDispatcher::decode(frame, decoded, error));
+  EXPECT_FALSE(error.empty());
+}
+
+TEST(GcpDispatcherTest, EventsResumeRejectsForeignConnectionSubscription) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  ASSERT_TRUE(dispatcher.publish_event("task.updated", "first", 21));
+  bool ok = false;
+  const DispatchResult subscribed = dispatcher.handle_frame(
+      21, fixture::make_request_json("events.subscribe", "sub-1", "inst-1",
+                                     {{"cursor", "0"}}));
+  const gcp::GcpEnvelope sub_response = fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  ASSERT_EQ(sub_response.status, gcp::Status::ok);
+  const std::string *sub_body = gcp::find_param(sub_response.params, "result");
+  ASSERT_NE(sub_body, nullptr);
+  const std::size_t marker = sub_body->find("sub-");
+  ASSERT_NE(marker, std::string::npos);
+  const std::size_t end = sub_body->find('"', marker);
+  const std::string subscription_id =
+      sub_body->substr(marker, end == std::string::npos ? std::string::npos : end - marker);
+
+  const DispatchResult foreign = dispatcher.handle_frame(
+      22, fixture::make_request_json("events.resume", "resume-foreign", "inst-1",
+                                     {{"limit", "10"}, {"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope foreign_response = fixture::parse_response(foreign.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(foreign_response.status, gcp::Status::error);
+
+  const DispatchResult owned = dispatcher.handle_frame(
+      21, fixture::make_request_json("events.resume", "resume-owned", "inst-1",
+                                     {{"limit", "10"}, {"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope owned_response = fixture::parse_response(owned.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(owned_response.status, gcp::Status::ok);
+  const std::string *owned_body = gcp::find_param(owned_response.params, "result");
+  ASSERT_NE(owned_body, nullptr);
+  EXPECT_NE(owned_body->find("\"delivered\":1"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, EventsUnsubscribeRejectsForeignConnectionSubscription) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  ASSERT_TRUE(dispatcher.publish_event("task.updated", "first", 31));
+  bool ok = false;
+  const DispatchResult subscribed = dispatcher.handle_frame(
+      31, fixture::make_request_json("events.subscribe", "sub-1", "inst-1",
+                                     {{"cursor", "0"}}));
+  const gcp::GcpEnvelope sub_response = fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  ASSERT_EQ(sub_response.status, gcp::Status::ok);
+  const std::string *sub_body = gcp::find_param(sub_response.params, "result");
+  ASSERT_NE(sub_body, nullptr);
+  const std::size_t marker = sub_body->find("sub-");
+  ASSERT_NE(marker, std::string::npos);
+  const std::size_t end = sub_body->find('"', marker);
+  const std::string subscription_id =
+      sub_body->substr(marker, end == std::string::npos ? std::string::npos : end - marker);
+
+  const DispatchResult foreign = dispatcher.handle_frame(
+      32, fixture::make_request_json("events.unsubscribe", "unsub-foreign", "inst-1",
+                                     {{"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope foreign_response = fixture::parse_response(foreign.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(foreign_response.status, gcp::Status::error);
+
+  const DispatchResult owned = dispatcher.handle_frame(
+      31, fixture::make_request_json("events.unsubscribe", "unsub-owned", "inst-1",
+                                     {{"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope owned_response = fixture::parse_response(owned.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(owned_response.status, gcp::Status::ok);
+  const std::string *owned_body = gcp::find_param(owned_response.params, "result");
+  ASSERT_NE(owned_body, nullptr);
+  EXPECT_NE(owned_body->find("\"removed\":true"), std::string::npos);
+}
+
 TEST(GcpDispatcherTest, EventsSubscribeAndResumeDeliverEnvelopes) {
   ControlService service;
   GcpDispatcher dispatcher(service, "inst-1");

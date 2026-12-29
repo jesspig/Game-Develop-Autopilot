@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -300,6 +301,11 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
   std::int64_t version = 0;
   if (!read_int(doc, "v", version)) {
     error = "v must be an integer";
+    return false;
+  }
+  if (version < std::numeric_limits<int>::min() ||
+      version > std::numeric_limits<int>::max()) {
+    error = "v out of int range";
     return false;
   }
   out.v = static_cast<int>(version);
@@ -636,6 +642,13 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                   "subscription_id is required",
                   DispatchState::validation_failed);
     }
+    const std::optional<std::uint64_t> owner =
+        service_.events().subscription_connection(id);
+    if (owner.has_value() && *owner != connection_id) {
+      return fail(request, gcp::ErrorCode::result_unknown,
+                  "subscription not found",
+                  DispatchState::validation_failed);
+    }
     gcp::Backpressure pressure = gcp::Backpressure::none;
     const std::size_t limit = static_cast<std::size_t>(
         param_int(request.params, "limit", 20));
@@ -666,6 +679,13 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     if (id.empty()) {
       return fail(request, gcp::ErrorCode::result_unknown,
                   "subscription_id is required",
+                  DispatchState::validation_failed);
+    }
+    const std::optional<std::uint64_t> owner =
+        service_.events().subscription_connection(id);
+    if (owner.has_value() && *owner != connection_id) {
+      return fail(request, gcp::ErrorCode::result_unknown,
+                  "subscription not found",
                   DispatchState::validation_failed);
     }
     JsonValue result(JsonValue::object_tag);
