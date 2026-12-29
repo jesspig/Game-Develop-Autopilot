@@ -98,11 +98,11 @@ function fixture(shell: string) {
       FAULT: fault, VERSION_FOR_TEST: version, GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
-  function raw(extra: string[]) {
+  function raw(extra: string[], cwdDir = dir) {
     const command = shell === "bash"
       ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), ...extra]
       : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), ...extra];
-    const result = Bun.spawnSync(command, { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
+    const result = Bun.spawnSync(command, { cwd: cwdDir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
       GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
@@ -360,5 +360,88 @@ for (const shell of shells) {
     expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
     expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
     expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
+  }, 90000);
+}
+
+for (const shell of shells) {
+  test(shell + " detects a Godot project in a directory with wildcard characters", () => {
+    const { dir, raw } = fixture(shell);
+    const bracket = path.join(dir, "[MyGame]");
+    fs.renameSync(path.join(dir, "new project"), bracket);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", "[MyGame]"]
+      : ["-Version", version, "-Archive", "archive", "-Project", "[MyGame]"];
+    const explicit = raw(shell === "bash"
+      ? ["--version", version, "--archive", path.join(dir, "archive"), "--project", "[MyGame]"]
+      : ["-Version", version, "-Archive", path.join(dir, "archive"), "-Project", "[MyGame]"]);
+    expect(explicit.code, explicit.output).toBe(0);
+    expect(fs.existsSync(path.join(bracket, ".gda/install.json"))).toBe(true);
+    fs.rmSync(path.join(bracket, ".gda"), { recursive: true, force: true });
+    const detected = raw(shell === "bash"
+      ? ["--version", version, "--archive", path.join(dir, "archive")]
+      : ["-Version", version, "-Archive", path.join(dir, "archive")], bracket);
+    expect(detected.code, detected.output).toBe(0);
+    expect(fs.existsSync(path.join(bracket, ".gda/install.json"))).toBe(true);
+  }, 150000);
+
+  test(shell + " rejects version values that escape cache paths or inject JSON", () => {
+    for (const invalidVersion of ["../escape", '0.0.0","injected":true,"x":"']) {
+      const { project, raw } = fixture(shell);
+      const args = shell === "bash"
+        ? ["--version", invalidVersion, "--archive", "archive", "--project", project]
+        : ["-Version", invalidVersion, "-Archive", "archive", "-Project", project];
+      const result = raw(args);
+      expect(result.code, result.output).not.toBe(0);
+      expect(result.output).toContain("invalid version");
+      expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    }
+    const { dir, project, raw } = fixture(shell);
+    fs.writeFileSync(path.join(dir, "archive/VERSION"), '0.0.0","injected":true\n');
+    const args = shell === "bash"
+      ? ["--archive", "archive", "--project", project]
+      : ["-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.output).toContain("invalid version");
+    expect(fs.existsSync(path.join(project, ".gda/install.json"))).toBe(false);
+  }, 150000);
+
+  if (shell !== "bash") continue;
+  test(shell + " cleans unpack directories and leaves no fixed unpacked path", () => {
+    const { project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    const cacheRoot = path.join(project, ".gda/cache");
+    const leftovers: string[] = [];
+    for (const entry of fs.readdirSync(cacheRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^(?:unpacked|addons-unpacked|skills-unpacked)/.test(entry.name)) leftovers.push(entry.name);
+    }
+    const cliCache = path.join(cacheRoot, "cli", version, "windows-x64");
+    if (fs.existsSync(cliCache)) {
+      for (const entry of fs.readdirSync(cliCache, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^(?:unpacked|addons-unpacked|skills-unpacked)/.test(entry.name)) leftovers.push(entry.name);
+      }
+    }
+    expect(leftovers).toEqual([]);
+  }, 90000);
+
+  if (shell !== "bash") continue;
+  test(shell + " refuses concurrent install while the project lock is held", () => {
+    const { project, raw } = fixture(shell);
+    const lock = path.join(project, ".gda/.install.lock");
+    fs.mkdirSync(lock, { recursive: true });
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("another install is already running");
+    expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gda/install.json"))).toBe(false);
+    expect(fs.existsSync(lock)).toBe(true);
   }, 90000);
 }

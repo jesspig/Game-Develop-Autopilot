@@ -196,6 +196,9 @@ if [ -z "$VERSION" ]; then
   fi
 fi
 VERSION="${VERSION#v}"
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+  fail "invalid version: $VERSION"
+fi
 
 
 validate_archive_entries() {
@@ -357,9 +360,24 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-UNPACK="${CACHE_DIR}/unpacked"
-run rm -rf "$UNPACK"
-run mkdir -p "$UNPACK"
+mkdir -p "$DATA_ROOT" || fail "cannot prepare $DATA_ROOT"
+LOCK_DIR="$DATA_ROOT/.install.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  fail "another install is already running for $PROJECT (lock: $LOCK_DIR)"
+fi
+LOCK_CREATED=1
+UNPACK=""
+PLUGIN_UNPACK=""
+SKILLS_UNPACK=""
+cleanup_install() {
+  for dir in "$UNPACK" "$PLUGIN_UNPACK" "$SKILLS_UNPACK"; do
+    if [ -n "$dir" ] && [ -d "$dir" ] && [ ! -L "$dir" ]; then rm -rf "$dir" 2>/dev/null || true; fi
+  done
+  if [ "${LOCK_CREATED:-0}" -eq 1 ]; then rmdir "$LOCK_DIR" 2>/dev/null || true; fi
+}
+trap cleanup_install EXIT
+mkdir -p "$CACHE_DIR" || fail "cannot prepare $CACHE_DIR"
+UNPACK="$(mktemp -d "${CACHE_DIR}/unpacked.XXXXXXXX")" || fail "cannot create unpack directory"
 validate_archive_entries "$EXTRACT_SOURCE"
 if [ "$EXT" = "zip" ]; then extract_zip "$EXTRACT_SOURCE" "$UNPACK"; else run tar -xzf "$EXTRACT_SOURCE" -C "$UNPACK"; fi
 if [ "$DRY_RUN" -eq 0 ]; then rm -f "$VERIFIED_COPY"; fi
@@ -402,9 +420,7 @@ if [ "$SKILLS_MODE" = "project" ]; then
     elif [ -n "$ARCHIVE" ]; then fail "skills.zip not found in --archive: $ARCHIVE"
     else fetch "${GITHUB_BASE}/download/${ASSET_TAG}/skills.zip" "$SKILLS_ZIP"; fi
     verify_checksum "$SKILLS_ZIP" "$SUMS" "skills.zip"
-    SKILLS_UNPACK="$CACHE_DIR/skills-unpacked"
-    run rm -rf "$SKILLS_UNPACK"
-    run mkdir -p "$SKILLS_UNPACK"
+    SKILLS_UNPACK="$(mktemp -d "${CACHE_DIR}/skills-unpacked.XXXXXXXX")" || fail "cannot create skills unpack directory"
     extract_zip "$SKILLS_ZIP" "$SKILLS_UNPACK"
     SKILLS_SOURCE="$SKILLS_UNPACK/skills"
   else
@@ -425,9 +441,7 @@ if [ "$NO_PLUGIN" -eq 0 ]; then
   elif [ -n "$ARCHIVE" ]; then fail "addons.zip not found in --archive: $ARCHIVE"
   else fetch "${GITHUB_BASE}/download/${ASSET_TAG}/addons.zip" "$PLUGIN_ZIP"; fi
   verify_checksum "$PLUGIN_ZIP" "$SUMS" "addons.zip"
-  PLUGIN_UNPACK="$CACHE_DIR/addons-unpacked"
-  run rm -rf "$PLUGIN_UNPACK"
-  run mkdir -p "$PLUGIN_UNPACK"
+  PLUGIN_UNPACK="$(mktemp -d "${CACHE_DIR}/addons-unpacked.XXXXXXXX")" || fail "cannot create plugin unpack directory"
   extract_zip "$PLUGIN_ZIP" "$PLUGIN_UNPACK"
   ADDON_SOURCE="$PLUGIN_UNPACK/addons/game-develop-autopilot"
   if [ ! -f "$ADDON_SOURCE/game-develop-autopilot.gdextension" ]; then
