@@ -1,8 +1,9 @@
 #include "core/transport/ipc_endpoint.hpp"
 
-#include <random>
+#include <stdexcept>
 
 #include "core/storage/project_store.hpp"
+#include "core/transport/api_token.hpp"
 
 namespace game_develop_autopilot {
 namespace ipc_endpoint {
@@ -40,7 +41,7 @@ std::string suffix_text(const std::string &random_suffix) {
     }
   }
   if (text.empty()) {
-    text = "00000000";
+    throw std::invalid_argument("IPC socket suffix contains no hex characters");
   }
   return text;
 }
@@ -63,13 +64,14 @@ std::string socket_file_name(const std::string &project_name,
 
 std::string generate_socket_suffix() {
   static const char kHex[] = "0123456789abcdef";
-  std::random_device device;
-  std::uniform_int_distribution<std::size_t> distribution(
-      0, sizeof(kHex) - 2);
+  uint8_t bytes[kSocketSuffixChars];
+  if (!game_develop_autopilot::api_token::random_bytes(bytes, sizeof(bytes))) {
+    throw std::runtime_error("IPC socket suffix entropy source unavailable");
+  }
   std::string suffix;
   suffix.reserve(kSocketSuffixChars);
   for (std::size_t i = 0; i < kSocketSuffixChars; ++i) {
-    suffix.push_back(kHex[distribution(device)]);
+    suffix.push_back(kHex[bytes[i] & 0x0Fu]);
   }
   return suffix;
 }

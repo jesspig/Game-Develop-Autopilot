@@ -1,6 +1,7 @@
 #include "core/transport/api_token.hpp"
 
 #include <cstdint>
+#include <mutex>
 #include <random>
 #include <string>
 #include <utility>
@@ -27,15 +28,25 @@ bool default_random_bytes(uint8_t *buffer, size_t size) {
   return true;
 }
 
+std::mutex g_provider_mutex;
+RandomBytesFn g_provider;
+
 } // namespace
 
-RandomBytesFn &random_bytes_slot() {
-  static RandomBytesFn provider;
-  return provider;
+RandomBytesFn random_bytes_slot() {
+  std::lock_guard<std::mutex> lock(g_provider_mutex);
+  return g_provider;
 }
 
 void register_random_bytes(RandomBytesFn provider) {
-  random_bytes_slot() = std::move(provider);
+  std::lock_guard<std::mutex> lock(g_provider_mutex);
+  g_provider = std::move(provider);
+}
+
+bool random_bytes(uint8_t *buffer, size_t size) {
+  const RandomBytesFn provider = random_bytes_slot();
+  return provider ? provider(buffer, size)
+                  : default_random_bytes(buffer, size);
 }
 
 std::string to_hex(const uint8_t *bytes, size_t size) {
@@ -54,10 +65,7 @@ std::string to_hex(const uint8_t *bytes, size_t size) {
 
 std::string generate_token() {
   uint8_t buffer[kTokenBytes];
-  RandomBytesFn &provider = random_bytes_slot();
-  const bool filled = provider ? provider(buffer, kTokenBytes)
-                               : default_random_bytes(buffer, kTokenBytes);
-  if (!filled) {
+  if (!random_bytes(buffer, kTokenBytes)) {
     return std::string();
   }
   return to_hex(buffer, kTokenBytes);
