@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 #include <wchar.h>
 
@@ -134,12 +135,22 @@ std::vector<DWORD> child_processes(DWORD parent) {
   return children;
 }
 
-void terminate_subtree(DWORD pid, std::size_t& terminated) {
-  for (const DWORD child : child_processes(pid)) terminate_subtree(child, terminated);
-  HANDLE handle = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
-  if (handle == nullptr) return;
-  if (TerminateProcess(handle, 1) != FALSE) ++terminated;
-  CloseHandle(handle);
+void terminate_subtree(DWORD pid, std::int64_t expected_start, std::unordered_set<DWORD>& visited,
+                       std::size_t& terminated) {
+  if (!visited.insert(pid).second) return;
+  std::int64_t confirmed_start = 0;
+  if (!process_start_time_millis(pid, confirmed_start) || confirmed_start != expected_start) return;
+  for (const DWORD child : child_processes(pid)) {
+    std::int64_t child_start = 0;
+    if (process_start_time_millis(child, child_start)) {
+      terminate_subtree(child, child_start, visited, terminated);
+    }
+  }
+  confirmed_start = 0;
+  if (!process_start_time_millis(pid, confirmed_start) || confirmed_start != expected_start) return;
+  const HandleGuard handle(OpenProcess(PROCESS_TERMINATE, FALSE, pid));
+  if (!handle.valid()) return;
+  if (TerminateProcess(handle.handle, 1) != FALSE) ++terminated;
 }
 
 struct WindowCloseContext {
@@ -225,7 +236,7 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
                                 directory.empty() ? nullptr : directory.c_str(),
                                 &attributes.startup.StartupInfo, &info);
   DWORD error_code = created != FALSE ? 0 : GetLastError();
-  if (created == FALSE && (flags & CREATE_BREAKAWAY_FROM_JOB) != 0) {
+  if (created == FALSE && error_code == ERROR_ACCESS_DENIED && (flags & CREATE_BREAKAWAY_FROM_JOB) != 0) {
     flags &= ~CREATE_BREAKAWAY_FROM_JOB;
     created = CreateProcessW(application.c_str(), command_line_buffer.data(), nullptr, nullptr, TRUE, flags,
                              has_environment ? static_cast<LPVOID>(environment_block.data()) : nullptr,
@@ -261,18 +272,32 @@ std::int64_t process_parent_pid() {
 }
 
 bool process_is_alive(std::int64_t pid) {
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   const HandleGuard handle(
       OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid)));
   if (!handle.valid()) return GetLastError() == ERROR_ACCESS_DENIED;
   return WaitForSingleObject(handle.handle, 0) == WAIT_TIMEOUT;
 }
 
+bool process_tree_alive(std::int64_t pid) {
+  if (!valid_process_id(pid)) return false;
+  std::unordered_set<DWORD> visited;
+  std::vector<DWORD> pending{static_cast<DWORD>(pid)};
+  while (!pending.empty()) {
+    const DWORD current = pending.back();
+    pending.pop_back();
+    if (!visited.insert(current).second) continue;
+    if (process_is_alive(current)) return true;
+    for (const DWORD child : child_processes(current)) pending.push_back(child);
+  }
+  return false;
+}
+
 void process_reap(std::int64_t pid) { (void)pid; }
 
 bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
   exit_code = -1;
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   const HandleGuard handle(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
                                        static_cast<DWORD>(pid)));
   if (!handle.valid()) return false;
@@ -286,7 +311,7 @@ bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
 
 bool process_start_time_millis(std::int64_t pid, std::int64_t& epoch_millis) {
   epoch_millis = 0;
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   const HandleGuard handle(
       OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid)));
   if (!handle.valid()) return false;
@@ -324,7 +349,7 @@ bool process_executable_path(std::string& out) {
 
 StopRequest process_request_graceful_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 0) {
+  if (!valid_process_id(pid)) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
@@ -343,12 +368,18 @@ StopRequest process_request_graceful_stop(std::int64_t pid) {
 
 StopRequest process_request_force_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 0) {
+  if (!valid_process_id(pid) || pid == static_cast<std::int64_t>(GetCurrentProcessId()) || pid == 4) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
+  std::int64_t root_start = 0;
+  if (!process_start_time_millis(pid, root_start)) {
+    request.detail = "no process handle for pid " + std::to_string(pid);
+    return request;
+  }
+  std::unordered_set<DWORD> visited;
   std::size_t terminated = 0;
-  terminate_subtree(static_cast<DWORD>(pid), terminated);
+  terminate_subtree(static_cast<DWORD>(pid), root_start, visited, terminated);
   request.requested = terminated > 0;
   if (request.requested) {
     request.detail = "TerminateProcess sent to " + std::to_string(terminated) + " process(es) starting at pid " +

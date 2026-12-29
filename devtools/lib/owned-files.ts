@@ -11,13 +11,21 @@ export type OwnedFilesManifest = {
 
 export type OwnedFileRemoval = "missing" | "removed" | "not-file";
 
+const WINDOWS_RESERVED_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
+
+function normalizeKey(value: string): string {
+  return value.normalize("NFC").toLowerCase();
+}
+
 export function isSafeOwnedPath(value: string): boolean {
   if (value === "" || value.includes("\0") || value.includes("\\") || value.includes(":")) return false;
-  if (value === OWNED_FILES_MANIFEST || path.posix.isAbsolute(value)) return false;
+  if (normalizeKey(value) === normalizeKey(OWNED_FILES_MANIFEST) || path.posix.isAbsolute(value)) return false;
   if (path.win32.isAbsolute(value) || path.win32.parse(value).root !== "") return false;
   const segments = value.split("/");
   return (
-    segments.every((segment) => segment !== "" && segment !== "." && segment !== "..") &&
+    segments.every((segment) =>
+      segment !== "" && segment !== "." && segment !== ".." &&
+      !/[. ]$/.test(segment) && !WINDOWS_RESERVED_NAME.test(segment)) &&
     path.posix.normalize(value) === value
   );
 }
@@ -49,11 +57,20 @@ function parseManifest(text: string): OwnedFilesManifest {
     }
     files.push(entry);
   }
-  if (new Set(files).size !== files.length) throw invalidManifest("duplicate file path");
+  if (new Set(files.map(normalizeKey)).size !== files.length) throw invalidManifest("duplicate file path");
   return { schema: 1, version: candidate.version, files: files.sort() };
 }
 
 export function readOwnedFilesManifest(addonDir: string): OwnedFilesManifest | null {
+  assertSafeAncestors(addonDir);
+  const dirStat = lstatOrNull(addonDir);
+  if (dirStat === null) return null;
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) throw invalidManifest("unsafe directory path");
+  for (const entry of fs.readdirSync(addonDir, { withFileTypes: true })) {
+    if (normalizeKey(entry.name) === normalizeKey(OWNED_FILES_MANIFEST) && entry.name !== OWNED_FILES_MANIFEST) {
+      throw invalidManifest("unsafe file path");
+    }
+  }
   const manifestPath = path.join(addonDir, OWNED_FILES_MANIFEST);
   if (!fs.existsSync(manifestPath)) return null;
   if (!fs.lstatSync(manifestPath).isFile()) {
@@ -68,9 +85,15 @@ export function writeOwnedFilesManifest(
   version: string,
 ): void {
   if (version.trim() === "") throw invalidManifest("missing version");
-  const uniqueFiles = [...new Set(files)];
-  if (uniqueFiles.some((file) => !isSafeOwnedPath(file))) {
-    throw invalidManifest("unsafe file path");
+  assertSafeAncestors(addonDir);
+  const seen = new Set<string>();
+  const uniqueFiles: string[] = [];
+  for (const file of files) {
+    if (!isSafeOwnedPath(file)) throw invalidManifest("unsafe file path");
+    const key = normalizeKey(file);
+    if (seen.has(key)) throw invalidManifest("duplicate file path");
+    seen.add(key);
+    uniqueFiles.push(file);
   }
   const manifestPath = path.join(addonDir, OWNED_FILES_MANIFEST);
   ensureSafeDirectory(addonDir);
@@ -89,6 +112,28 @@ export function lstatOrNull(target: string): fs.Stats | null {
   } catch (error) {
     if (isMissing(error)) return null;
     throw error;
+  }
+}
+
+function assertSafeAncestors(addonDir: string): void {
+  const resolved = path.resolve(addonDir);
+  const trustedRoot = path.dirname(path.dirname(resolved));
+  const relative = path.relative(trustedRoot, resolved);
+  const chain: string[] = [];
+  if (relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+    let current = trustedRoot;
+    for (const segment of relative.split(path.sep)) {
+      current = path.join(current, segment);
+      chain.push(current);
+    }
+  } else {
+    chain.push(resolved);
+  }
+  for (const candidate of chain) {
+    const stat = lstatOrNull(candidate);
+    if (stat !== null && (stat.isSymbolicLink() || !stat.isDirectory())) {
+      throw invalidManifest("unsafe parent path");
+    }
   }
 }
 
@@ -129,6 +174,7 @@ function isMissing(error: unknown): boolean {
 
 export function ownedFilePath(addonDir: string, relativePath: string): string {
   if (!isSafeOwnedPath(relativePath)) throw invalidManifest("unsafe file path");
+  assertSafeAncestors(addonDir);
   const rootStat = lstatOrNull(addonDir);
   if (rootStat !== null && (rootStat.isSymbolicLink() || !rootStat.isDirectory())) {
     throw invalidManifest("unsafe directory path");
@@ -153,6 +199,7 @@ export function ownedFilePath(addonDir: string, relativePath: string): string {
 
 export function prepareOwnedFile(addonDir: string, relativePath: string): string {
   if (!isSafeOwnedPath(relativePath)) throw invalidManifest("unsafe file path");
+  assertSafeAncestors(addonDir);
   ensureSafeDirectory(addonDir);
   const segments = relativePath.split("/");
   let parent = addonDir;

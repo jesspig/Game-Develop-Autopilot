@@ -113,6 +113,9 @@ private:
   TaskRecord *mutable_find(const TaskKey &key);
   const TaskRecord *const_find(const TaskKey &key) const;
   void release_execution(const std::string &task_id);
+  void cancel_bound_execution(const TaskKey &key,
+                              const TaskRecord &record,
+                              std::int64_t now_ms);
 
   mutable std::recursive_mutex mutex_;
   std::int64_t default_ttl_ms_ = 300000;

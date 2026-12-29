@@ -16,6 +16,8 @@ inline constexpr std::int64_t kMaxProcessId = UINT32_MAX;
 inline constexpr std::int64_t kMaxProcessId = INT32_MAX;
 #endif
 
+inline bool valid_process_id(std::int64_t pid) { return pid > 0 && pid <= kMaxProcessId; }
+
 enum class TerminationOutcome { AlreadyExited, Terminated, Failed };
 
 struct ProcessLaunch {
@@ -46,6 +48,7 @@ ProcessStart process_launch(const ProcessLaunch& launch);
 std::int64_t process_current_pid();
 std::int64_t process_parent_pid();
 bool process_is_alive(std::int64_t pid);
+bool process_tree_alive(std::int64_t pid);
 bool process_start_time_millis(std::int64_t pid, std::int64_t& epoch_millis);
 void process_reap(std::int64_t pid);
 bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code);

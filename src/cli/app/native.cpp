@@ -1,5 +1,6 @@
 #include "app/native.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <string>
 #include <utility>
@@ -31,12 +32,12 @@ NativeCall native_call(const services::session::Endpoint& endpoint, std::string 
   call.method = method;
   call.instance_id = instance_id;
   services::journal::CliOperationLog& journal = services::journal::CliOperationLog::instance();
-  static std::uint64_t counter = 0;
-  ++counter;
+  static std::atomic<std::uint64_t> counter{0};
+  const std::uint64_t sequence = counter.fetch_add(1, std::memory_order_relaxed) + 1;
   const std::string id = journal.enabled()
-                             ? services::journal::make_request_id(journal.run_id(), counter)
+                             ? services::journal::make_request_id(journal.run_id(), sequence)
                              : "gda-" + std::to_string(platform::process_current_pid()) + "-" +
-                                   std::to_string(counter);
+                                   std::to_string(sequence);
   call.request_id = id;
   const int request_timeout = timeout_millis > 0 ? timeout_millis : 30000;
   const std::string frame = services::gcp::build_request_frame(

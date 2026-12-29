@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <type_traits>
 
@@ -222,6 +223,71 @@ TEST(ControlJobTest, SnapshotRestorePreservesTaskOwner) {
   EXPECT_FALSE(restored.is_owner(
       record.key, TaskOwner{42, "run-42", "proj-other", "req-42"}));
   EXPECT_TRUE(restored.is_owner(record.key, owner));
+}
+
+TEST(ControlJobTest, RestoreSyncsTaskCounterBeyondRestoredIds) {
+  const std::string snapshot =
+      "inst-1\t1\ttask-42\t3\t100\tmsg\tresult\t0\t\t0\t1000\t1000\t1000\n";
+  JobService service;
+  ASSERT_TRUE(service.restore(snapshot));
+  const TaskRecord created = service.create("inst-1", 1);
+  EXPECT_EQ(created.key.task_id, "task-43");
+  EXPECT_TRUE(service.exists(TaskKey{"inst-1", 1, "task-42"}));
+}
+
+TEST(ControlJobTest, CapacityEvictionPrefersTerminalAndCancelsBoundExecution) {
+  game_develop_autopilot::CommandQueue queue;
+  queue.drain();
+  JobService service;
+  const TaskKey running_key{"inst-1", 1, "task-running"};
+  service.create("inst-1", 1, "task-running", 0, 5000);
+  auto execution = std::make_shared<game_develop_autopilot::CommandQueue::Execution>();
+  ASSERT_TRUE(service.bind_execution(running_key, queue, execution));
+  for (std::size_t i = 0; i < 4095; ++i) {
+    const std::string id = "done-" + std::to_string(i);
+    service.create("inst-1", 1, id, 0, 100);
+    ASSERT_TRUE(service.set_result(TaskKey{"inst-1", 1, id}, "ok", 200));
+  }
+  service.create("inst-1", 1, "task-new");
+  EXPECT_TRUE(service.exists(running_key));
+  EXPECT_EQ(queue.stats().cancelled, 0u);
+}
+
+TEST(ControlJobTest, CapacityEvictionCancelsBoundExecutionWhenNoTerminalVictim) {
+  game_develop_autopilot::CommandQueue queue;
+  queue.drain();
+  JobService service;
+  const TaskKey bound_key{"inst-1", 1, "task-bound"};
+  service.create("inst-1", 1, "task-bound", 0, 100);
+  auto execution = std::make_shared<game_develop_autopilot::CommandQueue::Execution>();
+  ASSERT_TRUE(service.bind_execution(bound_key, queue, execution));
+  auto pending = queue.submit_tracked([] { return 0; }, execution.get());
+  for (std::size_t i = 0; i < 4095; ++i) {
+    service.create("inst-1", 1, "pending-" + std::to_string(i), 0, 200);
+  }
+  service.create("inst-1", 1, "task-latest", 0, 300);
+  EXPECT_EQ(queue.stats().cancelled, 1u);
+}
+
+TEST(ControlJobTest, ExpireCancelsDeadlineExecutionAndAvoidsSignedOverflow) {
+  game_develop_autopilot::CommandQueue queue;
+  queue.drain();
+  JobService service;
+  const TaskRecord deadline_record =
+      service.create("inst-1", 1, "", 0, 1000, "program", 1, "", 100);
+  auto execution = std::make_shared<game_develop_autopilot::CommandQueue::Execution>();
+  ASSERT_TRUE(service.bind_execution(deadline_record.key, queue, execution));
+  auto pending = queue.submit_tracked([] { return 0; }, execution.get());
+  EXPECT_EQ(service.expire(1200), 1u);
+  EXPECT_EQ(queue.stats().cancelled, 1u);
+  EXPECT_FALSE(service.exists(deadline_record.key));
+
+  const TaskRecord overflow_record = service.create("inst-1", 2, "", 1000,
+                                                   std::numeric_limits<std::int64_t>::max() - 10);
+  ASSERT_TRUE(service.set_result(overflow_record.key, "ok",
+                                 std::numeric_limits<std::int64_t>::max() - 10));
+  EXPECT_EQ(service.expire(std::numeric_limits<std::int64_t>::max() - 10), 0u);
+  EXPECT_TRUE(service.exists(overflow_record.key));
 }
 
 } // namespace

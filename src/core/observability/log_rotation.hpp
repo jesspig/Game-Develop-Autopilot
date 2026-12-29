@@ -72,7 +72,10 @@ inline void prune_segments(const std::string& segments_root, const std::string& 
     entry.name = name;
     entry.path = it->path();
     entry.modified = detail::modified_ms(entry.path, entry_ec);
+    if (entry_ec) continue;
+    entry_ec.clear();
     entry.bytes = detail::directory_bytes(entry.path, entry_ec);
+    if (entry_ec) continue;
     entries.push_back(std::move(entry));
   }
   std::sort(entries.begin(), entries.end(), [](const detail::Entry& a, const detail::Entry& b) {
@@ -80,6 +83,11 @@ inline void prune_segments(const std::string& segments_root, const std::string& 
     return a.name < b.name;
   });
   std::int64_t total = 0;
+  if (!active_dir.empty()) {
+    std::error_code active_ec;
+    total += static_cast<std::int64_t>(
+        detail::directory_bytes(to_fs_path(active_dir), active_ec));
+  }
   for (const auto& entry : entries) total += static_cast<std::int64_t>(entry.bytes);
   const int file_limit = max_files > 1 ? max_files - 1 : 0;
   std::size_t count = entries.size();

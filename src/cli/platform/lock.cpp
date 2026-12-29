@@ -3,6 +3,7 @@
 #include "platform/platform.hpp"
 #include "platform/process.hpp"
 
+#include <atomic>
 #include <cstdlib>
 #include <string>
 
@@ -13,6 +14,9 @@ namespace {
 
 constexpr std::int64_t kStealRetryWindowMillis = 250;
 constexpr std::int64_t kClaimStaleMillis = 10000;
+constexpr std::int64_t kClockSkewToleranceMillis = 1000;
+constexpr int kTransientFailureRetries = 3;
+std::atomic<std::uint64_t> g_release_token{0};
 
 bool parse_lock_owner(std::string_view text, std::int64_t& pid) {
   std::string digits;
@@ -22,19 +26,26 @@ bool parse_lock_owner(std::string_view text, std::int64_t& pid) {
     digits.push_back(ch);
   }
   if (digits.empty() || digits.size() > 18) return false;
-  pid = std::strtoll(digits.c_str(), nullptr, 10);
-  return pid > 0;
+  const std::int64_t parsed = std::strtoll(digits.c_str(), nullptr, 10);
+  if (parsed <= 0 || parsed > kMaxProcessId) return false;
+  pid = parsed;
+  return true;
 }
 
 bool is_stale_owner(std::string_view path, std::int64_t stale_millis,
                     std::int64_t& modified, std::string& content,
                     std::string& error) {
   if (!fs_file_mtime_millis(path, modified)) return false;
-  const std::int64_t age = clock_now_millis() - modified;
-  if ((age > 0 ? age : 0) < stale_millis) return false;
   if (!fs_read_file(path, content, error)) return false;
   std::int64_t holder = 0;
   if (!parse_lock_owner(content, holder)) return false;
+  std::int64_t owner_start = 0;
+  if (process_start_time_millis(holder, owner_start) &&
+      owner_start > modified + kClockSkewToleranceMillis) {
+    return true;
+  }
+  const std::int64_t age = clock_now_millis() - modified;
+  if (age >= 0 && age < stale_millis) return false;
   return !process_is_alive(holder);
 }
 
@@ -90,6 +101,7 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
   const std::int64_t start = clock_monotonic_millis();
   const std::int64_t deadline = start + timeout_millis;
   const std::int64_t steal_deadline = deadline + kStealRetryWindowMillis;
+  int transient_failures = 0;
   for (;;) {
     const FileCreateResult created = fs_create_exclusive(path, owner, error);
     if (created == FileCreateResult::Created) {
@@ -97,10 +109,16 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
       return attempt;
     }
     if (created == FileCreateResult::Failed) {
+      if (transient_failures < kTransientFailureRetries) {
+        ++transient_failures;
+        sleep_millis(kLockRetryIntervalMillis);
+        continue;
+      }
       attempt.outcome = LockOutcome::Failed;
       attempt.error = error;
       return attempt;
     }
+    transient_failures = 0;
     const std::int64_t now = clock_monotonic_millis();
     if (now >= deadline) {
       if (now < steal_deadline) {
@@ -128,7 +146,21 @@ void lock_release(std::string_view path) {
       holder != process_current_pid()) {
     return;
   }
-  fs_remove_file(path, error);
+  const std::string claimed = std::string(path) + ".release." + std::to_string(process_current_pid()) + "." +
+                              std::to_string(g_release_token.fetch_add(1, std::memory_order_relaxed));
+  if (!fs_rename(path, claimed, error)) {
+    return;
+  }
+  std::string verified;
+  if (fs_read_file(claimed, verified, error) && parse_lock_owner(verified, holder) &&
+      holder == process_current_pid()) {
+    fs_remove_file(claimed, error);
+    return;
+  }
+  if (!fs_exists(path)) {
+    if (fs_rename(claimed, path, error)) return;
+  }
+  fs_remove_file(claimed, error);
 }
 
 }  // namespace platform

@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <thread>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +26,7 @@
 #include "core/control/invocation_service.hpp"
 #include "core/export_guard.hpp"
 #include "core/protocol/gcp_envelope.hpp"
+#include "support/control_fixture.hpp"
 #include "support/gcp_dispatcher_fixture.hpp"
 
 namespace {
@@ -690,6 +692,51 @@ TEST(GcpDispatcherTest, EventsResumeTruncatesUnderHardBackpressure) {
   EXPECT_EQ(service.events().pending_for(subscription_id), 4u);
 }
 
+TEST(GcpDispatcherTest, EventsResumeRejectsNegativeAndExcessiveLimit) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  service.events().publish("inst-1", "task.updated", "1");
+  bool ok = false;
+  const auto subscribed = dispatcher.handle_frame(
+      21, fixture::make_request_json("events.subscribe", "sub-1", "inst-1",
+                                     {{"cursor", "0"}}));
+  const gcp::GcpEnvelope sub_response = fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  const std::string *body = gcp::find_param(sub_response.params, "result");
+  ASSERT_NE(body, nullptr);
+  const std::size_t marker = body->find("sub-");
+  ASSERT_NE(marker, std::string::npos);
+  const std::size_t end_quote = body->find('"', marker);
+  const std::string subscription_id = body->substr(
+      marker, end_quote == std::string::npos ? std::string::npos : end_quote - marker);
+  for (const char *limit : {"-1", "0", "9999"}) {
+    const auto resumed = dispatcher.handle_frame(
+        21, fixture::make_request_json(
+                "events.resume", std::string("resume-bad-") + limit, "inst-1",
+                {{"limit", limit}, {"subscription_id", subscription_id}}));
+    EXPECT_EQ(resumed.status, gcp::Status::error) << limit;
+    EXPECT_EQ(resumed.state, DispatchState::validation_failed) << limit;
+  }
+  EXPECT_EQ(dispatcher.pending_events(), 0u);
+  EXPECT_EQ(service.events().pending_for(subscription_id), 1u);
+}
+
+TEST(GcpDispatcherTest, SetSinkNullClearsInvocationSink) {
+  ControlService service;
+  gda::control::fixture::FakeSink sink;
+  sink.result.status = gcp::Status::ok;
+  sink.result.payload = "done";
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  EXPECT_EQ(service.invocation().invoke(
+                gda::control::fixture::make_request("r1", "{}")).status,
+            gcp::Status::ok);
+  dispatcher.set_sink(nullptr);
+  const gda::control::InvocationResult rejected =
+      service.invocation().invoke(gda::control::fixture::make_request("r2", "{}"));
+  EXPECT_EQ(rejected.status, gcp::Status::error);
+  EXPECT_NE(rejected.error_message.find("no dispatch sink"), std::string::npos);
+}
+
 TEST(GcpDispatcherTest, EventsUnsubscribeReleasesSubscription) {
   ControlService service;
   GcpDispatcher dispatcher(service, "inst-1");
@@ -907,4 +954,63 @@ TEST(GcpDispatcherTest, LogStreamSubscribeAndCloseConnection) {
   ASSERT_TRUE(ok);
   EXPECT_EQ(uresponse.status, gcp::Status::ok);
   std::filesystem::remove_all(root, ec);
+}
+
+TEST(GcpDispatcherTest, DeadlineExpiresRunningSubmissionWhenCancelFails) {
+  using namespace game_develop_autopilot;
+  CommandQueue queue;
+  std::atomic<bool> pump_stop{false};
+  std::thread pump([&] {
+    while (!pump_stop.load(std::memory_order_relaxed)) {
+      queue.drain();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
+  std::promise<void> entered, release;
+  auto execute = [&](const util::JsonValue &) {
+    entered.set_value();
+    release.get_future().wait();
+    return util::JsonValue::Parse(R"({"ok":true})");
+  };
+  ControlService service;
+  std::atomic<int> releases{0};
+  IpcWaiterSet workers;
+  workers.open();
+  GcpInvocationSink sink(execute, &workers, &queue, &service.jobs(),
+                         [&] { ++releases; }, "inst-1");
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  gcp::GcpEnvelope request;
+  request.v = gcp::kEnvelopeVersion;
+  request.kind = gcp::Kind::request;
+  request.id = "expire-1";
+  request.instance_id = "inst-1";
+  request.method = "program.run";
+  request.params = {{"program", "{}"}};
+  request.trace.traceparent = fixture::make_traceparent(3);
+  request.deadline_ms = 250;
+  std::string encoded;
+  ASSERT_TRUE(GcpDispatcher::encode(request, encoded));
+  const DispatchResult started = dispatcher.handle_frame(9, encoded);
+  ASSERT_EQ(started.status, gcp::Status::pending) << started.error_message;
+  ASSERT_EQ(entered.get_future().wait_for(std::chrono::seconds(3)),
+            std::future_status::ready);
+  queue.close();
+  const TaskKey key{"inst-1", 0, started.task_id};
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+  bool expired = false;
+  while (std::chrono::steady_clock::now() < deadline) {
+    const auto record = service.jobs().get(key);
+    if (record && record->state == gcp::TaskState::failed &&
+        record->error == gcp::ErrorCode::main_thread_timeout) {
+      expired = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  release.set_value();
+  workers.join();
+  pump_stop.store(true, std::memory_order_relaxed);
+  pump.join();
+  EXPECT_TRUE(expired);
+  EXPECT_EQ(queue.stats().cancelled, 0u);
 }

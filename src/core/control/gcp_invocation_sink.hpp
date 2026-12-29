@@ -184,8 +184,13 @@ public:
       envelope.request_id = request_id;
       std::string frame;
       if (gda::control::GcpDispatcher::encode(envelope, frame)) {
-        ipc_transport::ipc_transport_instance().queue_line(connection_id,
-                                                           std::move(frame));
+        if (!ipc_transport::ipc_transport_instance().queue_line(
+                connection_id, std::move(frame))) {
+          OperationLog::instance().log(
+              LogSeverity::Error, OperationCategory::Transport,
+              "IPC outbox overflow prevented sending the response for request " +
+                  request_id);
+        }
       }
     };
     try {
@@ -229,10 +234,13 @@ public:
                     return execute(*program);
                   },
                   execution.get());
+              bool deadline_expired = false;
               while (submission.future.wait_for(std::chrono::milliseconds(50)) !=
                      std::future_status::ready) {
-                if (Clock::now() >= deadline && queue->cancel(*execution)) {
+                if (Clock::now() >= deadline) {
                   expired->store(true);
+                  queue->cancel(*execution);
+                  deadline_expired = true;
                   break;
                 }
                 if (cancelled->load(std::memory_order_acquire) &&
@@ -246,7 +254,11 @@ public:
                   return;
                 }
               }
-              payload = submission.future.get();
+              payload = deadline_expired
+                            ? JsonValue(JsonValue::Object{
+                                  {"ok", false},
+                                  {"error", "program expired before execution"}})
+                            : submission.future.get();
             } catch (const std::exception &error) {
               payload = JsonValue(JsonValue::object_tag);
               payload["error"] = JsonValue(std::string(error.what()));

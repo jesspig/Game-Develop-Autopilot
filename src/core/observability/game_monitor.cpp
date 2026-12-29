@@ -66,11 +66,21 @@ struct PruneEntry {
   uint64_t size = 0;
 };
 
+struct DirListGuard {
+  godot::Ref<godot::DirAccess> dir;
+  ~DirListGuard() {
+    if (dir.is_valid()) {
+      dir->list_dir_end();
+    }
+  }
+};
+
 void prune_dir(const godot::String &dir_path) {
-  godot::Ref<godot::DirAccess> dir = godot::DirAccess::open(dir_path);
-  if (dir.is_null() || dir->list_dir_begin() != godot::OK) {
+  DirListGuard listing{godot::DirAccess::open(dir_path)};
+  if (listing.dir.is_null() || listing.dir->list_dir_begin() != godot::OK) {
     return;
   }
+  godot::Ref<godot::DirAccess> dir = listing.dir;
   std::vector<PruneEntry> entries;
   godot::String name = dir->get_next();
   while (name != godot::String()) {
@@ -98,7 +108,7 @@ void prune_dir(const godot::String &dir_path) {
   const int64_t limit_files = max_files();
   const int64_t limit_bytes = max_bytes();
   for (std::size_t i = 0; i < entries.size(); ++i) {
-    const bool too_many = static_cast<int64_t>(entries.size() - i) > limit_files;
+    const bool too_many = static_cast<int64_t>(entries.size() - i) >= limit_files;
     const bool too_big = static_cast<int64_t>(total) > limit_bytes;
     if (!too_many && !too_big) {
       break;
@@ -353,7 +363,11 @@ private:
     if (buffer_.empty() || file_.is_null()) {
       return;
     }
-    file_->store_string(godot::String::utf8(buffer_.c_str()));
+    if (!file_->store_string(godot::String::utf8(buffer_.c_str()))) {
+      write_failed_ = true;
+      return;
+    }
+    write_failed_ = false;
     buffer_.clear();
   }
 
@@ -368,6 +382,7 @@ private:
   int64_t last_flush_us_ = 0;
   int64_t last_mod_time_ = -1;
   std::string buffer_;
+  bool write_failed_ = false;
   std::vector<CustomInfo> customs_;
   godot::Ref<godot::FileAccess> file_;
 };

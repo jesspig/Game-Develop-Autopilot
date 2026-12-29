@@ -188,6 +188,42 @@ TEST(LogStreamTest, LegacyMarkerCleanedInMessageAndOversizedLineNotEmitted) {
   EXPECT_NE(items[0].message.find("[redacted]"), std::string::npos);
 }
 
+TEST(LogStreamTest, EscapedQuotesDoNotCorruptPlainText) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-esc/output.log", "initial\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(19, "editor", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  const std::string line =
+      "prefix {\"note\":\"foo \\\"token\\\":\\\"SECRET\\\"\"} suffix\n";
+  fixture.write("editor-output/segments/seg-esc/output.log", line);
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0].message, line.substr(0, line.size() - 1));
+  EXPECT_FALSE(items[0].redacted);
+}
+
+TEST(LogStreamTest, TruncatedSegmentBelowCursorResetsAndDeliversFreshLines) {
+  Fixture fixture;
+  fixture.write("editor-output/segments/seg-trunc/output.log",
+                std::string(120, 'a') + "\n");
+  LogStream stream(fixture.root.string());
+  std::string error;
+  ASSERT_TRUE(stream.subscribe(23, "editor", "all", true, error)) << error;
+  EXPECT_TRUE(stream.poll(1000).empty());
+  fixture.write("editor-output/segments/seg-trunc/output.log", "fresh line\n", false);
+  const std::vector<LogStreamItem> items = stream.poll(1300);
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0].message, "fresh line");
+  EXPECT_GT(items[0].dropped, 0u);
+  EXPECT_TRUE(stream.poll(1600).empty());
+  fixture.write("editor-output/segments/seg-trunc/output.log", "next line\n");
+  const std::vector<LogStreamItem> after = stream.poll(1900);
+  ASSERT_EQ(after.size(), 1u);
+  EXPECT_EQ(after[0].message, "next line");
+}
+
 } // namespace
 } // namespace control
 } // namespace gda

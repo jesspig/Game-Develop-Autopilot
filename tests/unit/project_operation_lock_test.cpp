@@ -58,6 +58,37 @@ TEST(ProjectOperationLockTest, ReleaseByRequestIdIsIdempotent) {
   EXPECT_EQ(lock.size(), 0u);
 }
 
+TEST(ProjectOperationLockTest, DifferentRequestCannotBypassBusyWithHolderTaskId) {
+  ProjectOperationLock lock;
+  ASSERT_EQ(lock.acquire("C:/projects/A", owner("r1", "t1"), 100).status,
+            ProjectLockStatus::kAcquired);
+  ProjectLockOwner same_task = owner("r2", "t1", 2);
+  EXPECT_EQ(lock.acquire("C:/projects/A", same_task, 110).status,
+            ProjectLockStatus::kBusy);
+  ProjectLockOwner no_request = owner("", "t1", 3);
+  EXPECT_EQ(lock.acquire("C:/projects/A", no_request, 120).status,
+            ProjectLockStatus::kBusy);
+}
+
+TEST(ProjectOperationLockTest, DescribeEscapesInjectedFields) {
+  ProjectOperationLock lock;
+  ProjectLockOwner malicious = owner("r1", "");
+  malicious.client_project = "C:/owner pid=9999\nforged=1";
+  malicious.client_run_id = "run x=1";
+  ASSERT_EQ(lock.acquire("C:/projects/A", malicious, 100).status,
+            ProjectLockStatus::kAcquired);
+  const std::string text = lock.holder("C:/projects/A").describe();
+  EXPECT_EQ(text.find('\n'), std::string::npos);
+  EXPECT_EQ(text.find("\r"), std::string::npos);
+  EXPECT_EQ(text.find("pid=9999"), std::string::npos);
+  EXPECT_EQ(text.find("forged=1"), std::string::npos);
+  EXPECT_NE(text.find("request_id=r1"), std::string::npos);
+  EXPECT_NE(text.find("pid=4242"), std::string::npos);
+  const auto busy = lock.acquire("C:/projects/A", owner("r2", ""), 110);
+  EXPECT_EQ(busy.message.find('\n'), std::string::npos);
+  EXPECT_EQ(busy.message.find("pid=9999"), std::string::npos);
+}
+
 TEST(ProjectOperationLockTest, BindTaskAllowsReleaseByTaskId) {
   ProjectOperationLock lock;
   ASSERT_EQ(lock.acquire("C:/projects/A", owner("r1", ""), 100).status,

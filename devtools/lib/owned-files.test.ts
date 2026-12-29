@@ -4,7 +4,14 @@ import path from "node:path";
 import { describe, expect, test } from "bun:test";
 import { addonFixture, writeText } from "./addon-fixture";
 
-import { prepareOwnedFile } from "./owned-files";
+import { OWNED_FILES_MANIFEST } from "./config";
+import {
+  isSafeOwnedPath,
+  ownedFilePath,
+  prepareOwnedFile,
+  readOwnedFilesManifest,
+  writeOwnedFilesManifest,
+} from "./owned-files";
 
 const { makeTempDir } = addonFixture();
 
@@ -84,3 +91,57 @@ describe("prepareOwnedFile", () => {
     expect(fs.readFileSync(target, "utf8")).toBe("new-data");
   });
 });
+
+describe("owned-files Win32 aliasing and ancestor safety", () => {
+  test("rejects trailing dots/spaces and reserved device basenames", () => {
+    for (const bad of [
+      "BridgeCall.cs.", "BridgeCall.cs ", "dir./a.cs", "dir /a.cs",
+      "NUL", "nul.txt", "CON.cs", "AUX", "PRN.log", "COM1", "com9.cs", "LPT1", "lpt9.txt", "dir/CON.cs",
+    ]) {
+      expect(isSafeOwnedPath(bad), bad).toBe(false);
+    }
+    for (const good of ["BridgeCall.cs", "dir/a.cs", "NULified.cs", "COM10.cs", "CONDUCTOR.cs"]) {
+      expect(isSafeOwnedPath(good), good).toBe(true);
+    }
+    const root = makeTempDir("gda-owned-win32-");
+    expect(() => prepareOwnedFile(root, "NUL")).toThrow("unsafe file path");
+    writeText(path.join(root, OWNED_FILES_MANIFEST), JSON.stringify({
+      schema: 1, version: "0.0.0", files: ["BridgeCall.cs", "BridgeCall.cs."],
+    }));
+    expect(() => readOwnedFilesManifest(root)).toThrow("unsafe file path");
+  });
+
+  test("compares manifest name and duplicate entries case-insensitively", () => {
+    const root = makeTempDir("gda-owned-case-");
+    writeText(path.join(root, ".GDA-OWNED-FILES.JSON"), JSON.stringify({
+      schema: 1, version: "0.0.0", files: ["BridgeCall.cs"],
+    }));
+    expect(() => readOwnedFilesManifest(root)).toThrow("unsafe file path");
+    const duplicates = makeTempDir("gda-owned-dup-");
+    writeText(path.join(duplicates, OWNED_FILES_MANIFEST), JSON.stringify({
+      schema: 1, version: "0.0.0", files: ["BridgeCall.cs", "bridgecall.cs"],
+    }));
+    expect(() => readOwnedFilesManifest(duplicates)).toThrow("duplicate file path");
+    expect(() => writeOwnedFilesManifest(duplicates, ["BridgeCall.cs", "bridgecall.cs"], "0.0.0"))
+      .toThrow("duplicate file path");
+  });
+
+  test("rejects a symlinked ancestor above addonDir up to the project root", () => {
+    const root = makeTempDir("gda-owned-ancestor-");
+    const project = path.join(root, "project");
+    const outside = path.join(root, "outside");
+    writeText(path.join(outside, "secret.txt"), "outside-data");
+    fs.mkdirSync(project, { recursive: true });
+    fs.symlinkSync(outside, path.join(project, "addons"), process.platform === "win32" ? "junction" : "dir");
+    const addon = path.join(project, "addons", "game-develop-autopilot");
+
+    expect(() => prepareOwnedFile(addon, "owned.cs")).toThrow("unsafe parent path");
+    expect(() => ownedFilePath(addon, "secret.txt")).toThrow("unsafe parent path");
+    expect(() => writeOwnedFilesManifest(addon, ["owned.cs"], "0.0.0")).toThrow("unsafe parent path");
+    expect(() => readOwnedFilesManifest(addon)).toThrow("unsafe parent path");
+    expect(fs.readFileSync(path.join(outside, "secret.txt"), "utf8")).toBe("outside-data");
+    expect(fs.existsSync(path.join(outside, "owned.cs"))).toBe(false);
+    expect(fs.existsSync(path.join(outside, OWNED_FILES_MANIFEST))).toBe(false);
+  });
+});
+

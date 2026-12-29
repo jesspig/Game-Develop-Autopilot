@@ -115,7 +115,7 @@ public:
     }
     const auto record = found->second.idempotent.find(request_id);
     return record != found->second.idempotent.end() &&
-           now_ms - record->second->first < kTtlMs;
+           now_ms - record->second->second.now_ms < kTtlMs;
   }
 
   bool was_written_any(const std::string &request_id,
@@ -323,11 +323,17 @@ private:
   struct Partition {
     std::map<std::string, std::int64_t> inflight;
     using TimeIndex = std::multimap<std::int64_t, std::string>;
-    TimeIndex writes;
-    std::map<std::string, TimeIndex::iterator> idempotent;
+    struct WriteEntry {
+      std::int64_t now_ms = 0;
+      std::string request_id;
+    };
+    using WriteIndex = std::map<std::uint64_t, WriteEntry>;
+    WriteIndex writes;
+    std::map<std::string, WriteIndex::iterator> idempotent;
+    std::uint64_t next_write_seq = 1;
 
     void drop_oldest_write() {
-      idempotent.erase(writes.begin()->second);
+      idempotent.erase(writes.begin()->second.request_id);
       writes.erase(writes.begin());
     }
 
@@ -363,8 +369,12 @@ private:
     const auto existing = partition.idempotent.find(request_id);
     if (existing != partition.idempotent.end()) {
       partition.writes.erase(existing->second);
+      partition.idempotent.erase(existing);
     }
-    partition.idempotent[request_id] = partition.writes.emplace(now_ms, request_id);
+    const std::uint64_t seq = partition.next_write_seq++;
+    const auto inserted = partition.writes.emplace(
+        seq, Partition::WriteEntry{now_ms, request_id}).first;
+    partition.idempotent[request_id] = inserted;
     if (partition.idempotent.size() > kRequestLimit) {
       partition.drop_oldest_write();
     }
@@ -381,9 +391,13 @@ private:
         ++it;
       }
     }
-    while (!partition.writes.empty() &&
-           now_ms - partition.writes.begin()->first >= kTtlMs) {
-      partition.drop_oldest_write();
+    for (auto it = partition.writes.begin(); it != partition.writes.end();) {
+      if (now_ms - it->second.now_ms >= kTtlMs) {
+        partition.idempotent.erase(it->second.request_id);
+        it = partition.writes.erase(it);
+      } else {
+        ++it;
+      }
     }
   }
 

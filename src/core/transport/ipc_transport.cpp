@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <mutex>
 #include <system_error>
 
 #include "util/json_value.hpp"
@@ -43,17 +44,16 @@ using native_socket = SOCKET;
 using native_socket_len = int;
 
 bool ensure_sockets(std::string &error) {
+  static std::once_flag once;
   static bool started = false;
-  if (started) {
-    return true;
-  }
-  WSADATA data;
-  if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
+  std::call_once(once, [&]() {
+    WSADATA data;
+    started = WSAStartup(MAKEWORD(2, 2), &data) == 0;
+  });
+  if (!started) {
     error = "WSAStartup failed";
-    return false;
   }
-  started = true;
-  return true;
+  return started;
 }
 
 int last_socket_error() { return WSAGetLastError(); }
@@ -270,10 +270,20 @@ bool parse_unsigned_limit(const char *name, std::size_t fallback,
   return true;
 }
 
-std::size_t g_unauthenticated_connections = kMaxUnauthenticatedConnections;
-std::chrono::milliseconds g_handshake_timeout = kIpcHandshakeTimeout;
-std::size_t g_auth_failure_attempts = kMaxAuthFailuresPerConnection;
-std::chrono::milliseconds g_auth_failure_backoff = kAuthFailureBackoff;
+struct AdmissionLimits {
+  std::size_t unauthenticated_connections = kMaxUnauthenticatedConnections;
+  std::chrono::milliseconds handshake_timeout = kIpcHandshakeTimeout;
+  std::size_t auth_failure_attempts = kMaxAuthFailuresPerConnection;
+  std::chrono::milliseconds auth_failure_backoff = kAuthFailureBackoff;
+};
+
+std::mutex g_admission_mutex;
+AdmissionLimits g_admission_limits;
+
+AdmissionLimits admission_snapshot() {
+  std::lock_guard<std::mutex> lock(g_admission_mutex);
+  return g_admission_limits;
+}
 
 bool is_admission_active(ConnectionState state) {
   return state == ConnectionState::kAccepted ||
@@ -338,44 +348,70 @@ bool load_admission_limits(std::size_t unauthenticated_connections,
                             resolved_backoff_ms, error)) {
     return false;
   }
-  g_unauthenticated_connections = resolved_connections;
-  g_handshake_timeout = std::chrono::milliseconds(
-      static_cast<std::chrono::milliseconds::rep>(resolved_handshake_ms));
-  g_auth_failure_attempts = resolved_attempts;
-  g_auth_failure_backoff = std::chrono::milliseconds(
-      static_cast<std::chrono::milliseconds::rep>(resolved_backoff_ms));
+  {
+    std::lock_guard<std::mutex> lock(g_admission_mutex);
+    g_admission_limits.unauthenticated_connections = resolved_connections;
+    g_admission_limits.handshake_timeout = std::chrono::milliseconds(
+        static_cast<std::chrono::milliseconds::rep>(resolved_handshake_ms));
+    g_admission_limits.auth_failure_attempts = resolved_attempts;
+    g_admission_limits.auth_failure_backoff = std::chrono::milliseconds(
+        static_cast<std::chrono::milliseconds::rep>(resolved_backoff_ms));
+  }
   return true;
 }
 
 std::size_t max_unauthenticated_connections() {
-  return g_unauthenticated_connections;
+  return admission_snapshot().unauthenticated_connections;
 }
 
-std::chrono::milliseconds handshake_timeout() { return g_handshake_timeout; }
+std::chrono::milliseconds handshake_timeout() {
+  return admission_snapshot().handshake_timeout;
+}
 
-std::size_t max_auth_failure_attempts() { return g_auth_failure_attempts; }
+std::size_t max_auth_failure_attempts() {
+  return admission_snapshot().auth_failure_attempts;
+}
 
 std::chrono::milliseconds auth_failure_backoff() {
-  return g_auth_failure_backoff;
+  return admission_snapshot().auth_failure_backoff;
 }
 
 IpcTransport::~IpcTransport() { stop(); }
 
 bool IpcTransport::is_listening() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   return listen_handle_ != kInvalidSocket;
 }
 
-const std::string &IpcTransport::bound_path() const { return bound_path_; }
+std::string IpcTransport::bound_path() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+  return bound_path_;
+}
 
-std::uint64_t IpcTransport::bound_dev() const { return bound_dev_; }
+std::uint64_t IpcTransport::bound_dev() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+  return bound_dev_;
+}
 
-std::uint64_t IpcTransport::bound_ino() const { return bound_ino_; }
+std::uint64_t IpcTransport::bound_ino() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+  return bound_ino_;
+}
 
-const std::string &IpcTransport::kind() const { return kind_; }
+std::string IpcTransport::kind() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+  return kind_;
+}
 
-const std::string &IpcTransport::host() const { return host_; }
+std::string IpcTransport::host() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+  return host_;
+}
 
-int IpcTransport::port() const { return bound_port_; }
+int IpcTransport::port() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+  return bound_port_;
+}
 
 bool IpcTransport::acquire_in_flight() {
   std::size_t current = in_flight_.load(std::memory_order_relaxed);
@@ -393,6 +429,7 @@ void IpcTransport::release_in_flight() {
 }
 
 std::size_t IpcTransport::connection_count() const {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   return connections_.size();
 }
 
@@ -403,6 +440,7 @@ void IpcTransport::note_parse_attempt() { ++stats_.parse_attempts; }
 IpcTransport &IpcTransport::parse_counter() { return ipc_transport_instance(); }
 
 bool IpcTransport::listen(const std::string &socket_path, std::string &error) {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   const std::string generated = api_token::generate_token();
   if (generated.empty()) {
     error = "IPC token generation failed; refusing to listen";
@@ -413,6 +451,7 @@ bool IpcTransport::listen(const std::string &socket_path, std::string &error) {
 
 bool IpcTransport::listen_unix(const std::string &socket_path,
                                const std::string &token, std::string &error) {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   if (is_listening()) {
     error = "ipc transport is already listening";
     return false;
@@ -476,6 +515,7 @@ bool IpcTransport::listen_unix(const std::string &socket_path,
 
 bool IpcTransport::listen_tcp(const std::string &host, int requested_port,
                               const std::string &token, std::string &error) {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   if (is_listening()) {
     error = "ipc transport is already listening";
     return false;
@@ -546,6 +586,7 @@ bool IpcTransport::listen_tcp(const std::string &host, int requested_port,
 }
 
 void IpcTransport::stop() {
+  std::unique_lock<std::recursive_mutex> lock(state_mutex_);
   close_all();
   if (listen_handle_ != kInvalidSocket) {
     close_socket(listen_handle_);
@@ -569,16 +610,35 @@ void IpcTransport::stop() {
   host_.clear();
   bound_port_ = 0;
   token_.clear();
-  line_handler_ = {};
-  close_handler_ = {};
   {
     std::lock_guard<std::mutex> lock(outbox_mutex_);
     outbox_.clear();
     outbox_bytes_ = 0;
   }
+  lock.unlock();
+  flush_close_notifications();
+  lock.lock();
+  line_handler_ = {};
+  close_handler_ = {};
+}
+
+void IpcTransport::flush_close_notifications() {
+  std::vector<std::uint64_t> pending;
+  ConnectionCloseHandler handler;
+  {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    pending.swap(deferred_closes_);
+    handler = close_handler_;
+  }
+  if (handler) {
+    for (std::uint64_t id : pending) {
+      handler(id);
+    }
+  }
 }
 
 void IpcTransport::pump() {
+  std::unique_lock<std::recursive_mutex> lock(state_mutex_);
   if (!is_listening()) {
     return;
   }
@@ -587,35 +647,42 @@ void IpcTransport::pump() {
   service_connections();
   drain_outbox();
   flush_writes();
+  lock.unlock();
+  flush_close_notifications();
+  lock.lock();
 }
 
 void IpcTransport::set_line_handler(LineHandler handler) {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   line_handler_ = std::move(handler);
 }
 
 void IpcTransport::set_connection_close_handler(ConnectionCloseHandler handler) {
+  std::lock_guard<std::recursive_mutex> lock(state_mutex_);
   close_handler_ = std::move(handler);
 }
 
-void IpcTransport::queue_line(std::uint64_t connection_id, std::string text) {
+bool IpcTransport::queue_line(std::uint64_t connection_id, std::string text) {
   if (text.empty()) {
-    return;
+    return false;
   }
   std::string frame = ipc_framing::encode_length_prefixed(text);
   const std::size_t frame_size = frame.size();
   std::lock_guard<std::mutex> lock(outbox_mutex_);
   if (outbox_bytes_ > kMaxIpcOutboxBytes ||
       frame_size > kMaxIpcOutboxBytes - outbox_bytes_) {
+    ++stats_.dropped_outbox;
     OperationLog::instance().log(
         LogSeverity::Warning, OperationCategory::Transport,
         "IPC outbox reached the " +
             std::to_string(kMaxIpcOutboxBytes) +
             " byte limit; dropping a " + std::to_string(frame.size()) +
             " byte frame for connection " + std::to_string(connection_id));
-    return;
+    return false;
   }
   outbox_bytes_ += frame_size;
   outbox_.emplace_back(connection_id, std::move(frame));
+  return true;
 }
 
 bool IpcTransport::parse_auth_frame(const std::string &frame, std::string &id,
@@ -745,6 +812,7 @@ void IpcTransport::accept_pending() {
       ++unauthenticated;
     }
   }
+  const AdmissionLimits limits = admission_snapshot();
   while (accepted < kMaxIpcAcceptsPerFrame &&
          connections_.size() < kMaxIpcConnections) {
     sockaddr_storage peer;
@@ -756,7 +824,7 @@ void IpcTransport::accept_pending() {
       return;
     }
     suppress_sigpipe(handle);
-    if (unauthenticated >= max_unauthenticated_connections()) {
+    if (unauthenticated >= limits.unauthenticated_connections) {
       close_socket(handle);
       ++stats_.unauthenticated_rejected;
       ++accepted;
@@ -781,6 +849,7 @@ void IpcTransport::accept_pending() {
 }
 
 void IpcTransport::service_connections() {
+  const AdmissionLimits limits = admission_snapshot();
   const auto now = std::chrono::steady_clock::now();
   for (Connection &connection : connections_) {
     if (connection.handle == kInvalidSocket) {
@@ -793,7 +862,7 @@ void IpcTransport::service_connections() {
       continue;
     }
     if (is_admission_active(connection.state) &&
-        now - connection.handshake_start >= handshake_timeout()) {
+        now - connection.handshake_start >= limits.handshake_timeout) {
       ++stats_.unauthenticated_rejected;
       close_connection(connection);
       continue;
@@ -810,25 +879,23 @@ void IpcTransport::service_connections() {
     std::size_t read_budget = kMaxIpcReadPerConnectionPerFrame;
     bool closed = false;
     while (read_budget > 0 && !closed) {
+      const std::size_t buffer_limit =
+          ipc_framing::max_frame_bytes(
+              connection.state == ConnectionState::kAuthenticated) +
+          ipc_framing::kLengthPrefixBytes;
+      const std::size_t pending_bytes =
+          connection.buffer.size() - connection.read_offset;
+      const std::size_t room = buffer_limit > pending_bytes
+                                   ? buffer_limit - pending_bytes
+                                   : 0;
+      if (room == 0) {
+        break;
+      }
       const std::size_t want =
-          std::min<std::size_t>(sizeof(buffer), read_budget);
+          std::min<std::size_t>({sizeof(buffer), read_budget, room});
       const int got = ::recv(to_native(connection.handle), buffer,
                              static_cast<int>(want), 0);
       if (got > 0) {
-        const std::size_t buffer_limit =
-            ipc_framing::max_frame_bytes(true) + ipc_framing::kLengthPrefixBytes;
-        const std::size_t pending_bytes =
-            connection.buffer.size() - connection.read_offset;
-        const std::size_t room = buffer_limit > pending_bytes
-                                     ? buffer_limit - pending_bytes
-                                     : 0;
-        if (static_cast<std::size_t>(got) > room) {
-          if (connection.state != ConnectionState::kAuthenticated) {
-            ++stats_.unauthenticated_rejected;
-          }
-          closed = true;
-          break;
-        }
         connection.buffer.append(buffer, static_cast<std::size_t>(got));
         connection.last_activity = now;
         stats_.bytes_read += static_cast<std::uint64_t>(got);
@@ -875,12 +942,11 @@ void IpcTransport::service_connections() {
           ++stats_.unauthenticated_rejected;
           connection.buffer.clear();
           connection.read_offset = 0;
-          if (connection.auth_failures >= max_auth_failure_attempts()) {
+          if (connection.auth_failures >= limits.auth_failure_attempts) {
             connection.state = ConnectionState::kClosing;
             connection.close_after_flush = true;
           } else {
-            connection.auth_retry_at =
-                now + auth_failure_backoff();
+            connection.auth_retry_at = now + limits.auth_failure_backoff;
           }
           break;
         }
@@ -967,8 +1033,8 @@ void IpcTransport::close_connection(Connection &connection) {
   connection.buffer.clear();
   connection.read_offset = 0;
   connection.write_buffer.shrink_to_fit();
-  if (was_open && close_handler_) {
-    close_handler_(connection_id);
+  if (was_open) {
+    deferred_closes_.push_back(connection_id);
   }
 }
 

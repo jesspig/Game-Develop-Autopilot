@@ -60,6 +60,27 @@ TEST(SanitizePolicyTest, WhitelistAppliesOnlyAtTopLevel) {
   EXPECT_EQ(redacted.value.Dump().find("hidden"), std::string::npos);
 }
 
+TEST(SanitizePolicyTest, SensitiveKeyPolicyCoversConcatenatedLongCredentialSuffixes) {
+  const char *const sensitive[] = {
+      "clientcredential", "sessioncookie", "proxyauthorization",
+      "rootpasswd", "usercredential", "bearerauthorization"};
+  for (const char *key : sensitive) {
+    EXPECT_TRUE(is_sensitive_key(key)) << key;
+  }
+  const char *const ordinary[] = {"author", "biscuit", "keyboard", "monkey"};
+  for (const char *key : ordinary) {
+    EXPECT_FALSE(is_sensitive_key(key)) << key;
+  }
+}
+
+TEST(SanitizePolicyTest, MetadataHintDetectsSpacedCredentialPhrases) {
+  EXPECT_TRUE(metadata_marks_sensitive("hint", "Enter API key"));
+  EXPECT_TRUE(metadata_marks_sensitive("hint_string", "Type access key here"));
+  EXPECT_TRUE(metadata_marks_sensitive("hint", "Provide private key"));
+  EXPECT_TRUE(metadata_marks_sensitive("hint", "Enter api_key"));
+  EXPECT_FALSE(metadata_marks_sensitive("description", "Enter API key"));
+}
+
 TEST(SanitizePolicyTest, SensitiveKeyPolicyAvoidsUnrelatedSubstrings) {
   const char *const ordinary[] = {
       "name", "display_name", "monkey", "keyboard", "tokenizer",

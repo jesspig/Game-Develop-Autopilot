@@ -94,6 +94,61 @@ TEST(EnvelopeContract, FieldProjectionAppliesToValueAndBatchResults) {
   EXPECT_NE(projected.find("ok"), nullptr);
 }
 
+TEST(EnvelopeContract, FailureDetailsCannotSpoofControlFields) {
+  EnvelopeMeta meta;
+  JsonValue details = JsonValue::object();
+  details.set("code", JsonValue::string("OK"));
+  details.set("message", JsonValue::string("spoofed message"));
+  details.set("retryable", JsonValue::boolean(true));
+  details.set("request_sent", JsonValue::boolean(true));
+  details.set("requestSent", JsonValue::boolean(true));
+  details.set("suggestion", JsonValue::string("spoofed suggestion"));
+  details.set("detail", JsonValue::string("kept detail"));
+  const JsonValue envelope = gda::cli::model::failure_envelope(
+      "get", ExitCode::kToolFailure, "real failure", false, "real suggestion", &details, meta);
+  const JsonValue* error = envelope.find("error");
+  ASSERT_NE(error, nullptr);
+  EXPECT_EQ(error->find("code")->as_string(), "TOOL_FAILURE");
+  EXPECT_EQ(error->find("message")->as_string(), "real failure");
+  EXPECT_FALSE(error->find("retryable")->as_boolean());
+  EXPECT_FALSE(error->find("request_sent")->as_boolean());
+  EXPECT_EQ(error->find("suggestion")->as_string(), "real suggestion");
+  EXPECT_EQ(error->find("detail")->as_string(), "kept detail");
+  EXPECT_EQ(error->find("requestSent"), nullptr);
+}
+
+TEST(EnvelopeContract, CanonicalRequestSentWinsOverCamelCase) {
+  EnvelopeMeta meta;
+  for (bool canonical : {false, true}) {
+    JsonValue error = JsonValue::object();
+    error.set("code", JsonValue::string("TOOL_FAILURE"));
+    error.set("message", JsonValue::string("failed"));
+    error.set("retryable", JsonValue::boolean(false));
+    error.set("request_sent", JsonValue::boolean(canonical));
+    error.set("requestSent", JsonValue::boolean(!canonical));
+    JsonValue payload = JsonValue::object();
+    payload.set("schema_version", JsonValue::number(1));
+    payload.set("ok", JsonValue::boolean(false));
+    payload.set("error", error);
+    const JsonValue envelope = gda::cli::model::normalize_envelope(payload, "get", meta, false);
+    const JsonValue* normalized = envelope.find("error");
+    ASSERT_NE(normalized, nullptr);
+    EXPECT_EQ(normalized->find("request_sent")->as_boolean(), canonical);
+    EXPECT_EQ(normalized->find("requestSent"), nullptr);
+  }
+  JsonValue fallback = JsonValue::object();
+  fallback.set("code", JsonValue::string("TOOL_FAILURE"));
+  fallback.set("message", JsonValue::string("failed"));
+  fallback.set("request_sent", JsonValue::string("invalid"));
+  fallback.set("requestSent", JsonValue::boolean(true));
+  JsonValue payload = JsonValue::object();
+  payload.set("schema_version", JsonValue::number(1));
+  payload.set("ok", JsonValue::boolean(false));
+  payload.set("error", fallback);
+  const JsonValue envelope = gda::cli::model::normalize_envelope(payload, "get", meta, false);
+  EXPECT_TRUE(envelope.find("error")->find("request_sent")->as_boolean());
+}
+
 TEST(EnvelopeContract, FieldProjectionFallsBackToDataObject) {
   using gda::cli::model::project_envelope_data;
   JsonValue data = JsonValue::object();

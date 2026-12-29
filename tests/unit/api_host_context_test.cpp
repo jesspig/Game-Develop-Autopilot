@@ -14,3 +14,11 @@ TEST(ApiHostContextTest, HeadlessFallbacksWhenGodotApiIsUnavailable) {
   EXPECT_TRUE(api_host_project_root().empty());
   EXPECT_FALSE(api_host_process_alive(1));
 }
+
+TEST(ApiHostContextTest, RootPrefixPreservesWindowsDriveRoot) {
+  using game_develop_autopilot::util::api_host_root_prefix;
+  EXPECT_EQ(api_host_root_prefix("C:/"), "C:/");
+  EXPECT_EQ(api_host_root_prefix("C:\\"), "C:/");
+  EXPECT_EQ(api_host_root_prefix("/"), "/");
+  EXPECT_EQ(api_host_root_prefix("/project/"), "/project");
+}

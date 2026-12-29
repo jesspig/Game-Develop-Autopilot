@@ -7,7 +7,13 @@ import { OWNED_FILES_MANIFEST, addonDir } from "./config";
 export function addonFixture() {
   const dirs: string[] = [];
   afterEach(() => {
-    for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+    for (let index = dirs.length - 1; index >= 0; index -= 1) {
+      try {
+        fs.rmSync(dirs[index], { recursive: true, force: true });
+        dirs.splice(index, 1);
+      } catch {
+      }
+    }
   });
 
   function makeTempDir(prefix: string): string {

@@ -9,6 +9,7 @@
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
 #include "runtime/response_binding.hpp"
+#include "runtime/game_tree_walk.hpp"
 #include "util/error_util.hpp"
 #include "util/project_path.hpp"
 #include "util/input_guards.hpp"
@@ -420,7 +421,7 @@ JV capture_error(const std::string &code, const std::string &message) {
 constexpr int64_t kCaptureMaxDimensionMin = 64;
 constexpr int64_t kCaptureMaxDimensionMax = 4096;
 
-constexpr int MAX_TREE_DEPTH = 64;
+constexpr int MAX_TREE_DEPTH = game_bridge::kGameTreeMaxDepth;
 
 constexpr int64_t GDA_UI_ELEMENTS_DEFAULT = 100;
 constexpr int64_t GDA_UI_ELEMENTS_MAX = 1000;
@@ -1511,31 +1512,15 @@ JV op_get_output(const JV &params) {
   return bridge_ok_result(std::move(arr));
 }
 
-constexpr int64_t MAX_TREE_NODES = 2000;
-
-struct TreeWalkState {
-  std::string out;
-  int64_t count = 0;
-  bool truncated = false;
-};
+using TreeWalkState = game_bridge::TreeWalkState;
 
 void walk_tree(godot::Node *node, int depth, TreeWalkState &state) {
-  if (state.truncated)
-    return;
-  if (depth > MAX_TREE_DEPTH) {
-    state.out += std::string(static_cast<size_t>(depth) * 2, ' ') +
-                 "(max depth " + std::to_string(MAX_TREE_DEPTH) + ")\n";
-    return;
-  }
-  if (state.count >= MAX_TREE_NODES) {
-    state.truncated = true;
-    return;
-  }
+  const int64_t child_count = node->get_child_count();
+  if (!game_bridge::tree_walk_node_allowed(state, depth, child_count)) return;
   state.out += std::string(static_cast<size_t>(depth) * 2, ' ') +
                util::to_std(godot::String(node->get_name())) + " (" +
                util::to_std(godot::String(node->get_class())) + ")\n";
   state.count++;
-  int64_t child_count = node->get_child_count();
   for (int64_t i = 0; i < child_count; i++) {
     walk_tree(node->get_child(i), depth + 1, state);
   }
@@ -1551,8 +1536,9 @@ JV op_get_tree() {
   TreeWalkState state;
   walk_tree(root, 0, state);
   if (state.truncated) {
-    state.out +=
-        "(tree truncated at " + std::to_string(MAX_TREE_NODES) + " nodes)\n";
+    state.out += "(tree truncated at depth " +
+                 std::to_string(MAX_TREE_DEPTH) + " or " +
+                 std::to_string(game_bridge::kGameTreeMaxNodes) + " nodes)\n";
   }
   return bridge_ok_result(JV(state.out));
 }
@@ -2267,6 +2253,16 @@ public:
     if (auto *cancel_p = request.Find(GDA_FIELD_IS_CANCEL)) {
       if (cancel_p->IsBool())
         is_cancel = cancel_p->GetBool();
+    }
+    if (op.size() > response_binding::kMaxResponseBindingOpBytes) {
+      JV body = error_result(
+          "invalid op: exceeds maximum length of " +
+          std::to_string(response_binding::kMaxResponseBindingOpBytes) + " bytes");
+      body[GDA_FIELD_OK] = JV(false);
+      body[GDA_FIELD_OP] =
+          JV(op.substr(0, response_binding::kMaxResponseBindingOpBytes));
+      send_response(request_id, std::move(body));
+      return true;
     }
     if (!record_response_binding(request_id, op, is_cancel)) {
       JV body = error_result(

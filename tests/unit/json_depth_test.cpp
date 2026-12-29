@@ -137,6 +137,17 @@ struct HasCharIndex<T, std::void_t<decltype(std::declval<T &>()['a'])>>
 static_assert(!HasCharIndex<JsonValue>::value,
               "char index must not silently select the array overload");
 
+TEST(JsonDepthTest, ParseLimitsHardCeilingCannotBeRaised) {
+  game_develop_autopilot::util::ParseLimits limits;
+  limits.max_depth = 1001;
+  EXPECT_THROW(JsonValue::Parse("[1]", game_develop_autopilot::util::DuplicateKeyPolicy::compat, limits), JsonError);
+  limits.max_depth = 1000;
+  limits.max_nodes = 1000001;
+  EXPECT_THROW(JsonValue::Parse("[1]", game_develop_autopilot::util::DuplicateKeyPolicy::compat, limits), JsonError);
+  limits.max_nodes = 1000000;
+  EXPECT_NO_THROW(JsonValue::Parse(MakeNestedArray(1000), game_develop_autopilot::util::DuplicateKeyPolicy::compat, limits));
+}
+
 TEST(JsonDepthTest, ParseLimitsDepthRejected) {
   game_develop_autopilot::util::ParseLimits depth_limits = SmallLimits();
   depth_limits.max_nodes = 100;

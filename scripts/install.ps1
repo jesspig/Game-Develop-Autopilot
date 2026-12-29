@@ -38,7 +38,7 @@ function Resolve-Latest {
 function Find-ProjectRoot([string]$Start) {
   $dir = (Get-Item -LiteralPath $Start -ErrorAction Stop).FullName
   while ($true) {
-    if (Test-Path (Join-Path $dir "project.godot") -PathType Leaf) { return $dir }
+    if (Test-Path -LiteralPath (Join-Path $dir "project.godot") -PathType Leaf) { return $dir }
     $parent = Split-Path $dir -Parent
     if ([string]::IsNullOrEmpty($parent) -or $parent -eq $dir) { return $null }
     $dir = $parent
@@ -61,7 +61,7 @@ if (-not [string]::IsNullOrEmpty($env:GDA_PROJECT) -and [string]::IsNullOrEmpty(
 }
 if (-not [string]::IsNullOrEmpty($Project)) {
   $resolved = Get-Item -LiteralPath $Project -ErrorAction SilentlyContinue
-  if ($null -eq $resolved -or -not (Test-Path (Join-Path $resolved.FullName "project.godot") -PathType Leaf)) {
+  if ($null -eq $resolved -or -not (Test-Path -LiteralPath (Join-Path $resolved.FullName "project.godot") -PathType Leaf)) {
     throw "not a Godot project (project.godot missing): $projectInput"
   }
   $Project = $resolved.FullName
@@ -81,11 +81,11 @@ $cacheRoot = Join-Path $dataRoot "cache"
 
 function Write-ProjectMarker([bool]$PluginReady, [bool]$SkillsReady) {
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-  if (-not (Test-Path (Join-Path $dataRoot ".gitignore") -PathType Leaf)) {
+  if (-not (Test-Path -LiteralPath (Join-Path $dataRoot ".gitignore") -PathType Leaf)) {
     [IO.File]::WriteAllText((Join-Path $dataRoot ".gitignore"), "*`n", $utf8NoBom)
   }
-  if (-not (Test-Path (Join-Path $dataRoot ".gdignore") -PathType Leaf)) {
-    New-Item -ItemType File -Force -Path (Join-Path $dataRoot ".gdignore") | Out-Null
+  if (-not (Test-Path -LiteralPath (Join-Path $dataRoot ".gdignore") -PathType Leaf)) {
+    [IO.File]::WriteAllText((Join-Path $dataRoot ".gdignore"), "", $utf8NoBom)
   }
   $marker = [ordered]@{
     schema_version = 1
@@ -136,7 +136,7 @@ function Update-Gitignore {
   $block.Add("/addons/.game-develop-autopilot.old-*/")
   if (-not $NoSkills) {
     foreach ($skill in $GdaSkills) {
-      if (Test-Path (Join-Path $Project ".agents/skills/$skill/SKILL.md") -PathType Leaf) {
+      if (Test-Path -LiteralPath (Join-Path $Project ".agents/skills/$skill/SKILL.md") -PathType Leaf) {
         $block.Add("/.agents/skills/$skill/")
       }
     }
@@ -149,9 +149,9 @@ function Update-Gitignore {
 
 function Write-UpdateManifest([string]$File) {
   $manifestDir = Join-Path $dataRoot "cache/manifests"
-  New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
-  $digest = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
-  $size = (Get-Item $File).Length
+  [IO.Directory]::CreateDirectory($manifestDir) | Out-Null
+  $digest = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLower()
+  $size = (Get-Item -LiteralPath $File).Length
   $fetchedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
   $manifest = [ordered]@{
     artifact = "cli"
@@ -172,7 +172,9 @@ function Write-UpdateManifest([string]$File) {
 
 function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
   if ([string]::IsNullOrEmpty($Name)) { $Name = $asset }
-  if (-not (Test-Path $Sums)) { throw "checksum file missing: $Sums" }
+  if (-not (Test-Path $Sums)) {
+    if (-not (Test-Path -LiteralPath $Sums)) { throw "checksum file missing: $Sums" }
+  }
   $line = Get-Content -LiteralPath $Sums | Where-Object {
     $parts = $_ -split '\s+'
     $parts.Count -ge 2 -and ($parts[0] -eq $Name -or $parts[-1] -eq $Name)
@@ -183,7 +185,7 @@ function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
   }
   $parts = $line -split '\s+'
   $expected = if ($parts[0] -eq $Name) { $parts[1] } else { $parts[0] }
-  $actual = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
+  $actual = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLower()
   if ($expected.ToLower() -ne $actual) { throw "checksum mismatch for $Name" }
 }
 
@@ -191,7 +193,7 @@ if ($Version -eq "") { $Version = $env:GDA_VERSION }
 if ($Version -eq "") {
   if ($Archive -ne "") {
     if ((Test-Path -LiteralPath $Archive -PathType Container) -and (Test-Path -LiteralPath (Join-Path $Archive "VERSION"))) {
-      $Version = (Get-Content (Join-Path $Archive "VERSION") -Raw).Trim()
+      $Version = (Get-Content -LiteralPath (Join-Path $Archive "VERSION") -Raw).Trim()
     } else {
       throw "a version is required with -Archive (-Version or GDA_VERSION)"
     }
@@ -200,6 +202,9 @@ if ($Version -eq "") {
   }
 }
 $Version = $Version.Trim() -replace '^v', ''
+if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$') {
+  throw "invalid version: $Version"
+}
 
 $platformInfo = Get-Platform
 $platform = $platformInfo.Platform
@@ -222,10 +227,10 @@ if ($Archive -ne "") {
   if (-not (Test-Path -LiteralPath $source)) { throw "archive not found: $source" }
   $pluginSums = $archiveSums
   if ($DryRun) {
-    Write-Output "[dry-run] New-Item -ItemType Directory -Force -Path $cacheDir"
+    Write-Output "[dry-run] [IO.Directory]::CreateDirectory($cacheDir)"
     Write-Output "[dry-run] Copy-Item $source -> $assetPath"
   } else {
-    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+    [IO.Directory]::CreateDirectory($cacheDir) | Out-Null
     Copy-Item -LiteralPath $source -Destination $assetPath -Force
     Assert-Checksum $assetPath $archiveSums
     Write-UpdateManifest $assetPath
@@ -234,13 +239,13 @@ if ($Archive -ne "") {
   foreach ($tag in @("v$Version", "$Version")) {
     $url = "$GithubBase/download/$tag/$asset"
     if ($DryRun) {
-      Write-Output "[dry-run] New-Item -ItemType Directory -Force -Path $cacheDir"
+      Write-Output "[dry-run] [IO.Directory]::CreateDirectory($cacheDir)"
       Write-Output "[dry-run] Invoke-WebRequest $url -> $assetPath"
       $assetTag = $tag
       break
     }
     try {
-      New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+      [IO.Directory]::CreateDirectory($cacheDir) | Out-Null
       Invoke-WebRequest -Uri $url -OutFile $assetPath -UseBasicParsing -TimeoutSec 60
       $assetTag = $tag
       break
@@ -284,12 +289,11 @@ if ($DryRun) {
 
 $unpack = Join-Path $cacheDir "unpacked"
 if (Test-Path -LiteralPath $unpack) { Remove-Item -LiteralPath $unpack -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $unpack | Out-Null
 Expand-Archive -LiteralPath $assetPath -DestinationPath $unpack -Force
-$bin = Get-ChildItem $unpack -Recurse -File | Where-Object { $_.Name -eq "gda.exe" -or $_.Name -eq "gda" } | Select-Object -First 1
+$bin = Get-ChildItem -LiteralPath $unpack -Recurse -File | Where-Object { $_.Name -eq "gda.exe" -or $_.Name -eq "gda" } | Select-Object -First 1
 if (-not $bin) { throw "no gda binary in $unpack" }
 
-New-Item -ItemType Directory -Force -Path $prefix | Out-Null
+[IO.Directory]::CreateDirectory($prefix) | Out-Null
 $target = Join-Path $prefix "gda.exe"
 $tmp = "$target.new-$PID"
 $old = ""
@@ -329,18 +333,17 @@ if (-not $NoPlugin) {
   Assert-Checksum $pluginZip $pluginSums "addons.zip"
   $pluginUnpack = Join-Path $cacheDir "addons-unpacked"
   if (Test-Path -LiteralPath $pluginUnpack) { Remove-Item -LiteralPath $pluginUnpack -Recurse -Force }
-  New-Item -ItemType Directory -Force -Path $pluginUnpack | Out-Null
   Expand-Archive -LiteralPath $pluginZip -DestinationPath $pluginUnpack -Force
   $addonSource = Join-Path $pluginUnpack "addons\game-develop-autopilot"
   if (-not (Test-Path -LiteralPath (Join-Path $addonSource "game-develop-autopilot.gdextension") -PathType Leaf)) {
     throw "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
   }
   $addonsRoot = Join-Path $Project "addons"
-  New-Item -ItemType Directory -Force -Path $addonsRoot | Out-Null
+  [IO.Directory]::CreateDirectory($addonsRoot) | Out-Null
   $addonTarget = Join-Path $addonsRoot "game-develop-autopilot"
   $id = [guid]::NewGuid().ToString("N")
   $stage = Join-Path $addonsRoot ".gda-install-$id"
-  New-Item -ItemType Directory -Path $stage -Force | Out-Null
+  [IO.Directory]::CreateDirectory($stage) | Out-Null
   $candidate = Join-Path $stage "plugin"
   try {
     try {
@@ -392,14 +395,13 @@ if ($SkillsProject) {
     Assert-Checksum $skillsZip $pluginSums "skills.zip"
     $skillsUnpack = Join-Path $cacheDir "skills-unpacked"
     if (Test-Path -LiteralPath $skillsUnpack) { Remove-Item -LiteralPath $skillsUnpack -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $skillsUnpack | Out-Null
     Expand-Archive -LiteralPath $skillsZip -DestinationPath $skillsUnpack -Force
     $skillsSource = Join-Path $skillsUnpack "skills"
   }
   if (-not (Test-Path -LiteralPath (Join-Path $skillsSource "gda-bootstrap\SKILL.md") -PathType Leaf)) {
     throw "skill books are not available at $skillsSource"
   }
-  New-Item -ItemType Directory -Force -Path $skillsDir | Out-Null
+  [IO.Directory]::CreateDirectory($skillsDir) | Out-Null
   Get-ChildItem -LiteralPath $skillsSource -Directory | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $skillsDir -Recurse -Force
   }

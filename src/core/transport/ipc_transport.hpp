@@ -65,11 +65,12 @@ constexpr socket_handle kInvalidSocket = -1;
 #endif
 
 struct IpcConnectionStats {
-  std::uint64_t accepted{0};
-  std::uint64_t closed{0};
-  std::uint64_t bytes_read{0};
-  std::uint64_t unauthenticated_rejected{0};
-  std::uint64_t parse_attempts{0};
+  std::atomic<std::uint64_t> accepted{0};
+  std::atomic<std::uint64_t> closed{0};
+  std::atomic<std::uint64_t> bytes_read{0};
+  std::atomic<std::uint64_t> unauthenticated_rejected{0};
+  std::atomic<std::uint64_t> parse_attempts{0};
+  std::atomic<std::uint64_t> dropped_outbox{0};
 };
 
 class IpcTransport {
@@ -87,11 +88,11 @@ public:
                   const std::string &token, std::string &error);
   void stop();
   bool is_listening() const;
-  const std::string &bound_path() const;
+  std::string bound_path() const;
   std::uint64_t bound_dev() const;
   std::uint64_t bound_ino() const;
-  const std::string &kind() const;
-  const std::string &host() const;
+  std::string kind() const;
+  std::string host() const;
   int port() const;
   void pump();
   std::size_t connection_count() const;
@@ -107,7 +108,7 @@ public:
       std::function<void(std::uint64_t connection_id)>;
   void set_line_handler(LineHandler handler);
   void set_connection_close_handler(ConnectionCloseHandler handler);
-  void queue_line(std::uint64_t connection_id, std::string text);
+  bool queue_line(std::uint64_t connection_id, std::string text);
 
 private:
   struct Connection {
@@ -131,6 +132,7 @@ private:
   void flush_writes();
   void close_connection(Connection &connection);
   void close_all();
+  void flush_close_notifications();
   bool authenticate(std::uint64_t connection_id, const std::string &frame);
   static bool parse_auth_frame(const std::string &frame, std::string &id,
                                std::string &token);
@@ -148,6 +150,8 @@ private:
   IpcConnectionStats stats_;
   LineHandler line_handler_;
   ConnectionCloseHandler close_handler_;
+  std::vector<std::uint64_t> deferred_closes_;
+  mutable std::recursive_mutex state_mutex_;
   std::mutex outbox_mutex_;
   std::vector<std::pair<std::uint64_t, std::string>> outbox_;
   std::size_t outbox_bytes_{0};

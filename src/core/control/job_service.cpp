@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -115,12 +116,17 @@ TaskRecord JobService::create(const std::string &instance_id,
     for (std::map<std::string, TaskRecord>::iterator it = tasks_.begin();
          it != tasks_.end(); ++it) {
       if (victim == tasks_.end() ||
-          it->second.updated_at_ms < victim->second.updated_at_ms) {
+          (gcp::is_terminal_task(it->second.state) &&
+           !gcp::is_terminal_task(victim->second.state)) ||
+          (gcp::is_terminal_task(it->second.state) ==
+               gcp::is_terminal_task(victim->second.state) &&
+           it->second.updated_at_ms < victim->second.updated_at_ms)) {
         victim = it;
       }
     }
     if (victim != tasks_.end()) {
-      release_execution(victim->second.key.task_id);
+      cancel_bound_execution(victim->second.key, victim->second,
+                             victim->second.updated_at_ms);
       tasks_.erase(victim);
     }
   }
@@ -200,6 +206,20 @@ JobService::find_by_request(std::int64_t request_id) const {
 
 void JobService::release_execution(const std::string &task_id) {
   execution_queues_.erase(task_id);
+}
+
+void JobService::cancel_bound_execution(const TaskKey &key,
+                                        const TaskRecord &record,
+                                        std::int64_t now_ms) {
+  const auto queue = execution_queues_.find(key.task_id);
+  if (queue != execution_queues_.end() && queue->second != nullptr) {
+    const auto execution = record.execution.lock();
+    if (execution) {
+      queue->second->cancel(*execution);
+    }
+  }
+  request_cancel(key, now_ms);
+  release_execution(key.task_id);
 }
 
 bool JobService::erase(const TaskKey &key) {
@@ -373,10 +393,14 @@ std::size_t JobService::expire(std::int64_t now_ms) {
   for (std::map<std::string, TaskRecord>::iterator it = tasks_.begin();
        it != tasks_.end();) {
     const TaskRecord &record = it->second;
+    const bool ttl_expired =
+        record.ttl_ms > 0 && gcp::is_terminal_task(record.state) &&
+        record.updated_at_ms <=
+            std::numeric_limits<std::int64_t>::max() - record.ttl_ms &&
+        record.updated_at_ms + record.ttl_ms <= now_ms;
     if ((record.deadline_ms > 0 && now_ms > record.deadline_ms) ||
-        (record.ttl_ms > 0 && gcp::is_terminal_task(record.state) &&
-         record.updated_at_ms + record.ttl_ms <= now_ms)) {
-      release_execution(record.key.task_id);
+        ttl_expired) {
+      cancel_bound_execution(record.key, record, now_ms);
       it = tasks_.erase(it);
       ++removed;
       continue;
@@ -532,6 +556,16 @@ bool JobService::restore(const std::string &text) {
   }
   tasks_ = restored;
   execution_queues_.clear();
+  for (const std::pair<const std::string, TaskRecord> &item : tasks_) {
+    const std::string &id = item.first;
+    if (id.rfind("task-", 0) != 0 || id.size() == 5) {
+      continue;
+    }
+    std::size_t suffix = 0;
+    if (job_parse_int(id.substr(5), suffix) && suffix > task_counter_) {
+      task_counter_ = suffix;
+    }
+  }
   return true;
 }
 

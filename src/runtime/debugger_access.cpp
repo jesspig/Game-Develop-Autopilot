@@ -157,7 +157,14 @@ game_develop_autopilot::util::JsonValue build_cancel_request_body(int64_t reques
 
 void debugger_send_cancel(int32_t session_id, int64_t request_id) {
   if (auto backend = request_backend()) {
-    backend->send_cancel(session_id, request_id);
+    bool active = false;
+    for (const auto &snapshot : backend->sessions()) {
+      if (snapshot.id == session_id && snapshot.active) {
+        active = true;
+        break;
+      }
+    }
+    if (active) backend->send_cancel(session_id, request_id);
     return;
   }
   debugger_send_request(build_cancel_request_body(request_id).Dump(), session_id);

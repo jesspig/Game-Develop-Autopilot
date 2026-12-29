@@ -64,9 +64,27 @@ function copyDirectory(source: string, destination: string): void {
     const destinationPath = path.join(destination, entry.name);
     if (entry.isSymbolicLink()) {
       const linkTarget = fs.readlinkSync(sourcePath);
-      const linkType =
-        process.platform === "win32" ? (fs.statSync(sourcePath).isDirectory() ? "junction" : "file") : undefined;
-      fs.symlinkSync(linkTarget, destinationPath, linkType);
+      let linkType: "junction" | "file" | undefined;
+      if (process.platform === "win32") {
+        try {
+          linkType = fs.statSync(sourcePath).isDirectory() ? "junction" : "file";
+        } catch (error) {
+          console.log(`  [WARN] could not resolve symlink target ${sourcePath}: ${errorMessage(error)}; preserving as junction`);
+          linkType = "junction";
+        }
+      }
+      try {
+        fs.symlinkSync(linkTarget, destinationPath, linkType);
+      } catch (error) {
+        if (linkType === "junction") {
+          try {
+            fs.symlinkSync(linkTarget, destinationPath, "file");
+            continue;
+          } catch {
+          }
+        }
+        console.log(`  [WARN] could not preserve symlink ${sourcePath}: ${errorMessage(error)}`);
+      }
     } else if (entry.isDirectory()) {
       copyDirectory(sourcePath, destinationPath);
     } else if (entry.isFile()) {

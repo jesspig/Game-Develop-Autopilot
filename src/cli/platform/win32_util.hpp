@@ -1,5 +1,6 @@
 #pragma once
 
+#include <climits>
 #include <string>
 #include <string_view>
 
@@ -10,22 +11,26 @@
 namespace gda::cli::platform {
 
 inline std::wstring utf8_to_wide(std::string_view text) {
-  if (text.empty()) return std::wstring();
+  if (text.empty() || text.size() > static_cast<std::size_t>(INT_MAX)) return std::wstring();
   const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
   if (length <= 0) return std::wstring();
   std::wstring wide(static_cast<std::size_t>(length), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+  const int converted = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+  if (converted <= 0) return std::wstring();
+  wide.resize(static_cast<std::size_t>(converted));
   return wide;
 }
 
 inline std::string wide_to_utf8(std::wstring_view text) {
-  if (text.empty()) return std::string();
+  if (text.empty() || text.size() > static_cast<std::size_t>(INT_MAX)) return std::string();
   const int length = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0,
                                          nullptr, nullptr);
   if (length <= 0) return std::string();
   std::string narrow(static_cast<std::size_t>(length), '\0');
-  WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), narrow.data(), length, nullptr,
-                      nullptr);
+  const int converted = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), narrow.data(),
+                                            length, nullptr, nullptr);
+  if (converted <= 0) return std::string();
+  narrow.resize(static_cast<std::size_t>(converted));
   return narrow;
 }
 

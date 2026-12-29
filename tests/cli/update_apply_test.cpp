@@ -161,13 +161,83 @@ TEST_F(ApplyTest, ParentTimeoutLeavesProcessAndTargetUntouched) {
   const auto child = process_launch(request);
   ASSERT_TRUE(child.started) << child.error;
   const auto before = read_hex(target_);
-  const auto result = gda::cli::services::update::apply_update(flags("4.7"), plugin_root_, target_, child.pid, 50);
-  EXPECT_EQ(result, 1);
+  EXPECT_FALSE(gda::cli::services::update::wait_for_parent(child.pid, 50));
   EXPECT_EQ(before, read_hex(target_));
   EXPECT_TRUE(process_is_alive(child.pid));
   int code = -1;
   EXPECT_TRUE(process_wait_for(child.pid, 10000, code));
   EXPECT_EQ(code, 0);
+  process_reap(child.pid);
+}
+
+
+TEST_F(ApplyTest, FailedVersionLaunchRemovesVersionOutputLog) {
+  std::string error;
+  std::string bytes;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(source_, bytes, error)) << error;
+  bytes = "not-an-executable";
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(source_, bytes, error)) << error;
+  ApplyFlags broken = flags("4.7");
+  EXPECT_EQ(gda::cli::services::update::apply_update(broken, plugin_root_, target_, 0), 1);
+  std::vector<std::string> entries;
+  ASSERT_TRUE(gda::cli::platform::fs_list_directory(root_, entries, error)) << error;
+  for (const auto& entry : entries) {
+    EXPECT_EQ(entry.find(".gda-version-"), std::string::npos) << entry;
+  }
+}
+
+TEST_F(ApplyTest, FailedReplaceRemovesStagedBinary) {
+  using namespace gda::cli::platform;
+  std::string error;
+  ASSERT_TRUE(fs_remove_file(target_, error)) << error;
+  ASSERT_TRUE(fs_make_directories(target_, error)) << error;
+  EXPECT_EQ(gda::cli::services::update::apply_update(flags("4.7"), plugin_root_, target_, 0), 1);
+  std::vector<std::string> entries;
+  ASSERT_TRUE(fs_list_directory(root_, entries, error)) << error;
+  for (const auto& entry : entries) {
+    EXPECT_EQ(entry.find(".gda.exe-new-"), std::string::npos) << entry;
+  }
+}
+
+TEST_F(ApplyTest, CleanupSkipsArtifactsOwnedByLiveProcess) {
+  using namespace gda::cli::platform;
+  const std::string pid = std::to_string(process_current_pid());
+  const std::string live_new = path_join(root_, ".gda.exe-new-" + pid);
+  const std::string live_old = path_join(root_, "gda.exe.old-" + pid + "-123");
+  const std::string stale_new = path_join(root_, ".gda.exe-new-123");
+  const std::string stale_old = path_join(root_, "gda.exe.old-123");
+  std::string error;
+  for (const auto& path : {live_new, live_old, stale_new, stale_old}) {
+    ASSERT_TRUE(fs_write_file(path, "x", error)) << error;
+  }
+  std::vector<std::string> removed;
+  EXPECT_EQ(gda::cli::services::update::cleanup_stale_update_artifacts(target_, removed), 2);
+  EXPECT_TRUE(fs_exists(live_new));
+  EXPECT_TRUE(fs_exists(live_old));
+  EXPECT_FALSE(fs_exists(stale_new));
+  EXPECT_FALSE(fs_exists(stale_old));
+  ASSERT_TRUE(fs_write_file(stale_new, "x", error)) << error;
+  EXPECT_EQ(gda::cli::services::update::cleanup_stale_new_files(target_), 1);
+  EXPECT_TRUE(fs_exists(live_new));
+  EXPECT_FALSE(fs_exists(stale_new));
+}
+
+TEST_F(ApplyTest, RejectsNonzeroParentPidArgumentThatBypassesParentCheck) {
+  using namespace gda::cli::platform;
+  ProcessLaunch request;
+  request.executable = helper_path();
+  request.arguments = {"sleep", "1500"};
+  const auto child = process_launch(request);
+  ASSERT_TRUE(child.started) << child.error;
+  const auto before = read_hex(target_);
+  ApplyFlags mismatched = flags("4.7");
+  mismatched.parent_pid = child.pid;
+  EXPECT_EQ(gda::cli::services::update::apply_update(mismatched, plugin_root_, target_, 0, 50), 2);
+  ApplyFlags bypass = flags("4.7");
+  EXPECT_EQ(gda::cli::services::update::apply_update(bypass, plugin_root_, target_, child.pid, 50), 2);
+  EXPECT_EQ(before, read_hex(target_));
+  int code = -1;
+  EXPECT_TRUE(process_wait_for(child.pid, 10000, code));
   process_reap(child.pid);
 }
 

@@ -107,8 +107,7 @@ std::string EventService::subscribe(const std::string &instance_id,
   if (!cursor_valid(instance_id, cursor)) {
     return std::string();
   }
-  ++subscription_counter_;
-  const std::string id = "sub-" + std::to_string(subscription_counter_);
+  const std::string id = "sub-" + std::to_string(subscription_counter_ + 1);
   LedgerSubscription subscription;
   subscription.id = id;
   subscription.owner = owner;
@@ -118,6 +117,7 @@ std::string EventService::subscribe(const std::string &instance_id,
   if (!ledger().subscribe(owner, subscription)) {
     return std::string();
   }
+  ++subscription_counter_;
   return id;
 }
 
@@ -132,10 +132,6 @@ std::vector<EventRecord> EventService::poll(const std::string &id,
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<EventRecord> out;
   const bool found = ledger().with_subscription(id, [&](LedgerSubscription &subscription) {
-    const gcp::Backpressure level = backpressure(id);
-    if (pressure != nullptr) {
-      *pressure = level;
-    }
     std::uint64_t examined = subscription.cursor;
     for (const EventRecord &event : events_) {
       if (limit > 0 && out.size() >= limit) {
@@ -151,6 +147,10 @@ std::vector<EventRecord> EventService::poll(const std::string &id,
     subscription.cursor = examined;
     if (!out.empty()) {
       subscription.delivered += out.size();
+    }
+    if (pressure != nullptr) {
+      *pressure = gcp::classify_backpressure(pending_count(subscription),
+                                            soft_limit_, hard_limit_);
     }
   });
   if (!found && pressure != nullptr) {
@@ -250,7 +250,6 @@ void EventService::clear() {
   highest_.clear();
   floors_.clear();
   next_seq_ = 1;
-  subscription_counter_ = 0;
 }
 
 } // namespace control

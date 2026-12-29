@@ -37,6 +37,8 @@ struct TaskWaitResult {
   model::JsonValue payload;
   std::string error_message;
   int error_code = 0;
+  int exit_code = 0;
+  bool request_sent = true;
 };
 
 using TaskPollFetch = std::function<NativeCall()>;

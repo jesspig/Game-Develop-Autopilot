@@ -47,8 +47,7 @@ std::string path_join(std::string_view left, std::string_view right) {
   if (path_is_absolute(right)) return std::string(right);
   if (left.empty()) return std::string(right);
   std::string result(left);
-  while (result.size() > 1 && is_separator(result.back())) result.pop_back();
-  result += '\\';
+  if (!is_separator(result.back())) result += '\\';
   result.append(right);
   return result;
 }
@@ -115,10 +114,10 @@ std::string path_parent(std::string_view path) {
 }
 
 std::string temp_directory() {
-  char buffer[MAX_PATH + 1] = {};
-  const DWORD length = GetTempPathA(MAX_PATH, buffer);
+  wchar_t buffer[MAX_PATH + 1] = {};
+  const DWORD length = GetTempPathW(MAX_PATH, buffer);
   if (length == 0 || length > MAX_PATH) return {};
-  return std::string(buffer, length);
+  return wide_to_utf8(std::wstring_view(buffer, length));
 }
 
 std::string path_filename(std::string_view path) {
@@ -192,6 +191,11 @@ bool fs_write_file(std::string_view path, std::string_view bytes, std::string& e
       CloseHandle(handle);
       return false;
     }
+    if (written == 0) {
+      error = "write made no progress";
+      CloseHandle(handle);
+      return false;
+    }
     written_total += written;
   }
   CloseHandle(handle);
@@ -204,6 +208,13 @@ bool fs_make_directories(std::string_view path, std::string& error) {
   if (normalized == "." || normalized == "\\") return true;
   std::size_t cursor = 0;
   if (normalized.size() >= 3 && normalized[1] == ':') cursor = 3;
+  if (normalized.size() >= 2 && normalized[0] == '\\' && normalized[1] == '\\') {
+    const std::size_t server_end = normalized.find('\\', 2);
+    if (server_end == std::string::npos) return true;
+    const std::size_t share_end = normalized.find('\\', server_end + 1);
+    if (share_end == std::string::npos) return true;
+    cursor = share_end + 1;
+  }
   while (cursor <= normalized.size()) {
     const std::size_t separator = normalized.find('\\', cursor);
     const std::string current =
@@ -361,6 +372,13 @@ FileCreateResult fs_create_exclusive(std::string_view path, std::string_view byt
     if (!WriteFile(handle, bytes.data() + written_total, chunk, &written, nullptr)) {
       error = win32_error_message(GetLastError());
       CloseHandle(handle);
+      DeleteFileW(utf8_to_wide(path).c_str());
+      return FileCreateResult::Failed;
+    }
+    if (written == 0) {
+      error = "write made no progress";
+      CloseHandle(handle);
+      DeleteFileW(utf8_to_wide(path).c_str());
       return FileCreateResult::Failed;
     }
     written_total += written;

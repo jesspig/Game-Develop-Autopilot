@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -19,6 +20,7 @@ namespace cli {
 namespace platform {
 namespace {
 
+std::mutex g_startup_mutex;
 bool g_started = false;
 bool g_startup_failed = false;
 
@@ -44,6 +46,7 @@ NetStatus classify(int code, std::string_view context) {
 }
 
 bool ensure_startup(NetStatus& status) {
+  std::lock_guard<std::mutex> guard(g_startup_mutex);
   if (g_started) return true;
   if (g_startup_failed) {
     status = make_status(NetError::kStartupFailed, "WSAStartup previously failed");
@@ -109,7 +112,11 @@ NetStatus connect_ipv4(const sockaddr* address, int address_length, int timeout_
     }
   }
   u_long blocking = 0;
-  ioctlsocket(handle, FIONBIO, &blocking);
+  if (ioctlsocket(handle, FIONBIO, &blocking) == SOCKET_ERROR) {
+    const NetStatus failure = classify(WSAGetLastError(), "ioctlsocket");
+    closesocket(handle);
+    return failure;
+  }
   out.value = static_cast<std::intptr_t>(handle);
   return make_status(NetError::kNone, std::string());
 }
@@ -126,6 +133,7 @@ void net_startup() {
 }
 
 void net_shutdown() {
+  std::lock_guard<std::mutex> guard(g_startup_mutex);
   if (g_started) {
     WSACleanup();
     g_started = false;
@@ -191,7 +199,11 @@ NetStatus net_connect_unix(std::string_view path, int timeout_millis, SocketHand
     }
   }
   u_long blocking = 0;
-  ioctlsocket(handle, FIONBIO, &blocking);
+  if (ioctlsocket(handle, FIONBIO, &blocking) == SOCKET_ERROR) {
+    const NetStatus failure = classify(WSAGetLastError(), "ioctlsocket");
+    closesocket(handle);
+    return failure;
+  }
   out.value = static_cast<std::intptr_t>(handle);
   return make_status(NetError::kNone, std::string());
 }

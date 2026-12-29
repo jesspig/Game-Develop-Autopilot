@@ -280,19 +280,20 @@ std::string param_digest(const Params &params) {
             });
   std::uint64_t hash = 14695981039346656037ULL;
   const std::uint64_t prime = 1099511628211ULL;
+  const auto mix_field = [&](const std::string &field) {
+    const std::string prefix = std::to_string(field.size()) + ':';
+    for (char c : prefix) {
+      hash ^= static_cast<unsigned char>(c);
+      hash *= prime;
+    }
+    for (char c : field) {
+      hash ^= static_cast<unsigned char>(c);
+      hash *= prime;
+    }
+  };
   for (const Param *param : ordered) {
-    for (char c : param->key) {
-      hash ^= static_cast<unsigned char>(c);
-      hash *= prime;
-    }
-    hash ^= static_cast<unsigned char>('\n');
-    hash *= prime;
-    for (char c : param->value) {
-      hash ^= static_cast<unsigned char>(c);
-      hash *= prime;
-    }
-    hash ^= static_cast<unsigned char>('\n');
-    hash *= prime;
+    mix_field(param->key);
+    mix_field(param->value);
   }
   static const char hex[] = "0123456789abcdef";
   std::string out;

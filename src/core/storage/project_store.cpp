@@ -1,6 +1,7 @@
 #include "core/storage/project_store.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -20,6 +21,7 @@ namespace {
 constexpr const char *kStoreInstancesDirName = "instances";
 constexpr const char *kStoreProjectConfigFileName = "config.json";
 constexpr std::size_t kStoreProjectNameMaxLength = 40;
+constexpr std::uintmax_t kInstallMarkerMaxBytes = 4ULL * 1024ULL * 1024ULL;
 constexpr char kInstallRootDirName[] = ".gda";
 constexpr char kInstallMarkerName[] = "install.json";
 
@@ -49,6 +51,26 @@ std::string ProjectStore::sanitize_project_name(const std::string &project_name)
   std::string sanitized = sanitize_path_component(project_name);
   if (sanitized.size() > kStoreProjectNameMaxLength) {
     sanitized.resize(kStoreProjectNameMaxLength);
+    std::size_t lead = sanitized.size();
+    while (lead > 0 &&
+           (static_cast<unsigned char>(sanitized[lead - 1]) & 0xC0U) == 0x80U) {
+      --lead;
+    }
+    if (lead > 0) {
+      const unsigned char first =
+          static_cast<unsigned char>(sanitized[lead - 1]);
+      const std::size_t expected =
+          first < 0x80U
+              ? 1
+              : (first & 0xE0U) == 0xC0U
+                    ? 2
+                    : (first & 0xF0U) == 0xE0U
+                          ? 3
+                          : (first & 0xF8U) == 0xF0U ? 4 : 1;
+      if (sanitized.size() - (lead - 1) < expected) {
+        sanitized.resize(lead - 1);
+      }
+    }
   }
   return sanitized;
 }
@@ -84,12 +106,21 @@ InstallScopeState ProjectStore::install_state(const std::string &project_path) {
   if (!std::filesystem::exists(marker, ec) || ec) {
     return InstallScopeState::kInvalid;
   }
+  const auto size = std::filesystem::file_size(marker, ec);
+  if (ec || size > kInstallMarkerMaxBytes) {
+    return InstallScopeState::kInvalid;
+  }
   std::ifstream input(marker, std::ios::binary);
   if (!input) {
     return InstallScopeState::kInvalid;
   }
-  std::string text((std::istreambuf_iterator<char>(input)),
-                   std::istreambuf_iterator<char>());
+  std::string text(static_cast<std::size_t>(size), '\0');
+  if (!text.empty()) {
+    input.read(&text[0], static_cast<std::streamsize>(text.size()));
+    if (static_cast<std::size_t>(input.gcount()) != text.size()) {
+      return InstallScopeState::kInvalid;
+    }
+  }
   if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
       static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) {
     text.erase(0, 3);

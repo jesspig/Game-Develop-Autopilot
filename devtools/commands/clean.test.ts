@@ -159,4 +159,27 @@ describe("cleanTargets ownership", () => {
       logs.restore();
     }
   });
+
+  test("preserves a symlinked Godot cache instead of removing the link", () => {
+    const { project, addon } = makeProject();
+    const outside = path.join(project, "outside-cache");
+    writeText(path.join(outside, "secret.txt"), "outside-data");
+    fs.symlinkSync(outside, path.join(project, ".godot"), process.platform === "win32" ? "junction" : "dir");
+    writeText(path.join(addon, GDEXTENSION_NAME), "extension");
+    writeManifest(addon, [GDEXTENSION_NAME]);
+
+    const logs = captureLogs();
+    try {
+      const code = cleanTargets([project]);
+
+      expect(code).toBe(1);
+      expect(fs.lstatSync(path.join(project, ".godot")).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(path.join(outside, "secret.txt"), "utf8")).toBe("outside-data");
+      expect(fs.existsSync(path.join(addon, GDEXTENSION_NAME))).toBe(false);
+      expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("symlink"))).toBe(true);
+    } finally {
+      logs.restore();
+    }
+  });
 });
+

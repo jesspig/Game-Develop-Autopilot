@@ -49,9 +49,9 @@ inline std::string project_name() {
   return name.empty() ? "Game" : name;
 }
 
-inline std::string assembly_name() {
+inline std::string assembly_name_from(const std::string &raw_name) {
   std::string out;
-  for (const char raw : project_name()) {
+  for (const char raw : raw_name) {
     const unsigned char c = static_cast<unsigned char>(raw);
     if (std::isalnum(c) != 0 || c == '_') {
       out.push_back(static_cast<char>(c));
@@ -69,6 +69,10 @@ inline std::string assembly_name() {
   return out;
 }
 
+inline std::string assembly_name() {
+  return assembly_name_from(project_name());
+}
+
 inline std::string target_framework(const std::string &dotnet_version) {
   const size_t dot = dotnet_version.find('.');
   const std::string major =
@@ -82,7 +86,13 @@ inline std::string target_framework(const std::string &dotnet_version) {
   return "net" + major + ".0";
 }
 
-inline std::string project_file_name() { return project_name() + ".csproj"; }
+inline std::string project_file_name_from(const std::string &raw_name) {
+  return assembly_name_from(raw_name) + ".csproj";
+}
+
+inline std::string project_file_name() {
+  return project_file_name_from(project_name());
+}
 
 inline std::string project_template(const std::string &target_framework_value) {
   const std::string sdk = engine_version_short();

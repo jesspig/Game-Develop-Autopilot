@@ -1,4 +1,6 @@
 #include "runtime/debugger_ops.hpp"
+#include "runtime/debugger_session_ids.hpp"
+#include "runtime/debugger_time.hpp"
 #include "core/observability/debugger_run_log.hpp"
 #include "core/observability/editor_output_log.hpp"
 #include "core/observability/operation_log.hpp"
@@ -357,16 +359,7 @@ private:
             std::chrono::system_clock::now().time_since_epoch())
             .count());
   }
-  static std::string ms_to_time(uint64_t ms) {
-    time_t sec = static_cast<time_t>(ms / 1000);
-    struct tm *ti = localtime(&sec);
-    if (!ti)
-      return "??:??:??";
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%02d:%02d:%02d", ti->tm_hour, ti->tm_min,
-             ti->tm_sec);
-    return std::string(buf);
-  }
+  static std::string ms_to_time(uint64_t ms) { return format_ms_time(ms); }
 
   std::deque<LogEntry> log_buffer_;
   size_t total_log_count_ = 0;
@@ -511,6 +504,17 @@ std::atomic<DebugCapturePlugin *> DebugCapturePlugin::s_instance{nullptr};
 void DebugCapturePlugin::_notification(int p_what) {
   if (p_what == godot::Object::NOTIFICATION_PREDELETE) {
     s_instance.store(nullptr, std::memory_order_release);
+    std::vector<int32_t> ids;
+    {
+      std::lock_guard<std::mutex> lock(session_mtx_);
+      ids = session_ids_;
+    }
+    for (int32_t id : ids) {
+      stop_hello_retry(id);
+      forget_ready_session(id);
+    }
+    std::lock_guard<std::mutex> lock(session_mtx_);
+    session_ids_.clear();
   }
 }
 
@@ -551,7 +555,7 @@ bool DebugCapturePlugin::_has_capture(const godot::String &p_name) const {
 void DebugCapturePlugin::_setup_session(int32_t p_session_id) {
   {
     std::lock_guard<std::mutex> lock(session_mtx_);
-    session_ids_.push_back(p_session_id);
+    append_unique_session_id(session_ids_, p_session_id);
     ready_session_ids_.erase(std::remove(ready_session_ids_.begin(),
                                          ready_session_ids_.end(),
                                          p_session_id),
@@ -642,7 +646,7 @@ void DebugCapturePlugin::start_hello_retry(int32_t id) {
   _on_hello_timer(id);
 }
 
-void DebugCapturePlugin::stop_hello_retry(int32_t id) {
+void DebugCapturePlugin::stop_hello_retry(int32_t id) const {
   godot::Ref<godot::SceneTreeTimer> timer;
   {
     std::lock_guard<std::mutex> lock(session_mtx_);
@@ -655,7 +659,38 @@ void DebugCapturePlugin::stop_hello_retry(int32_t id) {
   timer.unref();
 }
 
-void DebugCapturePlugin::forget_ready_session(int32_t session_id) {
+std::vector<int32_t> DebugCapturePlugin::get_session_ids() {
+  std::vector<int32_t> ids;
+  {
+    std::lock_guard<std::mutex> lock(session_mtx_);
+    ids = session_ids_;
+  }
+  std::vector<int32_t> dead;
+  const std::vector<int32_t> live = prune_session_ids(
+      ids,
+      [this](int32_t id) {
+        const auto session = get_session(id);
+        return session.is_valid() && session->is_active();
+      },
+      [&](int32_t id) { dead.push_back(id); });
+  for (int32_t id : dead) {
+    stop_hello_retry(id);
+    forget_ready_session(id);
+  }
+  if (!dead.empty()) {
+    std::lock_guard<std::mutex> lock(session_mtx_);
+    session_ids_.erase(
+        std::remove_if(session_ids_.begin(), session_ids_.end(),
+                       [&](int32_t id) {
+                         return std::find(dead.begin(), dead.end(), id) !=
+                                dead.end();
+                       }),
+        session_ids_.end());
+  }
+  return live;
+}
+
+void DebugCapturePlugin::forget_ready_session(int32_t session_id) const {
   std::lock_guard<std::mutex> lock(session_mtx_);
   ready_session_ids_.erase(std::remove(ready_session_ids_.begin(),
                                        ready_session_ids_.end(), session_id),

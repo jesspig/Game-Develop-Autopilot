@@ -7,6 +7,7 @@ import {
   decodeUtf8Strict,
   escapeRegExp,
   readBytes,
+  relativeWithin,
   walkFiles,
 } from "./guard_support";
 type Violation = {
@@ -176,7 +177,17 @@ function checkReleaseNoteLinks(root: string, violations: Violation[]): number {
         count += 1;
         const clean = target.replace(/#.*$/, "");
         if (clean === "") continue;
-        if (!fs.existsSync(path.resolve(path.dirname(file), clean))) {
+        const resolved = path.resolve(path.dirname(file), clean);
+        if (relativeWithin(root, resolved) === null) {
+          violations.push({
+            file: relative,
+            line: index + 1,
+            rule: "relative-link-outside-root",
+            message: `相对链接越出仓库根目录 ${target}`,
+          });
+          continue;
+        }
+        if (!fs.existsSync(resolved)) {
           if (/\.agents\/skills\/[^/]+\/SKILL\.md$/.test(clean)) continue;
           violations.push({
             file: relative,
@@ -456,6 +467,11 @@ function selfTest(): number {
       name: "release note valid relative link",
       fixture: { releaseNotes: { "ok.md": "[tests](../wiki/tests.md)" } },
       expected: [],
+    },
+    {
+      name: "release note out-of-tree relative link",
+      fixture: { releaseNotes: { "escape.md": "[x](../../../../etc/passwd)" } },
+      expected: ["relative-link-outside-root"],
     },
     {
       name: "root readme missing path",
