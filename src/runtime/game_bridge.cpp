@@ -2703,6 +2703,8 @@ JV op_get_errors_grouped(int64_t group_limit) {
 }
 
 void send_response(int64_t request_id, JV body) {
+  response_binding::Binding binding_copy;
+  bool has_binding = false;
   body[GDA_FIELD_REQUEST_ID] = JV(request_id);
   {
     std::lock_guard<std::mutex> lock(g_response_binding_mtx);
@@ -2712,6 +2714,8 @@ void send_response(int64_t request_id, JV body) {
         body[GDA_FIELD_OP] = JV(binding->op);
       if (binding->is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
         body[GDA_FIELD_IS_CANCEL] = JV(true);
+      binding_copy = *binding;
+      has_binding = true;
       g_response_bindings.erase(request_id);
     }
   }
@@ -2726,6 +2730,11 @@ void send_response(int64_t request_id, JV body) {
     details["actual_bytes"] = JV(static_cast<int64_t>(serialized.size()));
     body["structured_error"] = std::move(details);
     body[GDA_FIELD_REQUEST_ID] = JV(request_id);
+    if (has_binding) {
+      body[GDA_FIELD_OP] = JV(binding_copy.op);
+      if (binding_copy.is_cancel)
+        body[GDA_FIELD_IS_CANCEL] = JV(true);
+    }
     serialized = body.Dump();
   }
   godot::Array payload;

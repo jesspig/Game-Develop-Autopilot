@@ -109,6 +109,14 @@ TEST(RuntimeOpsTest, LateResultSummaryPrefersErrorText) {
     game_develop_autopilot::util::JsonValue neither = game_develop_autopilot::util::JsonValue::Parse("{\"other\":1}");
     EXPECT_TRUE(late_result_summary(neither).empty());
 }
+TEST(RuntimeOpsTest, PollResponseFailureIncludesRequestId) {
+    using Json = game_develop_autopilot::util::JsonValue;
+    const Json missing = game_develop_autopilot::runtime_ops::poll_response(987654321);
+    EXPECT_FALSE(missing.At("ok").GetBool());
+    EXPECT_TRUE(missing.Contains("error"));
+    ASSERT_TRUE(missing.Contains("request_id"));
+    EXPECT_EQ(987654321, missing.At("request_id").GetInt());
+}
 
 TEST(RuntimeOpsTest, LateResultSummaryTruncatesAtTwoHundredChars) {
     const std::string exact_payload(198, 'a');
