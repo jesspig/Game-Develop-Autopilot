@@ -104,3 +104,13 @@ TEST(ApiTokenTest, ConcurrentRegistrationAndGenerationStayIntact) {
   stop.store(true, std::memory_order_relaxed);
   for (auto &thread : threads) thread.join();
 }
+
+TEST(ApiTokenTest, PartialProviderCannotLeakUninitializedStack) {
+  RandomGuard guard;
+  register_random_bytes([](std::uint8_t *buffer, std::size_t) {
+    buffer[0] = 0x5Au;
+    return true;
+  });
+  const std::string expected = "5a" + std::string((kTokenBytes - 1) * 2, '0');
+  EXPECT_EQ(generate_token(), expected);
+}

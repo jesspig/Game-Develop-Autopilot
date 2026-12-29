@@ -1,5 +1,6 @@
 #include "core/transport/api_token.hpp"
 
+#include <array>
 #include <cstdint>
 #include <mutex>
 #include <random>
@@ -64,11 +65,11 @@ std::string to_hex(const uint8_t *bytes, size_t size) {
 }
 
 std::string generate_token() {
-  uint8_t buffer[kTokenBytes];
-  if (!random_bytes(buffer, kTokenBytes)) {
+  std::array<uint8_t, kTokenBytes> buffer{};
+  if (!random_bytes(buffer.data(), buffer.size())) {
     return std::string();
   }
-  return to_hex(buffer, kTokenBytes);
+  return to_hex(buffer.data(), buffer.size());
 }
 
 bool constant_time_equals(const std::string &expected,
