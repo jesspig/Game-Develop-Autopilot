@@ -156,6 +156,15 @@ TEST(SkillGenTest, SkillNamesFollowSpecRules) {
   }
 }
 
+TEST(SkillGenTest, SkillFilePathRejectsTraversalAndAbsoluteInputs) {
+  EXPECT_TRUE(skill_file_path("../..", "outside.txt").empty());
+  EXPECT_TRUE(skill_file_path("gda-bootstrap", "../../outside").empty());
+  EXPECT_TRUE(skill_file_path("gda-bootstrap", "/etc/passwd").empty());
+  EXPECT_TRUE(skill_file_path("gda-bootstrap", "references\\..\\secret").empty());
+  EXPECT_EQ(skill_file_path("gda-bootstrap", "references/ref.md"),
+            ".agents/skills/gda-bootstrap/references/ref.md");
+}
+
 TEST(SkillGenTest, DescriptionsValid) {
   for (const SkillSpec &spec : all_skills()) {
     EXPECT_FALSE(spec.description.empty()) << "empty description: " << spec.name;
