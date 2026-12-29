@@ -1014,3 +1014,49 @@ TEST(GcpDispatcherTest, DeadlineExpiresRunningSubmissionWhenCancelFails) {
   EXPECT_TRUE(expired);
   EXPECT_EQ(queue.stats().cancelled, 0u);
 }
+
+TEST(GcpDispatcherTest, DecodeRejectsNegativeSeq) {
+  gcp::GcpEnvelope decoded;
+  std::string error;
+  const std::string frame =
+      R"({"v":1,"kind":"event","id":"e-1","instance_id":"inst-1","seq":-1,"event_type":"task.updated"})";
+  EXPECT_FALSE(GcpDispatcher::decode(frame, decoded, error));
+  EXPECT_NE(error.find("seq"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, CapabilitiesGetRejectsMalformedProtocolVersion) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  for (const std::string version : {"1garbage", "4294967297", "2147483648",
+                                    "not-a-number", ""}) {
+    const DispatchResult result = dispatcher.handle_frame(
+        7, fixture::make_request_json("capabilities.get", "c-bad", "inst-1",
+                                      {{"protocol_version", version}}));
+    EXPECT_EQ(result.state, DispatchState::validation_failed) << version;
+    EXPECT_EQ(result.error, gcp::ErrorCode::unsupported_version) << version;
+  }
+}
+
+TEST(GcpDispatcherTest, HandleFrameValidatesIdBeforeLedgerReservation) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  bool ok = false;
+  const DispatchResult empty_id = dispatcher.handle_frame(
+      9, fixture::make_request_json("hello", "", "inst-1"));
+  EXPECT_EQ(empty_id.state, DispatchState::validation_failed);
+  EXPECT_EQ(empty_id.error, gcp::ErrorCode::result_unknown);
+  const gcp::GcpEnvelope empty_response =
+      fixture::parse_response(empty_id.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(empty_response.request_id, std::string("unknown"));
+  const DispatchResult long_id = dispatcher.handle_frame(
+      9, fixture::make_request_json("hello", std::string(gcp::kMaxIdLength + 10, 'x'),
+                                    "inst-1"));
+  EXPECT_EQ(long_id.state, DispatchState::validation_failed);
+  EXPECT_EQ(long_id.error, gcp::ErrorCode::result_unknown);
+  const gcp::GcpEnvelope long_response =
+      fixture::parse_response(long_id.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_LE(long_response.id.size(), gcp::kMaxIdLength);
+  EXPECT_LE(long_response.request_id->size(), gcp::kMaxIdLength);
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cctype>
+#include <charconv>
 #include <cstddef>
 #include <cstring>
 #include <cstdint>
@@ -48,11 +49,14 @@ inline std::int64_t param_int(const gcp::Params &params, const std::string &key,
                               std::int64_t fallback) {
   for (const gcp::Param &param : params) {
     if (param.key == key) {
-      try {
-        return static_cast<std::int64_t>(std::stoll(param.value));
-      } catch (...) {
+      if (param.value.empty()) {
         return fallback;
       }
+      std::int64_t parsed = 0;
+      const char *begin = param.value.data();
+      const char *end = begin + param.value.size();
+      const std::from_chars_result result = std::from_chars(begin, end, parsed);
+      return result.ec == std::errc() && result.ptr == end ? parsed : fallback;
     }
   }
   return fallback;

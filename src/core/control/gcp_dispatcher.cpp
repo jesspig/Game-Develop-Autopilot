@@ -1,6 +1,7 @@
 #include "core/control/gcp_dispatcher.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -362,6 +363,10 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
   read_string(doc, "error_message", out.error_message);
   std::int64_t seq = 0;
   if (read_int(doc, "seq", seq)) {
+    if (seq < 0) {
+      error = "seq must be non-negative";
+      return false;
+    }
     out.seq = static_cast<std::uint64_t>(seq);
   }
   read_string(doc, "event_type", out.event_type);
@@ -389,7 +394,9 @@ GcpDispatcher::response_envelope(const gcp::GcpEnvelope &request,
   }
   out.deadline_ms =
       request.deadline_ms > 0 ? request.deadline_ms : gcp::kDefaultDeadlineMs;
-  out.request_id = request.id.empty() ? std::string("unknown") : request.id;
+  out.request_id = request.id.empty()
+                       ? std::string("unknown")
+                       : request.id.substr(0, gcp::kMaxIdLength);
   out.status = status;
   return out;
 }
@@ -480,10 +487,16 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     const std::string *version_text =
         gcp::find_param(request.params, "protocol_version");
     if (version_text != nullptr) {
-      try {
-        version = std::stoll(*version_text);
-      } catch (...) {
+      int parsed = 0;
+      const char *begin = version_text->data();
+      const char *end = begin + version_text->size();
+      const std::from_chars_result result = std::from_chars(begin, end, parsed);
+      if (result.ec != std::errc() || result.ptr != end) {
+        return fail(request, gcp::ErrorCode::unsupported_version,
+                    "protocol version is invalid",
+                    DispatchState::validation_failed);
       }
+      version = parsed;
     }
     requested.protocol_version = static_cast<int>(version);
     const std::string *methods = gcp::find_param(request.params, "methods");
@@ -801,6 +814,13 @@ DispatchResult GcpDispatcher::handle_frame(
         DispatchState::decode_failed);
     result.connection_id = connection_id;
 
+    return result;
+  }
+  if (request.id.empty() || request.id.size() > gcp::kMaxIdLength) {
+    DispatchResult result = fail(request, gcp::ErrorCode::result_unknown,
+                                 "request id must be non-empty and bounded",
+                                 DispatchState::validation_failed);
+    result.connection_id = connection_id;
     return result;
   }
   const LedgerOwner owner = ledger_owner(connection_id, request);
