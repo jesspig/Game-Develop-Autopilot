@@ -106,7 +106,11 @@ NetStatus connect_socket(int handle, const sockaddr* address, socklen_t length, 
       return classify(detail, "connect");
     }
   }
-  set_non_blocking(handle, false);
+  if (!set_non_blocking(handle, false)) {
+    const NetStatus failure = classify(errno, "fcntl");
+    ::close(handle);
+    return failure;
+  }
   out.value = static_cast<std::intptr_t>(handle);
   return make_status(NetError::kNone, std::string());
 }
