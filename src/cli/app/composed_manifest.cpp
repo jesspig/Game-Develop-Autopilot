@@ -203,7 +203,7 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
     if (option->role == spec::FlagRole::Member) member = option->name;
     if (option->role == spec::FlagRole::Confirm) {
       confirmed = eq == std::string::npos;
-      if (!confirmed) spec::read_confirm(token.substr(eq + 1), confirmed);
+      if (!confirmed && !spec::read_confirm(token.substr(eq + 1), confirmed)) return fail("invalid boolean for --confirm");
     }
   }
   if (batch) {
@@ -224,7 +224,7 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
         if (path == topic + " " + sub || (sub.empty() && path.substr(0, path.find(' ')) == topic))
           usage.push(text("gda " + std::string(path) + " " + std::string(entry.second)));
       }
-      if (words.size() > 3 || !usage.size()) return fail("unknown help topic");
+      if (words.size() > 2 || !usage.size()) return fail("unknown help topic");
       out.set("usage", std::move(usage));
       if (topic == "commands") {
         out.set("filters", text("Optional --verb NAME and --dimension NAME narrow the returned surface."));
@@ -437,6 +437,14 @@ bool composed_manifest_filter(const std::string& verb, const std::string& dimens
       auto confirm_refs = JsonValue::array();
       if (confirm) confirm_refs.push(text(dimension));
       info.set("confirm_refs", std::move(confirm_refs));
+      const auto* overrides = info.find("locator_overrides");
+      const auto* selected_override = overrides == nullptr ? nullptr : overrides->find(dimension);
+      if (selected_override == nullptr) info.erase("locator_overrides");
+      else {
+        auto pruned = JsonValue::object();
+        pruned.set(dimension, *selected_override);
+        info.set("locator_overrides", std::move(pruned));
+      }
     }
     for (const JsonValue& flag : info.find("flags")->items()) push_unique(local, flag);
     capabilities.set(std::string(rule.name), std::move(info));
