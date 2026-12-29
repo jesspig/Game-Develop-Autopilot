@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/observability/sanitize_policy.hpp"
 #include "model/json_text.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
@@ -39,12 +40,7 @@ std::string quote(std::string_view text) {
 }
 
 bool sensitive_key(std::string_view key) {
-  std::string lower;
-  for (const char ch : key) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
-  for (const char* word : {"token", "password", "passwd", "secret", "auth", "key", "credential"}) {
-    if (lower.find(word) != std::string::npos) return true;
-  }
-  return false;
+  return game_develop_autopilot::sanitize_policy::is_sensitive_key(key);
 }
 
 std::string redact_value(std::string_view key, std::string_view value) {
@@ -110,9 +106,20 @@ struct LogArgument {
   bool paired = false;
 };
 
+bool looks_like_flag_value(std::string_view value) {
+  if (value.empty() || value.rfind("--", 0) == 0) return false;
+  if (value.size() >= 2 && value[0] == '-' &&
+      (std::isdigit(static_cast<unsigned char>(value[1])) || value[1] == '.')) {
+    return true;
+  }
+  return value.front() != '-';
+}
+
+std::string random_hex(std::size_t bytes);
+
 std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv) {
   std::vector<LogArgument> tokens;
-  for (std::size_t index = 1; index < argv.size() && index <= kMaxArgv; ++index) {
+  for (std::size_t index = 1; index < argv.size(); ++index) {
     const std::string& token = argv[index];
     if (token.rfind("--", 0) == 0) {
       const std::size_t eq = token.find('=');
@@ -120,7 +127,8 @@ std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv
         tokens.push_back({token.substr(0, eq), token.substr(eq + 1), true});
         continue;
       }
-      if (takes_separate_value(token) && index + 1 < argv.size()) {
+      if (takes_separate_value(token) && index + 1 < argv.size() &&
+          looks_like_flag_value(argv[index + 1])) {
         tokens.push_back({token, argv[index + 1], true});
         ++index;
         continue;
@@ -134,10 +142,20 @@ std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv
 }
 
 bool write_atomically(const std::string& path, const std::string& text) {
-  const std::string temp = path + "." + std::to_string(platform::process_current_pid()) + ".tmp";
+  const std::string temp = path + "." + std::to_string(platform::process_current_pid()) + "." +
+                           random_hex(8) + ".tmp";
   std::string error;
-  if (!platform::fs_write_file(temp, text, error)) return false;
-  return platform::fs_rename(temp, path, error);
+  if (!platform::fs_write_file(temp, text, error)) {
+    std::string remove_error;
+    platform::fs_remove_file(temp, remove_error);
+    return false;
+  }
+  if (!platform::fs_rename(temp, path, error)) {
+    std::string remove_error;
+    platform::fs_remove_file(temp, remove_error);
+    return false;
+  }
+  return true;
 }
 
 std::string command_token(const std::vector<std::string>& argv, std::size_t start) {
@@ -146,7 +164,8 @@ std::string command_token(const std::vector<std::string>& argv, std::size_t star
     if (token.rfind("--", 0) == 0) {
       const std::size_t eq = token.find('=');
       if (eq != std::string::npos) continue;
-      if (takes_separate_value(token) && index + 1 < argv.size()) {
+      if (takes_separate_value(token) && index + 1 < argv.size() &&
+          looks_like_flag_value(argv[index + 1])) {
         ++index;
       }
       continue;
@@ -332,7 +351,8 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
   const bool redact_values = !saw_property || sensitive_property;
   JsonValue args = JsonValue::array();
   JsonValue flags = JsonValue::array();
-  for (const auto& token : tokens) {
+  for (std::size_t i = 0; i < tokens.size() && i < kMaxArgv; ++i) {
+    const auto& token = tokens[i];
     if (token.name.empty()) {
       args.push(JsonValue::string(sanitize_log_text(token.value, kMaxArgText)));
       continue;

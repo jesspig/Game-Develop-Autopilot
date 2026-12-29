@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/output.hpp"
+#include "core/observability/sanitize_policy.hpp"
 #include "model/json_parse.hpp"
 #include "platform/platform.hpp"
 #include "services/target/installation.hpp"
@@ -120,11 +121,7 @@ std::string lower_ascii(std::string_view raw) {
 }
 
 bool sensitive_key(std::string_view raw) {
-  const std::string key = lower_ascii(raw);
-  for (const char* word : {"token", "password", "passwd", "secret", "auth", "key", "credential", "cookie"}) {
-    if (key.find(word) != std::string::npos) return true;
-  }
-  return false;
+  return game_develop_autopilot::sanitize_policy::is_sensitive_key(raw);
 }
 
 std::string redact_plain_text(std::string_view text, bool& changed);
@@ -216,7 +213,7 @@ std::string redact_plain_text(std::string_view text, bool& changed) {
       ++cursor;
     }
     while (cursor < text.size() && (text[cursor] == ' ' || text[cursor] == '\t')) ++cursor;
-    if (key.empty() || !sensitive_key(key) || cursor >= text.size()) {
+    if (key.empty() || cursor >= text.size()) {
       out.push_back(text[i]);
       ++i;
       continue;
@@ -225,6 +222,12 @@ std::string redact_plain_text(std::string_view text, bool& changed) {
     const char quote_char = quoted_value ? text[cursor] : '\0';
     if (quoted_value) ++cursor;
     const std::size_t value_start = cursor;
+    if (!sensitive_key(key)) {
+      const std::size_t prefix_end = value_start + (quoted_value ? 1 : 0);
+      out.append(text.substr(i, prefix_end - i));
+      i = prefix_end;
+      continue;
+    }
     while (cursor < text.size() && text[cursor] != '\n' && text[cursor] != '\r') {
       if (quoted_value && text[cursor] == quote_char) break;
       if (!quoted_value && (text[cursor] == ' ' || text[cursor] == ',' ||

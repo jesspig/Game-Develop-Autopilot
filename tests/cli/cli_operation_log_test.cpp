@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "app/commands/log_tail.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
@@ -351,6 +352,107 @@ TEST(CliOperationLog, CapsEventsFileDuringLongRunningCommand) {
       << parse_error;
   gda::cli::platform::fs_remove_tree(root, error);
   log.reset();
+}
+
+
+TEST(CliOperationLog, RedactsCookieAndKeepsOrdinaryWordBoundaries) {
+  const std::string events = events_for(
+      {"gda", "call", "--scene", ".", "--method", "run", "--args",
+       R"({"session_cookie":"HideCookie","keyframe":"KeepFrame","author":"KeepAuthor","monkey":"PlainMonkeyText","keyword":"KeepKeyword"})",
+       "--confirm"},
+      "cookie");
+  ASSERT_FALSE(events.empty());
+  EXPECT_EQ(events.find("HideCookie"), std::string::npos);
+  EXPECT_NE(events.find("PlainMonkeyText"), std::string::npos);
+  EXPECT_NE(events.find("KeepFrame"), std::string::npos);
+  EXPECT_NE(events.find("KeepAuthor"), std::string::npos);
+  EXPECT_NE(events.find("KeepKeyword"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, RedactsJsonArgsScalars) {
+  for (const char* scalar : {"123", "true", R"("my-secret")"}) {
+    const std::string events = events_for(
+        {"gda", "call", "--scene", ".", "--method", "run", "--args", scalar, "--confirm"}, "scalar");
+    ASSERT_FALSE(events.empty()) << scalar;
+    EXPECT_EQ(events.find(scalar), std::string::npos) << scalar;
+    EXPECT_NE(events.find("[redacted]"), std::string::npos) << scalar;
+  }
+}
+
+TEST(CliOperationLog, LongArgvKeepsRedactionAfterTokenCap) {
+  std::vector<std::string> argv = {"gda"};
+  for (int i = 0; i < 50; ++i) argv.push_back("x");
+  argv.insert(argv.end(), {"set", "--scene", ".", "--value", "LongLateSecret", "--confirm"});
+  for (int i = 0; i < 20; ++i) argv.push_back("y");
+  argv.insert(argv.end(), {"--property", "secret_field"});
+  const std::string events = events_for(argv, "long-argv");
+  ASSERT_FALSE(events.empty());
+  EXPECT_EQ(events.find("LongLateSecret"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, OptionLikeValueIsNotPairedAsFlagValue) {
+  const std::string events = events_for(
+      {"gda", "set", "--scene", ".", "--value", "--token", "OptionLikeSecret", "--confirm"}, "opt-like");
+  ASSERT_FALSE(events.empty());
+  EXPECT_EQ(events.find("OptionLikeSecret"), std::string::npos);
+  EXPECT_NE(events.find("[redacted]"), std::string::npos);
+}
+
+TEST(CliOperationLog, RemovesTempFileWhenRenameFails) {
+  using namespace gda::cli::platform;
+  const std::string root = case_root("temp-cleanup");
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(root, {"gda", "get"}));
+  const std::string run_dir = path_join(
+      path_join(path_join(path_join(path_join(root, ".gda"), "logs"), "cli"), "operations"),
+      path_join("runs", log.run_id()));
+  const std::string events_path = path_join(run_dir, "events.jsonl");
+  std::string error;
+  ASSERT_TRUE(fs_remove_file(events_path, error)) << error;
+  ASSERT_TRUE(fs_make_directories(events_path, error)) << error;
+  log.end(0);
+  std::vector<std::string> entries;
+  ASSERT_TRUE(fs_list_directory(run_dir, entries, error)) << error;
+  for (const auto& entry : entries) {
+    EXPECT_EQ(entry.find(".tmp"), std::string::npos) << entry;
+  }
+  fs_remove_tree(root, error);
+  log.reset();
+}
+
+TEST(CliOperationLog, LogTailRedactionUsesTokenBoundaries) {
+  using namespace gda::cli;
+  const std::string root = case_root("tail-tokens");
+  const std::string seg = platform::path_join(
+      platform::path_join(platform::path_join(root, "editor-output"), "segments"), "seg-1");
+  std::string error;
+  ASSERT_TRUE(platform::fs_make_directories(seg, error)) << error;
+  const std::string content =
+      "keyframe=\"KeepFrame\"\n"
+      "author=\"KeepAuthor\"\n"
+      "monkey=\"PlainMonkeyText\"\n"
+      "keyword=\"KeepKeyword\"\n"
+      "session_cookie=\"HideCookie\"\n"
+      "api_key=\"HideKey\"\n";
+  ASSERT_TRUE(platform::fs_write_file(platform::path_join(seg, "output.log"), content, error)) << error;
+  app::LogQuery query;
+  query.source = "editor";
+  query.redact = true;
+  model::JsonValue out;
+  ASSERT_TRUE(app::collect_log_tail(root, query, out, error)) << error;
+  const std::string rendered = out.dump_compact();
+  EXPECT_NE(rendered.find("KeepFrame"), std::string::npos);
+  EXPECT_NE(rendered.find("KeepAuthor"), std::string::npos);
+  EXPECT_NE(rendered.find("PlainMonkeyText"), std::string::npos);
+  EXPECT_NE(rendered.find("KeepKeyword"), std::string::npos);
+  EXPECT_EQ(rendered.find("HideCookie"), std::string::npos);
+  EXPECT_EQ(rendered.find("HideKey"), std::string::npos);
+  EXPECT_NE(rendered.find("[redacted]"), std::string::npos);
+  platform::fs_remove_tree(root, error);
 }
 
 TEST(GcpRequestFrame, TraceparentFollowsW3CLength) {
