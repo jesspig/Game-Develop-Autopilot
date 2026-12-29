@@ -952,6 +952,21 @@ try {
     failed++;
     console.log("  stderr: " + brokenPipeErr.trim());
   }
+  const validOffset = await run(["log", "tail", "--since", "2026-01-01T00:00:00+08:00"]);
+  const validOffsetData = validOffset.code === 0 ? JSON.parse(validOffset.out).data : null;
+  const validOffsetOk = validOffsetData !== null && validOffsetData.since_ms === 1767196800000;
+  console.log((validOffsetOk ? "PASS " : "FAIL ") + "log tail applies numeric UTC offset [exit=" + validOffset.code + "]");
+  if (!validOffsetOk) {
+    failed++;
+    console.log("  stdout: " + validOffset.out.trim());
+  }
+  const invalidOffset = await run(["log", "tail", "--since", "2026-01-01T00:00:00+99:99"]);
+  const invalidOffsetOk = invalidOffset.code === 3 && invalidOffset.out.includes("invalid --since timestamp");
+  console.log((invalidOffsetOk ? "PASS " : "FAIL ") + "log tail rejects out-of-range UTC offset [exit=" + invalidOffset.code + "]");
+  if (!invalidOffsetOk) {
+    failed++;
+    console.log("  stdout: " + invalidOffset.out.trim());
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

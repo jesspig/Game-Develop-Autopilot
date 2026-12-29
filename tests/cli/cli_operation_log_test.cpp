@@ -355,6 +355,39 @@ TEST(CliOperationLog, CapsEventsFileDuringLongRunningCommand) {
 }
 
 
+TEST(CliOperationLog, TailPreservesLaterSourceCursorWhenByteBudgetExhausted) {
+  using namespace gda::cli;
+  const std::string root = case_root("tail-budget");
+  const std::string editor_dir = platform::path_join(
+      platform::path_join(root, "editor-output/segments"), "20260101T000000Z-100-editor");
+  const std::string debugger_dir = platform::path_join(
+      platform::path_join(root, "debugger/runs"), "20260101T000000Z-200-game");
+  std::string error;
+  ASSERT_TRUE(platform::fs_make_directories(editor_dir, error)) << error;
+  ASSERT_TRUE(platform::fs_make_directories(debugger_dir, error)) << error;
+  const std::string long_line = std::string(2200, 'x') + "\n";
+  std::string editor_text;
+  editor_text.reserve(1100 * long_line.size());
+  for (int i = 0; i < 1100; ++i) editor_text += long_line;
+  ASSERT_TRUE(platform::fs_write_file(platform::path_join(editor_dir, "output.log"), editor_text, error)) << error;
+  ASSERT_TRUE(platform::fs_write_file(platform::path_join(debugger_dir, "events.jsonl"),
+                                      "{\"seq\":1,\"message\":\"game boot\"}\n", error)) << error;
+  app::LogCursor cursor;
+  cursor.source = "debugger";
+  cursor.segment = "debugger/runs/20260101T000000Z-200-game";
+  cursor.offset = 10;
+  std::string encoded;
+  ASSERT_TRUE(app::encode_log_cursor(cursor, encoded));
+  app::LogQuery query;
+  query.limit = 1000;
+  query.cursors["debugger"] = cursor;
+  JsonValue out;
+  ASSERT_TRUE(app::collect_log_tail(root, query, out, error)) << error;
+  ASSERT_TRUE(out.find("truncated")->as_boolean());
+  EXPECT_EQ(out.find("cursors")->find("debugger")->as_string(), encoded);
+  platform::fs_remove_tree(root, error);
+}
+
 TEST(CliOperationLog, RedactsCookieAndKeepsOrdinaryWordBoundaries) {
   const std::string events = events_for(
       {"gda", "call", "--scene", ".", "--method", "run", "--args",

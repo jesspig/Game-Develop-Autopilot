@@ -304,13 +304,13 @@ bool parse_iso_ms(std::string_view text, std::int64_t& out) {
   int offset_minutes = 0;
   if (pos < text.size() && (text[pos] == 'Z' || text[pos] == 'z')) {
     ++pos;
-  } else if (pos + 5 <= text.size() && (text[pos] == '+' || text[pos] == '-')) {
+  } else if (pos + 6 <= text.size() && (text[pos] == '+' || text[pos] == '-')) {
     int offset_hour = 0, offset_min = 0;
     if (!parse_digits(text, pos + 1, 2, offset_hour) || text[pos + 3] != ':' ||
-        !parse_digits(text, pos + 4, 2, offset_min)) return false;
+        !parse_digits(text, pos + 4, 2, offset_min) || offset_hour > 23 || offset_min > 59) return false;
     offset_minutes = offset_hour * 60 + offset_min;
     if (text[pos] == '-') offset_minutes = -offset_minutes;
-    pos += 5;
+    pos += 6;
   } else {
     return false;
   }
@@ -583,6 +583,7 @@ struct SourcePage {
   JsonValue lines = JsonValue::array();
   std::string next_cursor;
   bool truncated = false;
+  bool budget_exhausted = false;
 };
 
 bool collect_source(const std::string& root, const LogSourceSpec& spec, const LogCursor* cursor,
@@ -640,6 +641,7 @@ bool collect_source(const std::string& root, const LogSourceSpec& spec, const Lo
         if (matches_query(entry, query)) {
           if (count >= query.limit || line.size() + 160 > remaining_bytes) {
             truncated = true;
+            page.budget_exhausted = line.size() + 160 > remaining_bytes;
             break;
           }
           page.lines.push(std::move(entry));
@@ -825,6 +827,7 @@ bool collect_log_tail(const std::string& logs_root, const LogQuery& query, JsonV
     for (const auto& item : page.lines.items()) lines.push(item);
     cursors.set(std::string(spec.name), JsonValue::string(page.next_cursor));
     truncated = truncated || page.truncated;
+    if (page.budget_exhausted) break;
   }
   auto& items = lines.items();
   std::stable_sort(items.begin(), items.end(), [](const JsonValue& a, const JsonValue& b) {
