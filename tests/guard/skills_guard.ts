@@ -29,7 +29,10 @@ function cliExecutable(root: string): string {
   const fromArg = exeArg === -1 ? undefined : process.argv[exeArg + 1];
   const fromEnv = process.env.GDA_CLI_EXE;
   const candidate = fromArg ?? (fromEnv !== undefined && fromEnv !== "" ? fromEnv : undefined);
-  const resolved = candidate === undefined ? path.join(root, "build", "debug", "gda.exe") : path.resolve(candidate);
+  const preferred = process.platform === "win32" ? "gda.exe" : "gda";
+  const fallback = process.platform === "win32" ? "gda" : "gda.exe";
+  const candidates = [path.join(root, "build", "debug", preferred), path.join(root, "build", "debug", fallback)];
+  const resolved = candidate === undefined ? (candidates.find((item) => fs.existsSync(item)) ?? candidates[0] as string) : path.resolve(candidate);
   if (!fs.existsSync(resolved)) {
     throw new Error("CLI executable not found: " + resolved + " (build it, or pass --exe / set GDA_CLI_EXE)");
   }
@@ -271,7 +274,7 @@ function checkInvocation(file: string, line: number, tokens: string[], contract:
   while (!batch && at < tokens.length && contract.globalFlags.has(tokens[at].split("=")[0])) {
     const flag = tokens[at++];
     if (standalone.includes(flag)) break;
-    if (!["--pretty", "--json"].includes(flag) && !flag.includes("=")) at++;
+    if (!["--pretty", "--json", "--dry-run"].includes(flag) && !flag.includes("=")) at++;
   }
   const outer = !batch && standalone.includes(tokens[at - 1]);
   const help = !batch && tokens.at(-1) === "--help";
@@ -309,7 +312,13 @@ function checkInvocation(file: string, line: number, tokens: string[], contract:
       (capability.args_required && !flags.includes("--args") && !flags.includes("--args-file"))) {
     reject("invalid-composition", `check locator, member and arguments: ${tokens.join(" ")}`);
   }
-  if ((capability.confirm || capability.confirm_refs.includes(refs[0])) && !tokens.includes("--confirm")) {
+  const confirmed = tokens.some((token, index) => {
+    if (token === "--confirm") return true;
+    if (!token.startsWith("--confirm=") || index === 0) return false;
+    const value = token.slice("--confirm=".length).toLowerCase();
+    return ["yes", "true", "1", "on"].includes(value);
+  });
+  if ((capability.confirm || capability.confirm_refs.includes(refs[0])) && !confirmed) {
     reject("missing-confirm", `${verb} requires confirmation for this step`);
   }
 }
@@ -652,12 +661,15 @@ function runSelfTest(contract: Contract): void {
   const valid: Violation[] = [];
   for (const example of ["get --scene . --property name", "--backend godot get --scene .", "--backend=godot get --scene .",
     "get --runtime 1", "get --managed . --property Score --confirm",
+    "get --managed . --property Score --confirm=true",
+    "--dry-run get --scene . --property name",
     "driver describe godot", "get --scene --help", "--scene --help", "--batch --wait 5"]) {
     checkCommands("example", `gda ${example}`, contract, valid);
   }
   if (valid.length) failures.push(`valid examples rejected: ${JSON.stringify(valid)}`);
   for (const example of ["--backend godot get --method nope", "get --method --help", "driver unknown",
-    "get --managed . --confirm", "list --managed . --what enums --confirm", "get --runtime 1 --property name",
+    "get --managed . --confirm", "get --managed . --property Score --confirm=false", "get --managed . --property Score --confirm=0",
+    "list --managed . --what enums --confirm", "get --runtime 1 --property name",
     "get --scene . --scene Child", "tree --scene . --args {} --args-file tree.json"]) {
     const invalid: Violation[] = [];
     checkCommands("example", `gda ${example}`, contract, invalid);
