@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import {
@@ -53,26 +55,41 @@ function normalizeInclude(rel: string, include: string): string {
   return base.join("/");
 }
 
+function logicalLines(text: string): Array<[number, string]> {
+  const physical = text.split(/\r?\n/);
+  const result: Array<[number, string]> = [];
+  for (let index = 0; index < physical.length; index += 1) {
+    const start = index + 1;
+    let line = physical[index] as string;
+    while (/\\\s*$/.test(line) && index + 1 < physical.length) {
+      line = line.replace(/\\\s*$/, " ") + (physical[++index] as string);
+    }
+    result.push([start, line]);
+  }
+  return result;
+}
+
 function scanSource(rel: string, text: string): Violation[] {
   const violations: Violation[] = [];
-  const lines = text.split(/\r?\n/);
+  const lines = logicalLines(text);
   for (const rule of RULES) {
     if (!rule.area.test(rel)) continue;
-    lines.forEach((line, index) => {
+    for (const [lineno, line] of lines) {
       const match = INCLUDE.exec(line);
-      if (match === null) return;
+      if (match === null) continue;
       const normalized = normalizeInclude(rel, match[1]);
-      if (!rule.forbidden.test(normalized)) return;
-      violations.push([rule.id, rel, index + 1, match[1]]);
-    });
+      if (!rule.forbidden.test(normalized)) continue;
+      violations.push([rule.id, rel, lineno, match[1]]);
+    }
   }
   return violations;
 }
 
-function scanAll(): Violation[] {
-  if (!isDirectory(SRC)) return [];
+function scanAll(root: string = ROOT): Violation[] {
+  const src = path.join(root, "src");
+  if (!isDirectory(src)) return [["missing-src", "src", 1, "src directory is missing"]];
   const violations: Violation[] = [];
-  for (const file of walkFiles(SRC)) {
+  for (const file of walkFiles(src)) {
     if (!file.endsWith(".cpp") && !file.endsWith(".hpp") && !file.endsWith(".h")) continue;
     const rel = relOf(file);
     const text = readSource(file);
@@ -97,6 +114,7 @@ function runSelfTests(): number {
     ["src/composition/grammar.hpp", '#include "core/server_context.hpp"', 1],
     ["src/composition/scripting.cpp", '#include "runtime/debugger_ops.hpp"', 0],
     ["src/core/server_context.cpp", 'const char* text = "composition/engine.hpp";', 0],
+    ["src/core/server_context.cpp", '#include \\\n  "runtime/debugger_ops.hpp"', 1],
   ];
   for (const [rel, line, expected] of fixtures) {
     const hits = scanSource(rel, line).length;
@@ -104,6 +122,16 @@ function runSelfTests(): number {
       console.error(`self-test FAIL: ${rel} 期望 ${expected} 命中，实际 ${hits}: ${line}`);
       return 1;
     }
+  }
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "gda-layering-guard-"));
+  try {
+    const missing = scanAll(empty);
+    if (missing.length !== 1 || missing[0]?.[0] !== "missing-src") {
+      console.error("self-test FAIL: missing src directory must be reported as a violation");
+      return 1;
+    }
+  } finally {
+    fs.rmSync(empty, { recursive: true, force: true });
   }
   console.log("layering-guard self-test OK");
   return 0;

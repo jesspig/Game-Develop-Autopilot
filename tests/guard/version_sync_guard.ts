@@ -74,7 +74,7 @@ function collectScanFiles(root: string): Array<[string, string]> {
   return [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function versionHeader(root: string, buildDir: string | null, sourceOnly: boolean): string | null {
+function versionHeader(root: string, buildDir: string | null, sourceOnly: boolean, errors: string[]): string | null {
   if (sourceOnly) return null;
   if (buildDir !== null) {
     return path.resolve(root, buildDir, "generated", "version.hpp");
@@ -87,6 +87,7 @@ function versionHeader(root: string, buildDir: string | null, sourceOnly: boolea
       .map((entry) => path.join(buildRoot, entry.name, "generated", "version.hpp"))
       .filter((file) => fs.existsSync(file))
       .sort();
+    if (candidates.length > 1) errors.push("multiple generated version headers found; pass --build-dir");
     if (candidates.length > 0) return candidates[0] as string;
   }
   return path.join(buildRoot, "debug", "generated", "version.hpp");
@@ -116,7 +117,7 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
     else checked.push(["VERSION", 1, version, "VERSION"]);
   }
 
-  const headerFile = versionHeader(root, buildDir, sourceOnly);
+  const headerFile = versionHeader(root, buildDir, sourceOnly, errors);
   if (headerFile !== null) {
     if (!fs.existsSync(headerFile)) {
       errors.push(`${relativeLabel(root, headerFile)}: missing generated version header`);
@@ -146,7 +147,6 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
           checked.push([rel, index + 1, ref, `${rel} pin`]);
         } else if (ALLOWED_NON_VERSION_REFS.has(ref)) {
           nonVersionRefs += 1;
-          checked.push([rel, index + 1, version, `${rel} pin`]);
         } else {
           errors.push(`${rel}:${index + 1}: unknown ref kind: ${ref}`);
         }
@@ -206,6 +206,7 @@ type SelfCase = {
   omitHeader?: boolean;
   sourceOnly?: boolean;
   corruptReadme?: boolean;
+  extraHeaderDirs?: string[];
 };
 
 function runSelfTests(): number {
@@ -271,6 +272,21 @@ function runSelfTests(): number {
       expectMismatch: false,
     },
     {
+      name: "only non-version refs do not satisfy minimum pins",
+      version: "0.3.7-dev",
+      readme: "branch: github:jesspig/Game-Develop-Autopilot#develop\ntag: github:jesspig/Game-Develop-Autopilot#<VERSION>\n",
+      expectErrors: ["version pins below minimum: 0 < 1"],
+      expectMismatch: false,
+    },
+    {
+      name: "ambiguous build directories require --build-dir",
+      version: "0.3.7-dev",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
+      extraHeaderDirs: ["release"],
+      expectErrors: ["multiple generated version headers found; pass --build-dir"],
+      expectMismatch: false,
+    },
+    {
       name: "corrupt readme is reported",
       version: "0.3.7-dev",
       readme: "",
@@ -288,6 +304,9 @@ function runSelfTests(): number {
       else writeSample(root, "README.md", testCase.readme);
       if (!testCase.omitHeader) {
         writeSample(root, path.join("build", "debug", "generated", "version.hpp"), `#define GDA_VERSION "${testCase.headerVersion ?? testCase.version}"\n`);
+      }
+      for (const dir of testCase.extraHeaderDirs ?? []) {
+        writeSample(root, path.join("build", dir, "generated", "version.hpp"), `#define GDA_VERSION "${testCase.headerVersion ?? testCase.version}"\n`);
       }
       const result = scan(root, null, testCase.sourceOnly ?? false);
       const errors = [...result.errors].sort();

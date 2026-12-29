@@ -24,5 +24,6 @@ export function projectLocalCli(executable: string): ProjectCli {
   }));
   const localExe = path.join(bin, path.basename(executable));
   fs.copyFileSync(executable, localExe);
+  fs.chmodSync(localExe, 0o755);
   return { executable: localExe, cwd: project, cleanup: () => fs.rmSync(base, { recursive: true, force: true }) };
 }

@@ -89,7 +89,7 @@ function contract(root: string): Contract {
       /corrupt GDA managed block/.test(powershell),
     shellMarkerOnce: (shell.match(/write_project_marker /g) ?? []).length === 1 &&
       /write_project_marker "\$PLUGIN_READY" "\$SKILLS_READY"/.test(shell),
-    powershellMarkerOnce: (powershell.match(/Write-ProjectMarker /g) ?? []).length >= 1 &&
+    powershellMarkerOnce: (powershell.match(/Write-ProjectMarker /g) ?? []).length === 1 &&
       /Write-ProjectMarker \$pluginReady \$skillsReady/.test(powershell),
     documentMentionsVerify: docLower.includes("checksum"),
     documentMentionsNoElevation: docLower.includes("never use `sudo`") || docLower.includes("administrator rights"),
@@ -225,7 +225,7 @@ function runSelfTests(): number {
       for (const item of baseline) console.error("self-test FAIL: baseline: " + item);
       return 1;
     }
-    const badCases: Array<[string, string, string, string, string]> = [
+    const badCases: Array<[string, string, string, string, string, string?]> = [
       ["missing shell flag", goodShell.replace("--skip-checksum", "--unknown"), goodPowershell, goodDocument, goodTui],
       ["skip by default", goodShell.replace("NO_VERIFY=0", "NO_VERIFY=1"), goodPowershell, goodDocument, goodTui],
       ["elevation", goodShell + "\nsudo cp x y\n", goodPowershell, goodDocument, goodTui],
@@ -233,7 +233,8 @@ function runSelfTests(): number {
       ["global skills dir", goodShell + "\nSKILLS_DIR=`$HOME/.agents/skills`\n", goodPowershell, goodDocument, goodTui],
       ["PATH edit", goodShell + "\nexport PATH=`$PREFIX:$PATH`\n", goodPowershell, goodDocument, goodTui],
       ["missing gitignore marker", goodShell.replace("GITIGNORE_END=\"# <<< GDA managed (project install) <<<\"", ""), goodPowershell, goodDocument, goodTui],
-      ["marker twice", goodShell.replace("write_project_marker \"$PLUGIN_READY\" \"$SKILLS_READY\"", 'write_project_marker false false\nwrite_project_marker `$PLUGIN_READY` `$SKILLS_READY`'), goodPowershell, goodDocument, goodTui],
+      ["marker twice", goodShell.replace("write_project_marker \"$PLUGIN_READY\" \"$SKILLS_READY\"", 'write_project_marker false false\nwrite_project_marker "$PLUGIN_READY" "$SKILLS_READY"'), goodPowershell, goodDocument, goodTui, "install.sh must write the installation marker exactly once"],
+      ["powershell marker twice", goodShell, goodPowershell + "Write-ProjectMarker $pluginReady $skillsReady\n", goodDocument, goodTui, "install.ps1 must write the installation marker exactly once"],
       ["doc missing flag", goodShell, goodPowershell, goodDocument.replace("--skip-checksum", ""), goodTui],
       ["doc allows non-loopback", goodShell, goodPowershell, goodDocument.replace("loopback only", "a public address"), goodTui],
       ["doc missing manual checksum", goodShell, goodPowershell, goodDocument.replace("sha256sum -c -", "true"), goodTui],
@@ -245,7 +246,7 @@ function runSelfTests(): number {
       ["powershell allows missing manifest", goodShell, goodPowershell.replace('throw "checksum file missing: $Sums"', 'Write-Warning "skipping" #'), goodDocument, goodTui],
       ["tui still claims cleanup", goodShell, goodPowershell, goodDocument, goodTui.replace("旧版本保留为备份", "清理 .godot")],
     ];
-    for (const [name, shellText, powershellText, docText, tuiText] of badCases) {
+    for (const [name, shellText, powershellText, docText, tuiText, expectedError] of badCases) {
       fs.writeFileSync(path.join(temp, "scripts", "install.sh"), shellText, "utf8");
       fs.writeFileSync(path.join(temp, "scripts", "install.ps1"), powershellText, "utf8");
       fs.writeFileSync(path.join(temp, "INSTALL.md"), docText, "utf8");
@@ -253,6 +254,10 @@ function runSelfTests(): number {
       const errors = check(temp);
       if (errors.length === 0) {
         console.error("self-test FAIL: " + name + ": no violation detected");
+        return 1;
+      }
+      if (expectedError !== undefined && !errors.some((item) => item.includes(expectedError))) {
+        console.error("self-test FAIL: " + name + ": missing " + expectedError + " in " + JSON.stringify(errors));
         return 1;
       }
       console.log("install-docs-guard self-test OK: " + name + ": " + errors[0]);
