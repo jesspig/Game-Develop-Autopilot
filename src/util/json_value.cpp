@@ -569,6 +569,16 @@ class BuildHandler : public rapidjson::BaseReaderHandler<rapidjson::UTF8<>, Buil
 
 JsonValue ParseWithLimits(std::string_view json, DuplicateKeyPolicy policy,
                           const ParseLimits &limits) {
+  constexpr std::size_t kHardMaxDepth = 1000;
+  constexpr std::size_t kHardMaxNodes = 1000000;
+  if (limits.max_depth > kHardMaxDepth) {
+    ThrowParse("max_depth exceeds hard ceiling " +
+               std::to_string(kHardMaxDepth));
+  }
+  if (limits.max_nodes > kHardMaxNodes) {
+    ThrowParse("max_nodes exceeds hard ceiling " +
+               std::to_string(kHardMaxNodes));
+  }
   if (json.empty()) ThrowParse("unexpected end of input");
   if (json.size() > limits.max_bytes) {
     ThrowParse("byte quota exceeds " + std::to_string(limits.max_bytes));

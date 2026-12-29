@@ -37,6 +37,21 @@ size_t utf8_sequence_length(const std::string &text, size_t pos) {
   if (len == 0 || pos + len > text.size()) {
     return 0;
   }
+  unsigned char min_second = 0x80;
+  unsigned char max_second = 0xBF;
+  if (lead == 0xE0) {
+    min_second = 0xA0;
+  } else if (lead == 0xED) {
+    max_second = 0x9F;
+  } else if (lead == 0xF0) {
+    min_second = 0x90;
+  } else if (lead == 0xF4) {
+    max_second = 0x8F;
+  }
+  const unsigned char second = static_cast<unsigned char>(text[pos + 1]);
+  if (second < min_second || second > max_second) {
+    return 0;
+  }
   for (size_t i = 1; i < len; ++i) {
     if ((static_cast<unsigned char>(text[pos + i]) & 0xC0) != 0x80) {
       return 0;

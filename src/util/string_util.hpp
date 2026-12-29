@@ -1,6 +1,8 @@
 #ifndef GDA_STRING_UTIL_HPP
 #define GDA_STRING_UTIL_HPP
 
+#include "util/json_value.hpp"
+
 #include <cstdio>
 #include <string>
 
@@ -8,9 +10,10 @@ namespace game_develop_autopilot {
 namespace util {
 
 inline std::string json_escape(const std::string &text) {
+  const std::string valid = JsonValue::SanitizeUtf8(text);
   std::string out;
-  out.reserve(text.size() + 2);
-  for (unsigned char c : text) {
+  out.reserve(valid.size() + 2);
+  for (unsigned char c : valid) {
     switch (c) {
       case '"':
         out += "\\\"";

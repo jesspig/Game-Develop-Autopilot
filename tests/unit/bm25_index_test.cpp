@@ -194,6 +194,17 @@ TEST(Bm25IndexTest, InvalidUtf8QueryBytesAreIgnored) {
   EXPECT_EQ(results[0].name, "audio_play");
 }
 
+TEST(Bm25IndexTest, OverlongAndMalformedUtf8NeverBecomesCjkTokens) {
+  Bm25Index idx;
+  const std::string overlong = "\xF0\x84\xB8\x80\xF0\x84\xB8\xAD";
+  idx.add_entry("overlong_doc", "misc", "Misc", {overlong});
+  EXPECT_TRUE(idx.search(make_text_query(overlong)).empty());
+  idx.replace_entries({{"surrogate_doc", "misc", "Misc", {"\xED\xA0\x80\xED\xB0\x80"}}});
+  EXPECT_TRUE(idx.search(make_text_query("\xE9\xA9\xAC")).empty());
+  idx.replace_entries({{"beyond_doc", "misc", "Misc", {"\xF4\x90\x80\x80"}}});
+  EXPECT_TRUE(idx.search(make_text_query("\xE4\xB8\x80")).empty());
+}
+
 TEST(Bm25IndexTest, AsciiEnglishRegressionUnchangedByTokenizerRework) {
   Bm25Index idx;
   add_sprite_entries(idx);
