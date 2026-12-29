@@ -85,9 +85,20 @@ std::string derive_socket_path(const std::string &project_name,
   if (candidate.size() <= kMaxSocketPathChars) {
     return candidate;
   }
-  return join_path(
-      fallback_dir,
-      socket_file_name(project_name, project_path, pid, random_suffix, false));
+  const std::string fallback_name =
+      socket_file_name(project_name, project_path, pid, random_suffix, false);
+  const std::string fallback = join_path(fallback_dir, fallback_name);
+  if (fallback.size() <= kMaxSocketPathChars) {
+    return fallback;
+  }
+  const std::size_t dir_budget = kMaxSocketPathChars - fallback_name.size() - 1;
+  std::string trimmed_dir = fallback_dir.substr(
+      0, fallback_dir.size() < dir_budget ? fallback_dir.size() : dir_budget);
+  while (!trimmed_dir.empty() &&
+         (trimmed_dir.back() == '/' || trimmed_dir.back() == '\\')) {
+    trimmed_dir.pop_back();
+  }
+  return join_path(trimmed_dir, fallback_name);
 }
 
 } // namespace ipc_endpoint

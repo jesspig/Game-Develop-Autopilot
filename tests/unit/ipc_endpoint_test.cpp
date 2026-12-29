@@ -56,6 +56,14 @@ TEST(IpcEndpointTest, SanitizesProjectNameAndHandlesEmpty) {
   EXPECT_NE(fallback_name.find("-4242-a1b2c3d4.sock"), std::string::npos);
 }
 
+TEST(IpcEndpointTest, OverlongFallbackDirAlsoHonorsSunPathLimit) {
+  const std::string long_dir(120, 'x');
+  const std::string path = game_develop_autopilot::ipc_endpoint::derive_socket_path(
+      "sample_game", kProjectPath, long_dir, long_dir, kPid, kSuffix);
+  EXPECT_LE(path.size(), game_develop_autopilot::ipc_endpoint::kMaxSocketPathChars);
+  EXPECT_NE(path.find("-4242-a1b2c3d4.sock"), std::string::npos);
+}
+
 TEST(IpcEndpointTest, GeneratedSuffixIsEightHexCharacters) {
   const std::string suffix = game_develop_autopilot::ipc_endpoint::generate_socket_suffix();
   EXPECT_EQ(suffix.size(), game_develop_autopilot::ipc_endpoint::kSocketSuffixChars);
