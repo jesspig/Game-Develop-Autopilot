@@ -23,7 +23,8 @@ public partial class GdaCSharpBridge : RefCounted
                 return OkWithValue(WrapResult(target.Get(name), 0, ref _lastConversionError));
             }
             Type t = target.GetType();
-            BindingFlags flags = ResolveFlags(ReadAllowNonPublic(allowNonPublic));
+            bool allow_non_public = ReadAllowNonPublic(allowNonPublic);
+            BindingFlags flags = ResolveFlags(allow_non_public);
             PropertyInfo prop = t.GetProperty(key, flags);
             if (prop != null)
             {
@@ -31,7 +32,7 @@ public partial class GdaCSharpBridge : RefCounted
                 {
                     return Fail("property '" + key + "' on " + t.FullName + " is an indexer, which is not supported");
                 }
-                MethodInfo getter = prop.GetGetMethod(true);
+                MethodInfo getter = prop.GetGetMethod(allow_non_public);
                 if (getter == null)
                 {
                     return Fail("property '" + key + "' on " + t.FullName + " has no getter");
@@ -69,7 +70,8 @@ public partial class GdaCSharpBridge : RefCounted
                 return Ok();
             }
             Type t = target.GetType();
-            BindingFlags flags = ResolveFlags(ReadAllowNonPublic(allowNonPublic));
+            bool allow_non_public = ReadAllowNonPublic(allowNonPublic);
+            BindingFlags flags = ResolveFlags(allow_non_public);
             PropertyInfo prop = t.GetProperty(key, flags);
             if (prop != null)
             {
@@ -77,7 +79,8 @@ public partial class GdaCSharpBridge : RefCounted
                 {
                     return Fail("property '" + key + "' on " + t.FullName + " is an indexer, which is not supported");
                 }
-                if (!prop.CanWrite)
+                MethodInfo setter = prop.GetSetMethod(allow_non_public);
+                if (setter == null)
                 {
                     return Fail("property '" + key + "' on " + t.FullName + " is read-only");
                 }
@@ -86,7 +89,6 @@ public partial class GdaCSharpBridge : RefCounted
                 {
                     return Fail("cannot convert value to " + prop.PropertyType.FullName + " for property '" + key + "'");
                 }
-                MethodInfo setter = prop.GetSetMethod(true);
                 prop.SetValue(setter.IsStatic ? null : (object)target, converted);
                 return Ok();
             }

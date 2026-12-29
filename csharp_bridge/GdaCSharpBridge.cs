@@ -35,7 +35,7 @@ public partial class GdaCSharpBridge : RefCounted
             throw new ArgumentException("expected Object, got " + v.VariantType.ToString());
         }
         GodotObject o = v.AsGodotObject();
-        if (o == null)
+        if (o == null || !GodotObject.IsInstanceValid(o))
         {
             throw new ArgumentException("object is null or freed");
         }

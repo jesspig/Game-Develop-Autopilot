@@ -11,6 +11,9 @@ namespace cli {
 namespace platform {
 namespace {
 
+constexpr std::int64_t kStealRetryWindowMillis = 250;
+constexpr std::int64_t kClaimStaleMillis = 10000;
+
 bool parse_lock_owner(std::string_view text, std::int64_t& pid) {
   std::string digits;
   for (const char ch : text) {
@@ -23,16 +26,54 @@ bool parse_lock_owner(std::string_view text, std::int64_t& pid) {
   return pid > 0;
 }
 
-bool steal_stale_lock(std::string_view path, std::int64_t stale_millis) {
-  std::int64_t modified = 0;
+bool is_stale_owner(std::string_view path, std::int64_t stale_millis,
+                    std::int64_t& modified, std::string& content,
+                    std::string& error) {
   if (!fs_file_mtime_millis(path, modified)) return false;
-  if (clock_now_millis() - modified < stale_millis) return false;
-  std::string content;
-  std::string error;
+  const std::int64_t age = clock_now_millis() - modified;
+  if ((age > 0 ? age : 0) < stale_millis) return false;
   if (!fs_read_file(path, content, error)) return false;
   std::int64_t holder = 0;
-  if (parse_lock_owner(content, holder) && process_is_alive(holder)) return false;
-  return fs_remove_file(path, error);
+  if (!parse_lock_owner(content, holder)) return false;
+  return !process_is_alive(holder);
+}
+
+bool claim_steal(std::string_view path, std::string& error) {
+  const std::string claim = std::string(path) + ".steal";
+  std::int64_t modified = 0;
+  if (fs_file_mtime_millis(claim, modified) &&
+      clock_now_millis() - modified >= kClaimStaleMillis) {
+    fs_remove_file(claim, error);
+  }
+  return fs_create_exclusive(claim, std::to_string(process_current_pid()), error) ==
+         FileCreateResult::Created;
+}
+
+bool steal_stale_lock(std::string_view path, std::int64_t stale_millis,
+                      const std::string& owner) {
+  std::string error;
+  std::int64_t modified = 0;
+  std::string content;
+  if (!is_stale_owner(path, stale_millis, modified, content, error)) return false;
+  if (!claim_steal(path, error)) return false;
+  std::int64_t verified_modified = 0;
+  std::string verified_content;
+  const bool still_stale =
+      is_stale_owner(path, stale_millis, verified_modified, verified_content, error) &&
+      verified_modified == modified && verified_content == content;
+  if (still_stale && fs_remove_file(path, error)) {
+    for (int attempt = 0; attempt < 8; ++attempt) {
+      const FileCreateResult created = fs_create_exclusive(path, owner, error);
+      if (created == FileCreateResult::Created) {
+        fs_remove_file(std::string(path) + ".steal", error);
+        return true;
+      }
+      if (created == FileCreateResult::Exists) break;
+      sleep_millis(kLockRetryIntervalMillis);
+    }
+  }
+  fs_remove_file(std::string(path) + ".steal", error);
+  return false;
 }
 
 }  // namespace
@@ -46,8 +87,9 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
     return attempt;
   }
   const std::string owner = std::to_string(process_current_pid());
-  const std::int64_t deadline = clock_monotonic_millis() + timeout_millis;
-  bool stolen = false;
+  const std::int64_t start = clock_monotonic_millis();
+  const std::int64_t deadline = start + timeout_millis;
+  const std::int64_t steal_deadline = deadline + kStealRetryWindowMillis;
   for (;;) {
     const FileCreateResult created = fs_create_exclusive(path, owner, error);
     if (created == FileCreateResult::Created) {
@@ -59,13 +101,17 @@ LockAttempt lock_acquire(std::string_view path, std::int64_t timeout_millis, std
       attempt.error = error;
       return attempt;
     }
-    if (clock_monotonic_millis() >= deadline) {
-      if (!stolen && steal_stale_lock(path, stale_millis)) {
-        stolen = true;
-        continue;
+    const std::int64_t now = clock_monotonic_millis();
+    if (now >= deadline) {
+      if (now < steal_deadline) {
+        if (steal_stale_lock(path, stale_millis, owner)) {
+          attempt.outcome = LockOutcome::Acquired;
+          return attempt;
+        }
+      } else {
+        attempt.outcome = LockOutcome::Busy;
+        return attempt;
       }
-      attempt.outcome = LockOutcome::Busy;
-      return attempt;
     }
     sleep_millis(kLockRetryIntervalMillis);
   }
