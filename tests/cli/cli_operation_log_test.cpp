@@ -367,6 +367,19 @@ TEST(GcpRequestFrame, TraceparentFollowsW3CLength) {
   EXPECT_TRUE(gda::gcp::valid_traceparent(traceparent->as_string()));
 }
 
+TEST(GcpRequestFrame, ResponseRejectsNonFiniteAndOutOfRangeErrorNumbers) {
+  for (const char* number : {"1e300", "-1e300", "2147483648", "-2147483649"}) {
+    const std::string frame = std::string(R"({"v":1,"kind":"response","id":"r-1","status":"error","error":)") +
+                              number + R"(,"error_message":"bad"})";
+    gda::cli::services::gcp::Response response;
+    EXPECT_FALSE(gda::cli::services::gcp::parse_response(frame, response)) << number;
+  }
+  gda::cli::services::gcp::Response valid;
+  ASSERT_TRUE(gda::cli::services::gcp::parse_response(
+      R"({"v":1,"kind":"response","id":"r-1","status":"error","error":12,"error_message":"bad"})", valid));
+  EXPECT_EQ(valid.error, 12);
+}
+
 TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
   const std::string frame = gda::cli::services::gcp::build_request_frame(
       "program.run", {}, "inst-1", 5000, "id-1", "run-1", "C:/owner");

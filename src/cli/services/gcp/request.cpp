@@ -1,7 +1,9 @@
 #include "services/gcp/request.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -98,7 +100,15 @@ bool parse_response(std::string_view frame, Response& out) {
   if (!gda::cli::model::parse_json(frame, out.payload, error)) return false;
   out.status = string_member(out.payload, "status");
   out.method = string_member(out.payload, "method");
-  out.error = static_cast<int>(number_member(out.payload, "error"));
+  const JsonValue* error_field = json_member(out.payload, "error");
+  if (error_field != nullptr &&
+      (!error_field->is_number() || !std::isfinite(error_field->as_number()) ||
+       error_field->as_number() < static_cast<double>(std::numeric_limits<int>::min()) ||
+       error_field->as_number() > static_cast<double>(std::numeric_limits<int>::max()))) {
+    out = Response();
+    return false;
+  }
+  out.error = error_field != nullptr ? static_cast<int>(error_field->as_number()) : 0;
   out.error_message = string_member(out.payload, "error_message");
   return true;
 }
