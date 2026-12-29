@@ -108,4 +108,28 @@ TEST(ComposedSpec, NarrowsHelpByFlagAndVerb) {
   EXPECT_FALSE(app::composed_help({"get", "--scene", "--group", "--help"}, help, error));
 }
 
+
+TEST(ComposedSpec, HelpRejectsInvalidConfirmBooleanAndExtraManagementWords) {
+  using namespace gda::cli;
+  model::JsonValue help;
+  std::string error;
+  EXPECT_FALSE(app::composed_help({"get", "--confirm=maybe", "--help"}, help, error));
+  EXPECT_NE(error.find("invalid boolean for --confirm"), std::string::npos);
+  EXPECT_FALSE(app::composed_help({"driver", "list", "bogus", "--help"}, help, error));
+  EXPECT_NE(error.find("unknown help topic"), std::string::npos);
+}
+
+TEST(ComposedSpec, FilterPrunesUnrelatedLocatorOverrides) {
+  using namespace gda::cli;
+  model::JsonValue out;
+  std::string error;
+  ASSERT_TRUE(app::composed_manifest_filter("get", "scene", out, error)) << error;
+  const auto* overrides = out.find("capabilities")->find("get")->find("locator_overrides");
+  EXPECT_TRUE(overrides == nullptr || overrides->size() == 0u);
+  ASSERT_TRUE(app::composed_manifest_filter("get", "runtime", out, error)) << error;
+  const auto* runtime_overrides = out.find("capabilities")->find("get")->find("locator_overrides");
+  ASSERT_NE(runtime_overrides, nullptr);
+  EXPECT_EQ(runtime_overrides->size(), 1u);
+  EXPECT_NE(runtime_overrides->find("runtime"), nullptr);
+}
 }

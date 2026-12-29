@@ -554,7 +554,7 @@ try {
     }
   }
   for (const [name, accept, label] of checks) {
-    const extra: Record<string, string> = label.includes("GDA_BACKEND") ? { GDA_BACKEND: "godot" } : {};
+    const extra: Record<string, string> = label.includes("GDA_BACKEND") ? { GDA_BACKEND: "blender" } : {};
     const argv = label.includes("GDA_BACKEND")
       ? label.replace(" with GDA_BACKEND", "").replace(/^gda /, "").split(" ")
       : label.replace(/^gda /, "").split(" ");
@@ -942,6 +942,31 @@ try {
     }
   }
 
+  const brokenPipe = Bun.spawn([cliExe, "driver", "list"], { cwd: project, env, stdout: "pipe", stderr: "pipe" });
+  brokenPipe.stdout.cancel();
+  const brokenPipeErr = await new Response(brokenPipe.stderr).text();
+  const brokenPipeCode = await brokenPipe.exited;
+  const brokenPipeOk = brokenPipeCode === 3 && brokenPipeErr.includes("cannot write stdout");
+  console.log((brokenPipeOk ? "PASS " : "FAIL ") + "stdout write failure exits nonzero [exit=" + brokenPipeCode + "]");
+  if (!brokenPipeOk) {
+    failed++;
+    console.log("  stderr: " + brokenPipeErr.trim());
+  }
+  const validOffset = await run(["log", "tail", "--since", "2026-01-01T00:00:00+08:00"]);
+  const validOffsetData = validOffset.code === 0 ? JSON.parse(validOffset.out).data : null;
+  const validOffsetOk = validOffsetData !== null && validOffsetData.since_ms === 1767196800000;
+  console.log((validOffsetOk ? "PASS " : "FAIL ") + "log tail applies numeric UTC offset [exit=" + validOffset.code + "]");
+  if (!validOffsetOk) {
+    failed++;
+    console.log("  stdout: " + validOffset.out.trim());
+  }
+  const invalidOffset = await run(["log", "tail", "--since", "2026-01-01T00:00:00+99:99"]);
+  const invalidOffsetOk = invalidOffset.code === 3 && invalidOffset.out.includes("invalid --since timestamp");
+  console.log((invalidOffsetOk ? "PASS " : "FAIL ") + "log tail rejects out-of-range UTC offset [exit=" + invalidOffset.code + "]");
+  if (!invalidOffsetOk) {
+    failed++;
+    console.log("  stdout: " + invalidOffset.out.trim());
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

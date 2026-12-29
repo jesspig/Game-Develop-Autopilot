@@ -5,9 +5,11 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -47,7 +49,7 @@ struct TestOptions {
   std::string filter;
   std::string include;
   std::string exclude;
-  std::string format = "json";
+  std::string format;
   std::string out;
   std::string test_dir = "test";
   int shards = 1;
@@ -203,14 +205,16 @@ std::string template_root_for(const CommandContext& context) {
   return {};
 }
 
-void collect_files(const std::string& directory, std::vector<std::string>& files) {
+void collect_files(const std::string& directory, std::vector<std::string>& files, int depth = 0) {
+  constexpr int kMaxCollectDepth = 24;
+  if (depth > kMaxCollectDepth) return;
   std::vector<std::string> entries;
   std::string error;
   if (!platform::fs_list_directory(directory, entries, error)) return;
   for (const auto& entry : entries) {
     if (entry == "." || entry == "..") continue;
     const auto full = paths(directory, entry);
-    if (platform::fs_is_directory(full)) collect_files(full, files);
+    if (platform::fs_is_directory(full)) collect_files(full, files, depth + 1);
     else files.push_back(full);
   }
 }
@@ -444,7 +448,10 @@ std::vector<PresetInfo> parse_export_presets(const std::string& content) {
     } else if (trimmed.rfind("script_export_mode=", 0) == 0) {
       current.mode = std::atoi(trim(trimmed.substr(19)).c_str());
     } else if (trimmed.rfind("exclude_filter=", 0) == 0) {
-      current.exclude = trim(trimmed.substr(16));
+      std::string value = trim(trimmed.substr(15));
+      if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+        value = value.substr(1, value.size() - 2);
+      current.exclude = value;
     }
   }
   flush();
@@ -547,7 +554,9 @@ bool enumerate_export_packs(const TestOptions& options,
     std::istringstream stream(paths_text);
     JsonValue residuals = JsonValue::array();
     int residual_count = 0;
+    bool load_pack = false;
     while (std::getline(stream, line)) {
+      if (line.rfind("LOAD_PACK=", 0) == 0) load_pack = line.substr(10) == "true";
       if (line.rfind("PCK_FILE=", 0) != 0) continue;
       const auto file = line.substr(9);
       const bool is_test_residue =
@@ -560,7 +569,7 @@ bool enumerate_export_packs(const TestOptions& options,
       }
     }
     platform::fs_remove_file(pck_path, remove_error);
-    const bool ok = export_code == 0 && inspect_code == 0 && residual_count == 0;
+    const bool ok = export_code == 0 && inspect_code == 0 && residual_count == 0 && load_pack;
     if (!ok) all_ok = false;
     JsonValue entry = JsonValue::object();
     entry.set("preset", JsonValue::string(preset.name));
@@ -692,7 +701,8 @@ int run_discover(const CommandContext& context, const TestOptions& options) {
   const auto cases = filter_cases(discover_cases(root, options.test_dir), options);
   const auto manifest = manifest_json(cases, options.seed, root);
   const auto manifest_path = paths(root, ".gda", "testkit", "manifest.json");
-  write_text(manifest_path, manifest.dump_pretty() + "\n");
+  if (!write_text(manifest_path, manifest.dump_pretty() + "\n"))
+    return report_failure(context, "test.discover", "cannot write manifest", "", 2, false, true);
   write_payload(context, manifest, "test.discover", true);
   return 0;
 }
@@ -731,6 +741,10 @@ int run_inventory_check(const CommandContext& context, const TestOptions& option
   const auto* layer_min = baseline.find("layer_min_cases");
   if (layer_min != nullptr && layer_min->is_object()) {
     for (const auto& member : layer_min->members()) {
+      if (!member.second.is_number()) {
+        violations.push(JsonValue::string("invalid_layer_min_cases: " + member.first + " must be a number"));
+        continue;
+      }
       const int actual = by_layer[member.first];
       const int expected = static_cast<int>(member.second.as_number());
       if (actual < expected) {
@@ -941,6 +955,9 @@ int run_tests_impl(const CommandContext& context, const TestOptions& options, bo
   const auto cases = filter_cases(discover_cases(root, options.test_dir), options);
   const auto started_at = std::chrono::steady_clock::now();
   const auto total_shards = std::max(1, options.shards > 1 ? options.shards : options.parallel);
+  if (options.shard >= total_shards)
+    return report_failure(context, "test.run", "--shard out of range",
+                          "use --shard 0.." + std::to_string(total_shards - 1), 3, false, true);
   const int concurrency = std::max(1, options.parallel);
   const auto run_id = std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
   const auto run_dir = paths(root, ".gda", "testkit", "run", run_id);
@@ -972,9 +989,14 @@ int run_tests_impl(const CommandContext& context, const TestOptions& options, bo
       if (options.shard >= 0 && options.shard != index) continue;
       if (buckets[index].empty()) continue;
       workers.emplace_back([&, index]() {
-        int budget = options.timeout_ms;
-        for (const auto& item : buckets[index]) budget = std::max(budget, item.timeout_ms);
-        outcomes[index] = run_shard(options, root, godot, buckets[index], index, run_dir, budget);
+        std::int64_t budget = options.timeout_ms;
+        if (!options.explicit_timeout) {
+          budget = 5000;
+          for (const auto& item : buckets[index]) budget += item.timeout_ms;
+        }
+        outcomes[index] = run_shard(options, root, godot, buckets[index], index, run_dir,
+                                    static_cast<int>(std::min<std::int64_t>(
+                                        budget, std::numeric_limits<int>::max())));
       });
     }
     for (auto& worker : workers) worker.join();
@@ -1177,10 +1199,15 @@ int run_self_test(const CommandContext& context, const TestOptions& options) {
 }
 
 bool parse_int_option(const std::string& value, int& out) {
+  std::size_t pos = 0;
   try {
-    out = std::stoi(value);
+    const int parsed = std::stoi(value, &pos);
+    if (pos != value.size()) return false;
+    out = parsed;
     return true;
-  } catch (...) {
+  } catch (const std::invalid_argument&) {
+    return false;
+  } catch (const std::out_of_range&) {
     return false;
   }
 }
@@ -1231,8 +1258,6 @@ int parse_args(const CommandContext& context, const std::vector<std::string>& ar
     }
     return usage_error_for_test(context, "unknown test option: " + key);
   }
-  if (!out.format.empty() && out.format != "json" && out.format != "junit")
-    return usage_error_for_test(context, "--format must be json or junit");
   if (context.options != nullptr) {
     std::string global_format;
     if (out.format.empty() && context.options->text("formatText", global_format) && !global_format.empty())
@@ -1245,6 +1270,8 @@ int parse_args(const CommandContext& context, const std::vector<std::string>& ar
     }
   }
   if (out.format.empty()) out.format = "json";
+  if (out.format != "json" && out.format != "junit")
+    return usage_error_for_test(context, "--format must be json or junit");
   return 0;
 }
 

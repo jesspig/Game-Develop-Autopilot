@@ -274,14 +274,37 @@ int log_stream_command(const CommandContext& context,
     if (!extract_event_payload(frame, entry)) continue;
     events.push(std::move(entry));
   }
+  const std::string unsubscribe_id = request_id + "-u";
   const std::string unsubscribe_frame = services::gcp::build_request_frame(
-      "log.unsubscribe", {}, identity, 1000, request_id + "-u",
+      "log.unsubscribe", {}, identity, 1000, unsubscribe_id,
       journal.run_id(), journal.project_root());
+  journal.request_prepared(unsubscribe_id, "log.unsubscribe", 1000);
+  const std::int64_t unsubscribe_started = platform::clock_monotonic_millis();
   std::string unsubscribe_response;
   SessionError unsubscribe_error;
-  session.request(unsubscribe_frame, request_id + "-u", unsubscribe_response,
-                  unsubscribe_error);
+  const bool unsubscribe_sent =
+      session.request(unsubscribe_frame, unsubscribe_id, unsubscribe_response,
+                      unsubscribe_error);
+  std::string unsubscribe_failure;
+  services::gcp::Response unsubscribe_result;
+  if (!unsubscribe_sent) unsubscribe_failure = unsubscribe_error.message;
+  else if (!services::gcp::parse_response(unsubscribe_response, unsubscribe_result) ||
+           services::gcp::response_failed(unsubscribe_result, unsubscribe_failure)) {
+    if (unsubscribe_failure.empty())
+      unsubscribe_failure = "the log.unsubscribe response is malformed.";
+  }
   session.close();
+  if (!unsubscribe_failure.empty()) {
+    journal.request_outcome(unsubscribe_id, "response_failed", unsubscribe_sent,
+                            platform::clock_monotonic_millis() - unsubscribe_started,
+                            unsubscribe_failure);
+    return report_failure(context, "log.stream",
+                          "log.unsubscribe failed: " + unsubscribe_failure,
+                          std::string(), 1, unsubscribe_sent, true);
+  }
+  journal.request_outcome(unsubscribe_id, "completed", true,
+                          platform::clock_monotonic_millis() - unsubscribe_started,
+                          std::string());
 
   JsonValue data = JsonValue::object();
   data.set("subscription_id", JsonValue::string(subscription_id));
