@@ -22,8 +22,12 @@ function run(cmd: string[]) {
 
 test("compile all bridge sources with the engine SDK", () => {
   const sources = ["BridgeCall", "BridgeConvert", "BridgeEvents", "BridgeGetSet", "GdaCSharpBridge", "GdaCSharpRuntime"];
+  const testKit = ["GdaAssert", "GdaTestAttributes", "GdaTestCase", "GdaCSharpRunner", "GdScriptRef"];
   for (const name of sources) {
     fs.copyFileSync(`csharp_bridge/${name}.cs`, path.join(cwd, `${name}.cs`));
+  }
+  for (const name of testKit) {
+    fs.copyFileSync(`tools/testkit/cs/${name}.cs`, path.join(cwd, `${name}.cs`));
   }
   console.log(sources);
   fs.writeFileSync(path.join(cwd, "NuGet.Config"),

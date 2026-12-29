@@ -52,3 +52,12 @@ TEST(RidHandleHintTest, RealHandlerErrorHelperUsesStoreHandleHint) {
   EXPECT_NE(text->GetString().find("GDA RID store handle"), std::string::npos);
   EXPECT_NE(text->GetString().find("engine raw RID"), std::string::npos);
 }
+
+#include "support/source_tree.hpp"
+
+TEST(TypeHintGuardTest, UnknownElementTypeIdIsNotCastToVariantEnum) {
+  const std::string source = gda_test::read_source("src/util/type_hint.hpp");
+  EXPECT_NE(source.find("element_type_id >= 0"), std::string::npos);
+  EXPECT_NE(source.find("element_type_id < static_cast<int>(godot::Variant::VARIANT_MAX)"),
+            std::string::npos);
+}

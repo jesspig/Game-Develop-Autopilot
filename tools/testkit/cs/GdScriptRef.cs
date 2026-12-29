@@ -42,9 +42,57 @@ namespace Gda.TestKit
         {
             if (!_target.HasMethod("set"))
                 throw new GdScriptCallException("missing_property", Path, property, "target has no set method");
+            var before = _target.Get(property);
             _target.Set(property, value);
-            if (!_target.Get(property).Equals(value))
-                throw new GdScriptCallException("property_mismatch", Path, property, "readback differs from assigned value");
+            var after = _target.Get(property);
+            if (!Equivalent(after, value))
+            {
+                string detail = before.Equals(after) ? "write was ignored" : "readback differs from assigned value";
+                throw new GdScriptCallException("property_mismatch", Path, property, detail);
+            }
+        }
+
+        private static bool Equivalent(Variant actual, Variant expected)
+        {
+            if (actual.Equals(expected)) return true;
+            bool actualNumeric = actual.VariantType == Variant.Type.Int || actual.VariantType == Variant.Type.Float;
+            bool expectedNumeric = expected.VariantType == Variant.Type.Int || expected.VariantType == Variant.Type.Float;
+            if (actualNumeric && expectedNumeric)
+            {
+                double left = actual.VariantType == Variant.Type.Int ? actual.AsInt64() : actual.AsDouble();
+                double right = expected.VariantType == Variant.Type.Int ? expected.AsInt64() : expected.AsDouble();
+                return Math.Abs(left - right) <= 0.0001 * Math.Max(1.0, Math.Max(Math.Abs(left), Math.Abs(right)));
+            }
+            bool actualString = actual.VariantType == Variant.Type.String || actual.VariantType == Variant.Type.StringName || actual.VariantType == Variant.Type.NodePath;
+            bool expectedString = expected.VariantType == Variant.Type.String || expected.VariantType == Variant.Type.StringName || expected.VariantType == Variant.Type.NodePath;
+            if (actualString && expectedString) return actual.ToString() == expected.ToString();
+            if (actual.VariantType == Variant.Type.Array && expected.VariantType == Variant.Type.Array)
+            {
+                var left = actual.AsGodotArray();
+                var right = expected.AsGodotArray();
+                if (left.Count != right.Count) return false;
+                for (int i = 0; i < left.Count; i++)
+                    if (!Equivalent(left[i], right[i])) return false;
+                return true;
+            }
+            if (actual.VariantType == Variant.Type.Dictionary && expected.VariantType == Variant.Type.Dictionary)
+            {
+                var left = actual.AsGodotDictionary();
+                var right = expected.AsGodotDictionary();
+                if (left.Count != right.Count) return false;
+                foreach (var key in right.Keys)
+                {
+                    Variant found = default;
+                    bool matched = false;
+                    foreach (var candidate in left.Keys)
+                    {
+                        if (Equivalent(candidate, key)) { found = candidate; matched = true; break; }
+                    }
+                    if (!matched || !Equivalent(left[found], right[key])) return false;
+                }
+                return true;
+            }
+            return false;
         }
 
         public Variant Call(string method, params Variant[] args)

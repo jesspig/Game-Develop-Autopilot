@@ -64,9 +64,11 @@ parse_array_element_hint(const godot::Dictionary &prop_info) {
     return std::nullopt;
   }
   ArrayElementHint result;
-  result.known =
-      element_type_id < static_cast<int>(godot::Variant::VARIANT_MAX);
-  result.type = static_cast<godot::Variant::Type>(element_type_id);
+  bool in_range = element_type_id >= 0 &&
+                  element_type_id < static_cast<int>(godot::Variant::VARIANT_MAX);
+  result.known = in_range;
+  result.type = in_range ? static_cast<godot::Variant::Type>(element_type_id)
+                         : godot::Variant::NIL;
   result.hint = element_hint;
   result.hint_string = raw.substr(colon + 1);
   return result;

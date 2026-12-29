@@ -153,4 +153,78 @@ describe("cmake configure resilience", () => {
       fs.rmSync(buildDir, { recursive: true, force: true });
     }
   });
+describe("GDA cmake modules", () => {
+  const ROOT = path.resolve(import.meta.dir, "..", "..");
+  const ninja = Bun.which("ninja");
+  const clangCl = Bun.which("clang-cl");
+  const sccache = Bun.which("sccache");
+
+  function configure(name: string, cmakelists: string, extra: string[] = []) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gda-cmake-mod-"));
+    try {
+      fs.writeFileSync(path.join(dir, "CMakeLists.txt"), cmakelists.replaceAll("__ROOT__", ROOT.replaceAll("\\", "/")), "utf8");
+      const args = ["cmake", "-S", dir, "-B", path.join(dir, "build")];
+      if (ninja) {
+        args.push("-G", "Ninja", `-DCMAKE_MAKE_PROGRAM=${ninja}`);
+      }
+      if (clangCl) {
+        args.push(`-DCMAKE_C_COMPILER=${clangCl}`, `-DCMAKE_CXX_COMPILER=${clangCl}`);
+        args.push("-DCMAKE_C_FLAGS=--target=x86_64-pc-windows-msvc");
+        args.push("-DCMAKE_CXX_FLAGS=--target=x86_64-pc-windows-msvc");
+      }
+      args.push(...extra);
+      const result = Bun.spawnSync(args, { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+      const output = result.stdout.toString() + result.stderr.toString();
+      const cacheFile = path.join(dir, "build", "CMakeCache.txt");
+      return { exitCode: result.exitCode, output, cache: fs.existsSync(cacheFile) ? fs.readFileSync(cacheFile, "utf8") : "" };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("Cache.cmake forces an auto launcher over an empty cache entry", () => {
+    if (!sccache || !clangCl) return;
+    const result = configure("cache", [
+      "cmake_minimum_required(VERSION 3.28)",
+      "project(CacheProbe C)",
+      "list(PREPEND CMAKE_MODULE_PATH \"__ROOT__/cmake\")",
+      "include(Cache)",
+    ].join("\n"), ["-DCMAKE_C_COMPILER_LAUNCHER=", "-DGDA_NO_SCCACHE=OFF"], 30000);
+    expect(result.exitCode).toBe(0);
+    expect(result.cache).toContain(`CMAKE_C_COMPILER_LAUNCHER:STRING=${sccache.replaceAll("\\", "/")}`);
+    expect(result.cache).toContain(`GDA_AUTO_C_COMPILER_LAUNCHER:INTERNAL=${sccache.replaceAll("\\", "/")}`);
+  }, 30000);
+
+  test("Platform.cmake honors cached GDA_IS_CI and CompilerOptions links Threads", () => {
+    if (!clangCl) return;
+    const result = configure("options", [
+      "cmake_minimum_required(VERSION 3.28)",
+      "project(OptionProbe C CXX)",
+      "list(PREPEND CMAKE_MODULE_PATH \"__ROOT__/cmake\")",
+      "include(Platform)",
+      "include(CompilerOptions)",
+      "get_directory_property(_opts COMPILE_OPTIONS)",
+      "get_directory_property(_libs LINK_LIBRARIES)",
+      'message(STATUS "PROBE_GDA_IS_CI=${GDA_IS_CI}")',
+      'message(STATUS "PROBE_COMPILE_OPTIONS=${_opts}")',
+      'message(STATUS "PROBE_LINK_LIBRARIES=${_libs}")',
+    ].join("\n"), ["-DCMAKE_BUILD_TYPE=Release", "-DGDA_IS_CI=ON", "-DGDA_NATIVE_ARCH=ON"], 30000);
+    expect(result.exitCode).toBe(0);
+    expect(result.output).toContain("PROBE_GDA_IS_CI=ON");
+    expect(result.output).not.toContain("/arch:AVX2");
+    expect(result.output).toContain("PROBE_LINK_LIBRARIES=Threads::Threads");
+  }, 30000);
+
+  test("Lto.cmake detects lld on CMake 3.28 without linker id", () => {
+    if (!clangCl) return;
+    const result = configure("lto", [
+      "cmake_minimum_required(VERSION 3.28)",
+      "project(LtoProbe C CXX)",
+      "list(PREPEND CMAKE_MODULE_PATH \"__ROOT__/cmake\")",
+      "unset(CMAKE_CXX_COMPILER_LINKER_ID)",
+      "include(Lto)",
+    ].join("\n"), ["-DCMAKE_BUILD_TYPE=Release"], 30000);
+    expect(result.exitCode).toBe(0);
+    expect(result.output).toContain("[gda] LTO: thin");
+  }, 30000);
 });
