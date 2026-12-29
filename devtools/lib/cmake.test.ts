@@ -229,4 +229,15 @@ describe("GDA cmake modules", () => {
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain("[gda] LTO: thin");
   }, 30000);
+
+  test("Lto.cmake falls through to MSVC LTCG when clang-cl lacks lld-link", () => {
+    const source = fs.readFileSync(path.join(ROOT, "cmake", "Lto.cmake"), "utf8");
+    const at = source.indexOf("if(NOT _gda_lld_link)");
+    expect(at).toBeGreaterThan(-1);
+    const noLld = source.slice(at, source.indexOf("    endif()", at));
+    expect(noLld).not.toContain("return()");
+    const fallback = source.indexOf("[gda] LTO: ThinLTO unsupported by compiler/linker; trying MSVC LTCG");
+    expect(fallback).toBeGreaterThan(-1);
+    expect(source.slice(fallback, source.indexOf("# ── MSVC"))).not.toContain("return()");
+  });
 });
