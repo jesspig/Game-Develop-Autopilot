@@ -7,10 +7,14 @@
 
 namespace game_develop_autopilot::runtime {
 
+inline char ascii_upper(char c) {
+  return (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+}
+
 inline int64_t resolve_key_name_code(const std::string &name) {
   std::string u = name;
   for (auto &c : u)
-    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    c = ascii_upper(c);
   if (u.rfind("KEY_", 0) == 0)
     u = u.substr(4);
   if (u.empty())
