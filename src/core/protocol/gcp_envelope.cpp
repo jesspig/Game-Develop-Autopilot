@@ -367,15 +367,26 @@ bool valid_traceparent(const std::string &traceparent) {
       traceparent[52] != '-') {
     return false;
   }
+  bool trace_id_nonzero = false;
   for (std::size_t i = 3; i < 35; ++i) {
     if (!is_hex(traceparent[i])) {
       return false;
     }
+    if (traceparent[i] != '0') {
+      trace_id_nonzero = true;
+    }
   }
+  bool span_id_nonzero = false;
   for (std::size_t i = 36; i < 52; ++i) {
     if (!is_hex(traceparent[i])) {
       return false;
     }
+    if (traceparent[i] != '0') {
+      span_id_nonzero = true;
+    }
+  }
+  if (!trace_id_nonzero || !span_id_nonzero) {
+    return false;
   }
   for (std::size_t i = 53; i < 55; ++i) {
     if (!is_hex(traceparent[i])) {

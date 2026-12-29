@@ -315,3 +315,24 @@ TEST(GcpEnvelopeTest, SharedProtocolFixtureMatchesNativeConstants) {
     EXPECT_EQ(fixture_number(text, symbol), entry.numeric) << symbol;
   }
 }
+
+TEST(GcpEnvelopeTest, TraceParentRejectsAllZeroTraceOrSpanId) {
+  const std::string zero_trace =
+      "00-" + std::string(32, '0') + "-" + std::string(16, 'b') + "-01";
+  const std::string zero_span =
+      "00-" + std::string(32, 'a') + "-" + std::string(16, '0') + "-01";
+  EXPECT_EQ(zero_trace.size(), kTraceparentLength);
+  EXPECT_EQ(zero_span.size(), kTraceparentLength);
+  EXPECT_FALSE(valid_traceparent(zero_trace));
+  EXPECT_FALSE(valid_traceparent(zero_span));
+
+  GcpEnvelope request;
+  request.v = kEnvelopeVersion;
+  request.kind = Kind::request;
+  request.id = "req-zero";
+  request.instance_id = "inst-1";
+  request.method = "program.run";
+  request.params = {{"program", "{}"}};
+  request.trace.traceparent = zero_span;
+  EXPECT_FALSE(validate_envelope(request).empty());
+}
