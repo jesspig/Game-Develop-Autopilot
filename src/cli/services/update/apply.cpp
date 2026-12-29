@@ -1,7 +1,9 @@
 #include "services/update/apply.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -182,7 +184,19 @@ bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, st
     if (value("--log", out.log_path)) continue;
     std::string parent;
     if (value("--parent-pid", parent)) {
-      out.parent_pid = std::atoll(parent.c_str());
+      if (parent.empty() || parent.find_first_not_of("0123456789") != std::string::npos) {
+        error = "invalid --parent-pid: expected decimal digits";
+        return false;
+      }
+      errno = 0;
+      char* end = nullptr;
+      const auto parsed = std::strtoll(parent.c_str(), &end, 10);
+      if (errno == ERANGE || end == nullptr || *end != '\0' || parsed <= 0 ||
+          parsed > gda::cli::platform::kMaxProcessId) {
+        error = "invalid --parent-pid: out of range";
+        return false;
+      }
+      out.parent_pid = parsed;
       continue;
     }
     if (token == "--skip-verify") {

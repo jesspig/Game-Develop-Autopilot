@@ -39,6 +39,18 @@ std::string read_hex(const std::string& path) {
   return gda::cli::services::crypto::sha256_hex(bytes);
 }
 
+TEST(ApplyFlagsParsing, ParentPidRequiresPlainDigitsInRange) {
+  ApplyFlags flags;
+  std::string error;
+  EXPECT_TRUE(gda::cli::services::update::parse_apply_flags({"--parent-pid", "1234"}, flags, error));
+  EXPECT_EQ(flags.parent_pid, 1234);
+  for (const char* invalid : {"", "-1", "123abc", "4294967297", " 12", "1e3"}) {
+    EXPECT_FALSE(gda::cli::services::update::parse_apply_flags(
+        {std::string("--parent-pid=") + invalid}, flags, error))
+        << "accepted invalid parent pid: " << invalid;
+  }
+}
+
 class ApplyTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -93,7 +105,8 @@ TEST_F(ApplyTest, RejectsMissingExpectedSha) {
   ApplyFlags missing = flags("4.7");
   missing.expected_sha256.clear();
   EXPECT_EQ(gda::cli::services::update::apply_update(missing, plugin_root_, target_, 0), 2);
-}
+}
+
 }  // namespace
 
 TEST_F(ApplyTest, ReplacesTheBinaryAndVerifiesTheVersion) {
