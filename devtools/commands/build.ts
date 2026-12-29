@@ -14,6 +14,14 @@ export async function runBuild(options: BuildOptions): Promise<number> {
     console.log("[ERROR] Cannot specify both --release and --debug");
     return 1;
   }
+  if (options.all && (options.targets?.length ?? 0) > 0) {
+    console.log("[ERROR] Cannot combine --all with --target");
+    return 1;
+  }
+  if ((options.targets ?? []).some((target) => target.trim() === "")) {
+    console.log("[ERROR] --target requires a non-empty target name");
+    return 1;
+  }
 
   const preset = options.release ? "release" : "debug";
   const config = options.release ? "Release" : "Debug";

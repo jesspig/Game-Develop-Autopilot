@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { parseBuild, parseTest } from "../../devtools/main";
+import { runBuild } from "../../devtools/commands/build";
+import { runTests } from "../../devtools/commands/test";
 import fs from "node:fs";
 import path from "node:path";
 import { writeZip } from "../../devtools/lib/zip";
@@ -76,4 +79,28 @@ test("macOS checks both release packages and missing binaries without publishing
   expect(script).toContain('bun tests/guard/verify_cli_package.ts "$archive" "$binary"');
   expect(script).toContain("Missing built CLI");
   expect(script).toContain('codesign --verify --strict "$binary"');
+});
+
+test("devtools build rejects --all with --target and empty target names", async () => {
+  expect(() => parseBuild(["--all", "--target", "gda_cli"])).toThrow(/--all/);
+  expect(() => parseBuild(["--target", "  "])).toThrow(/--target/);
+  expect(await runBuild({ release: false, debug: false, all: true, targets: ["gda_cli"] })).toBe(1);
+  expect(await runBuild({ release: false, debug: false, targets: [""] })).toBe(1);
+});
+
+test("devtools test rejects option-like --single and empty values", () => {
+  expect(() => parseTest(["--single", ""])).toThrow();
+  expect(() => parseTest(["--single", "--preset"])).toThrow();
+  expect(() => parseTest(["--preset", ""])).toThrow();
+});
+
+test("devtools test returns failure on signal termination and passes subprocess env", () => {
+  const spy = spyOn(Bun, "spawnSync").mockImplementation(((() => ({ exitCode: null })) as never));
+  try {
+    expect(runTests({ preset: "debug", single: null })).toBe(1);
+    const options = spy.mock.calls[0]?.[1] as { env?: Record<string, string> } | undefined;
+    expect(options?.env).toBeDefined();
+  } finally {
+    spy.mockRestore();
+  }
 });

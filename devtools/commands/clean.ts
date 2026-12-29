@@ -5,10 +5,16 @@ import { OWNED_FILES_MANIFEST, addonDir, resolveProjects } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
 import { lstatOrNull, readOwnedFilesManifest, removeOwnedFile, type OwnedFilesManifest } from "../lib/owned-files";
 
-function warnUnownedEntries(addonDir: string, ownedFiles: ReadonlySet<string>): void {
-  for (const entry of fs.readdirSync(addonDir, { withFileTypes: true })) {
-    if (entry.name === OWNED_FILES_MANIFEST || ownedFiles.has(entry.name)) continue;
-    console.log(`  [WARN] preserved unowned addon entry: ${entry.name}`);
+function warnUnownedEntries(addonDir: string, ownedFiles: ReadonlySet<string>): boolean {
+  try {
+    for (const entry of fs.readdirSync(addonDir, { withFileTypes: true })) {
+      if (entry.name === OWNED_FILES_MANIFEST || ownedFiles.has(entry.name)) continue;
+      console.log(`  [WARN] preserved unowned addon entry: ${entry.name}`);
+    }
+    return true;
+  } catch (error) {
+    console.log(`  [WARN] could not inspect addon entries ${addonDir}: ${errorMessage(error)}`);
+    return false;
   }
 }
 
@@ -45,13 +51,13 @@ export function cleanTargets(projects: readonly string[]): number {
       manifest = readOwnedFilesManifest(targetAddon);
     } catch (error) {
       console.log(`  [WARN] ${errorMessage(error)}; preserving all addon files`);
-      warnUnownedEntries(targetAddon, new Set());
+      if (!warnUnownedEntries(targetAddon, new Set())) failures += 1;
       failures += 1;
       continue;
     }
     if (manifest === null) {
       console.log(`  [WARN] no owned-files manifest in ${targetAddon}; preserving all addon files`);
-      warnUnownedEntries(targetAddon, new Set());
+      if (!warnUnownedEntries(targetAddon, new Set())) failures += 1;
       continue;
     }
 
@@ -63,6 +69,7 @@ export function cleanTargets(projects: readonly string[]): number {
           console.log(`  removed owned ${relativePath}`);
         } else if (removal === "not-file") {
           console.log(`  [WARN] preserved non-file owned path: ${relativePath}`);
+          projectFailed = true;
         }
       } catch (error) {
         console.log(`  [WARN] could not remove owned file ${relativePath}: ${errorMessage(error)}`);
@@ -82,7 +89,7 @@ export function cleanTargets(projects: readonly string[]): number {
       console.log(`  [WARN] could not remove owned manifest: ${errorMessage(error)}`);
       failures += 1;
     }
-    warnUnownedEntries(targetAddon, new Set(manifest.files));
+    if (!warnUnownedEntries(targetAddon, new Set(manifest.files))) failures += 1;
   }
   return failures === 0 ? 0 : 1;
 }

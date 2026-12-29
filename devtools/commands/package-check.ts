@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { BRIDGE_SOURCES, PLATFORM_LIBS } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
-import { GDEXTENSION_NAME, librariesEntries } from "../lib/gdextension";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME, librariesEntries } from "../lib/gdextension";
 import { readZip, validateZipLayout, type ZipArchiveEntry } from "../lib/zip";
 
 const ADDON_SUBPATH = "addons/game-develop-autopilot";
@@ -46,6 +46,7 @@ export function collectProblems(entries: ZipArchiveEntry[]): string[] {
   for (const name of BRIDGE_SOURCES) {
     if (!files.has(addonFile(name))) problems.push(`缺少 C# 桥源码 ${name}`);
   }
+  if (!files.has(addonFile(EDITOR_PLUGIN_SCRIPT_NAME))) problems.push(`缺少编辑器插件脚本 ${EDITOR_PLUGIN_SCRIPT_NAME}`);
 
   const gdextension = files.get(addonFile(GDEXTENSION_NAME));
   if (gdextension === undefined) {
