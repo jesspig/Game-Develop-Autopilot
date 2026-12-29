@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "app/commands/log_tail.hpp"
+#include "app/test_command.hpp"
+#include "spec/parse_options.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
@@ -571,4 +573,90 @@ TEST(GcpEnvelopeClient, EnvelopeCarriesClientIdentity) {
   gda::gcp::GcpEnvelope legacy;
   EXPECT_TRUE(legacy.client_run_id.empty());
   EXPECT_TRUE(legacy.client_project.empty());
+
 }
+
+std::string test_project_root(const char* label) {
+  const std::string root = case_root(label);
+  std::string error;
+  if (!gda::cli::platform::fs_make_directories(
+          gda::cli::platform::path_join(gda::cli::platform::path_join(root, ".gda"), "testkit"), error))
+    return std::string();
+  if (!gda::cli::platform::fs_make_directories(gda::cli::platform::path_join(root, "test"), error))
+    return std::string();
+  if (!gda::cli::platform::fs_make_directories(
+          gda::cli::platform::path_join(root, "addons/game-develop-autopilot/testkit"), error))
+    return std::string();
+  gda::cli::platform::fs_write_file(gda::cli::platform::path_join(root, "project.godot"),
+                                    "config_version=5\n", error);
+  gda::cli::platform::fs_write_file(
+      gda::cli::platform::path_join(root, "addons/game-develop-autopilot/testkit/runner.tscn"),
+      "[gd_scene format=3]\n", error);
+  gda::cli::platform::fs_write_file(
+      gda::cli::platform::path_join(root, "test/sample_test.gd"),
+      "extends \"res://addons/game-develop-autopilot/testkit/gda_test_case.gd\"\n"
+      "# gda: tags=smoke layer=unit\nfunc test_one() -> void:\n    assertions.eq(1, 1)\n", error);
+  return root;
+}
+
+TEST(TestCommand, InventoryRejectsNonNumericLayerMinCases) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("inventory-type");
+  ASSERT_FALSE(root.empty());
+  std::string error;
+  ASSERT_TRUE(platform::fs_write_file(
+      gda::cli::platform::path_join(platform::path_join(root, ".gda/testkit"), "inventory_baseline.json"),
+      "{\"layer_min_cases\":{\"unit\":\"3\"}}", error)) << error;
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "inventory-check", "--project", root}), 1);
+  platform::fs_remove_tree(root, error);
+}
+
+TEST(TestCommand, DiscoverFailsWhenManifestCannotBeWritten) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("discover-write");
+  ASSERT_FALSE(root.empty());
+  std::string error;
+  const std::string manifest = platform::path_join(platform::path_join(root, ".gda/testkit"), "manifest.json");
+  ASSERT_TRUE(platform::fs_make_directories(manifest, error)) << error;
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--project", root}), 2);
+  platform::fs_remove_tree(root, error);
+}
+
+TEST(TestCommand, RejectsTrailingGarbageInIntegerOptions) {
+  using namespace gda::cli;
+  app::CommandContext context;
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--shards", "12abc", "--help"}), 3);
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--shards=1x", "--help"}), 3);
+}
+
+TEST(TestCommand, ValidatesGlobalFormatOption) {
+  using namespace gda::cli;
+  spec::OptionsView options;
+  spec::OptionValue format;
+  format.name = "format";
+  format.type = spec::FlagType::kString;
+  format.text = "bogus";
+  options.add_keyed("formatText", format);
+  app::CommandContext context;
+  context.options = &options;
+  EXPECT_EQ(app::test_command(context, {"test", "discover", "--help"}), 3);
+}
+
+TEST(TestCommand, RejectsOutOfRangeShardIndex) {
+  using namespace gda::cli;
+  const std::string root = test_project_root("shard-range");
+  ASSERT_FALSE(root.empty());
+  std::string executable;
+  ASSERT_TRUE(platform::process_executable_path(executable));
+  app::CommandContext context;
+  context.cwd = root;
+  EXPECT_EQ(app::test_command(context, {"test", "run", "--project", root, "--godot", executable,
+                                        "--shards", "2", "--shard", "5"}), 3);
+  std::string error;
+  platform::fs_remove_tree(root, error);
+}
+

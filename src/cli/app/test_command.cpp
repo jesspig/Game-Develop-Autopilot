@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -47,7 +48,7 @@ struct TestOptions {
   std::string filter;
   std::string include;
   std::string exclude;
-  std::string format = "json";
+  std::string format;
   std::string out;
   std::string test_dir = "test";
   int shards = 1;
@@ -692,7 +693,8 @@ int run_discover(const CommandContext& context, const TestOptions& options) {
   const auto cases = filter_cases(discover_cases(root, options.test_dir), options);
   const auto manifest = manifest_json(cases, options.seed, root);
   const auto manifest_path = paths(root, ".gda", "testkit", "manifest.json");
-  write_text(manifest_path, manifest.dump_pretty() + "\n");
+  if (!write_text(manifest_path, manifest.dump_pretty() + "\n"))
+    return report_failure(context, "test.discover", "cannot write manifest", "", 2, false, true);
   write_payload(context, manifest, "test.discover", true);
   return 0;
 }
@@ -731,6 +733,10 @@ int run_inventory_check(const CommandContext& context, const TestOptions& option
   const auto* layer_min = baseline.find("layer_min_cases");
   if (layer_min != nullptr && layer_min->is_object()) {
     for (const auto& member : layer_min->members()) {
+      if (!member.second.is_number()) {
+        violations.push(JsonValue::string("invalid_layer_min_cases: " + member.first + " must be a number"));
+        continue;
+      }
       const int actual = by_layer[member.first];
       const int expected = static_cast<int>(member.second.as_number());
       if (actual < expected) {
@@ -941,6 +947,9 @@ int run_tests_impl(const CommandContext& context, const TestOptions& options, bo
   const auto cases = filter_cases(discover_cases(root, options.test_dir), options);
   const auto started_at = std::chrono::steady_clock::now();
   const auto total_shards = std::max(1, options.shards > 1 ? options.shards : options.parallel);
+  if (options.shard >= total_shards)
+    return report_failure(context, "test.run", "--shard out of range",
+                          "use --shard 0.." + std::to_string(total_shards - 1), 3, false, true);
   const int concurrency = std::max(1, options.parallel);
   const auto run_id = std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
   const auto run_dir = paths(root, ".gda", "testkit", "run", run_id);
@@ -1177,10 +1186,15 @@ int run_self_test(const CommandContext& context, const TestOptions& options) {
 }
 
 bool parse_int_option(const std::string& value, int& out) {
+  std::size_t pos = 0;
   try {
-    out = std::stoi(value);
+    const int parsed = std::stoi(value, &pos);
+    if (pos != value.size()) return false;
+    out = parsed;
     return true;
-  } catch (...) {
+  } catch (const std::invalid_argument&) {
+    return false;
+  } catch (const std::out_of_range&) {
     return false;
   }
 }
@@ -1231,8 +1245,6 @@ int parse_args(const CommandContext& context, const std::vector<std::string>& ar
     }
     return usage_error_for_test(context, "unknown test option: " + key);
   }
-  if (!out.format.empty() && out.format != "json" && out.format != "junit")
-    return usage_error_for_test(context, "--format must be json or junit");
   if (context.options != nullptr) {
     std::string global_format;
     if (out.format.empty() && context.options->text("formatText", global_format) && !global_format.empty())
@@ -1245,6 +1257,8 @@ int parse_args(const CommandContext& context, const std::vector<std::string>& ar
     }
   }
   if (out.format.empty()) out.format = "json";
+  if (out.format != "json" && out.format != "junit")
+    return usage_error_for_test(context, "--format must be json or junit");
   return 0;
 }
 
