@@ -43,7 +43,7 @@ function expectNoArgs(command: string, args: string[]): void {
   if (args.length > 0) throw new UsageError(`${command}: unrecognized argument: ${args[0]}`);
 }
 
-function parseBuild(args: string[]): BuildOptions {
+export function parseBuild(args: string[]): BuildOptions {
   const options: BuildOptions = { release: false, debug: false };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -51,13 +51,14 @@ function parseBuild(args: string[]): BuildOptions {
     else if (arg === "--debug") options.debug = true;
     else if (arg === "--all") options.all = true;
     else if (arg === "--target") {
-      const value = args[index + 1];
-      if (value === undefined || value.startsWith("-")) {
-        throw new UsageError("build: --target requires a target name");
-      }
+      const value = readOptionValue(args, index, arg, "build");
+      if (value.trim() === "") throw new UsageError("build: --target requires a target name");
       (options.targets ??= []).push(value);
       index += 1;
     } else throw new UsageError(`build: unrecognized argument: ${arg}`);
+  }
+  if (options.all && (options.targets?.length ?? 0) > 0) {
+    throw new UsageError("build: --all cannot be combined with --target");
   }
   return options;
 }
@@ -116,15 +117,12 @@ function parsePackage(args: string[]): { libsDir: string | null; preset: "debug"
   return { libsDir, preset };
 }
 
-function parseTest(args: string[]): TestOptions {
+export function parseTest(args: string[]): TestOptions {
   const options: TestOptions = { preset: "debug", single: null };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === "--preset") {
-      const value = args[index + 1];
-      if (value === undefined) {
-        throw new UsageError("test: argument --preset: expected one argument");
-      }
+      const value = readOptionValue(args, index, arg, "test");
       if (value !== "debug" && value !== "release") {
         throw new UsageError(
           `test: argument --preset: invalid choice: '${value}' (choose from 'debug', 'release')`,
@@ -133,11 +131,7 @@ function parseTest(args: string[]): TestOptions {
       options.preset = value;
       index += 1;
     } else if (arg === "--single") {
-      const value = args[index + 1];
-      if (value === undefined) {
-        throw new UsageError("test: argument --single: expected one argument");
-      }
-      options.single = value;
+      options.single = readOptionValue(args, index, arg, "test");
       index += 1;
     } else throw new UsageError(`test: unrecognized argument: ${arg}`);
   }

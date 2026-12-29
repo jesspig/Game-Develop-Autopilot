@@ -34,7 +34,6 @@ const L1_TARGET_MANIFESTS = L1_MANIFESTS.filter((name) => name !== "cli_foundati
 const MANIFEST_BLOCK_PATTERN = /(?:set|add_executable)\s*\(([^)]*)\)/gs;
 const LIBRARY_BLOCK_PATTERN = /add_library\s*\(([^)]*)\)/gs;
 const VAR_REF_PATTERN = /\$\{[^}]+\}/;
-const COMMENT_PATTERN = /#[^\n]*/g;
 const CMAKE_SOURCE_PREFIX = "${CMAKE_SOURCE_DIR}/";
 const REVERSE_EXEMPT = new Set([
   "src/core/mode_detector.cpp",
@@ -86,7 +85,39 @@ type FixtureCase = {
   expectedReadError?: string;
 };
 
-function parseBlockTokens(file: string, pattern: RegExp): string[] {
+function stripCMakeComments(text: string): string {
+  let result = "";
+  let quote = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const ch = text.charAt(index);
+    if (quote !== "") {
+      result += ch;
+      if (ch === "\\" && index + 1 < text.length) {
+        result += text.charAt(index + 1);
+        index += 1;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      result += ch;
+      continue;
+    }
+    if (ch === "#") {
+      while (index < text.length && text.charAt(index) !== "\n") index += 1;
+      if (index < text.length) result += "\n";
+      continue;
+    }
+    result += ch;
+  }
+  return result;
+}
+
+type ManifestEntry = { variable: string; token: string };
+
+function parseBlockEntries(file: string, pattern: RegExp): ManifestEntry[] {
   let text: string;
   try {
     text = decodeUtf8Strict(readBytes(file));
@@ -95,9 +126,9 @@ function parseBlockTokens(file: string, pattern: RegExp): string[] {
       `source-manifest-guard: read error: ${toPosix(path.relative(ROOT, file))}: ${(error as Error).message}`,
     );
   }
-  const tokens: string[] = [];
-  const withoutComments = text.replace(COMMENT_PATTERN, "");
-  for (const block of withoutComments.matchAll(pattern)) {
+  const entries: ManifestEntry[] = [];
+  for (const block of stripCMakeComments(text).matchAll(pattern)) {
+    const variable = (block[1].trim().split(/\s+/)[0] ?? "SOURCES").replace(/[^A-Za-z0-9_]/g, "");
     for (const raw of block[1].split(/\s+/)) {
       if (raw === "") continue;
       let token = raw;
@@ -109,14 +140,22 @@ function parseBlockTokens(file: string, pattern: RegExp): string[] {
       }
       if (token.startsWith(CMAKE_SOURCE_PREFIX)) token = token.slice(CMAKE_SOURCE_PREFIX.length);
       if (VAR_REF_PATTERN.test(token)) continue;
-      tokens.push(token.replace(/\\/g, "/"));
+      entries.push({ variable, token: token.replace(/\\/g, "/") });
     }
   }
-  return tokens;
+  return entries;
+}
+
+function parseBlockTokens(file: string, pattern: RegExp): string[] {
+  return parseBlockEntries(file, pattern).map((entry) => entry.token);
 }
 
 function parseManifestTokens(file: string): string[] {
   return parseBlockTokens(file, MANIFEST_BLOCK_PATTERN);
+}
+
+function parseManifestEntries(file: string): ManifestEntry[] {
+  return parseBlockEntries(file, MANIFEST_BLOCK_PATTERN);
 }
 
 function relativeSource(root: string, file: string): string {
@@ -208,36 +247,22 @@ function scanRoot(root: string): ScanResult {
   }
   const l1Owners = new Map<string, string[]>();
   for (const name of L1_TARGET_MANIFESTS) {
-    const text = decodeUtf8Strict(readBytes(path.join(root, "cmake", "sources", name))).replace(COMMENT_PATTERN, "");
-    for (const block of text.matchAll(MANIFEST_BLOCK_PATTERN)) {
-      const variable = block[1].trim().split(/\s+/)[0] ?? name;
-      for (const raw of block[1].split(/\s+/)) {
-        let token = raw;
-        if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) token = token.slice(1, -1);
-        if (token.startsWith(CMAKE_SOURCE_PREFIX)) token = token.slice(CMAKE_SOURCE_PREFIX.length);
-        token = token.replace(/\\/g, "/");
-        if (!token.startsWith("src/") || VAR_REF_PATTERN.test(raw)) continue;
-        const owners = l1Owners.get(token) ?? [];
-        owners.push(`${name}:${variable}`);
-        l1Owners.set(token, owners);
-      }
+    for (const { variable, token } of parseManifestEntries(path.join(root, "cmake", "sources", name))) {
+      if (!token.startsWith("src/")) continue;
+      const owners = l1Owners.get(token) ?? [];
+      owners.push(`${name}:${variable}`);
+      l1Owners.set(token, owners);
     }
   }
   for (const [item, owners] of [...l1Owners].sort(([a], [b]) => a.localeCompare(b))) {
     if (owners.length > 1) errors.push(`duplicate source across L1 manifests: ${item} (${owners.join(", ")})`);
   }
-  for (const name of [...PLUGIN_MANIFESTS, ...L1_MANIFESTS]) {
-    const text = decodeUtf8Strict(readBytes(path.join(root, "cmake", "sources", name))).replace(COMMENT_PATTERN, "");
-    for (const block of text.matchAll(MANIFEST_BLOCK_PATTERN)) {
-      const seen = new Set<string>();
-      for (const raw of block[1].split(/\s+/)) {
-        let token = raw;
-        if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) token = token.slice(1, -1);
-        if (token.startsWith(CMAKE_SOURCE_PREFIX)) token = token.slice(CMAKE_SOURCE_PREFIX.length);
-        token = token.replace(/\\/g, "/");
-        if (!token.startsWith("src/") || VAR_REF_PATTERN.test(raw)) continue;
-        if (!seen.add(token).size) errors.push(`duplicate source within manifest: ${name} (${token})`);
-      }
+  for (const name of new Set([...PLUGIN_MANIFESTS, ...L1_MANIFESTS])) {
+    const seen = new Set<string>();
+    for (const { token } of parseManifestEntries(path.join(root, "cmake", "sources", name))) {
+      if (!token.startsWith("src/")) continue;
+      if (seen.has(token)) errors.push(`duplicate source within manifest: ${name} (${token})`);
+      else seen.add(token);
     }
   }
   const testEntries = new Set<string>();
@@ -476,6 +501,48 @@ function runSelfTests(): number {
       expectedErrors: [
         "L1 manifests list non-existent test source: tests/boundary/deleted_test.cpp",
       ],
+    },
+    {
+      name: "CMAKE_SOURCE_DIR 前缀在 L1 与清单内也判重",
+      spec: {
+        production: ["src/core.cpp"],
+        l1: [
+          {
+            file: "gda_unit_sources.cmake",
+            variable: "GDA_UNIT_BUSINESS_SOURCES",
+            sources: ["${CMAKE_SOURCE_DIR}/src/core.cpp"],
+          },
+          {
+            file: "api_unit_contract.cmake",
+            variable: "GDA_UNIT_CONTRACT_SOURCES",
+            sources: ["${CMAKE_SOURCE_DIR}/src/core.cpp"],
+          },
+        ],
+        raw: {
+          "cli_foundation.cmake": "set(GDA_CLI_FOUNDATION_SOURCES\n    ${CMAKE_SOURCE_DIR}/src/core.cpp\n    ${CMAKE_SOURCE_DIR}/src/core.cpp)\n",
+        },
+      },
+      expectedErrors: [
+        "duplicate source across L1 manifests: src/core.cpp (gda_unit_sources.cmake:GDA_UNIT_BUSINESS_SOURCES, api_unit_contract.cmake:GDA_UNIT_CONTRACT_SOURCES)",
+        "duplicate source within manifest: cli_foundation.cmake (src/core.cpp)",
+      ],
+    },
+    {
+      name: "引号内 # 不是 CMake 注释",
+      spec: {
+        production: ["src/core.cpp", "src/a#1.cpp"],
+        l1: [
+          {
+            file: "gda_unit_sources.cmake",
+            variable: "GDA_UNIT_BUSINESS_SOURCES",
+            sources: ["src/core.cpp", "\"${CMAKE_SOURCE_DIR}/src/a#1.cpp\""],
+          },
+        ],
+        raw: {
+          "gda_core.cmake": "set(GDA_CORE_SOURCES\n    src/core.cpp\n    \"${CMAKE_SOURCE_DIR}/src/a#1.cpp\" # real comment\n)\n",
+        },
+      },
+      expectedErrors: [],
     },
     {
       name: "src 目录缺失",

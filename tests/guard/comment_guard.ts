@@ -112,7 +112,7 @@ function scanText(text: string): Hit[] {
       }
       continue;
     }
-    if (ch === "'" && !/[0-9]/.test(text[index - 1] ?? "")) {
+    if (ch === "'" && !/[0-9A-Fa-f]/.test(text[index - 1] ?? "") && !/[0-9A-Fa-f]/.test(text[index + 1] ?? "")) {
       index += 1;
       let continued = false;
       while (index < n) {
@@ -165,6 +165,7 @@ function runSelfTests(): number {
     ["// full line", 1],
     ["R\"(unclosed\n// still a comment", 2],
     ["long long n = 1'000'000; // trailing", 1],
+    ["unsigned int n = 0xAB'CD; // trailing", 1],
     [['const char* s = "a\\', '// in string', '"; // bad', ''].join("\n"), 3],
   ];
   for (const [text, wantLine] of negativeCases) {
@@ -186,6 +187,7 @@ function runSelfTests(): number {
     'R"TAG(// x)TAG"',
     'std::string url = "http://x";',
     "long long n = 1'000'000;",
+    "unsigned int n = 0xAB'CD;",
     "char digit = '1';",
     ['const char* s = "a\\', '// in string', '";', ''].join("\n"),
   ];

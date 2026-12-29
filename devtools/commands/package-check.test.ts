@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { GDEXTENSION_NAME } from "../lib/gdextension";
+import { BRIDGE_SOURCES, PLATFORM_LIBS } from "../lib/config";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_CONTENT, GDEXTENSION_NAME } from "../lib/gdextension";
 import { collectProblems } from "./package-check";
 
 const ADDON = "addons/game-develop-autopilot";
@@ -34,5 +35,18 @@ describe("package zip entry validation", () => {
     ].join("\n");
     const problems = collectProblems(baseEntries(gdextension));
     expect(problems.some((item) => item.includes("路径越界"))).toBe(true);
+  });
+
+  test("requires the declared editor plugin script", () => {
+    const complete = (): Array<{ name: string; data: Buffer }> => [
+      ...baseEntries(GDEXTENSION_CONTENT),
+      ...Object.values(PLATFORM_LIBS).map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
+      ...BRIDGE_SOURCES.map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
+      { name: ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME, data: Buffer.from("@tool\nextends EditorPlugin\n") },
+    ];
+    expect(collectProblems(complete())).toEqual([]);
+    const missing = complete().filter((entry) => entry.name !== ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME);
+    const problems = collectProblems(missing);
+    expect(problems.some((item) => item.includes(EDITOR_PLUGIN_SCRIPT_NAME))).toBe(true);
   });
 });

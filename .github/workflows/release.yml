@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -33,6 +33,7 @@ jobs:
         env:
           TAG_NAME: ${{ inputs.tag || github.ref_name }}
         run: |
+          set -euo pipefail
           version="$(tr -d ' \t\r\n' < VERSION)"
           tag="${TAG_NAME}"
           tag="${tag#v}"
@@ -81,7 +82,7 @@ jobs:
         run: ctest --preset debug -L guard --output-on-failure
 
       - name: Unit and boundary tests
-        run: ctest --preset debug -L "unit|boundary" --output-on-failure
+        run: ctest --preset debug -L "^(unit|boundary)$" --output-on-failure
 
       - name: Integration tests
         run: ctest --preset debug -L integration --output-on-failure
@@ -178,7 +179,7 @@ jobs:
         if: runner.os != 'macOS'
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           bun run gda-dev-tools build --release 2>&1 | tee build-release.log
           grep -E '\[gda\] LTO: (thin|LTCG|full)' build-release.log || {
             echo "::error::Release build log has no LTO record (expected '[gda] LTO: thin|LTCG|full')"
@@ -189,7 +190,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           cmake --preset release -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} 2>&1 | tee build-release.log
           cmake --build --preset release --target game-develop-autopilot 2>&1 | tee -a build-release.log
           grep -E '\[gda\] LTO: (thin|LTCG|full)' build-release.log || {

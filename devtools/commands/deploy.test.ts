@@ -439,5 +439,41 @@ describe("deployArtifacts ownership", () => {
       logs.restore();
     }
   });
+
+describe("deploy unsupported platform and missing owned files", () => {
+  test("inherited Object properties are rejected as unsupported platforms", () => {
+    const logs = captureLogs();
+    try {
+      expect(deployArtifacts("debug", [process.cwd()], { platform: "constructor" })).toBe(1);
+      expect(logs.logs.join("\n")).toContain("[ERROR] Unsupported platform: constructor");
+      expect(missingDeployArtifacts(process.cwd(), "toString")[0]).toContain("unsupported platform");
+    } finally {
+      logs.restore();
+    }
+  });
+
+  test("skipped library copy reports missing owned file diagnostic", () => {
+    const { project } = createProject();
+    const artifacts = createArtifacts();
+    const logs = captureLogs();
+    try {
+      const code = deployArtifacts("debug", [project], {
+        binaryDir: artifacts.binaryDir,
+        bridgeDir: artifacts.bridgeDir,
+        platform: "linux",
+        hooks: {
+          copyFile(source, destination) {
+            if (source === path.join(artifacts.binaryDir, artifacts.library)) return;
+            fs.cpSync(source, destination, { preserveTimestamps: true });
+          },
+        },
+      });
+      expect(code).toBe(1);
+      expect(logs.logs.join("\n")).toContain("[ERROR] Owned addon file is missing or invalid: " + artifacts.library);
+    } finally {
+      logs.restore();
+    }
+  });
+});
 });
 

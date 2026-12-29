@@ -1,3 +1,4 @@
+import { subprocessEnv } from "../lib/cmake";
 import { PROJECT_ROOT, resolvePreset } from "../lib/config";
 
 export type TestOptions = {
@@ -13,11 +14,12 @@ export function runTests(options: TestOptions): number {
   try {
     const result = Bun.spawnSync(command, {
       cwd: PROJECT_ROOT,
+      env: subprocessEnv(),
       stdin: "inherit",
       stdout: "inherit",
       stderr: "inherit",
     });
-    return result.exitCode;
+    return result.exitCode ?? 1;
   } catch (error) {
     console.error(`[ERROR] failed to start ctest: ${error instanceof Error ? error.message : String(error)}`);
     return 1;

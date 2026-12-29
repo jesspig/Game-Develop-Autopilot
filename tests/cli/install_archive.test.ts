@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -98,12 +98,12 @@ function fixture(shell: string) {
       FAULT: fault, VERSION_FOR_TEST: version, GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
-  function raw(extra: string[], cwdDir = dir) {
+  function raw(extra: string[], cwdDir = dir, extraEnv: Record<string, string> = {}) {
     const command = shell === "bash"
       ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), ...extra]
       : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), ...extra];
     const result = Bun.spawnSync(command, { cwd: cwdDir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
-      GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
+      GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64", ...extraEnv }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
   return { dir, target, project, install, raw };
@@ -223,9 +223,16 @@ if (process.platform === "win32") {
     const asset = `gda-${version}-windows-x64.zip`;
     const malicious = path.join(dir, "archive", asset);
     writeZip(malicious, [
-      { name: "../escaped.txt", data: Buffer.from("evil"), mtime: new Date() },
+      { name: "safe-entry.txt", data: Buffer.from("evil"), mtime: new Date() },
       { name: "gda.exe", data: Buffer.from("new"), mtime: new Date() },
     ]);
+    const rawZip = fs.readFileSync(malicious);
+    const placeholder = Buffer.from("safe-entry.txt");
+    const traversal = Buffer.from("../escaped.txt");
+    for (let at = rawZip.indexOf(placeholder); at >= 0; at = rawZip.indexOf(placeholder, at + traversal.length)) {
+      traversal.copy(rawZip, at);
+    }
+    fs.writeFileSync(malicious, rawZip);
     const lines = fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")
       .split("\n").filter(line => line && !line.endsWith("  " + asset));
     lines.push(createHash("sha256").update(fs.readFileSync(malicious)).digest("hex") + "  " + asset);
@@ -445,3 +452,40 @@ for (const shell of shells) {
     expect(fs.existsSync(lock)).toBe(true);
   }, 90000);
 }
+
+describe("install script targeted regressions", () => {
+  test("pwsh Get-Platform recognizes WoW64 native architecture", () => {
+    const source = fs.readFileSync(path.join(root, "scripts/install.ps1"), "utf8");
+    const match = /function Get-Platform \{[\s\S]*?\r?\n\}/.exec(source);
+    expect(match).not.toBeNull();
+    const command = [
+      '$env:PROCESSOR_ARCHITECTURE = "x86"',
+      '$env:PROCESSOR_ARCHITEW6432 = "AMD64"',
+      match![0],
+      '(Get-Platform).Platform',
+    ].join("\n");
+    const result = Bun.spawnSync(["pwsh", "-NoProfile", "-Command", command], { timeout: 60000 });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(result.stdout.toString().trim()).toBe("windows-x64");
+  }, 90000);
+
+  test("pwsh writes BOM-free update manifest JSON on PowerShell 5.1", () => {
+    const source = fs.readFileSync(path.join(root, "scripts/install.ps1"), "utf8");
+    const body = /function Write-UpdateManifest\([\s\S]*?\r?\n\}/.exec(source)?.[0] ?? "";
+    expect(body).toContain("$utf8NoBom");
+    expect(body).not.toContain("-Encoding utf8");
+  });
+
+  test("bash checksum lookup is literal and ignores regex metacharacters", () => {
+    const { dir, project, raw } = fixture("bash");
+    const sumsPath = path.join(dir, "archive/sha256sums.txt");
+    const lines = fs.readFileSync(sumsPath, "utf8").split("\n").filter(Boolean);
+    const asset = "gda-" + version + "-windows-x64.zip";
+    const decoy = "0".repeat(64) + "  " + asset.replace(/\./g, "X");
+    lines.splice(0, 0, decoy);
+    fs.writeFileSync(sumsPath, lines.join("\n") + "\n");
+    const result = raw(["--version", version, "--archive", "archive", "--project", project]);
+    expect(result.code, result.output).toBe(0);
+    expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(true);
+  }, 90000);
+});

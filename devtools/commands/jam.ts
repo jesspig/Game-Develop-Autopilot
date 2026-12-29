@@ -303,7 +303,7 @@ function renderPlaceholderTemplate(
     }
   }
   return template.replace(/\{\{([a-z_]+)\}\}/gu, (token, key: string) => {
-    const value = values[key];
+    const value = Object.hasOwn(values, key) ? values[key] : undefined;
     if (value === undefined) throw new Error(`unknown template placeholder: ${token}`);
     return value;
   });
@@ -756,10 +756,14 @@ function listProjects(projects: readonly JamProjectRecord[], json: boolean): voi
 }
 
 function escapeTableCell(value: string): string {
-  return value.replace(/\|/gu, "\\|");
+  return value
+    .replace(/\\/gu, "\\\\")
+    .replace(/\|/gu, "\\|")
+    .replace(/\[/gu, "\\[")
+    .replace(/\]/gu, "\\]");
 }
 
-function writeProjectIndex(examplesDir: string, projects: readonly JamProjectRecord[]): string {
+export function writeProjectIndex(examplesDir: string, projects: readonly JamProjectRecord[]): string {
   fs.mkdirSync(examplesDir, { recursive: true });
   const indexPath = path.join(examplesDir, "INDEX.md");
   const lines = [
@@ -772,13 +776,16 @@ function writeProjectIndex(examplesDir: string, projects: readonly JamProjectRec
   ];
   for (const project of projects) {
     const relative = path.relative(examplesDir, project.path).split(path.sep).join("/");
+    const target = relative.split("/")
+      .map((segment) => encodeURIComponent(segment).replace(/\(/gu, "%28").replace(/\)/gu, "%29"))
+      .join("/");
     lines.push(
       `| ${escapeTableCell(project.name)} | ${escapeTableCell(
         project.theme,
       )} | ${escapeTableCell(project.source)} | ${project.year} | ${project.created_at.slice(
         0,
         10,
-      )} | [打开](${relative}) |`,
+      )} | [打开](${target}) |`,
     );
   }
   lines.push("");
