@@ -49,6 +49,7 @@ bool json_to_variant_text(const model::JsonValue& value, const std::string& type
 
 bool variant_text_to_json(const std::string& variant_text, const std::string& type_hint,
                           model::JsonValue& out, std::string& error) {
+  out = model::JsonValue();
   error.clear();
   if (!is_variant_type(type_hint)) {
     error = "unknown variant type: " + type_hint;

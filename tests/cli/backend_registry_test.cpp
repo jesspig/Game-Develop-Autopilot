@@ -54,3 +54,31 @@ TEST(BackendRegistry, EnvironmentOverride) {
   set_backend_env("");
   EXPECT_FALSE(gda::cli::spec::backend_from_environment(value));
 }
+
+TEST(GlobalOptions, EmptyEqualsValueIsRejectedUniformly) {
+  using namespace gda::cli::spec;
+  OptionsView options;
+  ParseFailure failure;
+  EXPECT_FALSE(parse_global_options({"gda", "--format="}, options, failure));
+  EXPECT_EQ(failure.message, "option --format requires a value");
+  EXPECT_FALSE(parse_global_options({"gda", "--pretty="}, options, failure));
+  EXPECT_EQ(failure.message, "option --pretty requires a boolean value (true/false)");
+  EXPECT_FALSE(parse_global_options({"gda", "--timeout="}, options, failure));
+  EXPECT_EQ(failure.message, "option --timeout requires a value");
+}
+
+TEST(GlobalOptions, PreservesWhitespaceInSelectorValuesAndTrimsListValues) {
+  using namespace gda::cli::spec;
+  OptionsView options;
+  ParseFailure failure;
+  ASSERT_TRUE(parse_global_options({"gda", "--project", "C:/dir with space/ "}, options, failure)) << failure.message;
+  std::string text;
+  ASSERT_TRUE(options.text("--project", text));
+  EXPECT_EQ(text, "C:/dir with space/ ");
+  ASSERT_TRUE(parse_global_options({"gda", "--id= id with space "}, options, failure)) << failure.message;
+  ASSERT_TRUE(options.text("--id", text));
+  EXPECT_EQ(text, " id with space ");
+  ASSERT_TRUE(parse_global_options({"gda", "--fields", " name , visible "}, options, failure)) << failure.message;
+  ASSERT_TRUE(options.text("--fields", text));
+  EXPECT_EQ(text, "name , visible");
+}

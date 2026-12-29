@@ -9,6 +9,7 @@
 #include "app/native.hpp"
 #include "model/exit_codes.hpp"
 #include "platform/net.hpp"
+#include "platform/platform.hpp"
 #include "services/session/session.hpp"
 #include "services/session/socket_channel.hpp"
 
@@ -542,4 +543,59 @@ TEST(NativeCallRetry, SurfacesMismatchedBackpressureFrameWithoutResending) {
   EXPECT_TRUE(call.request_sent);
   EXPECT_EQ(call.exit_code, gda::cli::model::exit_value(gda::cli::model::ExitCode::kTransport));
   EXPECT_NE(call.message.find("in-flight"), std::string::npos);
+}
+
+
+TEST(SessionAuth, ReportsConfiguredFrameLimits) {
+  ScriptChannel channel;
+  std::string header;
+  header.push_back('\0');
+  header.push_back('\0');
+  header.push_back('\x20');
+  header.push_back('\x01');
+  channel.script.push_back(header);
+  SessionLimits limits = fast_limits();
+  limits.max_pre_auth_frame_bytes = 1024;
+  Session session(channel, tcp_endpoint(), limits);
+  SessionError error;
+  EXPECT_FALSE(session.authenticate(error));
+  EXPECT_EQ(error.message, "the native IPC response exceeds the 1 KiB pre-auth frame limit.");
+  EXPECT_TRUE(channel.closed);
+}
+
+TEST(SessionAuth, TimeoutClosesTheChannel) {
+  ScriptChannel channel;
+  Session session(channel, tcp_endpoint(), fast_limits());
+  SessionError error;
+  EXPECT_FALSE(session.authenticate(error));
+  EXPECT_TRUE(channel.closed);
+}
+
+TEST(SessionEvents, ReportsMalformedJsonFrames) {
+  ScriptChannel channel;
+  channel.script.push_back(frame_of(kAuthOk));
+  channel.script.push_back(frame_of("{not json"));
+  Session session(channel, tcp_endpoint(), fast_limits());
+  SessionError error;
+  ASSERT_TRUE(session.authenticate(error)) << error.message;
+  std::string frame;
+  EXPECT_FALSE(session.read_event_frame(100, frame, error));
+  EXPECT_TRUE(error.failed);
+  EXPECT_NE(error.message.find("not valid JSON"), std::string::npos);
+}
+
+TEST(SessionSocket, TreatsTransientReceiveTimeoutAsEmptyChunk) {
+  using namespace gda::cli::platform;
+  const std::string self(__FILE__);
+  const std::string root = path_parent(path_parent(path_parent(self)));
+  const std::string path = path_join(path_join(root, "src"),
+      path_join(path_join("cli", "services"),
+          path_join("session", "socket_channel.cpp")));
+  std::string source;
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(path, source, error)) << error;
+  EXPECT_NE(source.find("if (status.error == gda::cli::platform::NetError::kTimeout) return true;"),
+            std::string::npos);
+  EXPECT_NE(source.find("if (status.error == gda::cli::platform::NetError::kPeerClosed) {\n    closed = true;\n    close();"),
+            std::string::npos);
 }

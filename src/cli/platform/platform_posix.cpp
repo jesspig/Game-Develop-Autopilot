@@ -260,12 +260,22 @@ bool fs_list_directory(std::string_view path, std::vector<std::string>& out, std
     error = std::strerror(errno);
     return false;
   }
-  while (struct dirent* entry = ::readdir(handle)) {
+  while (true) {
+    errno = 0;
+    struct dirent* entry = ::readdir(handle);
+    if (entry == nullptr) {
+      const int read_error = errno;
+      ::closedir(handle);
+      if (read_error != 0) {
+        error = std::strerror(read_error);
+        return false;
+      }
+      break;
+    }
     const std::string name(entry->d_name);
     if (name == "." || name == "..") continue;
     out.push_back(name);
   }
-  ::closedir(handle);
   std::sort(out.begin(), out.end());
   return true;
 }
@@ -333,16 +343,28 @@ bool fs_replace_file_with_backup(std::string_view from, std::string_view to, std
                                  std::string& error) {
   error.clear();
   const std::string target(to);
+  bool created_backup = false;
   if (fs_exists(target)) {
     const std::string backup_path(backup);
     std::string remove_error;
-    fs_remove_file(backup_path, remove_error);
+    if (!fs_remove_file(backup_path, remove_error)) {
+      error = remove_error;
+      return false;
+    }
     if (link(target.c_str(), backup_path.c_str()) != 0) {
       error = std::strerror(errno);
       return false;
     }
+    created_backup = true;
   }
-  return fs_replace_file(from, to, error);
+  if (!fs_replace_file(from, to, error)) {
+    if (created_backup) {
+      std::string rollback_error;
+      fs_remove_file(backup, rollback_error);
+    }
+    return false;
+  }
+  return true;
 }
 
 std::string path_absolute(std::string_view path) {

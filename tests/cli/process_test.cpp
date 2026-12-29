@@ -293,3 +293,27 @@ TEST(ProcessIdentity, ReportsItsOwnProcess) {
 }
 
 }  // namespace
+
+#ifdef _WIN32
+TEST(ProcessLaunch, RejectsInvalidUtf8ExecutableBeforeCreateProcess) {
+  ProcessLaunch request;
+  request.executable = std::string("\xFF\xFE");
+  const ProcessStart started = process_launch(request);
+  EXPECT_FALSE(started.started);
+  EXPECT_FALSE(started.error.empty());
+}
+#endif
+
+TEST(ProcessContract, GuardsChildStartupErrorsAndCaseInsensitiveEnvironment) {
+  std::string win32;
+  std::string posix;
+  std::string error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("process_win32.cpp"), win32, error)) << error;
+  ASSERT_TRUE(fs_read_file(platform_source_path("process_posix.cpp"), posix, error)) << error;
+  EXPECT_NE(win32.find("if (application.empty())"), std::string::npos);
+  EXPECT_NE(win32.find("ascii_case_equal"), std::string::npos);
+  EXPECT_NE(win32.find("replaced = true;\n        break;"), std::string::npos);
+  EXPECT_NE(posix.find("setsid() < 0"), std::string::npos);
+  EXPECT_NE(posix.find("dup2(source, target) < 0"), std::string::npos);
+  EXPECT_NE(posix.find("write_child_errno"), std::string::npos);
+}

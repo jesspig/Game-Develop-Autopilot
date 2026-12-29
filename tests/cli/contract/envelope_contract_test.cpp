@@ -158,3 +158,36 @@ TEST(EnvelopeContract, FieldProjectionFallsBackToDataObject) {
   project_envelope_data(envelope, {"commands"});
   EXPECT_EQ(envelope.find("data")->dump_compact(), "{\"commands\":[]}");
 }
+
+TEST(EnvelopeContract, ExtraMetadataCannotOverrideAuthoritativeKeys) {
+  EnvelopeMeta meta;
+  meta.extra.emplace_back("request_id", JsonValue::string("spoofed"));
+  meta.extra.emplace_back("duration_ms", JsonValue::number(999));
+  meta.extra.emplace_back("custom", JsonValue::string("kept"));
+  const JsonValue envelope = gda::cli::model::success_envelope("get", JsonValue::object(), meta, JsonValue::array());
+  const JsonValue* result = envelope.find("meta");
+  ASSERT_NE(result, nullptr);
+  EXPECT_EQ(result->find("request_id")->as_string(), meta.request_id);
+  EXPECT_DOUBLE_EQ(result->find("duration_ms")->as_number(), meta.duration_ms);
+  EXPECT_EQ(result->find("custom")->as_string(), "kept");
+}
+
+TEST(EnvelopeContract, NormalizeErrorInfersRetryableFromTransportCode) {
+  JsonValue error = JsonValue::object();
+  error.set("code", JsonValue::string("TRANSPORT_FAILURE"));
+  error.set("message", JsonValue::string("offline"));
+  JsonValue payload = JsonValue::object();
+  payload.set("schema_version", JsonValue::number(1));
+  payload.set("ok", JsonValue::boolean(false));
+  payload.set("error", error);
+  const JsonValue envelope = gda::cli::model::normalize_envelope(payload, "get", EnvelopeMeta(), false);
+  const JsonValue* normalized = envelope.find("error");
+  ASSERT_NE(normalized, nullptr);
+  EXPECT_TRUE(normalized->find("retryable")->as_boolean());
+  JsonValue explicit_error = error;
+  explicit_error.set("retryable", JsonValue::boolean(false));
+  JsonValue explicit_payload = payload;
+  explicit_payload.set("error", explicit_error);
+  const JsonValue explicit_envelope = gda::cli::model::normalize_envelope(explicit_payload, "get", EnvelopeMeta(), false);
+  EXPECT_FALSE(explicit_envelope.find("error")->find("retryable")->as_boolean());
+}
