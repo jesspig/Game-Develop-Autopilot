@@ -32,6 +32,19 @@ BOOL WINAPI console_handler(DWORD event) {
 
 void set_interrupted() { g_interrupted.store(true); }
 
+std::wstring win32_extended_path(std::string_view path) {
+  const std::string original(path);
+  if (original.rfind("\\\\?\\", 0) == 0) return utf8_to_wide(original);
+  const std::string normalized = path_normalize(path);
+  if (normalized.size() >= 3 && normalized[1] == ':' && normalized[2] == '\\') {
+    return utf8_to_wide("\\\\?\\" + normalized);
+  }
+  if (normalized.size() >= 2 && normalized[0] == '\\' && normalized[1] == '\\') {
+    return utf8_to_wide("\\\\?\\UNC\\" + normalized.substr(2));
+  }
+  return utf8_to_wide(normalized);
+}
+
 constexpr std::string_view kEmptyEnvSentinel = "\x01" "gda-empty-env-sentinel";
 
 }  // namespace
@@ -177,7 +190,7 @@ bool fs_read_file(std::string_view path, std::string& out, std::string& error) {
 
 bool fs_write_file(std::string_view path, std::string_view bytes, std::string& error) {
   error.clear();
-  HANDLE handle = CreateFileW(utf8_to_wide(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+  HANDLE handle = CreateFileW(win32_extended_path(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
   if (handle == INVALID_HANDLE_VALUE) {
     error = win32_error_message(GetLastError());
@@ -242,7 +255,7 @@ bool fs_make_directories(std::string_view path, std::string& error) {
 
 bool fs_remove_file(std::string_view path, std::string& error) {
   error.clear();
-  if (!DeleteFileW(utf8_to_wide(path).c_str())) {
+  if (!DeleteFileW(win32_extended_path(path).c_str())) {
     const DWORD code = GetLastError();
     if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return true;
     error = win32_error_message(code);
@@ -310,7 +323,8 @@ bool fs_make_executable(std::string_view path, std::string& error) {
 
 bool fs_rename(std::string_view from, std::string_view to, std::string& error) {
   error.clear();
-  if (!MoveFileExW(utf8_to_wide(from).c_str(), utf8_to_wide(to).c_str(), MOVEFILE_REPLACE_EXISTING)) {
+  if (!MoveFileExW(win32_extended_path(from).c_str(), win32_extended_path(to).c_str(),
+                   MOVEFILE_REPLACE_EXISTING)) {
     error = win32_error_message(GetLastError());
     return false;
   }
