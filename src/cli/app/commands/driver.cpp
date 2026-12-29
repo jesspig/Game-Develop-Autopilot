@@ -26,6 +26,7 @@ std::string default_backend(const std::string& cli_home) {
   if (!model::parse_json(text, document, error) || !document.is_object()) return std::string(backends::kDefaultBackend);
   const model::JsonValue* value = document.find("default_backend");
   if (value == nullptr || !value->is_string()) return std::string(backends::kDefaultBackend);
+  if (backends::find_backend(value->as_string()) == nullptr) return std::string(backends::kDefaultBackend);
   return value->as_string();
 }
 
@@ -65,7 +66,7 @@ int driver_command(const CommandContext& context, const std::string& subcommand,
     return 0;
   }
   if (subcommand == "describe") {
-    std::string name = positional.empty() ? std::string(backends::kDefaultBackend) : positional[0];
+    std::string name = positional.empty() ? default_backend(context.cli_home) : positional[0];
     const backends::BackendSpec* backend = backends::find_backend(name);
     if (backend == nullptr) return report_failure(context, "driver.describe", "unknown backend: " + name, "run gda driver list", 3, false, true);
     write_payload(context, backends::describe_json(*backend), "driver.describe", true);

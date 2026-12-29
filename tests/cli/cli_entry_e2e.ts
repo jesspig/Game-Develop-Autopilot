@@ -554,7 +554,7 @@ try {
     }
   }
   for (const [name, accept, label] of checks) {
-    const extra: Record<string, string> = label.includes("GDA_BACKEND") ? { GDA_BACKEND: "godot" } : {};
+    const extra: Record<string, string> = label.includes("GDA_BACKEND") ? { GDA_BACKEND: "blender" } : {};
     const argv = label.includes("GDA_BACKEND")
       ? label.replace(" with GDA_BACKEND", "").replace(/^gda /, "").split(" ")
       : label.replace(/^gda /, "").split(" ");
