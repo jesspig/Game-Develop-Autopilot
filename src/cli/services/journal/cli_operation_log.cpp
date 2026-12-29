@@ -30,6 +30,7 @@ constexpr std::size_t kMaxArgv = 64;
 constexpr std::size_t kMaxArgText = 512;
 constexpr std::size_t kRotationMaxFiles = 24;
 constexpr std::int64_t kRotationMaxBytes = 2LL * 1024LL * 1024LL * 1024LL;
+constexpr std::size_t kMaxEventsBytes = 2u * 1024u * 1024u;
 
 std::string quote(std::string_view text) {
   std::string out;
@@ -448,7 +449,15 @@ void CliOperationLog::append_event(std::string_view type, std::string_view messa
   text.push_back('\n');
   std::string existing;
   std::string error;
-  if (platform::fs_read_file(events_path_, existing, error)) text = existing + text;
+  if (platform::fs_read_file(events_path_, existing, error)) {
+    const std::size_t budget =
+        kMaxEventsBytes > text.size() ? kMaxEventsBytes - text.size() : 0;
+    if (existing.size() > budget) {
+      const std::size_t cut = existing.rfind('\n', budget);
+      existing = cut == std::string::npos ? std::string() : existing.substr(cut + 1);
+    }
+    text = existing + text;
+  }
   write_atomically(events_path_, text);
   write_latest();
 }

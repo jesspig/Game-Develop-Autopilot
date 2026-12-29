@@ -317,6 +317,42 @@ TEST(CliOperationLog, CommandTokenSkipsComposedFlagValues) {
   EXPECT_EQ(events.find("SecretAfterScene"), std::string::npos);
 }
 
+TEST(CliOperationLog, CapsEventsFileDuringLongRunningCommand) {
+  const std::string root = case_root("events-cap");
+  gda::cli::services::journal::CliOperationLog& log =
+      gda::cli::services::journal::CliOperationLog::instance();
+  log.reset();
+  ASSERT_TRUE(log.begin_at(root, {"gda", "get"}));
+  const std::string run_id = log.run_id();
+  const std::string events_path = gda::cli::platform::path_join(
+      gda::cli::platform::path_join(
+          gda::cli::platform::path_join(
+              gda::cli::platform::path_join(
+                  gda::cli::platform::path_join(root, ".gda"), "logs"), "cli"),
+          "operations"),
+      gda::cli::platform::path_join(gda::cli::platform::path_join("runs", run_id), "events.jsonl"));
+  std::string filler;
+  filler.reserve(3u * 1024u * 1024u);
+  const std::string line = "{\"seq\":1,\"type\":\"fill\",\"message\":\"" +
+                           std::string(900, 'x') + "\"}\n";
+  while (filler.size() + line.size() < 3u * 1024u * 1024u) filler += line;
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(events_path, filler, error)) << error;
+  log.end(0);
+  const std::string events = read_file(events_path);
+  EXPECT_LE(events.size(), 2u * 1024u * 1024u + 4096u);
+  EXPECT_NE(events.find("\"cli.result\""), std::string::npos);
+  EXPECT_EQ(events.back(), '\n');
+  const std::size_t first_break = events.find('\n');
+  ASSERT_NE(first_break, std::string::npos);
+  JsonValue first_row;
+  std::string parse_error;
+  EXPECT_TRUE(gda::cli::model::parse_json(events.substr(0, first_break), first_row, parse_error))
+      << parse_error;
+  gda::cli::platform::fs_remove_tree(root, error);
+  log.reset();
+}
+
 TEST(GcpRequestFrame, TraceparentFollowsW3CLength) {
   const std::string frame = gda::cli::services::gcp::build_request_frame("hello", {}, "inst-1", 1000, "id-1");
   JsonValue doc;
