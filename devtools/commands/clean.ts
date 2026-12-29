@@ -17,9 +17,15 @@ export function cleanTargets(projects: readonly string[]): number {
   for (const projectDir of projects) {
     const godotCache = path.join(projectDir, ".godot");
     try {
-      if (lstatOrNull(godotCache) !== null) {
-        console.log(`[CLEAN] Removing ${godotCache}...`);
-        fs.rmSync(godotCache, { recursive: true, force: true });
+      const godotStat = lstatOrNull(godotCache);
+      if (godotStat !== null) {
+        if (godotStat.isDirectory() && !godotStat.isSymbolicLink()) {
+          console.log(`[CLEAN] Removing ${godotCache}...`);
+          fs.rmSync(godotCache, { recursive: true, force: true });
+        } else {
+          console.log(`  [WARN] preserved symlinked or non-directory Godot cache: ${godotCache}`);
+          failures += 1;
+        }
       }
     } catch (error) {
       console.log(`  [WARN] could not remove Godot cache ${godotCache}: ${errorMessage(error)}`);

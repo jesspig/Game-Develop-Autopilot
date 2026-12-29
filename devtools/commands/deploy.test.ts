@@ -387,4 +387,57 @@ describe("deployArtifacts ownership", () => {
       logs.restore();
     }
   });
+
+  test("preserves a dangling unowned symlink in an existing addon", () => {
+    const { project, addon } = createProject();
+    const artifacts = createArtifacts();
+    const missing = path.join(project, "does-not-exist");
+    fs.mkdirSync(addon, { recursive: true });
+    fs.symlinkSync(missing, path.join(addon, "dangling-link"), process.platform === "win32" ? "junction" : "dir");
+
+    const logs = captureLogs();
+    try {
+      const code = deployArtifacts("debug", [project], {
+        binaryDir: artifacts.binaryDir,
+        bridgeDir: artifacts.bridgeDir,
+        platform: "linux",
+      });
+
+      expect(code).toBe(0);
+      expect(fs.lstatSync(path.join(addon, "dangling-link")).isSymbolicLink()).toBe(true);
+      expect(fs.readlinkSync(path.join(addon, "dangling-link"))).toBe(missing);
+      expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("symlink"))).toBe(true);
+    } finally {
+      logs.restore();
+    }
+  });
+
+  test("preserves a relative directory symlink as an absolute Windows junction", () => {
+    if (process.platform !== "win32") return;
+    const { project, addon } = createProject();
+    const artifacts = createArtifacts();
+    const linkedTarget = path.join(project, "linked-target");
+    writeText(path.join(linkedTarget, "keep.txt"), "user-data");
+    fs.mkdirSync(addon, { recursive: true });
+    const relative = path.relative(addon, linkedTarget);
+    fs.symlinkSync(relative, path.join(addon, "user-link"), "junction");
+
+    const logs = captureLogs();
+    try {
+      const code = deployArtifacts("debug", [project], {
+        binaryDir: artifacts.binaryDir,
+        bridgeDir: artifacts.bridgeDir,
+        platform: "linux",
+      });
+
+      expect(code).toBe(0);
+      const link = path.join(addon, "user-link");
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+      expect(path.isAbsolute(fs.readlinkSync(link))).toBe(true);
+      expect(fs.readFileSync(path.join(link, "keep.txt"), "utf8")).toBe("user-data");
+    } finally {
+      logs.restore();
+    }
+  });
 });
+
