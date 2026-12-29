@@ -60,7 +60,10 @@ inline bool has_key_token(const std::string &key, std::string_view token) {
     start = end;
   }
   const bool suffix_token = token == "token" || token == "secret" ||
-                            token == "password";
+                            token == "password" || token == "apikey" ||
+                            token == "auth" || token == "passphrase" ||
+                            token == "accesskey" || token == "secretkey" ||
+                            token == "privatekey";
   return suffix_token && key.size() > token.size() &&
          key.compare(key.size() - token.size(), token.size(), token) == 0;
 }
@@ -119,7 +122,8 @@ inline bool is_sensitive_key(std::string_view raw_key) {
   }
   static constexpr std::string_view kTokens[] = {
       "token", "password", "passwd", "secret", "credential",
-      "credentials", "authorization", "cookie", "key"};
+      "credentials", "authorization", "cookie", "key", "apikey",
+      "accesskey", "secretkey", "privatekey", "auth", "passphrase"};
   for (std::string_view token : kTokens) {
     if (detail::has_key_token(key, token)) {
       return true;
@@ -177,11 +181,12 @@ struct RedactionResult {
 namespace detail {
 
 inline RedactionResult redact_json_impl(
-    const game_develop_autopilot::util::JsonValue &value, const std::vector<std::string> &allowed_keys) {
+    const game_develop_autopilot::util::JsonValue &value,
+    const std::vector<std::string> &allowed_keys, bool top_level = true) {
   if (value.IsObject()) {
     RedactionResult result{game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag), false};
     for (const auto &entry : value.GetObject()) {
-      if (sensitive_key_is_allowed(entry.first, allowed_keys)) {
+      if (top_level && sensitive_key_is_allowed(entry.first, allowed_keys)) {
         result.value[entry.first] = entry.second;
         continue;
       }
@@ -190,7 +195,7 @@ inline RedactionResult redact_json_impl(
         result.redacted = true;
         continue;
       }
-      RedactionResult child = redact_json_impl(entry.second, allowed_keys);
+      RedactionResult child = redact_json_impl(entry.second, allowed_keys, false);
       result.value[entry.first] = std::move(child.value);
       result.redacted = result.redacted || child.redacted;
     }
@@ -199,7 +204,7 @@ inline RedactionResult redact_json_impl(
   if (value.IsArray()) {
     RedactionResult result{game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag), false};
     for (const game_develop_autopilot::util::JsonValue &item : value.GetArray()) {
-      RedactionResult child = redact_json_impl(item, allowed_keys);
+      RedactionResult child = redact_json_impl(item, allowed_keys, false);
       result.value.PushBack(std::move(child.value));
       result.redacted = result.redacted || child.redacted;
     }

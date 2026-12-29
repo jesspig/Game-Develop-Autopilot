@@ -230,8 +230,8 @@ bool EditorOutputLog::initialize(const std::string &project_root) {
   std::error_code ec;
   std::filesystem::create_directories(to_fs_path(d.segments_root), ec);
   if (ec) return false;
-  d.active = true;
   if (!d.open_segment_locked("editor.start")) return false;
+  d.active = true;
   return true;
 }
 

@@ -81,4 +81,68 @@ TEST(LogRecordTest, TextIncremental) {
   EXPECT_EQ(rotated.size(), 3u);
 }
 
+TEST(LogRecordTest, NegativeSeqDoesNotPoisonCursor) {
+  const auto root = gda_test::test_temp_root() / "log-record-negative-seq";
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  std::filesystem::create_directories(root, ec);
+  const std::string path = (root / "events.jsonl").string();
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << make_line(-1, "bad") << "\r\n" << make_line(1, "first") << "\r\n";
+  }
+  LogTailCursor cursor;
+  const auto first = read_jsonl_new(cursor, path, "run-1", LogSourceKind::Cli);
+  ASSERT_EQ(first.size(), 2u);
+  EXPECT_EQ(first[0].seq, 0u);
+  EXPECT_EQ(first[0].raw.find('\r'), std::string::npos);
+  EXPECT_EQ(first[1].seq, 1u);
+  EXPECT_EQ(first[1].message, "first");
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << make_line(2, "second") << "\n";
+  }
+  const auto second = read_jsonl_new(cursor, path, "run-1", LogSourceKind::Cli);
+  ASSERT_EQ(second.size(), 1u);
+  EXPECT_EQ(second[0].seq, 2u);
+  EXPECT_EQ(second[0].message, "second");
+  std::filesystem::remove_all(root, ec);
+}
+
+TEST(LogRecordTest, TruncatedJsonlResetsCursor) {
+  const auto root = gda_test::test_temp_root() / "log-record-truncated";
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  std::filesystem::create_directories(root, ec);
+  const std::string path = (root / "events.jsonl").string();
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << make_line(1, "a") << "\n" << make_line(2, "b") << "\n"
+        << make_line(3, "c") << "\n";
+  }
+  LogTailCursor cursor;
+  ASSERT_EQ(read_jsonl_new(cursor, path, "run-1", LogSourceKind::Cli).size(), 3u);
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << make_line(1, "rotated-a") << "\n" << make_line(2, "rotated-b") << "\n";
+  }
+  const auto after = read_jsonl_new(cursor, path, "run-1", LogSourceKind::Cli);
+  ASSERT_EQ(after.size(), 2u);
+  EXPECT_EQ(after[0].message, "rotated-a");
+  EXPECT_EQ(after[1].message, "rotated-b");
+  std::filesystem::remove_all(root, ec);
+}
+
+TEST(LogRecordTest, TextPartialLineIsBufferedUntilComplete) {
+  LogTailCursor cursor;
+  const auto first = read_text_new(cursor, "output.log", "seg-1", "alpha\npar");
+  ASSERT_EQ(first.size(), 1u);
+  EXPECT_EQ(first[0].message, "alpha");
+  EXPECT_EQ(cursor.bytes_read, 6u);
+  const auto second = read_text_new(cursor, "output.log", "seg-1", "alpha\npartial\r\n");
+  ASSERT_EQ(second.size(), 1u);
+  EXPECT_EQ(second[0].message, "partial");
+  EXPECT_EQ(cursor.bytes_read, 15u);
+}
+
 } // namespace
