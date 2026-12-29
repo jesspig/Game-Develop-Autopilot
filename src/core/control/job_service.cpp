@@ -69,7 +69,7 @@ std::string JobService::make_task_id() {
   return "task-" + std::to_string(task_counter_);
 }
 
-TaskRecord *JobService::mutable_find(const TaskKey &key) {
+TaskRecord *JobService::mutable_find(const TaskKey &key) const {
   const std::map<std::string, TaskRecord>::iterator found =
       tasks_.find(key.task_id);
   if (found == tasks_.end()) {
@@ -146,9 +146,12 @@ TaskRecord JobService::create(
   record.kind = kind;
   record.request_id = request_id;
   record.detail = detail;
-  record.deadline_ms = (deadline_ms > 0 && now_ms > 0)
-                           ? now_ms + deadline_ms
-                           : 0;
+  if (deadline_ms > 0 && now_ms > 0) {
+    const std::int64_t max = std::numeric_limits<std::int64_t>::max();
+    record.deadline_ms = deadline_ms <= max - now_ms ? now_ms + deadline_ms : max;
+  } else {
+    record.deadline_ms = 0;
+  }
   tasks_[record.key.task_id] = record;
   return record;
 }
@@ -204,13 +207,13 @@ JobService::find_by_request(std::int64_t request_id) const {
   return std::nullopt;
 }
 
-void JobService::release_execution(const std::string &task_id) {
+void JobService::release_execution(const std::string &task_id) const {
   execution_queues_.erase(task_id);
 }
 
 void JobService::cancel_bound_execution(const TaskKey &key,
                                         const TaskRecord &record,
-                                        std::int64_t now_ms) {
+                                        std::int64_t now_ms) const {
   const auto queue = execution_queues_.find(key.task_id);
   if (queue != execution_queues_.end() && queue->second != nullptr) {
     const auto execution = record.execution.lock();
@@ -245,7 +248,7 @@ std::optional<TaskRecord> JobService::get(const TaskKey &key,
                                           std::int64_t now_ms) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (now_ms > 0) {
-    const_cast<JobService *>(this)->expire(now_ms);
+    expire(now_ms);
   }
   const TaskRecord *found = const_find(key);
   if (found == nullptr) {
@@ -351,7 +354,7 @@ bool JobService::stop_execution(const TaskKey &key, std::int64_t now_ms) {
          advance_cancel(key, gcp::CancelStage::completed, now_ms);
 }
 
-bool JobService::request_cancel(const TaskKey &key, std::int64_t now_ms) {
+bool JobService::request_cancel(const TaskKey &key, std::int64_t now_ms) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   TaskRecord *record = mutable_find(key);
   if (record == nullptr || gcp::is_terminal_task(record->state)) {
@@ -387,7 +390,7 @@ bool JobService::advance_cancel(const TaskKey &key, gcp::CancelStage stage,
   return true;
 }
 
-std::size_t JobService::expire(std::int64_t now_ms) {
+std::size_t JobService::expire(std::int64_t now_ms) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::size_t removed = 0;
   for (std::map<std::string, TaskRecord>::iterator it = tasks_.begin();
@@ -422,7 +425,7 @@ std::vector<TaskRecord> JobService::list(const std::string &instance_id,
                                          const TaskOwner *viewer) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (now_ms > 0) {
-    const_cast<JobService *>(this)->expire(now_ms);
+    expire(now_ms);
   }
   std::vector<TaskRecord> out;
   for (const std::pair<const std::string, TaskRecord> &item : tasks_) {
@@ -536,12 +539,22 @@ bool JobService::restore(const std::string &text) {
     }
     if (record.progress < 0 || record.progress > 100 || record.ttl_ms < 0 ||
         record.created_at_ms < 0 || record.updated_at_ms < 0 ||
+        record.request_id < 0 || record.deadline_ms < 0 ||
         state < static_cast<int>(gcp::TaskState::pending) ||
         state > static_cast<int>(gcp::TaskState::failed) ||
         (error != static_cast<int>(gcp::ErrorCode::none) &&
          gcp::error_from_numeric(error) == gcp::ErrorCode::none) ||
         cancel_stage < static_cast<int>(gcp::CancelStage::requested) ||
         cancel_stage > static_cast<int>(gcp::CancelStage::completed)) {
+      return false;
+    }
+    const bool valid_cancel_pair =
+        record.state == gcp::TaskState::cancelling
+            ? cancel_stage < static_cast<int>(gcp::CancelStage::completed)
+            : (record.state == gcp::TaskState::cancelled
+                   ? cancel_stage == static_cast<int>(gcp::CancelStage::completed)
+                   : cancel_stage == static_cast<int>(gcp::CancelStage::requested));
+    if (!valid_cancel_pair) {
       return false;
     }
     if (restored.size() >= kMaxTasks &&

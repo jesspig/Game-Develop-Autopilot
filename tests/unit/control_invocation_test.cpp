@@ -233,4 +233,16 @@ TEST(ControlInvocationTest, CancelRequiresNonEmptyTaskOwner) {
   EXPECT_TRUE(jobs.exists(owned));
 }
 
+TEST(ControlInvocationTest, ParamIntRequiresWholeNumericString) {
+  const gcp::Params params = {{"generation", "12abc"}, {"cursor", "1e9"},
+                              {"limit", "42"}, {"negative", "-3"},
+                              {"huge", "9223372036854775808"}};
+  EXPECT_EQ(param_int(params, "generation", 7), 7);
+  EXPECT_EQ(param_int(params, "cursor", 9), 9);
+  EXPECT_EQ(param_int(params, "limit", 0), 42);
+  EXPECT_EQ(param_int(params, "negative", 0), -3);
+  EXPECT_EQ(param_int(params, "huge", 5), 5);
+  EXPECT_EQ(param_int(params, "absent", 6), 6);
+}
+
 } // namespace
