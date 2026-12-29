@@ -50,7 +50,6 @@ TEST(ApplyFlagsParsing, ParentPidRequiresPlainDigitsInRange) {
         << "accepted invalid parent pid: " << invalid;
   }
 }
-
 class ApplyTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -105,8 +104,7 @@ TEST_F(ApplyTest, RejectsMissingExpectedSha) {
   ApplyFlags missing = flags("4.7");
   missing.expected_sha256.clear();
   EXPECT_EQ(gda::cli::services::update::apply_update(missing, plugin_root_, target_, 0), 2);
-}
-
+}
 }  // namespace
 
 TEST_F(ApplyTest, ReplacesTheBinaryAndVerifiesTheVersion) {
