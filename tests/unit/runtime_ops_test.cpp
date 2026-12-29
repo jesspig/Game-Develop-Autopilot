@@ -3,9 +3,17 @@
 #include "runtime/capture_retention.hpp"
 #include "runtime/debugger_ops.hpp"
 
+#include <atomic>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
+#include <limits>
 #include <string>
+
+#include "core/observability/editor_output_log.hpp"
+#include "core/observability/operation_log.hpp"
+#include "support/test_temp.hpp"
 
 using game_develop_autopilot::CommandQueue;
 using game_develop_autopilot::runtime_ops::discard_pending;
@@ -149,4 +157,79 @@ TEST(DebuggerCaptureTest, NewErrorTextTracksMonotonicWatermarkPastRingCapacity) 
     EXPECT_GT(capture_log_count(), before);
     EXPECT_NE(capture_new_error_text(before).find("LATE_COMPILE_ERROR_MARKER"),
               std::string::npos);
+}
+namespace game_develop_autopilot::debugger_ops {
+int64_t normalize_debugger_limit(const util::JsonValue *value, int64_t default_limit);
+}
+
+TEST(DebuggerOpsPaginationTest, ZeroLimitKeepsSinceIndexCursor) {
+    using namespace game_develop_autopilot;
+    using namespace game_develop_autopilot::debugger_ops;
+    using Json = util::JsonValue;
+    OperationLog::instance().shutdown();
+    static std::atomic<int> counter{0};
+    const auto root = gda_test::test_temp_root() / ("f5p" + std::to_string(++counter));
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    ASSERT_TRUE(OperationLog::instance().initialize(root.string()));
+    for (int i = 0; i < 5; ++i) {
+        OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation, "msg" + std::to_string(i));
+    }
+    const Json zero = handle_plugin_log_get(Json::Object{{"since_index", 0}, {"limit", 0}});
+    ASSERT_FALSE(zero.Contains("error"));
+    const Json &zero_result = zero.At("result");
+    EXPECT_EQ(0, zero_result.At("count").GetInt());
+    EXPECT_EQ(0, zero_result.At("next_index").GetInt());
+    const Json next = handle_plugin_log_get(Json::Object{{"since_index", zero_result.At("next_index").GetInt()}, {"limit", 2}});
+    EXPECT_EQ(2, next.At("result").At("count").GetInt());
+    OperationLog::instance().shutdown();
+    std::filesystem::remove_all(root, ec);
+}
+
+TEST(DebuggerOpsLimitTest, NegativeAndOversizedLimitsAreClamped) {
+    using namespace game_develop_autopilot;
+    using Json = util::JsonValue;
+    const Json negative(-1);
+    const Json minimum(std::numeric_limits<int64_t>::min());
+    const Json normal(20);
+    const Json maximum(std::numeric_limits<int64_t>::max());
+    const Json invalid("bad");
+    EXPECT_EQ(20, debugger_ops::normalize_debugger_limit(nullptr, 20));
+    EXPECT_EQ(0, debugger_ops::normalize_debugger_limit(&negative, 20));
+    EXPECT_EQ(0, debugger_ops::normalize_debugger_limit(&minimum, 50));
+    EXPECT_EQ(20, debugger_ops::normalize_debugger_limit(&normal, 50));
+    EXPECT_LE(debugger_ops::normalize_debugger_limit(&maximum, 50), 1024);
+    EXPECT_EQ(50, debugger_ops::normalize_debugger_limit(&invalid, 50));
+}
+
+TEST(DebuggerOpsOutputLogTest, ZeroAndHugeLimitsStayBoundedAndWatermarkUsesReturnedTail) {
+    using namespace game_develop_autopilot;
+    using namespace game_develop_autopilot::debugger_ops;
+    using Json = util::JsonValue;
+    auto &out = EditorOutputLog::instance();
+    out.shutdown();
+    static std::atomic<int> counter{0};
+    const auto root = gda_test::test_temp_root() / ("f5e" + std::to_string(++counter));
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    ASSERT_TRUE(out.initialize(root.string()));
+    const std::string filler(90, 'x');
+    for (int i = 0; i < 50000; ++i) {
+        if (i == 0) out.append("F5_HEAD_MARKER " + filler, false);
+        else if (i == 49999) out.append("ERROR: f5 tail error " + filler, false);
+        else out.append(std::to_string(i) + " " + filler, false);
+    }
+    const Json zero = handle_output_get_log(Json::Object{{"limit", 0}});
+    EXPECT_TRUE(zero.At("result").GetString().empty());
+    EXPECT_EQ(0, zero.At("error_count").GetInt());
+    EXPECT_EQ("clean", zero.At("watermark").GetString());
+    const Json huge = handle_output_get_log(Json::Object{{"limit", int64_t{1} << 52}});
+    const std::string tail = huge.At("result").GetString();
+    EXPECT_LE(tail.size(), 4u * 1024u * 1024u + 4096u);
+    EXPECT_EQ(std::string::npos, tail.find("F5_HEAD_MARKER"));
+    EXPECT_NE(std::string::npos, tail.find("ERROR: f5 tail error"));
+    EXPECT_EQ("errors_present", huge.At("watermark").GetString());
+    EXPECT_EQ(1, huge.At("error_count").GetInt());
+    out.shutdown();
+    std::filesystem::remove_all(root, ec);
 }
