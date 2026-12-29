@@ -180,7 +180,16 @@ public partial class GdaCSharpBridge : RefCounted
         }
         if (v.VariantType == Variant.Type.Int)
         {
-            if (t == typeof(float) || t == typeof(double) || t == typeof(decimal))
+            if (t == typeof(decimal))
+            {
+                if (AssignNumber(v.AsInt64(), t, out result))
+                {
+                    cost = 1;
+                    return true;
+                }
+                return false;
+            }
+            if (t == typeof(float) || t == typeof(double))
             {
                 if (AssignNumber(System.Convert.ToDouble(v.AsInt64()), t, out result))
                 {
@@ -482,33 +491,76 @@ public partial class GdaCSharpBridge : RefCounted
         else if (element == typeof(Vector4I)) stride = 4;
         if (stride > 0)
         {
-            if (items.Length % stride != 0)
+            bool packedInts = items.Length % stride == 0;
+            for (int i = 0; packedInts && i < items.Length; i++)
             {
-                _lastConversionError = "packed integer vector length is not a multiple of " + stride;
-                return false;
+                if (items[i].VariantType != Variant.Type.Int)
+                {
+                    packedInts = false;
+                }
             }
-            int[] flat = new int[items.Length];
-            for (int i = 0; i < items.Length; i++)
+            int count;
+            object[] vectors;
+            if (packedInts)
             {
-                object one;
-                int oneCost;
-                if (!TryConvertScored(items[i], typeof(int), out one, out oneCost))
+                count = items.Length / stride;
+                vectors = new object[count];
+                for (int i = 0; i < count; i++)
+                {
+                    int b = i * stride;
+                    if (stride == 2) vectors[i] = new Vector2I((int)items[b].AsInt64(), (int)items[b + 1].AsInt64());
+                    else if (stride == 3) vectors[i] = new Vector3I((int)items[b].AsInt64(), (int)items[b + 1].AsInt64(), (int)items[b + 2].AsInt64());
+                    else vectors[i] = new Vector4I((int)items[b].AsInt64(), (int)items[b + 1].AsInt64(), (int)items[b + 2].AsInt64(), (int)items[b + 3].AsInt64());
+                }
+            }
+            else
+            {
+                count = items.Length;
+                vectors = new object[count];
+                for (int i = 0; i < count; i++)
+                {
+                    object boxed = BoxGodotValue(items[i]);
+                    if (boxed == null || !element.IsInstanceOfType(boxed))
+                    {
+                        _lastConversionError = "packed integer vector length is not a multiple of " + stride;
+                        return false;
+                    }
+                    vectors[i] = boxed;
+                }
+            }
+            object vectorTarget;
+            System.Collections.IList targetList;
+            if (t.IsArray)
+            {
+                vectorTarget = System.Array.CreateInstance(element, count);
+                targetList = (System.Collections.IList)vectorTarget;
+            }
+            else
+            {
+                Type listType = typeof(System.Collections.Generic.List<>).MakeGenericType(element);
+                if (!t.IsAssignableFrom(listType))
                 {
                     return false;
                 }
-                flat[i] = (int)one;
+                try
+                {
+                    vectorTarget = System.Activator.CreateInstance(listType);
+                }
+                catch (Exception error) when (IsExpectedConversionFailure(error))
+                {
+                    return false;
+                }
+                targetList = vectorTarget as System.Collections.IList;
+                if (targetList == null)
+                {
+                    return false;
+                }
             }
-            System.Array vectors = System.Array.CreateInstance(element, items.Length / stride);
-            for (int i = 0; i < vectors.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                int b = i * stride;
-                object vector;
-                if (stride == 2) vector = new Vector2I(flat[b], flat[b + 1]);
-                else if (stride == 3) vector = new Vector3I(flat[b], flat[b + 1], flat[b + 2]);
-                else vector = new Vector4I(flat[b], flat[b + 1], flat[b + 2], flat[b + 3]);
-                vectors.SetValue(vector, i);
+                targetList.Add(vectors[i]);
             }
-            result = vectors;
+            result = vectorTarget;
             cost = 3;
             return true;
         }
@@ -563,6 +615,10 @@ public partial class GdaCSharpBridge : RefCounted
                 peak = oneCost;
             }
         }
+        if (!t.IsAssignableFrom(made.GetType()))
+        {
+            return false;
+        }
         result = made;
         cost = 2 + peak;
         return true;
@@ -606,7 +662,14 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 return false;
             }
-            table.Add(oneKey, oneValue);
+            try
+            {
+                table.Add(oneKey, oneValue);
+            }
+            catch (Exception error) when (IsExpectedConversionFailure(error))
+            {
+                return false;
+            }
             if (keyCost > worst)
             {
                 worst = keyCost;
@@ -889,6 +952,11 @@ public partial class GdaCSharpBridge : RefCounted
         Type t = raw.GetType();
         if (t.IsEnum)
         {
+            Type underlying = Enum.GetUnderlyingType(t);
+            if (underlying == typeof(ulong) || underlying == typeof(uint) || underlying == typeof(ushort) || underlying == typeof(byte))
+            {
+                return unchecked((long)System.Convert.ToUInt64(raw));
+            }
             return System.Convert.ToInt64(raw);
         }
         if (t.IsPrimitive || t == typeof(string) || t == typeof(decimal))
@@ -1057,7 +1125,11 @@ public partial class GdaCSharpBridge : RefCounted
         {
             return (bool)raw;
         }
-        if (raw is sbyte || raw is byte || raw is short || raw is ushort || raw is int || raw is uint || raw is long || raw is ulong)
+        if (raw is ulong unsigned)
+        {
+            return unchecked((long)unsigned);
+        }
+        if (raw is sbyte || raw is byte || raw is short || raw is ushort || raw is int || raw is uint || raw is long)
         {
             return System.Convert.ToInt64(raw);
         }
