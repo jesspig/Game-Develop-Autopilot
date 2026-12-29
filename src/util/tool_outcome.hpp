@@ -170,6 +170,13 @@ struct ToolOutcome {
     outcome.payload["error"] = JsonValue(outcome.message);
     outcome.payload["code"] = JsonValue(to_string(outcome.code));
     outcome.payload["retryable"] = JsonValue(outcome.retryable);
+    if (!outcome.details.IsNull() && !outcome.details.Empty()) {
+      if (outcome.details.IsObject()) {
+        outcome.payload["structured_error"] = outcome.details;
+      } else {
+        outcome.payload["error_details"] = outcome.details;
+      }
+    }
     return outcome;
   }
 
@@ -241,7 +248,7 @@ struct ToolOutcome {
   }
 
   JsonValue to_json() const {
-    if (ok || !payload.IsNull()) {
+    if (ok || (!payload.IsNull() && !payload.Empty())) {
       return payload;
     }
     return failure(code, message, retryable, details).payload;

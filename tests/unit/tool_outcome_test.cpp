@@ -142,3 +142,25 @@ TEST(ToolOutcomeTest, UnknownSymbolIsPreservedInDetails) {
   ASSERT_TRUE(outcome.details.IsObject());
   EXPECT_EQ(outcome.details.Find("unknown_code")->GetString(), "some_handler_code");
 }
+
+TEST(ToolOutcomeTest, FailureDetailsSurviveSerialization) {
+  const ToolOutcome outcome = ToolOutcome::failure(
+      ErrorCode::invalid_type, "bad argument", false, JsonValue(std::string("detail text")));
+  const JsonValue json = outcome.to_json();
+  const ToolOutcome restored = ToolOutcome::from_json(json);
+  EXPECT_EQ(restored.details.GetString(), "detail text");
+}
+
+TEST(ToolOutcomeTest, DefaultEmptyPayloadFailureStillSerializesError) {
+  ToolOutcome outcome;
+  outcome.ok = false;
+  outcome.code = ErrorCode::invalid_type;
+  outcome.message = "direct failure";
+  outcome.retryable = true;
+  const JsonValue json = outcome.to_json();
+  const ToolOutcome restored = ToolOutcome::from_json(json);
+  EXPECT_FALSE(restored.ok);
+  EXPECT_EQ(restored.code, ErrorCode::invalid_type);
+  EXPECT_EQ(restored.message, "direct failure");
+  EXPECT_TRUE(restored.retryable);
+}

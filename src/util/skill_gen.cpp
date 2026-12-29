@@ -120,13 +120,11 @@ std::string skill_file_path(const std::string &name,
 }
 
 std::string render_skill_md(const SkillSpec &spec) {
+  if (!is_valid_skill_name(spec.name))
+    return {};
   std::string md = "---\n";
   md += "name: " + spec.name + "\n";
-  md += "description: " +
-        (needs_yaml_quotes(spec.description)
-             ? yaml_double_quoted(spec.description)
-             : spec.description) +
-        "\n";
+  md += "description: " + yaml_double_quoted(spec.description) + "\n";
   md += "metadata:\n";
   md += "  author: game-develop-autopilot\n";
   md += "  version: \"" + std::string(GDA_VERSION) + "\"\n";
