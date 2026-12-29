@@ -1,7 +1,6 @@
 #pragma once
 
 #include "util/input_guards.hpp"
-#include <cctype>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -11,7 +10,7 @@ namespace game_develop_autopilot::runtime {
 inline int64_t resolve_key_name_code(const std::string &name) {
   std::string u = name;
   for (auto &c : u)
-    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
   if (u.rfind("KEY_", 0) == 0)
     u = u.substr(4);
   if (u.empty())
