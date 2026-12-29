@@ -702,4 +702,68 @@ TEST(ResourceTransactionTest, OverwriteCommitFailureRestoresBackedUpTarget) {
   EXPECT_FALSE(has_transaction_residue(tree));
 }
 
+#include "support/source_tree.hpp"
+
+
+TEST(ResourceTransactionTest, CopyWithContentStagesSourceBytes) {
+  TempTree tree;
+  ASSERT_TRUE(tree.valid()) << tree.error() << " root=" << tree.root().string();
+  const std::string source = tree.path("source.tres");
+  const std::string destination = tree.path("copied.tres");
+  write_bytes(source, "original-source");
+  FileTransactionPlan plan;
+  plan.operations = {{FileTransactionKind::kCopy, source, destination,
+                      "replacement-content", true, false}};
+  StdFileTransactionFs file_system;
+  FileTransactionJournal journal;
+  const FileTransactionResult result =
+      commit_file_transaction(plan, journal, file_system);
+  EXPECT_TRUE(result.ok) << result.code << ": " << result.message;
+  EXPECT_EQ(read_bytes(destination), "original-source");
+  EXPECT_FALSE(has_transaction_residue(tree));
+}
+
+TEST(ResourceTransactionTest, MoveWithContentRollbackRestoresOriginalSource) {
+  TempTree tree;
+  ASSERT_TRUE(tree.valid()) << tree.error() << " root=" << tree.root().string();
+  const std::string dependency = tree.path("dependency.tscn");
+  const std::string source = tree.path("moved.tres");
+  const std::string destination = tree.path("replaced.tres");
+  const std::string second = tree.path("second.tscn");
+  write_bytes(dependency, "old-dependency");
+  write_bytes(second, "old-second");
+  write_bytes(source, "original-source");
+  FileTransactionPlan plan;
+  plan.operations = {
+      {FileTransactionKind::kWrite, {}, dependency, "new-dependency", true, true},
+      {FileTransactionKind::kMove, source, destination, "replacement-content",
+       true, false},
+      {FileTransactionKind::kWrite, {}, second, "new-second", true, true},
+  };
+  InjectedFileTransactionFs file_system;
+  file_system.fail_commit_at = 3;
+  FileTransactionJournal journal;
+  const FileTransactionResult result =
+      commit_file_transaction(plan, journal, file_system);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.compensated);
+  EXPECT_TRUE(result.compensation_errors.empty());
+  EXPECT_EQ(read_bytes(source), "original-source");
+  EXPECT_EQ(read_bytes(dependency), "old-dependency");
+  EXPECT_FALSE(fs::exists(fs::u8path(destination)));
+  EXPECT_FALSE(has_transaction_residue(tree));
+}
+
+TEST(ResourceTransactionTest, CommitStagedReportsCleanupFailure) {
+  const std::string source = gda_test::read_source("src/util/resource_fs.hpp");
+  const std::size_t fn = source.find("bool commit_staged(const std::string &staged,");
+  ASSERT_NE(fn, std::string::npos);
+  const std::size_t cleanup = source.find("if (cleanup_ec)", fn);
+  ASSERT_NE(cleanup, std::string::npos);
+  const std::size_t end = source.find("bool remove_file(", cleanup);
+  ASSERT_NE(end, std::string::npos);
+  const std::size_t false_ret = source.find("return false;", cleanup);
+  ASSERT_NE(false_ret, std::string::npos);
+  EXPECT_LT(false_ret, end);
+}
 } // namespace

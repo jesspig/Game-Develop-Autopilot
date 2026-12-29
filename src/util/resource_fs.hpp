@@ -923,6 +923,11 @@ class GodotFileTransactionFs final : public FileTransactionFs {
     }
     std::error_code cleanup_ec;
     std::filesystem::remove(staged_fs, cleanup_ec);
+    if (cleanup_ec) {
+      error = "failed to clean up staged file " + staged + ": " +
+              cleanup_ec.message();
+      return false;
+    }
     return true;
   }
 
@@ -994,6 +999,7 @@ struct FileTransactionJournalEntry {
   std::string backup;
   FileTransactionSnapshot before;
   FileTransactionSnapshot after;
+  std::string source_backup;
 };
 
 struct FileTransactionJournal {
@@ -1054,6 +1060,7 @@ inline FileTransactionResult commit_file_transaction(
     FileTransactionSnapshot staged_snapshot;
     std::string staged;
     std::string backup;
+    std::string source_backup;
     bool backed_up = false;
   };
 
@@ -1091,20 +1098,20 @@ inline FileTransactionResult commit_file_transaction(
             }
             continue;
           }
-          FileTransactionSnapshot target_now;
-          if (!fs.inspect(entry->destination, target_now, error)) {
+          FileTransactionSnapshot backup_now;
+          if (!fs.inspect(entry->source_backup, backup_now, error)) {
             result.compensation_errors.push_back(error);
             protected_targets.insert(entry->op_index);
             continue;
           }
-          if (!target_now.same_file_as(entry->after)) {
+          if (!backup_now.same_file_as(entry->before)) {
             result.compensation_errors.push_back(
-                "refusing to restore source from modified target: " +
-                entry->destination);
+                "refusing to restore source from modified snapshot: " +
+                entry->source_backup);
             protected_targets.insert(entry->op_index);
             continue;
           }
-          if (!fs.commit_staged(entry->destination, entry->source, error)) {
+          if (!fs.commit_staged(entry->source_backup, entry->source, error)) {
             result.compensation_errors.push_back(error);
             protected_targets.insert(entry->op_index);
           }
@@ -1169,6 +1176,10 @@ inline FileTransactionResult commit_file_transaction(
       if (result.compensation_errors.empty() && !item.backup.empty()) {
         std::string ignored;
         fs.remove_file(item.backup, ignored);
+      }
+      if (result.compensation_errors.empty() && !item.source_backup.empty()) {
+        std::string ignored;
+        fs.remove_file(item.source_backup, ignored);
       }
     }
     if (!result.compensation_errors.empty()) {
@@ -1268,7 +1279,7 @@ inline FileTransactionResult commit_file_transaction(
       return fail("write_failed", "transaction staging did not create a file");
     }
     if (item.op.kind == FileTransactionKind::kWrite ||
-        item.op.has_content) {
+        (item.op.kind == FileTransactionKind::kMove && item.op.has_content)) {
       const auto expected = static_cast<uintmax_t>(item.op.content.size());
       if (item.staged_snapshot.size != expected ||
           item.staged_snapshot.sha256 != sha256_hex(item.op.content)) {
@@ -1278,6 +1289,20 @@ inline FileTransactionResult commit_file_transaction(
     } else if (!item.staged_snapshot.same_file_as(item.source_before)) {
       return fail("readback_mismatch",
                   "staged copy hash mismatch for " + item.op.destination);
+    }
+    if (item.op.kind == FileTransactionKind::kMove) {
+      item.source_backup =
+          file_transaction_temp_path(item.op.source, serial + 2000000,
+                                     static_cast<std::size_t>(&item - prepared.data()));
+      if (!fs.stage_copy(item.op.source, item.source_backup, error)) {
+        return fail("write_failed", error);
+      }
+      FileTransactionSnapshot source_backup_now;
+      if (!fs.inspect(item.source_backup, source_backup_now, error) ||
+          !source_backup_now.same_file_as(item.source_before)) {
+        return fail("readback_mismatch",
+                    "source backup hash mismatch for " + item.op.source);
+      }
     }
   }
 
@@ -1390,7 +1415,7 @@ inline FileTransactionResult commit_file_transaction(
       journal.entries.push_back({FileTransactionJournalKind::kSourceRemoved, i,
                                  item.op.source, item.op.destination,
                                  item.backup, item.source_before,
-                                 item.staged_snapshot});
+                                 item.staged_snapshot, item.source_backup});
     }
   }
 
@@ -1402,6 +1427,10 @@ inline FileTransactionResult commit_file_transaction(
     if (!item.staged.empty()) {
       std::string ignored;
       fs.remove_file(item.staged, ignored);
+    }
+    if (!item.source_backup.empty()) {
+      std::string ignored;
+      fs.remove_file(item.source_backup, ignored);
     }
   }
   result.ok = true;
