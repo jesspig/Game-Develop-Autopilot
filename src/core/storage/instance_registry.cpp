@@ -32,7 +32,17 @@ namespace {
 constexpr const char *kRegistryJsonSuffix = ".json";
 
 std::string registry_instance_file_name(const std::string &instance_id) {
-  return sanitize_path_component(instance_id) + kRegistryJsonSuffix;
+  if (instance_id.empty() || instance_id.size() > 128 ||
+      instance_id == "." || instance_id == ".." ||
+      sanitize_path_component(instance_id) != instance_id) {
+    return std::string();
+  }
+  for (unsigned char c : instance_id) {
+    if (c < 0x20 || c == 0x7F) {
+      return std::string();
+    }
+  }
+  return instance_id + kRegistryJsonSuffix;
 }
 
 #ifdef _WIN32
@@ -93,6 +103,11 @@ bool write_registry_file(const std::string &path, const std::string &content) {
         "Instance registry permission hardening failed; removing file: " + path);
     std::error_code remove_ec;
     std::filesystem::remove(to_fs_path(path), remove_ec);
+    if (remove_ec) {
+      OperationLog::instance().log(
+          LogSeverity::Error, OperationCategory::System,
+          "Instance registry permission hardening cleanup failed: " + path);
+    }
     return false;
   }
   return true;
@@ -333,8 +348,13 @@ bool InstanceRegistry::write(const InstanceRecord &record) {
         "Instance registry directory creation failed: " + dir);
     return false;
   }
-  const std::string path =
-      join_path(dir, registry_instance_file_name(record.instance_id));
+  const std::string file_name = registry_instance_file_name(record.instance_id);
+  if (file_name.empty()) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                               "Instance registry write rejected: unsafe instance id");
+    return false;
+  }
+  const std::string path = join_path(dir, file_name);
   if (!write_registry_file(path, record_to_json(record).Dump(2))) {
     return false;
   }
@@ -350,6 +370,9 @@ bool InstanceRegistry::remove(const std::string &instance_id, const std::string 
     return false;
   }
   const std::string file_name = registry_instance_file_name(instance_id);
+  if (file_name.empty()) {
+    return false;
+  }
   bool removed = false;
   for (const std::string &path : ProjectStore::instance_file_paths(project_path)) {
     if (path_basename(path) != file_name) {

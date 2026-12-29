@@ -95,6 +95,10 @@ PortProbe probe_bind_v4(int port) {
   address.sin_family = AF_INET;
   address.sin_port = htons(static_cast<uint16_t>(port));
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#ifndef _WIN32
+  const int reuse = 1;
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+#endif
   const int result =
       bind(handle, reinterpret_cast<sockaddr *>(&address), sizeof(address));
   const int error = result == 0 ? 0 : last_socket_error();
@@ -118,6 +122,14 @@ PortProbe probe_bind_v6(int port) {
   address.sin6_family = AF_INET6;
   address.sin6_port = htons(static_cast<uint16_t>(port));
   address.sin6_addr = in6addr_loopback;
+#ifdef _WIN32
+  const BOOL reuse = TRUE;
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR,
+             reinterpret_cast<const char *>(&reuse), sizeof(reuse));
+#else
+  const int reuse = 1;
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+#endif
   const int result =
       bind(handle, reinterpret_cast<sockaddr *>(&address), sizeof(address));
   const int error = result == 0 ? 0 : last_socket_error();
@@ -229,8 +241,14 @@ bool port_is_in_use(int port, const std::string &host) {
   const PortProbe probe = host_is_ipv6_loopback(host)
                               ? probe_bind_v6(port)
                               : probe_bind_v4(port);
+#ifdef _WIN32
+  const bool reachable = probe == PortProbe::kOccupied &&
+                         connect_tcp_loopback(port);
+#else
+  const bool reachable = probe == PortProbe::kOccupied;
+#endif
   stop_socket_library();
-  return probe == PortProbe::kOccupied;
+  return reachable;
 }
 
 bool InstanceGuard::multi_instance_allowed() {
