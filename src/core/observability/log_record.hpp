@@ -30,6 +30,7 @@ struct LogTailCursor {
   std::size_t lines_read = 0;
   std::size_t bytes_read = 0;
   std::uint64_t last_seq = 0;
+  std::uint64_t last_size = 0;
 };
 
 inline LogRecord log_record_from_operation(const OperationEvent &event) {
@@ -53,6 +54,15 @@ inline std::vector<LogRecord> read_jsonl_new(LogTailCursor &cursor, const std::s
     cursor.path = path;
     cursor.segment_key = segment_key;
   }
+  std::error_code size_ec;
+  const auto file_size = std::filesystem::file_size(std::filesystem::u8path(path), size_ec);
+  if (size_ec) return out;
+  if (cursor.last_size != 0 && file_size < cursor.last_size) {
+    cursor = LogTailCursor{};
+    cursor.path = path;
+    cursor.segment_key = segment_key;
+  }
+  cursor.last_size = file_size;
   std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
   if (!in) return out;
   std::string line;
@@ -77,8 +87,9 @@ inline std::vector<LogRecord> read_jsonl_new(LogTailCursor &cursor, const std::s
       continue;
     }
     const util::JsonValue *seq_node = doc.Find("seq");
-    const std::uint64_t record_seq =
-        seq_node && seq_node->IsInt() ? static_cast<std::uint64_t>(seq_node->GetInt()) : 0;
+    const std::uint64_t record_seq = seq_node && seq_node->IsInt() && seq_node->GetInt() >= 0
+                                         ? static_cast<std::uint64_t>(seq_node->GetInt())
+                                         : 0;
     if (record_seq != 0 && record_seq <= cursor.last_seq) {
       cursor.lines_read = index;
       continue;
@@ -117,12 +128,12 @@ inline std::vector<LogRecord> read_text_new(LogTailCursor &cursor, const std::st
     cursor.segment_key = segment_key;
   }
   if (text.size() <= cursor.bytes_read) return out;
-  const std::string added = text.substr(cursor.bytes_read);
-  cursor.bytes_read = text.size();
-  std::size_t start = 0;
-  while (start < added.size()) {
-    const std::size_t end = added.find('\n', start);
-    std::string line = added.substr(start, end == std::string::npos ? std::string::npos : end - start);
+  std::size_t start = cursor.bytes_read;
+  std::size_t committed = cursor.bytes_read;
+  while (start < text.size()) {
+    const std::size_t end = text.find('\n', start);
+    if (end == std::string::npos) break;
+    std::string line = text.substr(start, end - start);
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (!line.empty()) {
       LogRecord record;
@@ -134,9 +145,10 @@ inline std::vector<LogRecord> read_text_new(LogTailCursor &cursor, const std::st
       record.raw = line;
       out.push_back(std::move(record));
     }
-    if (end == std::string::npos) break;
+    committed = end + 1;
     start = end + 1;
   }
+  cursor.bytes_read = committed;
   return out;
 }
 

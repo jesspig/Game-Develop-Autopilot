@@ -90,6 +90,35 @@ TEST(CommandQueueTest, BudgetKeepsOlderWorkAheadOfNewArrivalsWithinCapacity) {
   EXPECT_THROW(overflow.get(), CommandQueue::Rejected);
 }
 
+TEST(CommandQueueTest, RejectedSubmissionDoesNotConsumeIdsOrStampExecution) {
+  CommandQueue queue(1);
+  auto first = queue.submit_tracked([] { return 1; });
+  CommandQueue::Execution execution;
+  auto overflow = queue.submit_tracked([] { return 2; }, &execution);
+  EXPECT_EQ(overflow.id, 0u);
+  EXPECT_THROW(overflow.future.get(), CommandQueue::Rejected);
+  EXPECT_TRUE(queue.cancel(execution));
+  EXPECT_TRUE(queue.drain());
+  EXPECT_EQ(first.future.get(), 1);
+  auto next = queue.submit_tracked([] { return 7; });
+  EXPECT_EQ(next.id, 2u);
+  EXPECT_TRUE(queue.drain());
+  EXPECT_EQ(next.future.get(), 7);
+}
+
+TEST(CommandQueueTest, CancelledExecutionRejectsLaterTrackedSubmissions) {
+  CommandQueue queue(4);
+  CommandQueue::Execution execution;
+  auto first = queue.submit_tracked([] {}, &execution);
+  EXPECT_TRUE(queue.cancel(execution));
+  auto second = queue.submit_tracked([] {}, &execution);
+  ASSERT_EQ(second.future.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+  EXPECT_THROW(second.future.get(), std::runtime_error);
+  EXPECT_EQ(queue.stats().cancelled, 2u);
+  EXPECT_TRUE(queue.drain());
+  EXPECT_THROW(first.future.get(), std::runtime_error);
+}
+
 TEST(CommandQueueTest, SubmitDrainReturnsValuesInOrder) {
     CommandQueue q;
     auto f1 = q.submit([] { return 1; });
