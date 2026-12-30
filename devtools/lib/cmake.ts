@@ -409,12 +409,16 @@ function configureStampPath(target: string): string {
   return path.join(target, ".gda-configure-stamp");
 }
 
-export function configureCacheFresh(target: string, policy: string): boolean {
+export function configureCacheFresh(
+  target: string,
+  policy: string,
+  inputNewestMs: number = configureInputNewestMtime(),
+): boolean {
   try {
     if (!fs.existsSync(path.join(target, "CMakeCache.txt"))) return false;
     const stamp = configureStampPath(target);
     if (fs.readFileSync(stamp, "utf8").trim() !== policy) return false;
-    return fs.statSync(stamp).mtimeMs >= configureInputNewestMtime();
+    return fs.statSync(stamp).mtimeMs >= inputNewestMs;
   } catch {
     return false;
   }
