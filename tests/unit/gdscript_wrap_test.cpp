@@ -367,7 +367,12 @@ TEST(GdscriptWrapGuard, ContinuesScanningAfterUnrelatedIdentifier) {
   const auto names = undeclared_identifiers("Identifier spurious_without_suffix");
   EXPECT_TRUE(names.empty());
   const std::string source = gda_test::read_source("src/util/gdscript_wrap.hpp");
-  EXPECT_NE(source.find("pos = name_start;\r\n      continue;"), std::string::npos);
+  std::string normalized;
+  normalized.reserve(source.size());
+  for (char ch : source) {
+    if (ch != '\r') normalized.push_back(ch);
+  }
+  EXPECT_NE(normalized.find("pos = name_start;\n      continue;"), std::string::npos);
 }
 
 TEST(GdscriptWrapGuard, OverflowingLineNumberLeavesTextUnchanged) {

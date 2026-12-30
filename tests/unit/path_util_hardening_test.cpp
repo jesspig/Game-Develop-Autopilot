@@ -42,7 +42,9 @@ TEST(PathUtilHardeningTest, ParentDirStopsAtWindowsDriveRoot) {
   EXPECT_EQ(parent_dir("C:/dir/file", 2), "C:/");
   EXPECT_EQ(parent_dir("C:/dir/file", 3), "C:/");
   EXPECT_EQ(parent_dir("C:/", 1), "C:/");
+#ifdef _WIN32
   EXPECT_EQ(parent_dir("C:\\dir\\file", 2), "C:/");
+#endif
   EXPECT_EQ(parent_dir("/a/b", 1), "/a");
   EXPECT_EQ(parent_dir("/a/b", 2), "/");
   EXPECT_EQ(parent_dir("/a/b", 3), "/");
