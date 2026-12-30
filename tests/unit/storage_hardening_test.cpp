@@ -74,7 +74,7 @@ InstanceRecord registry_record(const std::string &id, const std::string &project
   record.project_path = project;
   record.gda_home = project + "/.gda";
   record.started_at = 1700000000;
-  record.version = "0.4.2";
+  record.version = "0.4.3";
   record.endpoints.ipc.present = true;
   record.endpoints.ipc.kind = "tcp";
   record.endpoints.ipc.host = "127.0.0.1";
