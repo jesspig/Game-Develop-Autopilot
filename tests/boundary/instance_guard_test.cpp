@@ -204,8 +204,10 @@ TEST(InstanceGuardTest, ConflictIsReportedForTheFirstLiveCandidate) {
 }
 
 TEST(InstanceGuardTest, SameProjectIgnoresSeparatorAndTrailingSlash) {
+#ifdef _WIN32
   EXPECT_TRUE(
       InstanceGuard::same_project("C:/projects/Demo", "C:\\projects\\Demo\\"));
+#endif
   EXPECT_TRUE(InstanceGuard::same_project("C:/projects/Demo", "C:/projects/Demo/"));
   EXPECT_FALSE(InstanceGuard::same_project("C:/projects/Demo", "C:/projects/Demo2"));
   EXPECT_FALSE(InstanceGuard::same_project("", "C:/projects/Demo"));

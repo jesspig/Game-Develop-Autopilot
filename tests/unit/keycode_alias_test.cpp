@@ -114,7 +114,7 @@ TEST(KeycodeAliasTest, TurkishLocaleKeepsAsciiUppercase) {
   const std::string original = previous ? previous : "C";
   const char *turkish = std::setlocale(LC_ALL, "tr_TR.UTF-8");
   if (!turkish) turkish = std::setlocale(LC_ALL, "tr-TR");
-  ASSERT_NE(turkish, nullptr);
+  if (turkish == nullptr) GTEST_SKIP() << "Turkish locale is not installed";
   EXPECT_EQ('I', game_develop_autopilot::runtime::ascii_upper('i'));
   EXPECT_EQ('A', game_develop_autopilot::runtime::ascii_upper('a'));
   EXPECT_EQ('Z', game_develop_autopilot::runtime::ascii_upper('z'));

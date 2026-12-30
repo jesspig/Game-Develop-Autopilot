@@ -173,6 +173,10 @@ TEST(StorageHardeningTest, PortProbeIgnoresTimeWaitEndpoint) {
   address.sin_family = AF_INET;
   address.sin_port = 0;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#ifndef _WIN32
+  int reuse = 1;
+  setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+#endif
   ASSERT_EQ(bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)), 0);
   ASSERT_EQ(listen(listener, 1), 0);
   sockaddr_in bound{};

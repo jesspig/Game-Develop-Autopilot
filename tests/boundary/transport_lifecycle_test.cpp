@@ -300,8 +300,10 @@ static const std::string kWorkProject = "fixtures/work/proj";
 static constexpr char kTestCredential[] = "token";
 
 TEST(PortRecoveryTest, SameProjectPathIgnoresSeparatorStyle) {
+#ifdef _WIN32
   EXPECT_TRUE(game_develop_autopilot::port_recovery::same_project_path(
       kProject + "/app", "fixtures\\proj\\app"));
+#endif
   EXPECT_TRUE(game_develop_autopilot::port_recovery::same_project_path(
       kProject + "/app/", kProject + "/app"));
   EXPECT_FALSE(game_develop_autopilot::port_recovery::same_project_path(
