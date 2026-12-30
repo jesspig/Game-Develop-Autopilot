@@ -9,7 +9,8 @@ function warnUnownedEntries(addonDir: string, ownedFiles: ReadonlySet<string>): 
   try {
     for (const entry of fs.readdirSync(addonDir, { withFileTypes: true })) {
       if (entry.name === OWNED_FILES_MANIFEST || ownedFiles.has(entry.name)) continue;
-      console.log(`  [WARN] preserved unowned addon entry: ${entry.name}`);
+      const kind = entry.isSymbolicLink() ? "symlink" : entry.isDirectory() ? "directory" : "file";
+      console.log(`  [WARN] preserved unowned addon entry (${kind}): ${entry.name}`);
     }
     return true;
   } catch (error) {

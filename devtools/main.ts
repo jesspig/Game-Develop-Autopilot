@@ -14,7 +14,6 @@ import { runJam, type JamOptions } from "./commands/jam";
 import { runPackage } from "./commands/package";
 import { runPackageCheck } from "./commands/package-check";
 import { runTests, type TestOptions } from "./commands/test";
-import { runTui } from "./tui";
 
 const USAGE = [
   "Usage: bun run gda-dev-tools <command> [options]",
@@ -316,7 +315,7 @@ export async function main(argv: string[]): Promise<number> {
       }
       case "tui":
         expectNoArgs("tui", rest);
-        return runTui();
+        return (await import("./tui")).runTui();
       default:
         throw new UsageError(`unknown command: ${command}`);
     }

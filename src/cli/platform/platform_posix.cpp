@@ -173,6 +173,18 @@ bool fs_make_directories(std::string_view path, std::string& error) {
   error.clear();
   const std::string original(path);
   if (original.empty()) return true;
+  std::size_t check = path_is_absolute(original) ? 1 : 0;
+  while (check <= original.size()) {
+    const std::size_t separator = original.find('/', check);
+    const std::string segment =
+        separator == std::string::npos ? original.substr(check) : original.substr(check, separator - check);
+    if (segment == "..") {
+      error = "parent traversal is not allowed in fs_make_directories: " + original;
+      return false;
+    }
+    if (separator == std::string::npos) break;
+    check = separator + 1;
+  }
   std::size_t cursor = path_is_absolute(original) ? 1 : 0;
   while (cursor <= original.size()) {
     const std::size_t separator = original.find('/', cursor);

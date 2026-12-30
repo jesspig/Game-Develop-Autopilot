@@ -83,8 +83,8 @@ describe("cmake configure resilience", () => {
     try {
       fs.writeFileSync(path.join(dir, "CMakeCache.txt"), "CMAKE_GENERATOR:INTERNAL=Ninja\n", "utf8");
       fs.writeFileSync(path.join(dir, ".gda-configure-stamp"), "none", "utf8");
-      expect(configureCacheFresh(dir, "none")).toBe(true);
-      expect(configureCacheFresh(dir, "sccache")).toBe(false);
+      expect(configureCacheFresh(dir, "none", 0)).toBe(true);
+      expect(configureCacheFresh(dir, "sccache", 0)).toBe(false);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

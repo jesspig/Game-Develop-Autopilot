@@ -209,7 +209,7 @@ jobs:
       - name: Build CLI test targets (macOS)
         if: matrix.os == 'macos-latest'
         shell: bash
-        run: cmake --build --preset debug --target gda_cli gda_cli_tests gda_cli_contract_tests
+        run: cmake --build --preset debug --target gda_cli gda_cli_tests gda_cli_contract_tests gda_contract_server
 
       # 平台子集门（Windows/macOS）：插件编译成功后只构建 gda_unit_tests 与
       # gda_cli_tests，并以 -R 筛选平台相关套件在本平台真实运行——
@@ -441,7 +441,7 @@ jobs:
       # 中的契约用例因缺可执行文件而失败，故两个测试目标都建。
       - name: Build CLI and its tests
         shell: bash
-        run: cmake --build build/debug --target gda_cli gda_cli_tests gda_cli_contract_tests
+        run: cmake --build build/debug --target gda_cli gda_cli_tests gda_cli_contract_tests gda_contract_server
 
       - name: Smoke test
         shell: bash
@@ -531,7 +531,7 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build CLI tests
-        run: cmake --build build/asan --target gda_cli gda_cli_tests gda_cli_contract_tests
+        run: cmake --build build/asan --target gda_cli gda_cli_tests gda_cli_contract_tests gda_contract_server
 
       - name: CLI tests under sanitizers
         shell: bash

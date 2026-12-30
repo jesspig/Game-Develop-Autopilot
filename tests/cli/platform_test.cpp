@@ -19,11 +19,11 @@ using namespace gda::cli::platform;
 
 std::string temp_root() {
   std::string configured;
-  if (env_get_non_empty("GDA_TEST_TMPDIR", configured)) return configured;
+  if (env_get_non_empty("GDA_TEST_TMPDIR", configured)) return path_normalize(configured);
   std::string current;
   std::string error;
   if (!fs_current_directory(current, error)) return std::string(".");
-  return path_join(current, "gda_test_tmp");
+  return path_normalize(path_join(current, "gda_test_tmp"));
 }
 
 std::string temp_name(const char* prefix) {

@@ -246,9 +246,10 @@ bool artifact_is_live(std::string_view entry, std::string_view name, bool staged
     if (dash != std::string_view::npos) digits = digits.substr(0, dash);
   }
   if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) return false;
+  const std::string digits_text(digits);
   errno = 0;
   char* end = nullptr;
-  const auto pid = std::strtoll(std::string(digits).c_str(), &end, 10);
+  const auto pid = std::strtoll(digits_text.c_str(), &end, 10);
   if (errno == ERANGE || end == nullptr || *end != '\0' ||
       !gda::cli::platform::valid_process_id(pid)) {
     return false;
