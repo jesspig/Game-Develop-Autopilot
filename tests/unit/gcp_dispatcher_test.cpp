@@ -1,9 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <system_error>
+
+#include "core/control/log_stream.hpp"
+#include "support/test_temp.hpp"
+
 #include "support/source_tree.hpp"
 
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <thread>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +26,7 @@
 #include "core/control/invocation_service.hpp"
 #include "core/export_guard.hpp"
 #include "core/protocol/gcp_envelope.hpp"
+#include "support/control_fixture.hpp"
 #include "support/gcp_dispatcher_fixture.hpp"
 
 namespace {
@@ -525,6 +533,89 @@ TEST(GcpDispatcherTest, EventOutboxEnforcesHardLimitAndBackpressure) {
   EXPECT_EQ(event.seq, 1u);
 }
 
+TEST(GcpDispatcherTest, DecodeRejectsWrappedEnvelopeVersion) {
+  gcp::GcpEnvelope decoded;
+  std::string error;
+  const std::string frame =
+      R"({"v":4294967297,"kind":"request","id":"req-v","instance_id":"inst-1","method":"hello"})";
+  EXPECT_FALSE(GcpDispatcher::decode(frame, decoded, error));
+  EXPECT_FALSE(error.empty());
+}
+
+TEST(GcpDispatcherTest, EventsResumeRejectsForeignConnectionSubscription) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  ASSERT_TRUE(dispatcher.publish_event("task.updated", "first", 21));
+  bool ok = false;
+  const DispatchResult subscribed = dispatcher.handle_frame(
+      21, fixture::make_request_json("events.subscribe", "sub-1", "inst-1",
+                                     {{"cursor", "0"}}));
+  const gcp::GcpEnvelope sub_response = fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  ASSERT_EQ(sub_response.status, gcp::Status::ok);
+  const std::string *sub_body = gcp::find_param(sub_response.params, "result");
+  ASSERT_NE(sub_body, nullptr);
+  const std::size_t marker = sub_body->find("sub-");
+  ASSERT_NE(marker, std::string::npos);
+  const std::size_t end = sub_body->find('"', marker);
+  const std::string subscription_id =
+      sub_body->substr(marker, end == std::string::npos ? std::string::npos : end - marker);
+
+  const DispatchResult foreign = dispatcher.handle_frame(
+      22, fixture::make_request_json("events.resume", "resume-foreign", "inst-1",
+                                     {{"limit", "10"}, {"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope foreign_response = fixture::parse_response(foreign.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(foreign_response.status, gcp::Status::error);
+
+  const DispatchResult owned = dispatcher.handle_frame(
+      21, fixture::make_request_json("events.resume", "resume-owned", "inst-1",
+                                     {{"limit", "10"}, {"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope owned_response = fixture::parse_response(owned.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(owned_response.status, gcp::Status::ok);
+  const std::string *owned_body = gcp::find_param(owned_response.params, "result");
+  ASSERT_NE(owned_body, nullptr);
+  EXPECT_NE(owned_body->find("\"delivered\":1"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, EventsUnsubscribeRejectsForeignConnectionSubscription) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  ASSERT_TRUE(dispatcher.publish_event("task.updated", "first", 31));
+  bool ok = false;
+  const DispatchResult subscribed = dispatcher.handle_frame(
+      31, fixture::make_request_json("events.subscribe", "sub-1", "inst-1",
+                                     {{"cursor", "0"}}));
+  const gcp::GcpEnvelope sub_response = fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  ASSERT_EQ(sub_response.status, gcp::Status::ok);
+  const std::string *sub_body = gcp::find_param(sub_response.params, "result");
+  ASSERT_NE(sub_body, nullptr);
+  const std::size_t marker = sub_body->find("sub-");
+  ASSERT_NE(marker, std::string::npos);
+  const std::size_t end = sub_body->find('"', marker);
+  const std::string subscription_id =
+      sub_body->substr(marker, end == std::string::npos ? std::string::npos : end - marker);
+
+  const DispatchResult foreign = dispatcher.handle_frame(
+      32, fixture::make_request_json("events.unsubscribe", "unsub-foreign", "inst-1",
+                                     {{"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope foreign_response = fixture::parse_response(foreign.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(foreign_response.status, gcp::Status::error);
+
+  const DispatchResult owned = dispatcher.handle_frame(
+      31, fixture::make_request_json("events.unsubscribe", "unsub-owned", "inst-1",
+                                     {{"subscription_id", subscription_id}}));
+  const gcp::GcpEnvelope owned_response = fixture::parse_response(owned.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(owned_response.status, gcp::Status::ok);
+  const std::string *owned_body = gcp::find_param(owned_response.params, "result");
+  ASSERT_NE(owned_body, nullptr);
+  EXPECT_NE(owned_body->find("\"removed\":true"), std::string::npos);
+}
+
 TEST(GcpDispatcherTest, EventsSubscribeAndResumeDeliverEnvelopes) {
   ControlService service;
   GcpDispatcher dispatcher(service, "inst-1");
@@ -599,6 +690,51 @@ TEST(GcpDispatcherTest, EventsResumeTruncatesUnderHardBackpressure) {
   EXPECT_NE(resume_body->find("backpressure_truncated"), std::string::npos);
   EXPECT_NE(resume_body->find("\"delivered\":2"), std::string::npos);
   EXPECT_EQ(service.events().pending_for(subscription_id), 4u);
+}
+
+TEST(GcpDispatcherTest, EventsResumeRejectsNegativeAndExcessiveLimit) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  service.events().publish("inst-1", "task.updated", "1");
+  bool ok = false;
+  const auto subscribed = dispatcher.handle_frame(
+      21, fixture::make_request_json("events.subscribe", "sub-1", "inst-1",
+                                     {{"cursor", "0"}}));
+  const gcp::GcpEnvelope sub_response = fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  const std::string *body = gcp::find_param(sub_response.params, "result");
+  ASSERT_NE(body, nullptr);
+  const std::size_t marker = body->find("sub-");
+  ASSERT_NE(marker, std::string::npos);
+  const std::size_t end_quote = body->find('"', marker);
+  const std::string subscription_id = body->substr(
+      marker, end_quote == std::string::npos ? std::string::npos : end_quote - marker);
+  for (const char *limit : {"-1", "0", "9999"}) {
+    const auto resumed = dispatcher.handle_frame(
+        21, fixture::make_request_json(
+                "events.resume", std::string("resume-bad-") + limit, "inst-1",
+                {{"limit", limit}, {"subscription_id", subscription_id}}));
+    EXPECT_EQ(resumed.status, gcp::Status::error) << limit;
+    EXPECT_EQ(resumed.state, DispatchState::validation_failed) << limit;
+  }
+  EXPECT_EQ(dispatcher.pending_events(), 0u);
+  EXPECT_EQ(service.events().pending_for(subscription_id), 1u);
+}
+
+TEST(GcpDispatcherTest, SetSinkNullClearsInvocationSink) {
+  ControlService service;
+  gda::control::fixture::FakeSink sink;
+  sink.result.status = gcp::Status::ok;
+  sink.result.payload = "done";
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  EXPECT_EQ(service.invocation().invoke(
+                gda::control::fixture::make_request("r1", "{}")).status,
+            gcp::Status::ok);
+  dispatcher.set_sink(nullptr);
+  const gda::control::InvocationResult rejected =
+      service.invocation().invoke(gda::control::fixture::make_request("r2", "{}"));
+  EXPECT_EQ(rejected.status, gcp::Status::error);
+  EXPECT_NE(rejected.error_message.find("no dispatch sink"), std::string::npos);
 }
 
 TEST(GcpDispatcherTest, EventsUnsubscribeReleasesSubscription) {
@@ -785,4 +921,164 @@ TEST(GcpDispatcherTest, CloseConnectionDropsSubscriptionAndRequiresResubscribe) 
       gcp::find_param(again_response.params, "result");
   ASSERT_NE(again_body, nullptr);
   EXPECT_NE(again_body->find("sub-"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, LogStreamSubscribeAndCloseConnection) {
+  const auto root = gda_test::test_temp_root() / "gcp-log-stream-sub";
+  std::error_code ec;
+  std::filesystem::remove_all(root, ec);
+  std::filesystem::create_directories(root, ec);
+  gda::control::LogStream stream(root.string());
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  dispatcher.set_log_stream(&stream);
+  bool ok = false;
+  const DispatchResult subscribed = dispatcher.handle_frame(
+      91, fixture::make_request_json("log.subscribe", "sub-log-1", "inst-1",
+                                     {{"source", "all"}, {"severity", "all"}}));
+  const gcp::GcpEnvelope response =
+      fixture::parse_response(subscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(response.status, gcp::Status::ok);
+  const std::string *body = gcp::find_param(response.params, "result");
+  ASSERT_NE(body, nullptr);
+  EXPECT_NE(body->find("log-91"), std::string::npos);
+  EXPECT_EQ(stream.subscription_count(), 1u);
+
+  dispatcher.close_connection(91);
+  EXPECT_EQ(stream.subscription_count(), 0u);
+  const DispatchResult unsubscribed = dispatcher.handle_frame(
+      92, fixture::make_request_json("log.unsubscribe", "unsub-log-1", "inst-1", {}));
+  const gcp::GcpEnvelope uresponse =
+      fixture::parse_response(unsubscribed.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(uresponse.status, gcp::Status::ok);
+  std::filesystem::remove_all(root, ec);
+}
+
+TEST(GcpDispatcherTest, DeadlineExpiresRunningSubmissionWhenCancelFails) {
+  using namespace game_develop_autopilot;
+  CommandQueue queue;
+  std::atomic<bool> pump_stop{false};
+  std::thread pump([&] {
+    while (!pump_stop.load(std::memory_order_relaxed)) {
+      queue.drain();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
+  std::promise<void> entered, release;
+  auto execute = [&](const util::JsonValue &) {
+    entered.set_value();
+    release.get_future().wait();
+    return util::JsonValue::Parse(R"({"ok":true})");
+  };
+  ControlService service;
+  std::atomic<int> releases{0};
+  IpcWaiterSet workers;
+  workers.open();
+  GcpInvocationSink sink(execute, &workers, &queue, &service.jobs(),
+                         [&] { ++releases; }, "inst-1");
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  gcp::GcpEnvelope request;
+  request.v = gcp::kEnvelopeVersion;
+  request.kind = gcp::Kind::request;
+  request.id = "expire-1";
+  request.instance_id = "inst-1";
+  request.method = "program.run";
+  request.params = {{"program", "{}"}};
+  request.trace.traceparent = fixture::make_traceparent(3);
+  request.deadline_ms = 250;
+  std::string encoded;
+  ASSERT_TRUE(GcpDispatcher::encode(request, encoded));
+  const DispatchResult started = dispatcher.handle_frame(9, encoded);
+  ASSERT_EQ(started.status, gcp::Status::pending) << started.error_message;
+  ASSERT_EQ(entered.get_future().wait_for(std::chrono::seconds(3)),
+            std::future_status::ready);
+  queue.close();
+  const TaskKey key{"inst-1", 0, started.task_id};
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+  bool expired = false;
+  while (std::chrono::steady_clock::now() < deadline) {
+    const auto record = service.jobs().get(key);
+    if (record && record->state == gcp::TaskState::failed &&
+        record->error == gcp::ErrorCode::main_thread_timeout) {
+      expired = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  release.set_value();
+  workers.join();
+  pump_stop.store(true, std::memory_order_relaxed);
+  pump.join();
+  EXPECT_TRUE(expired);
+  EXPECT_EQ(queue.stats().cancelled, 0u);
+}
+
+TEST(GcpDispatcherTest, DecodeRejectsNegativeSeq) {
+  gcp::GcpEnvelope decoded;
+  std::string error;
+  const std::string frame =
+      R"({"v":1,"kind":"event","id":"e-1","instance_id":"inst-1","seq":-1,"event_type":"task.updated"})";
+  EXPECT_FALSE(GcpDispatcher::decode(frame, decoded, error));
+  EXPECT_NE(error.find("seq"), std::string::npos);
+}
+
+TEST(GcpDispatcherTest, CapabilitiesGetRejectsMalformedProtocolVersion) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  for (const std::string version : {"1garbage", "4294967297", "2147483648",
+                                    "not-a-number", ""}) {
+    const DispatchResult result = dispatcher.handle_frame(
+        7, fixture::make_request_json("capabilities.get", "c-bad", "inst-1",
+                                      {{"protocol_version", version}}));
+    EXPECT_EQ(result.state, DispatchState::validation_failed) << version;
+    EXPECT_EQ(result.error, gcp::ErrorCode::unsupported_version) << version;
+  }
+}
+
+TEST(GcpDispatcherTest, HandleFrameValidatesIdBeforeLedgerReservation) {
+  ControlService service;
+  GcpDispatcher dispatcher(service, "inst-1");
+  bool ok = false;
+  const DispatchResult empty_id = dispatcher.handle_frame(
+      9, fixture::make_request_json("hello", "", "inst-1"));
+  EXPECT_EQ(empty_id.state, DispatchState::validation_failed);
+  EXPECT_EQ(empty_id.error, gcp::ErrorCode::result_unknown);
+  const gcp::GcpEnvelope empty_response =
+      fixture::parse_response(empty_id.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(empty_response.request_id, std::string("unknown"));
+  const DispatchResult long_id = dispatcher.handle_frame(
+      9, fixture::make_request_json("hello", std::string(gcp::kMaxIdLength + 10, 'x'),
+                                    "inst-1"));
+  EXPECT_EQ(long_id.state, DispatchState::validation_failed);
+  EXPECT_EQ(long_id.error, gcp::ErrorCode::result_unknown);
+  const gcp::GcpEnvelope long_response =
+      fixture::parse_response(long_id.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_LE(long_response.id.size(), gcp::kMaxIdLength);
+  EXPECT_LE(long_response.request_id->size(), gcp::kMaxIdLength);
+}
+
+TEST(GcpDispatcherTest, WorkerExceptionEnvelopeSatisfiesProtocolValidation) {
+  gcp::GcpEnvelope request;
+  request.id = std::string(gcp::kMaxIdLength + 10, 'x');
+  request.instance_id = "inst-1";
+  request.method = "program.run";
+  request.client_run_id = "run-1";
+  request.client_project = "proj-1";
+  const gcp::GcpEnvelope envelope =
+      game_develop_autopilot::GcpInvocationSink::worker_exception_envelope(
+          request, "task-1", "inst-1");
+  EXPECT_TRUE(gcp::validate_envelope(envelope).empty());
+  EXPECT_EQ(envelope.v, gcp::kEnvelopeVersion);
+  EXPECT_EQ(envelope.kind, gcp::Kind::response);
+  EXPECT_EQ(envelope.method, "program.run");
+  EXPECT_EQ(envelope.client_run_id, "run-1");
+  EXPECT_EQ(envelope.client_project, "proj-1");
+  EXPECT_TRUE(gcp::valid_traceparent(envelope.trace.traceparent));
+  EXPECT_EQ(envelope.status, gcp::Status::error);
+  EXPECT_EQ(envelope.error, gcp::ErrorCode::result_unknown);
+  EXPECT_LE(envelope.id.size(), gcp::kMaxIdLength);
 }

@@ -115,3 +115,52 @@ TEST(ToolOutcomeTest, IsErrorIsSingleVerdict) {
 }
 
 } // namespace
+
+TEST(ToolOutcomeTest, StructuredObjectErrorExtractsMessageAndCode) {
+  JsonValue result(JsonValue::object_tag);
+  JsonValue error(JsonValue::object_tag);
+  error["code"] = JsonValue("tool_failure");
+  error["message"] = JsonValue("boom");
+  error["retryable"] = JsonValue(true);
+  result["error"] = error;
+  const ToolOutcome outcome = ToolOutcome::from_json(result);
+  EXPECT_FALSE(outcome.ok);
+  EXPECT_EQ(outcome.message, "boom");
+  EXPECT_EQ(outcome.code, ErrorCode::internal_error);
+  EXPECT_TRUE(outcome.retryable);
+  ASSERT_TRUE(outcome.details.IsObject());
+  EXPECT_EQ(outcome.details.Find("unknown_code")->GetString(), "tool_failure");
+  EXPECT_EQ(outcome.to_json().Dump(), result.Dump());
+}
+
+TEST(ToolOutcomeTest, UnknownSymbolIsPreservedInDetails) {
+  JsonValue result(JsonValue::object_tag);
+  result["error"] = JsonValue("handler failed");
+  result["code"] = JsonValue("some_handler_code");
+  const ToolOutcome outcome = ToolOutcome::from_json(result);
+  EXPECT_EQ(outcome.code, ErrorCode::internal_error);
+  ASSERT_TRUE(outcome.details.IsObject());
+  EXPECT_EQ(outcome.details.Find("unknown_code")->GetString(), "some_handler_code");
+}
+
+TEST(ToolOutcomeTest, FailureDetailsSurviveSerialization) {
+  const ToolOutcome outcome = ToolOutcome::failure(
+      ErrorCode::invalid_type, "bad argument", false, JsonValue(std::string("detail text")));
+  const JsonValue json = outcome.to_json();
+  const ToolOutcome restored = ToolOutcome::from_json(json);
+  EXPECT_EQ(restored.details.GetString(), "detail text");
+}
+
+TEST(ToolOutcomeTest, DefaultEmptyPayloadFailureStillSerializesError) {
+  ToolOutcome outcome;
+  outcome.ok = false;
+  outcome.code = ErrorCode::invalid_type;
+  outcome.message = "direct failure";
+  outcome.retryable = true;
+  const JsonValue json = outcome.to_json();
+  const ToolOutcome restored = ToolOutcome::from_json(json);
+  EXPECT_FALSE(restored.ok);
+  EXPECT_EQ(restored.code, ErrorCode::invalid_type);
+  EXPECT_EQ(restored.message, "direct failure");
+  EXPECT_TRUE(restored.retryable);
+}

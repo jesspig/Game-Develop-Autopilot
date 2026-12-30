@@ -78,3 +78,21 @@ TEST(InvocationPlan, RejectsInvalidJson) {
   EXPECT_FALSE(gda::cli::spec::plan_from_json("[]", plan, error));
   EXPECT_FALSE(error.empty());
 }
+
+TEST(InvocationPlan, RejectsMalformedOptionalFieldTypes) {
+  const char* cases[] = {
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"member":123})",
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"member":{"kind":7}})",
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"member":{"name":true}})",
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"type_hint":5})",
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"confirm":"true"})",
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"flags":"--x"})",
+    R"({"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"flags":[1,"--x"]})",
+  };
+  for (const char* text : cases) {
+    gda::cli::spec::InvocationPlan plan;
+    std::string error;
+    EXPECT_FALSE(gda::cli::spec::plan_from_json(text, plan, error)) << text;
+    EXPECT_FALSE(error.empty()) << text;
+  }
+}

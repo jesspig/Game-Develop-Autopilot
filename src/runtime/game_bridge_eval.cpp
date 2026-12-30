@@ -1,4 +1,5 @@
 #include "game_bridge.hpp"
+#include "runtime/game_scope_guard.hpp"
 
 #include "core/config.hpp"
 #include "runtime/runtime_budget.hpp"
@@ -108,15 +109,16 @@ public:
     }
 
     timer_ = tree->create_timer(timeout_ms / 1000.0, true, false, true);
-    if (timer_.is_valid()) {
-      godot::Error err = timer_->connect(
-          "timeout",
-          godot::Callable(this, godot::StringName("_on_await_timeout")));
-      if (err != godot::OK && !connected_) {
-        JV body = error_result("failed to arm await timeout");
-        send_response(request_id_, std::move(body));
-        cleanup();
-      }
+    const godot::Error timer_err =
+        timer_.is_valid()
+            ? timer_->connect(
+                  "timeout",
+                  godot::Callable(this, godot::StringName("_on_await_timeout")))
+            : static_cast<godot::Error>(1);
+    if (timer_err != godot::OK) {
+      JV body = error_result("failed to arm await timeout");
+      send_response(request_id_, std::move(body));
+      cleanup();
     }
   }
 
@@ -201,6 +203,7 @@ private:
 struct EvalDottedTarget {
   bool ok = false;
   godot::Object *owner = nullptr;
+  godot::Variant owner_ref;
   std::string leaf;
   godot::Dictionary info;
   JV error;
@@ -517,6 +520,13 @@ JV op_eval_script(const JV &params, int64_t request_id) {
   uint64_t run_seq_before = current_error_seq();
   auto cancel_flag = std::make_shared<bool>(false);
   register_cancel_handler(request_id, [cancel_flag]() { *cancel_flag = true; });
+  auto cleanup = make_scope_exit_guard([&]() {
+    unregister_cancel_handler(request_id);
+    if (!persist) {
+      parent->remove_child(temp_node);
+      memdelete(temp_node);
+    }
+  });
   godot::Variant result = temp_node->call(run_fn);
   unregister_cancel_handler(request_id);
 
@@ -540,14 +550,11 @@ JV op_eval_script(const JV &params, int64_t request_id) {
     awaiter->setup(request_id, godot::Ref<godot::RefCounted>(result), temp_node,
                    parent, persist, persist_path, remaining_ms,
                    run_seq_before, wrapped_attempt);
+    cleanup.release();
     return JV();
   }
 
   if (*cancel_flag) {
-    if (!persist) {
-      parent->remove_child(temp_node);
-      memdelete(temp_node);
-    }
     JV body = error_result(
         "eval script was cancelled by the host before the script finished");
     JV details(JV::object_tag);
@@ -560,21 +567,13 @@ JV op_eval_script(const JV &params, int64_t request_id) {
     return body;
   }
   if (is_eval_timeout_sentinel(result) || elapsed_ms >= timeout_ms) {
-    if (!persist) {
-      parent->remove_child(temp_node);
-      memdelete(temp_node);
-    }
     JV body = eval_timeout_result(timeout_ms, elapsed_ms, "");
     append_eval_runtime_errors(body, run_seq_before);
     return body;
   }
 
-  if (!persist) {
-    parent->remove_child(temp_node);
-    memdelete(temp_node);
-  }
-
   JV body = bridge_ok_result(VariantJson::serialize(result));
+
   append_eval_runtime_errors(body, run_seq_before);
   if (persist) {
     if (body["result"].IsObject() && body["data"].IsObject()) {
@@ -727,6 +726,7 @@ EvalDottedTarget resolve_eval_dotted_target(godot::Object *root,
       return out;
     }
     current = next;
+    out.owner_ref = intermediate;
   }
   const std::string &leaf = parts.back();
   if (!eval_segment_valid(leaf)) {

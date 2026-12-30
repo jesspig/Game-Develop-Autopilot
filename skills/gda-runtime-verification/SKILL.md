@@ -1,6 +1,6 @@
 ---
 name: gda-runtime-verification
-description: "用 GDA 验证 Godot 游戏运行行为和导出产物。排查启动报错、按键松开还在走、画面异常或核实修复效果时使用。"
+description: "用 GDA 验证 Godot 游戏运行行为与导出产物。启动报错、按键松开还在走、画面异常、跑一局、核实修复效果或导出验收时使用。"
 ---
 
 # 验证游戏行为

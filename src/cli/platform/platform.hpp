@@ -17,6 +17,7 @@ std::string path_absolute(std::string_view path);
 std::string path_normalize(std::string_view path);
 std::string path_key(std::string_view path);
 std::string path_parent(std::string_view path);
+std::string temp_directory();
 std::string path_filename(std::string_view path);
 std::string path_extension(std::string_view path);
 

@@ -5,10 +5,18 @@
 #include "error_util.hpp"
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <cstring>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <winioctl.h>
+#undef GetObject
+#endif
 
 namespace game_develop_autopilot {
 namespace util {
@@ -124,14 +132,24 @@ inline std::function<std::string(const std::string &)> &scheme_globalize_provide
   return provider;
 }
 
+inline std::mutex &scheme_globalize_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
 inline void set_scheme_globalize_provider(std::function<std::string(const std::string &)> provider) {
+  std::lock_guard<std::mutex> lock(scheme_globalize_mutex());
   scheme_globalize_provider() = std::move(provider);
 }
 
 inline bool project_path_globalize(const std::string &scheme_path,
                                    std::string &absolute_path) {
   absolute_path.clear();
-  const auto &provider = scheme_globalize_provider();
+  std::function<std::string(const std::string &)> provider;
+  {
+    std::lock_guard<std::mutex> lock(scheme_globalize_mutex());
+    provider = scheme_globalize_provider();
+  }
   if (!provider) {
     return false;
   }
@@ -143,6 +161,72 @@ inline bool project_path_globalize(const std::string &scheme_path,
   return !absolute_path.empty() && project_path_is_absolute(absolute_path);
 }
 
+#ifdef _WIN32
+inline bool project_path_windows_reparse_point(
+    const std::filesystem::path &component) {
+  std::wstring native = component.wstring();
+  for (wchar_t &c : native) {
+    if (c == L'/') c = L'\\';
+  }
+  const HANDLE handle = ::CreateFileW(
+      native.c_str(), 0,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+      OPEN_EXISTING,
+      FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) {
+    return false;
+  }
+  std::vector<unsigned char> buffer(16 * 1024);
+  DWORD bytes = 0;
+  const BOOL ok = ::DeviceIoControl(
+      handle, FSCTL_GET_REPARSE_POINT, nullptr, 0, buffer.data(),
+      static_cast<DWORD>(buffer.size()), &bytes, nullptr);
+  ::CloseHandle(handle);
+  if (!ok || bytes < sizeof(uint32_t)) {
+    return false;
+  }
+  uint32_t tag = 0;
+  std::memcpy(&tag, buffer.data(), sizeof(tag));
+  return tag == IO_REPARSE_TAG_MOUNT_POINT ||
+         tag == IO_REPARSE_TAG_SYMLINK ||
+         tag == IO_REPARSE_TAG_APPEXECLINK;
+}
+#endif
+
+inline bool project_path_has_unresolved_symlink(
+    const std::filesystem::path &path) {
+  std::filesystem::path component = path;
+  while (!component.empty()) {
+    std::error_code ec;
+    const std::filesystem::file_status status =
+        std::filesystem::symlink_status(component, ec);
+    if (!ec && std::filesystem::is_symlink(status)) {
+      std::error_code target_ec;
+      const std::filesystem::file_status target =
+          std::filesystem::status(component, target_ec);
+      if (target_ec || !std::filesystem::exists(target)) {
+        return true;
+      }
+    }
+#ifdef _WIN32
+    if (project_path_windows_reparse_point(component)) {
+      std::error_code target_ec;
+      const std::filesystem::file_status target_status =
+          std::filesystem::status(component, target_ec);
+      if (target_ec || !std::filesystem::exists(target_status)) {
+        return true;
+      }
+    }
+#endif
+    const std::filesystem::path parent = component.parent_path();
+    if (parent == component) {
+      break;
+    }
+    component = parent;
+  }
+  return false;
+}
+
 inline bool project_path_components_resolve(
     const std::filesystem::path &path, bool allow_file_final) {
   std::filesystem::path component = path;
@@ -150,9 +234,15 @@ inline bool project_path_components_resolve(
   while (!component.empty()) {
     std::error_code ec;
     const std::filesystem::file_status status =
-        std::filesystem::status(component, ec);
-    if (ec) {
-      if (ec != std::errc::no_such_file_or_directory) {
+        std::filesystem::symlink_status(component, ec);
+    if (ec && ec != std::errc::no_such_file_or_directory) {
+      return false;
+    }
+    if (!ec && std::filesystem::is_symlink(status)) {
+      std::error_code target_ec;
+      const std::filesystem::file_status target_status =
+          std::filesystem::status(component, target_ec);
+      if (target_ec || !std::filesystem::exists(target_status)) {
         return false;
       }
     } else if (std::filesystem::exists(status) &&
@@ -191,6 +281,10 @@ inline ProjectPathResolveStatus project_path_resolve_status(
       std::filesystem::weakly_canonical(path, ec);
   if (ec)
     return ProjectPathResolveStatus::Unresolved;
+  if (project_path_has_unresolved_symlink(canonical_root) ||
+      project_path_has_unresolved_symlink(canonical_path)) {
+    return ProjectPathResolveStatus::Unresolved;
+  }
   const std::string root_str =
       project_path_root_prefix(canonical_root.generic_string());
   const std::string path_str =

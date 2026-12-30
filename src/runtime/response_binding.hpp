@@ -11,6 +11,7 @@ namespace runtime {
 namespace response_binding {
 
 inline constexpr std::size_t kDefaultMaxResponseBindings = 512;
+inline constexpr std::size_t kMaxResponseBindingOpBytes = 128;
 
 struct Binding {
   std::string op;
@@ -23,8 +24,10 @@ class Registry {
       : limit_(limit) {}
 
   bool record(int64_t request_id, const std::string &op, bool is_cancel) {
-    if (request_id == 0)
+    if (request_id <= 0)
       return true;
+    if (op.size() > kMaxResponseBindingOpBytes)
+      return false;
     auto it = bindings_.find(request_id);
     if (it != bindings_.end()) {
       it->second = Binding{op, is_cancel};

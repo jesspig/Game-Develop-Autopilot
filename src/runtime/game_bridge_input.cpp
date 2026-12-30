@@ -6,6 +6,7 @@
 #include "gda_protocol.hpp"
 #include "runtime/runtime_budget.hpp"
 #include "runtime/key_name.hpp"
+#include "runtime/game_cancel_guard.hpp"
 #include "util/error_util.hpp"
 #include <cctype>
 #include <functional>
@@ -24,6 +25,7 @@
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
@@ -38,6 +40,7 @@ namespace runtime {
 namespace game_bridge {
 
 std::unordered_map<int64_t, std::function<void()>> g_cancel_handlers;
+constexpr int64_t GDA_SEQUENCE_MAX_STEP_MS = 1000;
 
 void register_cancel_handler(int64_t request_id,
                              std::function<void()> handler) {
@@ -228,9 +231,13 @@ public:
     }
     tree->get_root()->add_child(this);
     start_physics_frame_ = godot::Engine::get_singleton()->get_physics_frames();
-    duration_frames_ = static_cast<int64_t>(
-        delay_sec *
+    const double ticks_per_sec = static_cast<double>(
         godot::Engine::get_singleton()->get_physics_ticks_per_second());
+    const double scaled = delay_sec * ticks_per_sec;
+    constexpr double kMaxDurationFrames = 60000.0;
+    duration_frames_ = scaled >= kMaxDurationFrames
+                           ? static_cast<int64_t>(kMaxDurationFrames)
+                           : std::max<int64_t>(1, static_cast<int64_t>(scaled));
     set_physics_process(true);
   }
 
@@ -460,10 +467,6 @@ private:
   }
 };
 
-char ascii_upper(char c) {
-  return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-}
-
 godot::Key parse_keycode(const JV &keycode) {
   auto parse_int_key = [](int64_t value) -> godot::Key {
     if (value > 0 && value <= 0xFFFFFF)
@@ -571,8 +574,11 @@ std::string inject_step(const JV &step, int64_t request_id) {
   const bool viewport_space = (coord_space == "viewport");
   int64_t duration_ms = 0;
   if (auto *dur_p = step.Find("duration_ms")) {
-    if (dur_p->IsInt() && dur_p->GetInt() > 0)
-      duration_ms = dur_p->GetInt();
+    if (!dur_p->IsInt() || dur_p->GetInt() < 0 ||
+        dur_p->GetInt() > GDA_SEQUENCE_MAX_STEP_MS)
+      return "input duration_ms must be an integer between 0 and " +
+             std::to_string(GDA_SEQUENCE_MAX_STEP_MS);
+    duration_ms = dur_p->GetInt();
   }
   bool pressed = param_pressed(step, true);
 
@@ -754,7 +760,6 @@ JV inject_duration_sequence(const JV &seq_value) {
 constexpr size_t GDA_SEQUENCE_MAX_ITEMS = 256;
 constexpr int64_t GDA_SEQUENCE_FRAME_BUDGET_MS = 33;
 constexpr int64_t GDA_SEQUENCE_BASE_TIMEOUT_MS = 2000;
-constexpr int64_t GDA_SEQUENCE_MAX_STEP_MS = 1000;
 constexpr int64_t GDA_SEQUENCE_MAX_AT_FRAME =
     GDA_MAX_TIMEOUT_MS / GDA_SEQUENCE_FRAME_BUDGET_MS < 256 * 1000
         ? GDA_MAX_TIMEOUT_MS / GDA_SEQUENCE_FRAME_BUDGET_MS
@@ -791,6 +796,12 @@ protected:
   static void _bind_methods() {}
 
 public:
+  void _notification(int p_what) {
+    if (p_what == godot::Object::NOTIFICATION_PREDELETE && request_id_ != 0 &&
+        !finished_)
+      unregister_cancel_handler(request_id_);
+  }
+
   void setup(int64_t request_id, std::vector<FrameInputItem> items,
              int64_t timeout_ms) {
     request_id_ = request_id;
@@ -1160,7 +1171,16 @@ JV op_input_sequence(const JV &params, int64_t request_id) {
 
   GameBridgeFrameSequence *seq = memnew(GameBridgeFrameSequence);
   seq->setup(request_id, std::move(timed), timeout_ms);
-  register_cancel_handler(request_id, [seq] { seq->cancel(); });
+  register_cancel_handler(request_id,
+                          make_id_cancel_handler<uint64_t, GameBridgeFrameSequence>(
+                              static_cast<uint64_t>(seq->get_instance_id()),
+                              [](uint64_t id) -> GameBridgeFrameSequence * {
+                                return godot::Object::cast_to<GameBridgeFrameSequence>(
+                                    godot::ObjectDB::get_instance(id));
+                              },
+                              [](GameBridgeFrameSequence *target) {
+                                target->cancel();
+                              }));
   return JV();
 }
 

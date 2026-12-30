@@ -84,9 +84,14 @@ function scanText(text: string): Hit[] {
     }
     if (ch === '"') {
       index += 1;
+      let continued = false;
       while (index < n) {
         const current = text[index];
         if (current === "\\") {
+          if (text[index + 1] === "\n") {
+            lineno += 1;
+            continued = true;
+          }
           index += 2;
           continue;
         }
@@ -97,17 +102,26 @@ function scanText(text: string): Hit[] {
         if (current === "\n") {
           lineno += 1;
           index += 1;
+          if (continued) {
+            continued = false;
+            continue;
+          }
           break;
         }
         index += 1;
       }
       continue;
     }
-    if (ch === "'" && !/[0-9]/.test(text[index - 1] ?? "")) {
+    if (ch === "'" && !/[0-9A-Fa-f]/.test(text[index - 1] ?? "") && !/[0-9A-Fa-f]/.test(text[index + 1] ?? "")) {
       index += 1;
+      let continued = false;
       while (index < n) {
         const current = text[index];
         if (current === "\\") {
+          if (text[index + 1] === "\n") {
+            lineno += 1;
+            continued = true;
+          }
           index += 2;
           continue;
         }
@@ -118,6 +132,10 @@ function scanText(text: string): Hit[] {
         if (current === "\n") {
           lineno += 1;
           index += 1;
+          if (continued) {
+            continued = false;
+            continue;
+          }
           break;
         }
         index += 1;
@@ -147,6 +165,8 @@ function runSelfTests(): number {
     ["// full line", 1],
     ["R\"(unclosed\n// still a comment", 2],
     ["long long n = 1'000'000; // trailing", 1],
+    ["unsigned int n = 0xAB'CD; // trailing", 1],
+    [['const char* s = "a\\', '// in string', '"; // bad', ''].join("\n"), 3],
   ];
   for (const [text, wantLine] of negativeCases) {
     const hits = scanText(text);
@@ -167,7 +187,9 @@ function runSelfTests(): number {
     'R"TAG(// x)TAG"',
     'std::string url = "http://x";',
     "long long n = 1'000'000;",
+    "unsigned int n = 0xAB'CD;",
     "char digit = '1';",
+    ['const char* s = "a\\', '// in string', '";', ''].join("\n"),
   ];
   for (const text of positiveCases) {
     const hits = scanText(text);

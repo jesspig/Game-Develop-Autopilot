@@ -17,8 +17,10 @@ namespace app {
 
 struct Program {
   std::string steps;
+  std::size_t steps_escaped_bytes = 0;
   std::size_t count = 0;
   std::string command;
+  std::vector<model::JsonValue> preview;
 
   int append(const CommandContext& context, const spec::InvocationPlan& plan);
 };
@@ -35,6 +37,8 @@ struct TaskWaitResult {
   model::JsonValue payload;
   std::string error_message;
   int error_code = 0;
+  int exit_code = 0;
+  bool request_sent = true;
 };
 
 using TaskPollFetch = std::function<NativeCall()>;

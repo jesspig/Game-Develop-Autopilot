@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,11 +15,10 @@ const shells = process.platform === "win32" ? ["bash", "pwsh"] : ["bash"];
 const begin = "# >>> GDA managed (project install) >>>";
 const end = "# <<< GDA managed (project install) <<<";
 const gdaSkills = [
-  "gda-blender-modeling",
   "gda-bootstrap",
   "gda-command-composition",
-  "gda-game-jam-delivery",
   "gda-project-authoring",
+  "gda-project-restructure",
   "gda-runtime-verification",
   "gda-safe-operations",
 ];
@@ -99,12 +98,12 @@ function fixture(shell: string) {
       FAULT: fault, VERSION_FOR_TEST: version, GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
-  function raw(extra: string[]) {
+  function raw(extra: string[], cwdDir = dir, extraEnv: Record<string, string> = {}) {
     const command = shell === "bash"
       ? [bash, path.join(root, "scripts/install.sh").replace(/\\/g, "/"), ...extra]
       : ["pwsh", "-NoProfile", "-File", path.join(root, "scripts/install.ps1"), ...extra];
-    const result = Bun.spawnSync(command, { cwd: dir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
-      GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64" }, timeout: 60000 });
+    const result = Bun.spawnSync(command, { cwd: cwdDir, env: { ...process.env, HOME: dir, USERPROFILE: dir,
+      GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64", ...extraEnv }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
   return { dir, target, project, install, raw };
@@ -210,8 +209,58 @@ if (process.platform === "win32") {
     expect(fs.readFileSync(path.join(project, ".gda/bin/gda.exe"), "utf8")).toBe("new");
     expect(fs.readFileSync(path.join(project, "addons/game-develop-autopilot/payload"), "utf8")).toBe("new");
   }, 90000);
-}
 
+  test("bash missing option value fails cleanly", () => {
+    const { raw } = fixture("bash");
+    const result = raw(["--version"]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("--version requires a value");
+    expect(result.output).not.toContain("unbound variable");
+  }, 90000);
+
+  test("bash rejects zip-slip entries in release archives", () => {
+    const { dir, project, raw } = fixture("bash");
+    const asset = `gda-${version}-windows-x64.zip`;
+    const malicious = path.join(dir, "archive", asset);
+    writeZip(malicious, [
+      { name: "safe-entry.txt", data: Buffer.from("evil"), mtime: new Date() },
+      { name: "gda.exe", data: Buffer.from("new"), mtime: new Date() },
+    ]);
+    const rawZip = fs.readFileSync(malicious);
+    const placeholder = Buffer.from("safe-entry.txt");
+    const traversal = Buffer.from("../escaped.txt");
+    for (let at = rawZip.indexOf(placeholder); at >= 0; at = rawZip.indexOf(placeholder, at + traversal.length)) {
+      traversal.copy(rawZip, at);
+    }
+    fs.writeFileSync(malicious, rawZip);
+    const lines = fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")
+      .split("\n").filter(line => line && !line.endsWith("  " + asset));
+    lines.push(createHash("sha256").update(fs.readFileSync(malicious)).digest("hex") + "  " + asset);
+    fs.writeFileSync(path.join(dir, "archive/sha256sums.txt"), lines.join("\n") + "\n");
+    const result = raw(["--version", version, "--archive", "archive", "--project", project]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("unsafe archive entry");
+    expect(fs.existsSync(path.join(dir, "escaped.txt"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+  }, 90000);
+
+  test("bash failed addons checksum leaves existing CLI and project unchanged", () => {
+    const { dir, project, raw } = fixture("bash");
+    const bin = path.join(project, ".gda/bin/gda.exe");
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.writeFileSync(bin, "original");
+    writeZip(path.join(dir, "archive/addons.zip"), [
+      { name: `addons/${addon}/${addon}.gdextension`, data: Buffer.from("tampered"), mtime: new Date() },
+    ]);
+    const result = raw(["--version", version, "--archive", "archive", "--project", project]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("checksum mismatch");
+    expect(fs.readFileSync(bin, "utf8")).toBe("original");
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, "addons"))).toBe(false);
+  }, 90000);
+}
 for (const shell of shells) {
   test(shell + " default install is project-only and writes the exact managed gitignore block", () => {
     const { dir, project, raw } = fixture(shell);
@@ -320,3 +369,123 @@ for (const shell of shells) {
     expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
   }, 90000);
 }
+
+for (const shell of shells) {
+  test(shell + " detects a Godot project in a directory with wildcard characters", () => {
+    const { dir, raw } = fixture(shell);
+    const bracket = path.join(dir, "[MyGame]");
+    fs.renameSync(path.join(dir, "new project"), bracket);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", "[MyGame]"]
+      : ["-Version", version, "-Archive", "archive", "-Project", "[MyGame]"];
+    const explicit = raw(shell === "bash"
+      ? ["--version", version, "--archive", path.join(dir, "archive"), "--project", "[MyGame]"]
+      : ["-Version", version, "-Archive", path.join(dir, "archive"), "-Project", "[MyGame]"]);
+    expect(explicit.code, explicit.output).toBe(0);
+    expect(fs.existsSync(path.join(bracket, ".gda/install.json"))).toBe(true);
+    fs.rmSync(path.join(bracket, ".gda"), { recursive: true, force: true });
+    const detected = raw(shell === "bash"
+      ? ["--version", version, "--archive", path.join(dir, "archive")]
+      : ["-Version", version, "-Archive", path.join(dir, "archive")], bracket);
+    expect(detected.code, detected.output).toBe(0);
+    expect(fs.existsSync(path.join(bracket, ".gda/install.json"))).toBe(true);
+  }, 150000);
+
+  test(shell + " rejects version values that escape cache paths or inject JSON", () => {
+    for (const invalidVersion of ["../escape", '0.0.0","injected":true,"x":"']) {
+      const { project, raw } = fixture(shell);
+      const args = shell === "bash"
+        ? ["--version", invalidVersion, "--archive", "archive", "--project", project]
+        : ["-Version", invalidVersion, "-Archive", "archive", "-Project", project];
+      const result = raw(args);
+      expect(result.code, result.output).not.toBe(0);
+      expect(result.output).toContain("invalid version");
+      expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    }
+    const { dir, project, raw } = fixture(shell);
+    fs.writeFileSync(path.join(dir, "archive/VERSION"), '0.0.0","injected":true\n');
+    const args = shell === "bash"
+      ? ["--archive", "archive", "--project", project]
+      : ["-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).not.toBe(0);
+    expect(result.output).toContain("invalid version");
+    expect(fs.existsSync(path.join(project, ".gda/install.json"))).toBe(false);
+  }, 150000);
+
+  if (shell !== "bash") continue;
+  test(shell + " cleans unpack directories and leaves no fixed unpacked path", () => {
+    const { project, raw } = fixture(shell);
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    const cacheRoot = path.join(project, ".gda/cache");
+    const leftovers: string[] = [];
+    for (const entry of fs.readdirSync(cacheRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^(?:unpacked|addons-unpacked|skills-unpacked)/.test(entry.name)) leftovers.push(entry.name);
+    }
+    const cliCache = path.join(cacheRoot, "cli", version, "windows-x64");
+    if (fs.existsSync(cliCache)) {
+      for (const entry of fs.readdirSync(cliCache, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^(?:unpacked|addons-unpacked|skills-unpacked)/.test(entry.name)) leftovers.push(entry.name);
+      }
+    }
+    expect(leftovers).toEqual([]);
+  }, 90000);
+
+  if (shell !== "bash") continue;
+  test(shell + " refuses concurrent install while the project lock is held", () => {
+    const { project, raw } = fixture(shell);
+    const lock = path.join(project, ".gda/.install.lock");
+    fs.mkdirSync(lock, { recursive: true });
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("another install is already running");
+    expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gda/install.json"))).toBe(false);
+    expect(fs.existsSync(lock)).toBe(true);
+  }, 90000);
+}
+
+describe("install script targeted regressions", () => {
+  test("pwsh Get-Platform recognizes WoW64 native architecture", () => {
+    const source = fs.readFileSync(path.join(root, "scripts/install.ps1"), "utf8");
+    const match = /function Get-Platform \{[\s\S]*?\r?\n\}/.exec(source);
+    expect(match).not.toBeNull();
+    const command = [
+      '$env:PROCESSOR_ARCHITECTURE = "x86"',
+      '$env:PROCESSOR_ARCHITEW6432 = "AMD64"',
+      match![0],
+      '(Get-Platform).Platform',
+    ].join("\n");
+    const result = Bun.spawnSync(["pwsh", "-NoProfile", "-Command", command], { timeout: 60000 });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(result.stdout.toString().trim()).toBe("windows-x64");
+  }, 90000);
+
+  test("pwsh writes BOM-free update manifest JSON on PowerShell 5.1", () => {
+    const source = fs.readFileSync(path.join(root, "scripts/install.ps1"), "utf8");
+    const body = /function Write-UpdateManifest\([\s\S]*?\r?\n\}/.exec(source)?.[0] ?? "";
+    expect(body).toContain("$utf8NoBom");
+    expect(body).not.toContain("-Encoding utf8");
+  });
+
+  test("bash checksum lookup is literal and ignores regex metacharacters", () => {
+    const { dir, project, raw } = fixture("bash");
+    const sumsPath = path.join(dir, "archive/sha256sums.txt");
+    const lines = fs.readFileSync(sumsPath, "utf8").split("\n").filter(Boolean);
+    const asset = "gda-" + version + "-windows-x64.zip";
+    const decoy = "0".repeat(64) + "  " + asset.replace(/\./g, "X");
+    lines.splice(0, 0, decoy);
+    fs.writeFileSync(sumsPath, lines.join("\n") + "\n");
+    const result = raw(["--version", version, "--archive", "archive", "--project", project]);
+    expect(result.code, result.output).toBe(0);
+    expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(true);
+  }, 90000);
+});

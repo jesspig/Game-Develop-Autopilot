@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const SKILL_COUNT = 7;
+const SKILL_COUNT = 6;
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_NAME_LEN = 64;
 const MAX_DESCRIPTION_LEN = 1024;
@@ -14,7 +14,7 @@ const PY_WHITESPACE = /[\t\n\v\f\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\
 type EmbeddedFile = [pathText: string, body: string];
 type EmbeddedSkill = [name: string, description: string, files: EmbeddedFile[]];
 type ParsedSkill = [name: string, description: string, body: string];
-type FileStat = ReturnType<typeof statSync>;
+type FileStat = ReturnType<typeof lstatSync>;
 interface CliOptions {
   skills: string;
   output: string;
@@ -63,15 +63,23 @@ function parseArgs(argv: string[]): CliOptions {
 }
 
 function readBytes(pathText: string): Buffer {
+  const stat = statPath(pathText);
+  if (stat === undefined || stat.isSymbolicLink()) {
+    throw new Error(`不允许读取符号链接: ${pathText}`);
+  }
   return readFileSync(pathText);
 }
 
 function statPath(pathText: string): FileStat | undefined {
   try {
-    return statSync(pathText);
+    return lstatSync(pathText);
   } catch {
     return undefined;
   }
+}
+
+function isSymbolicLink(pathText: string): boolean {
+  return statPath(pathText)?.isSymbolicLink() === true;
 }
 
 function isDirectory(pathText: string): boolean {
@@ -282,8 +290,13 @@ function matchesFull(pattern: RegExp, value: string): boolean {
 
 function collectFiles(directory: string): string[] {
   const files: string[] = [];
-  for (const name of readdirSync(directory).sort(compareNames)) {
-    const full = path.join(directory, name);
+  const entries = readdirSync(directory, { withFileTypes: true })
+    .sort((left, right) => compareNames(left.name, right.name));
+  for (const entry of entries) {
+    const full = path.join(directory, entry.name);
+    if (entry.isSymbolicLink() || isSymbolicLink(full)) {
+      throw new Error(`不允许符号链接: ${full}`);
+    }
     const stat = statPath(full);
     if (stat === undefined) continue;
     if (stat.isDirectory()) {
@@ -297,6 +310,9 @@ function collectFiles(directory: string): string[] {
 
 function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors: string[] } {
   const errors: string[] = [];
+  if (isSymbolicLink(skillsDir)) {
+    die([`skills 根目录不允许符号链接: ${skillsDir}`]);
+  }
   if (!isDirectory(skillsDir)) {
     die([`skills 目录不存在: ${skillsDir}`]);
   }
@@ -304,8 +320,14 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
   const entries: EmbeddedSkill[] = [];
   const seenNames = new Set<string>();
   const referenced = new Set<string>();
-  for (const childName of readdirSync(skillsDir).sort(compareNames)) {
+  for (const entry of readdirSync(skillsDir, { withFileTypes: true })
+    .sort((left, right) => compareNames(left.name, right.name))) {
+    const childName = entry.name;
     const child = path.join(skillsDir, childName);
+    if (entry.isSymbolicLink() || isSymbolicLink(child)) {
+      errors.push(`skills/${childName}: 不允许符号链接`);
+      continue;
+    }
     if (!isDirectory(child)) {
       errors.push(`skills/ 根下不允许零散文件: ${pyRepr(childName)}`);
       continue;
@@ -336,6 +358,10 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
       errors.push(`${label}/SKILL.md: frontmatter name ${pyRepr(parsedName)} 与目录名不一致`);
       continue;
     }
+    if (description.includes("\0")) {
+      errors.push(`${label}/SKILL.md: description 含 NUL 字节`);
+      continue;
+    }
     if (description === "") {
       errors.push(`${label}/SKILL.md: description 须为非空字符串`);
       continue;
@@ -348,8 +374,15 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
 
     const files: EmbeddedFile[] = [["SKILL.md", body]];
     let filesOk = true;
-    for (const subName of readdirSync(child).sort(compareNames)) {
+    for (const subEntry of readdirSync(child, { withFileTypes: true })
+      .sort((left, right) => compareNames(left.name, right.name))) {
+      const subName = subEntry.name;
       const sub = path.join(child, subName);
+      if (subEntry.isSymbolicLink() || isSymbolicLink(sub)) {
+        errors.push(`${label}/${subName}: 不允许符号链接`);
+        filesOk = false;
+        continue;
+      }
       if (sub === skillMd) {
         continue;
       }
@@ -362,9 +395,17 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
         const queue: Array<[prefix: string, dir: string]> = [["", sub]];
         while (queue.length > 0) {
           const [prefix, dir] = queue.shift()!;
-          for (const itemName of readdirSync(dir).sort(compareNames)) {
+          const items = readdirSync(dir, { withFileTypes: true })
+            .sort((left, right) => compareNames(left.name, right.name));
+          for (const itemEntry of items) {
+            const itemName = itemEntry.name;
             const item = path.join(dir, itemName);
             const relative = `${subName}/${prefix}${itemName}`;
+            if (itemEntry.isSymbolicLink() || isSymbolicLink(item)) {
+              errors.push(`${label}/${relative}: 不允许符号链接`);
+              filesOk = false;
+              continue;
+            }
             if (isDirectory(item)) {
               if (subName === "scripts") {
                 errors.push(`${label}/${relative}: 不允许嵌套目录`);
@@ -402,6 +443,11 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
               filesOk = false;
               continue;
             }
+            if (decoded.includes("\0")) {
+              errors.push(`${label}: ${relative} 含 NUL 字节`);
+              filesOk = false;
+              continue;
+            }
             files.push([relative, decoded]);
             referenced.add(item);
           }
@@ -420,11 +466,15 @@ function validateAndLoad(skillsDir: string): { entries: EmbeddedSkill[]; errors:
     errors.push(`skills 须恰 ${SKILL_COUNT} 个，实际 ${entries.length} 个`);
   }
 
-  for (const file of collectFiles(skillsDir).sort(comparePaths)) {
-    if (!referenced.has(file)) {
-      const relative = path.relative(skillsDir, file).split(path.sep).join("/");
-      errors.push(`存在未被引用的孤儿文件: ${pyRepr(relative)}`);
+  try {
+    for (const file of collectFiles(skillsDir).sort(comparePaths)) {
+      if (!referenced.has(file)) {
+        const relative = path.relative(skillsDir, file).split(path.sep).join("/");
+        errors.push(`存在未被引用的孤儿文件: ${pyRepr(relative)}`);
+      }
     }
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
   }
 
   return { entries, errors };

@@ -1,6 +1,8 @@
 #include "core/control/project_operation_lock.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <map>
 #include <mutex>
 #include <string>
@@ -12,15 +14,36 @@ namespace control {
 
 namespace {
 
-constexpr const char *kRedacted = "[redacted]";
+constexpr std::size_t kMaxFieldChars = 128;
+
+std::string sanitize_field(const std::string &value) {
+  static const char kHex[] = "0123456789abcdef";
+  std::string out;
+  const std::size_t size = std::min(value.size(), kMaxFieldChars);
+  for (std::size_t i = 0; i < size; ++i) {
+    const unsigned char c = static_cast<unsigned char>(value[i]);
+    if (c < 0x20 || c == 0x7F || c == ' ' || c == '=' || c == '"') {
+      out.push_back('%');
+      out.push_back(kHex[(c >> 4) & 0x0Fu]);
+      out.push_back(kHex[c & 0x0Fu]);
+    } else {
+      out.push_back(static_cast<char>(c));
+    }
+  }
+  if (value.size() > kMaxFieldChars) {
+    out += "...";
+  }
+  return out.empty() ? std::string("<empty>") : out;
+}
 
 } // namespace
 
 std::string ProjectLockOwner::describe() const {
-  std::string out = "request_id=" + request_id + " task_id=" + task_id;
+  std::string out = "request_id=" + sanitize_field(request_id) +
+                    " task_id=" + sanitize_field(task_id);
   out += " connection_id=" + std::to_string(connection_id);
-  out += " client_run_id=" + (client_run_id.empty() ? kRedacted : client_run_id);
-  out += " client_project=" + (client_project.empty() ? kRedacted : client_project);
+  out += " client_run_id=" + sanitize_field(client_run_id);
+  out += " client_project=" + sanitize_field(client_project);
   out += " pid=" + std::to_string(pid);
   out += " acquired_at_ms=" + std::to_string(acquired_at_ms);
   return out;
@@ -51,7 +74,8 @@ ProjectLockResult ProjectOperationLock::acquire(const std::string &project_path,
   State &state = states_[key];
   const bool same_owner =
       (!owner.request_id.empty() && state.owner.request_id == owner.request_id) ||
-      (!owner.task_id.empty() && state.owner.task_id == owner.task_id);
+      (owner.request_id.empty() && state.owner.request_id.empty() &&
+       !owner.task_id.empty() && state.owner.task_id == owner.task_id);
   if (same_owner) {
     result.status = ProjectLockStatus::kAcquired;
     result.holder = state.owner;

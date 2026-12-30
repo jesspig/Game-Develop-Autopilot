@@ -15,17 +15,17 @@ namespace {
 void ExpectFailure(const JsonValue& value, JsonErrorCode expected) {
   try {
     if (value.IsNull() || value.IsString()) {
-      value.GetBool();
+      (void)value.GetBool();
     } else if (value.IsBool()) {
-      value.GetInt();
+      (void)value.GetInt();
     } else if (value.IsInt()) {
-      value.GetDouble();
+      (void)value.GetDouble();
     } else if (value.IsDouble()) {
-      value.GetString();
+      (void)value.GetString();
     } else if (value.IsArray()) {
-      value.GetObject();
+      (void)value.GetObject();
     } else {
-      value.GetArray();
+      (void)value.GetArray();
     }
     EXPECT_TRUE(false);
   } catch (const JsonError& error) {
@@ -99,11 +99,11 @@ TEST(JsonValueTest, GetterTypeMismatchThrowsDeserializationFailed) {
   ExpectFailure(JsonValue(true), JsonErrorCode::deserialization_failed);
   ExpectFailure(JsonValue(int64_t{1}), JsonErrorCode::deserialization_failed);
   ExpectFailure(JsonValue(std::string("x")), JsonErrorCode::deserialization_failed);
-  EXPECT_THROW(JsonValue(int64_t{1}).GetBool(), JsonError);
-  EXPECT_THROW(JsonValue(true).GetInt(), JsonError);
-  EXPECT_THROW(JsonValue(int64_t{1}).GetDouble(), JsonError);
-  EXPECT_THROW(JsonValue(std::string("x")).GetArray(), JsonError);
-  EXPECT_THROW(JsonValue(std::string("x")).GetObject(), JsonError);
+  EXPECT_THROW((void)JsonValue(int64_t{1}).GetBool(), JsonError);
+  EXPECT_THROW((void)JsonValue(true).GetInt(), JsonError);
+  EXPECT_THROW((void)JsonValue(int64_t{1}).GetDouble(), JsonError);
+  EXPECT_THROW((void)JsonValue(std::string("x")).GetArray(), JsonError);
+  EXPECT_THROW((void)JsonValue(std::string("x")).GetObject(), JsonError);
 }
 
 TEST(JsonValueTest, SizeAndEmptySemantics) {
@@ -193,4 +193,22 @@ TEST(JsonValueTest, ObjectIterationIsKeyOrdered) {
     keys += entry.first;
   }
   EXPECT_EQ(keys, "abc");
+}
+
+#include "support/source_tree.hpp"
+
+#include <climits>
+
+TEST(JsonValueTest, IndentUsesSizeTArithmetic) {
+  const std::string source = gda_test::read_source("src/util/json_value.cpp");
+  EXPECT_EQ(source.find("int n = level * indent"), std::string::npos);
+  size_t count = 0;
+  size_t pos = 0;
+  const std::string expected =
+      "size_t n = static_cast<size_t>(level) * static_cast<size_t>(indent)";
+  while ((pos = source.find(expected, pos)) != std::string::npos) {
+    ++count;
+    pos += expected.size();
+  }
+  EXPECT_EQ(count, 2u);
 }

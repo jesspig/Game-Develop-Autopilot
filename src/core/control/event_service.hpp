@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <deque>
+#include <mutex>
 #include <vector>
 
 #include "core/control/request_ledger.hpp"
@@ -46,6 +47,7 @@ public:
                         const std::string &event_type, std::uint64_t cursor,
                         const LedgerOwner &owner = LedgerOwner());
   bool unsubscribe(const std::string &id);
+  std::optional<std::uint64_t> subscription_connection(const std::string &id) const;
 
   void set_ledger(RequestLedger *ledger);
   RequestLedger &ledger();
@@ -85,6 +87,7 @@ private:
   std::map<std::string, std::uint64_t> highest_;
   std::map<std::string, std::uint64_t> floors_;
   std::deque<EventRecord> events_;
+  mutable std::recursive_mutex mutex_;
 };
 
 } // namespace control

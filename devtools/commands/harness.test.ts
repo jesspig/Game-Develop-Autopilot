@@ -7,9 +7,11 @@ import { PROJECT_ROOT } from "../lib/config";
 import {
   buildDigest,
   computeCoverage,
+  countEvidenceRows,
   parseRoundStartMs,
   parseTraceJsonl,
   readRoundCoverageRecords,
+  readTraceRecords,
   runHarnessCoverage,
 } from "./harness";
 
@@ -95,7 +97,7 @@ describe("harness composition coverage", () => {
     expect(fs.readFileSync(ignore, "utf8").trim()).toBe("*");
     const root = fs.mkdtempSync(path.join(container, "harness-"));
     const round = path.join(root, "2026-12-10_22-37-15");
-    const start = new Date(2026, 11, 10, 22, 37, 15).getTime();
+    const start = Date.UTC(2026, 11, 10, 22, 37, 15);
     const output: string[] = [];
     const spy = spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {
       output.push(String(chunk));
@@ -132,7 +134,7 @@ describe("harness composition coverage", () => {
     const root = fs.mkdtempSync(path.join(container, "harness-cli-"));
     const projectRoot = path.join(root, "project");
     const round = path.join(root, "round", "2026-12-10_22-37-15");
-    const start = new Date(2026, 11, 10, 22, 37, 15).getTime();
+    const start = Date.UTC(2026, 11, 10, 22, 37, 15);
     const secret = "DoNotLeakThisValue";
     try {
       writeCliRun(projectRoot, "run-ok", [
@@ -170,14 +172,14 @@ describe("harness composition coverage", () => {
         spy.mockRestore();
       }
       const result = JSON.parse(output.join(""));
-      expect(result).toMatchObject({ succeeded: 1, failed: 0, not_sent: 1, unknown: 1, round_start_ms: start });
+      expect(result).toMatchObject({ succeeded: 1, failed: 0, not_sent: 2, unknown: 0, round_start_ms: start });
       expect(result.matrix).toEqual([
         { verb: "set", locator: "scene", capability: "property", safety: "confirmed",
           chain: ["plugin-index"], headless: null, succeeded: 1, failed: 0, unknown: 0, not_sent: 0 },
         { verb: "set", locator: "scene", capability: "property", safety: "confirmed",
           chain: [], headless: null, succeeded: 0, failed: 0, unknown: 0, not_sent: 1 },
         { verb: "get", locator: "resource", capability: "", safety: "unconfirmed",
-          chain: [], headless: null, succeeded: 0, failed: 0, unknown: 1, not_sent: 0 },
+          chain: [], headless: null, succeeded: 0, failed: 0, unknown: 0, not_sent: 1 },
       ]);
       const snapshot = fs.readFileSync(path.join(round, result.trace_snapshot), "utf8");
       expect(snapshot).not.toContain(secret);
@@ -225,5 +227,77 @@ describe("harness composition coverage", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("cli runs derive per-request outcomes and normalize --confirm=true/false", () => {
+    const container = path.join(PROJECT_ROOT, ".handoff");
+    fs.mkdirSync(container, { recursive: true });
+    const root = fs.mkdtempSync(path.join(container, "harness-cli-outcomes-"));
+    const projectRoot = path.join(root, "project");
+    const start = Date.UTC(2026, 12, 10, 22, 37, 15);
+    try {
+      writeCliRun(projectRoot, "run-batch", [
+        cliLine("run-batch", 1, start + 10, "cli.command",
+          cliCommandEvent("set", ["--scene", "--property", "--confirm=true"], [])),
+        cliLine("run-batch", 2, start + 20, "request.outcome",
+          { outcome: "completed", request_sent: "true" }),
+        cliLine("run-batch", 3, start + 30, "request.outcome",
+          { outcome: "timeout", request_sent: "true" }),
+        cliLine("run-batch", 4, start + 40, "cli.result", { exit_code: "1" }),
+      ]);
+      writeCliRun(projectRoot, "run-rejected", [
+        cliLine("run-rejected", 1, start + 50, "cli.command",
+          cliCommandEvent("set", ["--scene", "--property", "--confirm=false"], [])),
+        cliLine("run-rejected", 2, start + 60, "request.prepared", { request_id: "r-1" }),
+        cliLine("run-rejected", 3, start + 70, "cli.result", { exit_code: "3" }),
+      ]);
+      writeCliRun(projectRoot, "run-precheck", [
+        cliLine("run-precheck", 1, start + 80, "cli.command",
+          cliCommandEvent("get", ["--resource"], [])),
+        cliLine("run-precheck", 2, start + 90, "cli.result", { exit_code: "2" }),
+      ]);
+      const records = readTraceRecords(projectRoot);
+      expect(records).toHaveLength(9);
+      const coverage = readRoundCoverageRecords(records, start);
+      expect(coverage).toHaveLength(4);
+      expect(coverage.map((record) => ({ ok: record.ok, sent: record.request_sent, safety: record.safety }))).toEqual([
+        { ok: true, sent: true, safety: "confirmed" },
+        { ok: false, sent: true, safety: "confirmed" },
+        { ok: false, sent: undefined, safety: "unconfirmed" },
+        { ok: false, sent: false, safety: "unconfirmed" },
+      ]);
+      expect(computeCoverage(coverage, 1)).toMatchObject({ succeeded: 1, failed: 2, not_sent: 1, unknown: 0 });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("legacy tool_call attrs.ok is honored and readTraceRecords orders by ts_ms fallback", () => {
+    const records = readRoundCoverageRecords([
+      { kind: "tool_call", attrs: { ...axes, ok: false }, wall_end_ms: 100 },
+      { kind: "tool_call", ok: false, attrs: { ...axes, ok: true }, wall_end_ms: 101 },
+    ]);
+    expect(records.map((record) => record.ok)).toEqual([false, false]);
+    const container = path.join(PROJECT_ROOT, ".handoff");
+    fs.mkdirSync(container, { recursive: true });
+    const root = fs.mkdtempSync(path.join(container, "harness-cli-order-"));
+    const projectRoot = path.join(root, "project");
+    const start = Date.UTC(2026, 12, 10, 22, 37, 15);
+    try {
+      writeCliRun(projectRoot, "run-late", [cliLine("run-late", 1, start + 200, "cli.command", cliCommandEvent("get", [], []))]);
+      writeCliRun(projectRoot, "run-early", [cliLine("run-early", 2, start + 100, "cli.command", cliCommandEvent("set", [], []))]);
+      const ordered = readTraceRecords(projectRoot);
+      expect(ordered.map((record) => record.run_id)).toEqual(["run-early", "run-late"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("evidence rows require evidence indicators rather than arbitrary tables", () => {
+    const qTable = "| Q1 | S1 | 关卡1 |\n| --- | --- | --- |\n| Q2 | S2 | 关卡2 |";
+    expect(countEvidenceRows(qTable)).toBe(0);
+    expect(countEvidenceRows(evidence)).toBe(1);
+    const digest = buildDigest("round", "# Q1", qTable, JSON.stringify(computeCoverage(readRoundCoverageRecords([event]), 0)));
+    expect(digest).toMatchObject({ evidence_rows: 0, suspected_gaming: true });
   });
 });

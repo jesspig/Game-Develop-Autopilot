@@ -39,6 +39,48 @@ TEST(SanitizePolicyTest, SensitiveKeyPolicyCoversConcatenatedSuffixTokens) {
   }
 }
 
+TEST(SanitizePolicyTest, SensitiveKeyPolicyCoversCompositeCredentialNames) {
+  const char *const sensitive[] = {
+      "openai_apikey", "accesskey", "secretkey", "privatekey",
+      "service_api_key", "basic_auth", "client_passphrase", "x_api_key"};
+  for (const char *key : sensitive) {
+    EXPECT_TRUE(is_sensitive_key(key)) << key;
+  }
+}
+
+TEST(SanitizePolicyTest, WhitelistAppliesOnlyAtTopLevel) {
+  const game_develop_autopilot::util::JsonValue value = parse_json(
+      R"({"api_token":"allowed","nested":{"api_token":"hidden"}})");
+  const auto redacted = redact_sensitive_values(value, {"api_token"});
+  EXPECT_TRUE(redacted.redacted);
+  EXPECT_EQ(redacted.value["api_token"],
+            game_develop_autopilot::util::JsonValue("allowed"));
+  EXPECT_EQ(redacted.value["nested"]["api_token"],
+            game_develop_autopilot::util::JsonValue(kRedactedValue));
+  EXPECT_EQ(redacted.value.Dump().find("hidden"), std::string::npos);
+}
+
+TEST(SanitizePolicyTest, SensitiveKeyPolicyCoversConcatenatedLongCredentialSuffixes) {
+  const char *const sensitive[] = {
+      "clientcredential", "sessioncookie", "proxyauthorization",
+      "rootpasswd", "usercredential", "bearerauthorization"};
+  for (const char *key : sensitive) {
+    EXPECT_TRUE(is_sensitive_key(key)) << key;
+  }
+  const char *const ordinary[] = {"author", "biscuit", "keyboard", "monkey"};
+  for (const char *key : ordinary) {
+    EXPECT_FALSE(is_sensitive_key(key)) << key;
+  }
+}
+
+TEST(SanitizePolicyTest, MetadataHintDetectsSpacedCredentialPhrases) {
+  EXPECT_TRUE(metadata_marks_sensitive("hint", "Enter API key"));
+  EXPECT_TRUE(metadata_marks_sensitive("hint_string", "Type access key here"));
+  EXPECT_TRUE(metadata_marks_sensitive("hint", "Provide private key"));
+  EXPECT_TRUE(metadata_marks_sensitive("hint", "Enter api_key"));
+  EXPECT_FALSE(metadata_marks_sensitive("description", "Enter API key"));
+}
+
 TEST(SanitizePolicyTest, SensitiveKeyPolicyAvoidsUnrelatedSubstrings) {
   const char *const ordinary[] = {
       "name", "display_name", "monkey", "keyboard", "tokenizer",

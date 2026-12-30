@@ -93,6 +93,8 @@ void Sha256::transform(const std::uint8_t* block) {
 }
 
 void Sha256::update(std::string_view bytes) {
+  if (finished_) *this = Sha256();
+  if (bytes.empty()) return;
   total_bytes_ += bytes.size();
   std::size_t offset = 0;
   if (buffered_ > 0) {

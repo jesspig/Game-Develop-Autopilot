@@ -32,3 +32,18 @@ TEST(Driver, WritesAndReadsDefaultBackend) {
   EXPECT_EQ(gda::cli::app::default_backend(root), "godot");
   gda::cli::platform::fs_remove_tree(root, error);
 }
+
+TEST(Driver, UnknownConfiguredBackendFallsBackAndDescribesDefault) {
+  const std::string root = gda::cli::platform::path_join(temp_root(),
+      "gda-driver-corrupt-" + std::to_string(gda::cli::platform::process_current_pid()));
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(root, error)) << error;
+  const std::string config = gda::cli::platform::path_join(root, "config.json");
+  ASSERT_TRUE(gda::cli::platform::fs_write_file(config, "{\"default_backend\":\"blender\"}", error)) << error;
+  EXPECT_EQ(gda::cli::app::default_backend(root), "godot");
+  gda::cli::app::CommandContext context;
+  context.cli_home = root;
+  EXPECT_EQ(gda::cli::app::driver_command(context, "describe", {}), 0);
+  EXPECT_EQ(gda::cli::app::driver_command(context, "status", {}), 0);
+  gda::cli::platform::fs_remove_tree(root, error);
+}

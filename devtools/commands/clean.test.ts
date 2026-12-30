@@ -159,4 +159,72 @@ describe("cleanTargets ownership", () => {
       logs.restore();
     }
   });
+
+  test("preserves a symlinked Godot cache instead of removing the link", () => {
+    const { project, addon } = makeProject();
+    const outside = path.join(project, "outside-cache");
+    writeText(path.join(outside, "secret.txt"), "outside-data");
+    fs.symlinkSync(outside, path.join(project, ".godot"), process.platform === "win32" ? "junction" : "dir");
+    writeText(path.join(addon, GDEXTENSION_NAME), "extension");
+    writeManifest(addon, [GDEXTENSION_NAME]);
+
+    const logs = captureLogs();
+    try {
+      const code = cleanTargets([project]);
+
+      expect(code).toBe(1);
+      expect(fs.lstatSync(path.join(project, ".godot")).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(path.join(outside, "secret.txt"), "utf8")).toBe("outside-data");
+      expect(fs.existsSync(path.join(addon, GDEXTENSION_NAME))).toBe(false);
+      expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("symlink"))).toBe(true);
+    } finally {
+      logs.restore();
+    }
+  });
+
+  test("an unreadable addon directory does not abort cleaning later projects", () => {
+    const first = makeProject();
+    const second = makeProject();
+    writeText(path.join(first.addon, GDEXTENSION_NAME), "first-extension");
+    writeManifest(first.addon, [GDEXTENSION_NAME]);
+    writeText(path.join(second.addon, GDEXTENSION_NAME), "second-extension");
+    writeManifest(second.addon, [GDEXTENSION_NAME]);
+    const readdir = fs.readdirSync;
+    const readdirSpy = spyOn(fs, "readdirSync").mockImplementation(((target: string, options?: unknown) => {
+      if (target === first.addon) throw new Error("EACCES: addon directory is unreadable");
+      return readdir(target, options as never);
+    }) as never);
+
+    const logs = captureLogs();
+    try {
+      const code = cleanTargets([first.project, second.project]);
+
+      expect(code).toBe(1);
+      expect(fs.existsSync(path.join(second.addon, GDEXTENSION_NAME))).toBe(false);
+      expect(fs.existsSync(path.join(second.addon, OWNED_FILES_MANIFEST))).toBe(false);
+      expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("EACCES"))).toBe(true);
+    } finally {
+      logs.restore();
+      readdirSpy.mockRestore();
+    }
+  });
+
+  test("a non-file owned path preserves the ownership manifest", () => {
+    const { project, addon } = makeProject();
+    writeText(path.join(addon, "owned-dir", "keep.txt"), "user-data");
+    writeManifest(addon, ["owned-dir"]);
+
+    const logs = captureLogs();
+    try {
+      const code = cleanTargets([project]);
+
+      expect(code).toBe(1);
+      expect(fs.existsSync(path.join(addon, OWNED_FILES_MANIFEST))).toBe(true);
+      expect(fs.readFileSync(path.join(addon, "owned-dir", "keep.txt"), "utf8")).toBe("user-data");
+      expect(logs.logs.some((line) => line.includes("[WARN]") && line.includes("non-file"))).toBe(true);
+    } finally {
+      logs.restore();
+    }
+  });
 });
+

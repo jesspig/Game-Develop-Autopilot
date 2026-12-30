@@ -14,6 +14,39 @@
 namespace gda {
 namespace cli {
 namespace app {
+namespace {
+
+constexpr std::size_t kMaxProgramSteps = 1024;
+constexpr std::string_view kProgramPrefix = "{\"steps\":[";
+constexpr std::string_view kProgramSuffix = "]}";
+constexpr std::size_t kFrameEnvelopeReserve = 4096;
+constexpr int kMaxConsecutivePollFailures = 5;
+constexpr std::int64_t kMaxFailureBackoffMillis = 800;
+
+std::size_t program_frame_overhead() {
+  constexpr std::size_t kStatic =
+      kFrameEnvelopeReserve + kProgramPrefix.size() + kProgramSuffix.size();
+  const std::size_t limit = services::session::SessionLimits{}.max_frame_bytes;
+  return limit > kStatic ? kStatic : limit;
+}
+
+std::size_t escaped_string_bytes(std::string_view value) {
+  std::size_t bytes = 2;
+  for (unsigned char byte : value) {
+    if (byte == '"' || byte == '\\' || byte == '\b' || byte == '\t' ||
+        byte == '\n' || byte == '\f' || byte == '\r') {
+      bytes += 2;
+    } else if (byte < 0x20) {
+      bytes += 6;
+    } else {
+      bytes += 1;
+    }
+  }
+  return bytes;
+}
+
+}  // namespace
+
 
 int Program::append(const CommandContext& context, const spec::InvocationPlan& plan) {
   const auto verb = spec::verb_name(plan.verb);
@@ -28,11 +61,32 @@ int Program::append(const CommandContext& context, const spec::InvocationPlan& p
   if (!spec::plan_to_json(plan, step, error)) {
     return report_failure(context, command, prefix + error, {}, 3, false, true);
   }
-  if (count >= 1024 || steps.size() + step.size() > services::session::SessionLimits{}.max_frame_bytes) {
+  const std::size_t separator = count > 0 ? 1 : 0;
+  const std::size_t projected = program_frame_overhead() + steps_escaped_bytes +
+                                separator + escaped_string_bytes(step);
+  if (count >= kMaxProgramSteps ||
+      projected > services::session::SessionLimits{}.max_frame_bytes) {
     return report_failure(context, command, "program exceeds 1024 steps or 4 MiB", {}, 3, false, true);
   }
+  model::JsonValue item = model::JsonValue::object();
+  item.set("verb", model::JsonValue::string(verb));
+  model::JsonValue ref = model::JsonValue::object();
+  ref.set("dimension", model::JsonValue::string(plan.ref.dimension));
+  ref.set("value", model::JsonValue::string(plan.ref.value));
+  item.set("ref", std::move(ref));
+  if (!plan.member.kind.empty()) {
+    model::JsonValue member = model::JsonValue::object();
+    member.set("kind", model::JsonValue::string(plan.member.kind));
+    member.set("name", model::JsonValue::string(plan.member.name));
+    item.set("member", std::move(member));
+  }
+  item.set("confirm", model::JsonValue::boolean(plan.confirm));
+  item.set("requires_confirm", model::JsonValue::boolean(spec::requires_confirmation(plan)));
+  if (!plan.as.empty()) item.set("as", model::JsonValue::string(plan.as));
+  preview.push_back(std::move(item));
   if (count++ != 0) steps += ",";
   steps += step;
+  steps_escaped_bytes += separator + escaped_string_bytes(step);
   return 0;
 }
 
@@ -117,9 +171,12 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
   if (!fetch) return outcome;
   const std::chrono::steady_clock::time_point deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_millis);
+  const std::int64_t base_interval = interval_millis > 0 ? interval_millis : 1;
+  int consecutive_failures = 0;
   while (true) {
     const NativeCall call = fetch();
     if (call.ok) {
+      consecutive_failures = 0;
       std::string state;
       model::JsonValue payload;
       std::string error_message;
@@ -134,12 +191,27 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
         outcome.error_code = error_code;
         return outcome;
       }
+    } else {
+      ++consecutive_failures;
+      if (consecutive_failures >= kMaxConsecutivePollFailures) {
+        outcome.terminal = true;
+        outcome.succeeded = false;
+        outcome.error_message = call.message.empty() ? "native task polling failed" : call.message;
+        outcome.exit_code = call.exit_code > 0 ? call.exit_code : 2;
+        outcome.request_sent = call.request_sent;
+        return outcome;
+      }
     }
     if (std::chrono::steady_clock::now() >= deadline) return outcome;
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
         deadline - std::chrono::steady_clock::now()).count();
     if (remaining <= 0) return outcome;
-    platform::sleep_millis(std::min<std::int64_t>(remaining, interval_millis > 0 ? interval_millis : 1));
+    std::int64_t delay = base_interval;
+    if (consecutive_failures > 0) {
+      const int shift = std::min(consecutive_failures - 1, 6);
+      delay = std::min<std::int64_t>(kMaxFailureBackoffMillis, base_interval * (1LL << shift));
+    }
+    platform::sleep_millis(std::min<std::int64_t>(remaining, delay));
     if (std::chrono::steady_clock::now() >= deadline) return outcome;
   }
 }
@@ -147,8 +219,11 @@ TaskWaitResult await_pending_task(const TaskPollFetch& fetch, std::int64_t budge
 static int execute_request(const CommandContext& context, const std::string& command,
                            const std::string& method, services::gcp::RequestParam param,
                            const ChannelFactory& factory) {
+  const spec::OptionsView fallback_options;
+  const spec::OptionsView& options =
+      context.options != nullptr ? *context.options : fallback_options;
   const target::TargetResult resolution =
-      target::resolve_native_target(selector_from(*context.options), context.cwd,
+      target::resolve_native_target(selector_from(context.options), context.cwd,
                                     context.plugin_root);
   services::journal::CliOperationLog& journal = services::journal::CliOperationLog::instance();
   std::string requested_project;
@@ -171,8 +246,8 @@ static int execute_request(const CommandContext& context, const std::string& com
   }
   const NativeCall call = native_call(resolution.target.endpoint, method, {std::move(param)},
                                       native_identity(resolution.target),
-                                      request_timeout_millis(*context.options), factory,
-                                      auth_timeout_millis(*context.options),
+                                      request_timeout_millis(options), factory,
+                                      auth_timeout_millis(options),
                                       journal.run_id(), journal.project_root());
   if (!call.ok) {
     return report_failure(context, command, call.message, call.suggestion,
@@ -192,12 +267,12 @@ static int execute_request(const CommandContext& context, const std::string& com
                             true, true, &result);
     }
   }
-  const int wait_budget = wait_timeout_millis(*context.options);
+  const int wait_budget = wait_timeout_millis(options);
   PendingTask pending;
   if (wait_budget > 0 && pending_task_from_result(call.result, pending, call.pending)) {
     const services::session::Endpoint endpoint = resolution.target.endpoint;
     const std::string identity = native_identity(resolution.target);
-    const int request_timeout = request_timeout_millis(*context.options);
+    const int request_timeout = request_timeout_millis(options);
     const TaskWaitResult waited = await_pending_task(
         [&]() {
           std::vector<services::gcp::RequestParam> params;
@@ -207,7 +282,7 @@ static int execute_request(const CommandContext& context, const std::string& com
             params.push_back({"generation", generation});
           }
           return native_call(endpoint, "task.get", params, identity, request_timeout, factory,
-                             auth_timeout_millis(*context.options));
+                             auth_timeout_millis(options), journal.run_id(), journal.project_root());
         },
         wait_budget, 10);
     if (waited.terminal && waited.succeeded) {
@@ -215,10 +290,13 @@ static int execute_request(const CommandContext& context, const std::string& com
       return 0;
     }
     if (waited.terminal) {
-      const int exit_code =
-          waited.error_code == 0 ? 1 : model::exit_value(model::exit_code_for_gcp_error(waited.error_code));
+      const int exit_code = waited.exit_code > 0
+                                ? waited.exit_code
+                                : (waited.error_code == 0
+                                       ? 1
+                                       : model::exit_value(model::exit_code_for_gcp_error(waited.error_code)));
       return report_failure(context, command, waited.error_message,
-                            std::string(), exit_code, true, true, &waited.payload);
+                            std::string(), exit_code, waited.request_sent, true, &waited.payload);
     }
   }
   write_payload(context, call.result, command, true);
@@ -231,8 +309,15 @@ int query_task(const CommandContext& context, const std::string& id) {
 
 int execute_composed(const CommandContext& context, Program program, const ChannelFactory& factory) {
   if (!program.count) return report_failure(context, program.command, "empty program", {}, 3, false, true);
-  program.steps.insert(0, "{\"steps\":[");
-  program.steps += "]}";
+  const std::size_t escaped = program.steps_escaped_bytes > 0
+                                  ? program.steps_escaped_bytes
+                                  : escaped_string_bytes(program.steps);
+  if (program_frame_overhead() + escaped >
+      services::session::SessionLimits{}.max_frame_bytes) {
+    return report_failure(context, program.command, "program exceeds 1024 steps or 4 MiB", {}, 3, false, true);
+  }
+  program.steps.insert(0, kProgramPrefix);
+  program.steps += kProgramSuffix;
   return execute_request(context, program.command, "program.run", {"program", std::move(program.steps)}, factory);
 }
 

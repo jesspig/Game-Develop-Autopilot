@@ -1,4 +1,6 @@
 #include "runtime/debugger_ops.hpp"
+#include "runtime/debugger_session_ids.hpp"
+#include "runtime/debugger_time.hpp"
 #include "core/observability/debugger_run_log.hpp"
 #include "core/observability/editor_output_log.hpp"
 #include "core/observability/operation_log.hpp"
@@ -45,6 +47,7 @@ struct LogEntry {
   std::string text;
   bool is_error;
   uint64_t timestamp_ms;
+  size_t seq = 0;
 };
 
 struct ErrorEntry {
@@ -84,7 +87,7 @@ public:
 
   void add_log_entry(const std::string &text, bool is_error) {
     std::lock_guard<std::mutex> lock(mtx_);
-    log_buffer_.push_back({text, is_error, now_ms()});
+    log_buffer_.push_back({text, is_error, now_ms(), ++total_log_count_});
     if (log_buffer_.size() > MAX_LOG)
       log_buffer_.pop_front();
   }
@@ -109,7 +112,7 @@ public:
 
   size_t log_count() {
     std::lock_guard<std::mutex> lock(mtx_);
-    return log_buffer_.size();
+    return total_log_count_;
   }
 
   size_t error_count(size_t limit) {
@@ -126,11 +129,8 @@ public:
   std::string get_log_text_since(size_t since_count, bool errors_only) {
     std::lock_guard<std::mutex> lock(mtx_);
     std::ostringstream oss;
-    size_t start =
-        (since_count >= log_buffer_.size()) ? log_buffer_.size() : since_count;
-    for (size_t i = start; i < log_buffer_.size(); i++) {
-      auto &e = log_buffer_[i];
-      if (errors_only && !e.is_error)
+    for (const auto &e : log_buffer_) {
+      if (e.seq <= since_count || (errors_only && !e.is_error))
         continue;
       oss << "[" << ms_to_time(e.timestamp_ms) << "] "
           << (e.is_error ? "[ERROR] " : "[INFO] ") << e.text << "\n";
@@ -141,11 +141,8 @@ public:
   std::string get_log_text_since_success(size_t since_count) {
     std::lock_guard<std::mutex> lock(mtx_);
     std::ostringstream oss;
-    size_t start =
-        (since_count >= log_buffer_.size()) ? log_buffer_.size() : since_count;
-    for (size_t i = start; i < log_buffer_.size(); i++) {
-      auto &e = log_buffer_[i];
-      if (e.is_error)
+    for (const auto &e : log_buffer_) {
+      if (e.seq <= since_count || e.is_error)
         continue;
       oss << "[" << ms_to_time(e.timestamp_ms) << "] "
           << "[INFO] " << e.text << "\n";
@@ -362,18 +359,10 @@ private:
             std::chrono::system_clock::now().time_since_epoch())
             .count());
   }
-  static std::string ms_to_time(uint64_t ms) {
-    time_t sec = static_cast<time_t>(ms / 1000);
-    struct tm *ti = localtime(&sec);
-    if (!ti)
-      return "??:??:??";
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%02d:%02d:%02d", ti->tm_hour, ti->tm_min,
-             ti->tm_sec);
-    return std::string(buf);
-  }
+  static std::string ms_to_time(uint64_t ms) { return format_ms_time(ms); }
 
   std::deque<LogEntry> log_buffer_;
+  size_t total_log_count_ = 0;
   std::vector<ErrorEntry> errors_;
   std::vector<GameOutputEntry> game_output_;
   std::vector<StackFrame> stack_;
@@ -512,6 +501,23 @@ std::string capture_new_output_text(size_t since_count) {
 
 std::atomic<DebugCapturePlugin *> DebugCapturePlugin::s_instance{nullptr};
 
+void DebugCapturePlugin::_notification(int p_what) {
+  if (p_what == godot::Object::NOTIFICATION_PREDELETE) {
+    s_instance.store(nullptr, std::memory_order_release);
+    std::vector<int32_t> ids;
+    {
+      std::lock_guard<std::mutex> lock(session_mtx_);
+      ids = session_ids_;
+    }
+    for (int32_t id : ids) {
+      stop_hello_retry(id);
+      forget_ready_session(id);
+    }
+    std::lock_guard<std::mutex> lock(session_mtx_);
+    session_ids_.clear();
+  }
+}
+
 void OutputCaptureLogger::_log_error(const godot::String &p_function,
                                      const godot::String &p_file,
                                      int32_t p_line,
@@ -549,7 +555,7 @@ bool DebugCapturePlugin::_has_capture(const godot::String &p_name) const {
 void DebugCapturePlugin::_setup_session(int32_t p_session_id) {
   {
     std::lock_guard<std::mutex> lock(session_mtx_);
-    session_ids_.push_back(p_session_id);
+    append_unique_session_id(session_ids_, p_session_id);
     ready_session_ids_.erase(std::remove(ready_session_ids_.begin(),
                                          ready_session_ids_.end(),
                                          p_session_id),
@@ -640,7 +646,7 @@ void DebugCapturePlugin::start_hello_retry(int32_t id) {
   _on_hello_timer(id);
 }
 
-void DebugCapturePlugin::stop_hello_retry(int32_t id) {
+void DebugCapturePlugin::stop_hello_retry(int32_t id) const {
   godot::Ref<godot::SceneTreeTimer> timer;
   {
     std::lock_guard<std::mutex> lock(session_mtx_);
@@ -653,7 +659,38 @@ void DebugCapturePlugin::stop_hello_retry(int32_t id) {
   timer.unref();
 }
 
-void DebugCapturePlugin::forget_ready_session(int32_t session_id) {
+std::vector<int32_t> DebugCapturePlugin::get_session_ids() {
+  std::vector<int32_t> ids;
+  {
+    std::lock_guard<std::mutex> lock(session_mtx_);
+    ids = session_ids_;
+  }
+  std::vector<int32_t> dead;
+  const std::vector<int32_t> live = prune_session_ids(
+      ids,
+      [this](int32_t id) {
+        const auto session = get_session(id);
+        return session.is_valid() && session->is_active();
+      },
+      [&](int32_t id) { dead.push_back(id); });
+  for (int32_t id : dead) {
+    stop_hello_retry(id);
+    forget_ready_session(id);
+  }
+  if (!dead.empty()) {
+    std::lock_guard<std::mutex> lock(session_mtx_);
+    session_ids_.erase(
+        std::remove_if(session_ids_.begin(), session_ids_.end(),
+                       [&](int32_t id) {
+                         return std::find(dead.begin(), dead.end(), id) !=
+                                dead.end();
+                       }),
+        session_ids_.end());
+  }
+  return live;
+}
+
+void DebugCapturePlugin::forget_ready_session(int32_t session_id) const {
   std::lock_guard<std::mutex> lock(session_mtx_);
   ready_session_ids_.erase(std::remove(ready_session_ids_.begin(),
                                        ready_session_ids_.end(), session_id),
@@ -784,30 +821,59 @@ bool plugin_log_matches(const game_develop_autopilot::OperationEvent &entry,
 }
 } // namespace
 
-game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args) {
-  size_t limit = 50;
-  if (auto *l = args.Find("limit")) {
-    if (l->IsInt())
-      limit = l->GetInt() < 0 ? 0 : static_cast<size_t>(l->GetInt());
+constexpr int64_t kMaxDebuggerLogLimit = 1024;
+
+int64_t normalize_debugger_limit(const util::JsonValue *value, int64_t default_limit) {
+  if (!value || !value->IsInt()) return default_limit;
+  const int64_t limit = value->GetInt();
+  if (limit < 0) return 0;
+  if (limit > kMaxDebuggerLogLimit) return kMaxDebuggerLogLimit;
+  return limit;
+}
+
+size_t count_error_lines_in_text(const std::string &text) {
+  size_t count = 0;
+  size_t pos = 0;
+  while (pos < text.size()) {
+    const size_t end = text.find('\n', pos);
+    const std::string line = text.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+    if (line.find("[ERROR]") != std::string::npos ||
+        line.find("ERROR:") != std::string::npos)
+      ++count;
+    if (end == std::string::npos) break;
+    pos = end + 1;
   }
+  return count;
+}
+
+game_develop_autopilot::util::JsonValue handle_output_get_log(const game_develop_autopilot::util::JsonValue &args) {
+  const int64_t limit = normalize_debugger_limit(args.Find("limit"), 50);
   game_develop_autopilot::util::JsonValue r(game_develop_autopilot::util::JsonValue::object_tag);
   auto &archive = game_develop_autopilot::EditorOutputLog::instance();
   std::string text;
+  size_t error_count = 0;
   if (archive.active()) {
-    const std::size_t max_bytes = limit == 0 ? 0 : limit * 4096;
-    text = archive.read_current(max_bytes);
+    if (limit > 0) {
+      const std::size_t max_bytes = static_cast<std::size_t>(limit) * 4096;
+      text = archive.read_current(max_bytes);
+      error_count = count_error_lines_in_text(text);
+    }
     r["result"] = game_develop_autopilot::util::JsonValue(text);
     r["log_type"] = game_develop_autopilot::util::JsonValue("editor_output");
     r["segment_id"] = game_develop_autopilot::util::JsonValue(archive.segment_id());
     r["log_path"] = game_develop_autopilot::util::JsonValue(archive.output_path());
   } else {
-    text = DebuggerCapture::instance().get_log_text(limit);
+    if (limit > 0) {
+      const size_t capped = static_cast<size_t>(limit);
+      text = DebuggerCapture::instance().get_log_text(capped);
+      error_count = DebuggerCapture::instance().error_count(capped);
+    }
     r["result"] = game_develop_autopilot::util::JsonValue(text);
     r["log_type"] = game_develop_autopilot::util::JsonValue("editor_output");
     r["log_path"] = game_develop_autopilot::util::JsonValue(archive.output_path());
   }
   r["error_count"] = game_develop_autopilot::util::JsonValue(
-      static_cast<int64_t>(DebuggerCapture::instance().error_count(limit)));
+      static_cast<int64_t>(error_count));
   r["log_count"] = game_develop_autopilot::util::JsonValue(
       static_cast<int64_t>(DebuggerCapture::instance().log_count()));
   r["watermark"] = game_develop_autopilot::util::JsonValue(
@@ -863,7 +929,8 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
     if (!s->IsInt() || s->GetInt() < 0)
       return util::error_json(
           "invalid parameter: since_index must be a non-negative integer");
-    entries = log.query_from(static_cast<std::uint64_t>(s->GetInt()), &next_index);
+    const std::uint64_t since_index = static_cast<std::uint64_t>(s->GetInt());
+    entries = log.query_from(since_index, &next_index);
     entries.erase(std::remove_if(entries.begin(), entries.end(),
                                  [&query](const auto &e) {
                                    return !plugin_log_matches(e, query);
@@ -871,8 +938,7 @@ game_develop_autopilot::util::JsonValue handle_plugin_log_get(const game_develop
                   entries.end());
     if (static_cast<int64_t>(entries.size()) > limit) {
       entries.resize(static_cast<size_t>(limit));
-      if (!entries.empty())
-        next_index = entries.back().seq + 1;
+      next_index = entries.empty() ? since_index : entries.back().seq + 1;
     }
   } else {
     entries = log.query(query);
@@ -964,7 +1030,8 @@ std::string persisted_debugger_output_text(size_t limit, std::string *out_path) 
     const auto *msg = event.Find("message");
     if (msg && msg->IsString()) lines.push_back(msg->GetString());
   }
-  if (limit > 0 && lines.size() > limit) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+  const size_t keep = std::min(limit, lines.size());
+  lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(keep));
   std::string out;
   for (const auto &line : lines) out += line + "\n";
   return out;
@@ -996,7 +1063,8 @@ std::string persisted_debugger_errors_text(size_t limit, std::string *out_path) 
     }
     lines.push_back(text);
   }
-  if (limit > 0 && lines.size() > limit) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+  const size_t keep = std::min(limit, lines.size());
+  lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(keep));
   std::string out;
   for (const auto &line : lines) out += line + "\n";
   return out;
@@ -1007,11 +1075,7 @@ std::string persisted_debugger_errors_text(size_t limit, std::string *out_path) 
 game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_develop_autopilot::util::JsonValue &args) {
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger errors called");
-  size_t limit = 20;
-  if (auto *l = args.Find("limit")) {
-    if (l->IsInt())
-      limit = static_cast<size_t>(l->GetInt());
-  }
+  const size_t limit = static_cast<size_t>(normalize_debugger_limit(args.Find("limit"), 20));
   bool grouped = false;
   if (auto *g = args.Find("group")) {
     if (!g->IsBool())
@@ -1066,11 +1130,7 @@ game_develop_autopilot::util::JsonValue handle_debugger_get_errors(const game_de
 game_develop_autopilot::util::JsonValue handle_debugger_get_output(const game_develop_autopilot::util::JsonValue &args) {
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Operation,
                             "debugger output called");
-  size_t limit = 50;
-  if (auto *l = args.Find("limit")) {
-    if (l->IsInt())
-      limit = static_cast<size_t>(l->GetInt());
-  }
+  const size_t limit = static_cast<size_t>(normalize_debugger_limit(args.Find("limit"), 50));
   if (capture_session_active()) {
     game_develop_autopilot::util::JsonValue params(game_develop_autopilot::util::JsonValue::object_tag);
     params["limit"] = game_develop_autopilot::util::JsonValue(static_cast<int64_t>(limit));
@@ -1318,7 +1378,7 @@ void register_classes() {
 ::godot::Ref<DebugCapturePlugin> create_debug_plugin() {
   ::godot::Ref<DebugCapturePlugin> plugin;
   plugin.instantiate();
-  DebugCapturePlugin::s_instance.store(plugin.ptr(), std::memory_order_relaxed);
+  DebugCapturePlugin::s_instance.store(plugin.ptr(), std::memory_order_release);
   return plugin;
 }
 

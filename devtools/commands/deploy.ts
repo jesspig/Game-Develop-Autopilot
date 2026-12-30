@@ -64,9 +64,27 @@ function copyDirectory(source: string, destination: string): void {
     const destinationPath = path.join(destination, entry.name);
     if (entry.isSymbolicLink()) {
       const linkTarget = fs.readlinkSync(sourcePath);
-      const linkType =
-        process.platform === "win32" ? (fs.statSync(sourcePath).isDirectory() ? "junction" : "file") : undefined;
-      fs.symlinkSync(linkTarget, destinationPath, linkType);
+      let linkType: "junction" | "file" | undefined;
+      if (process.platform === "win32") {
+        try {
+          linkType = fs.statSync(sourcePath).isDirectory() ? "junction" : "file";
+        } catch (error) {
+          console.log(`  [WARN] could not resolve symlink target ${sourcePath}: ${errorMessage(error)}; preserving as junction`);
+          linkType = "junction";
+        }
+      }
+      try {
+        fs.symlinkSync(linkTarget, destinationPath, linkType);
+      } catch (error) {
+        if (linkType === "junction") {
+          try {
+            fs.symlinkSync(linkTarget, destinationPath, "file");
+            continue;
+          } catch {
+          }
+        }
+        console.log(`  [WARN] could not preserve symlink ${sourcePath}: ${errorMessage(error)}`);
+      }
     } else if (entry.isDirectory()) {
       copyDirectory(sourcePath, destinationPath);
     } else if (entry.isFile()) {
@@ -94,7 +112,8 @@ function warnUnownedBridgeFiles(targetAddonDir: string, sourceNames: ReadonlySet
   for (const entry of fs.readdirSync(targetAddonDir, { withFileTypes: true })) {
     const unknownBridge = entry.isFile() && entry.name.endsWith(".cs") && !sourceNames.has(entry.name);
     if (unknownBridge || entry.name.startsWith("~") || entry.isDirectory() || entry.isSymbolicLink()) {
-      console.log(`  [WARN] preserved unowned addon entry: ${entry.name}`);
+      const kind = entry.isSymbolicLink() ? "symlink" : entry.isDirectory() ? "directory" : "file";
+      console.log(`  [WARN] preserved unowned addon entry (${kind}): ${entry.name}`);
     }
   }
 }
@@ -170,7 +189,10 @@ function validateAddonIntegrity(targetAddonDir: string, platform: string): boole
 }
 
 function validateOwnedFiles(targetAddonDir: string, files: ReadonlySet<string>): boolean {
-  const missing = [...files].filter((file) => !fs.lstatSync(path.join(targetAddonDir, file)).isFile());
+  const missing = [...files].filter((file) => {
+    const stat = lstatOrNull(path.join(targetAddonDir, file));
+    return stat === null || !stat.isFile();
+  });
   if (missing.length === 0) return true;
   for (const file of missing) {
     console.log(`[ERROR] Owned addon file is missing or invalid: ${file}`);
@@ -253,7 +275,7 @@ export function deployArtifacts(
   const hooks = options.hooks ?? {};
   const copyArtifact = hooks.copyFile ?? copyFile;
   const copyExistingDirectory = hooks.copyDirectory ?? copyDirectory;
-  const libName = PLATFORM_LIBS[platform];
+  const libName = Object.hasOwn(PLATFORM_LIBS, platform) ? PLATFORM_LIBS[platform] : undefined;
   if (libName === undefined) {
     console.log(`[ERROR] Unsupported platform: ${platform}`);
     return 1;
@@ -326,7 +348,7 @@ export function missingDeployArtifacts(
   platform: string,
   requirePdb = true,
 ): string[] {
-  const libName = PLATFORM_LIBS[platform];
+  const libName = Object.hasOwn(PLATFORM_LIBS, platform) ? PLATFORM_LIBS[platform] : undefined;
   if (libName === undefined) return ["unsupported platform: " + platform];
   const missing: string[] = [];
   if (!fs.existsSync(path.join(binaryDir, libName))) missing.push(libName);

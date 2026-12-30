@@ -1,7 +1,10 @@
 #include "services/update/apply.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -27,11 +30,12 @@ std::string normalize_key(std::string_view path) {
   return gda::cli::platform::path_key(gda::cli::platform::path_absolute(path));
 }
 
-JsonValue result_document(bool ok, bool rolled_back, const std::string& reason, const std::string& error,
+JsonValue result_document(const std::string& started, bool ok, bool rolled_back,
+                          const std::string& reason, const std::string& error,
                           const std::string& expected) {
   JsonValue document = JsonValue::object();
   document.set("schema_version", JsonValue::number(1));
-  document.set("started_at", JsonValue::string(iso_now()));
+  document.set("started_at", JsonValue::string(started));
   document.set("finished_at", JsonValue::string(iso_now()));
   JsonValue targets = JsonValue::array();
   targets.push(JsonValue::string("cli"));
@@ -58,26 +62,23 @@ JsonValue result_document(bool ok, bool rolled_back, const std::string& reason, 
   return document;
 }
 
-void write_result(const std::string& plugin_root, const JsonValue& document) {
+bool write_result(const std::string& plugin_root, const JsonValue& document) {
   const std::string directory = gda::cli::platform::path_join(plugin_root, "cache");
   std::string error;
-  if (!gda::cli::platform::fs_make_directories(directory, error)) return;
+  if (!gda::cli::platform::fs_make_directories(directory, error)) return false;
   const std::string target = update_result_path(plugin_root);
   const std::string temp = target + "." + std::to_string(gda::cli::platform::process_current_pid()) + ".tmp";
   std::string text = document.dump_pretty();
   text.push_back('\n');
-  if (!gda::cli::platform::fs_write_file(temp, text, error)) return;
-  gda::cli::platform::fs_replace_file(temp, target, error);
-}
-
-bool wait_for_parent(std::int64_t parent_pid, int timeout_millis) {
-  if (parent_pid <= 0) return true;
-  const std::int64_t deadline = gda::cli::platform::clock_monotonic_millis() + timeout_millis;
-  while (gda::cli::platform::process_is_alive(parent_pid)) {
-    if (gda::cli::platform::clock_monotonic_millis() >= deadline) {
-      return false;
-    }
-    gda::cli::platform::sleep_millis(50);
+  if (!gda::cli::platform::fs_write_file(temp, text, error)) {
+    std::string remove_error;
+    gda::cli::platform::fs_remove_file(temp, remove_error);
+    return false;
+  }
+  if (!gda::cli::platform::fs_replace_file(temp, target, error)) {
+    std::string remove_error;
+    gda::cli::platform::fs_remove_file(temp, remove_error);
+    return false;
   }
   return true;
 }
@@ -86,6 +87,16 @@ std::string strip_version_prefix(std::string value) {
   if (!value.empty() && value.front() == 'v') value.erase(value.begin());
   return value;
 }
+
+struct TempFileGuard {
+  std::string path;
+  ~TempFileGuard() {
+    if (path.empty()) return;
+    std::string ignored;
+    gda::cli::platform::fs_remove_file(path, ignored);
+  }
+  void release() { path.clear(); }
+};
 
 std::string lower_ascii(std::string value) {
   for (char& ch : value) {
@@ -100,6 +111,7 @@ bool capture_version_output(const std::string& path, std::string& output, std::s
                             std::to_string(gda::cli::platform::clock_now_millis());
   const std::string log_path =
       gda::cli::platform::path_join(directory, ".gda-version-" + stamp + ".out");
+  TempFileGuard log_guard{log_path};
   gda::cli::platform::ProcessLaunch launch;
   launch.executable = path;
   launch.arguments = {"--version"};
@@ -111,8 +123,12 @@ bool capture_version_output(const std::string& path, std::string& output, std::s
   }
   int exit_code = -1;
   if (!gda::cli::platform::process_wait_for(started.pid, 30000, exit_code)) {
-    gda::cli::platform::process_terminate(started.pid, false);
-    error = "timed out waiting for --version";
+    const gda::cli::platform::Termination termination =
+        gda::cli::platform::process_terminate(started.pid, false);
+    gda::cli::platform::process_reap(started.pid);
+    error = termination.outcome == gda::cli::platform::TerminationOutcome::Failed
+                ? "timed out waiting for --version; failed to terminate: " + termination.detail
+                : "timed out waiting for --version";
     return false;
   }
   if (exit_code != 0) {
@@ -122,8 +138,6 @@ bool capture_version_output(const std::string& path, std::string& output, std::s
   if (!gda::cli::platform::fs_read_file(log_path, output, error)) {
     return false;
   }
-  std::string ignored;
-  gda::cli::platform::fs_remove_file(log_path, ignored);
   return true;
 }
 
@@ -154,6 +168,16 @@ bool verify_binary(const std::string& path, const std::string& expected, std::st
 }
 }  // namespace
 
+bool wait_for_parent(std::int64_t parent_pid, int timeout_millis) {
+  if (parent_pid <= 0) return true;
+  const std::int64_t deadline = gda::cli::platform::clock_monotonic_millis() + timeout_millis;
+  while (gda::cli::platform::process_is_alive(parent_pid)) {
+    if (gda::cli::platform::clock_monotonic_millis() >= deadline) return false;
+    gda::cli::platform::sleep_millis(50);
+  }
+  return true;
+}
+
 std::string update_result_path(const std::string& plugin_root) {
   return gda::cli::platform::path_join(gda::cli::platform::path_join(plugin_root, "cache"), "update-result.json");
 }
@@ -182,7 +206,19 @@ bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, st
     if (value("--log", out.log_path)) continue;
     std::string parent;
     if (value("--parent-pid", parent)) {
-      out.parent_pid = std::atoll(parent.c_str());
+      if (parent.empty() || parent.find_first_not_of("0123456789") != std::string::npos) {
+        error = "invalid --parent-pid: expected decimal digits";
+        return false;
+      }
+      errno = 0;
+      char* end = nullptr;
+      const auto parsed = std::strtoll(parent.c_str(), &end, 10);
+      if (errno == ERANGE || end == nullptr || *end != '\0' || parsed <= 0 ||
+          parsed > gda::cli::platform::kMaxProcessId) {
+        error = "invalid --parent-pid: out of range";
+        return false;
+      }
+      out.parent_pid = parsed;
       continue;
     }
     if (token == "--skip-verify") {
@@ -193,6 +229,32 @@ bool parse_apply_flags(const std::vector<std::string>& args, ApplyFlags& out, st
     return false;
   }
   return true;
+}
+
+bool artifact_is_live(std::string_view entry, std::string_view name, bool staged_new) {
+  std::string_view digits;
+  if (staged_new) {
+    const std::size_t dash = entry.rfind('-');
+    if (dash == std::string_view::npos) return false;
+    digits = entry.substr(dash + 1);
+  } else {
+    const std::string marker = std::string(name) + ".old-";
+    const std::size_t pos = entry.find(marker);
+    if (pos == std::string_view::npos) return false;
+    digits = entry.substr(pos + marker.size());
+    const std::size_t dash = digits.find('-');
+    if (dash != std::string_view::npos) digits = digits.substr(0, dash);
+  }
+  if (digits.empty() || digits.find_first_not_of("0123456789") != std::string_view::npos) return false;
+  const std::string digits_text(digits);
+  errno = 0;
+  char* end = nullptr;
+  const auto pid = std::strtoll(digits_text.c_str(), &end, 10);
+  if (errno == ERANGE || end == nullptr || *end != '\0' ||
+      !gda::cli::platform::valid_process_id(pid)) {
+    return false;
+  }
+  return gda::cli::platform::process_is_alive(pid);
 }
 
 int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::string>& removed) {
@@ -208,16 +270,17 @@ int cleanup_stale_update_artifacts(const std::string& target, std::vector<std::s
     if (!stale_new && !stale_old) continue;
     const std::string path = gda::cli::platform::path_join(directory, entry);
     if (stale_new) {
+      if (artifact_is_live(entry, name, true)) continue;
       std::string remove_error;
       if (gda::cli::platform::fs_remove_file(path, remove_error)) removed.push_back(entry);
       continue;
     }
-    const std::string suffix = entry.substr(name.size() + 6);
+    const std::string suffix = entry.substr(name.size() + 5);
     bool digits = !suffix.empty();
     for (const char ch : suffix) {
       if (ch < '0' || ch > '9') digits = false;
     }
-    if (!digits) continue;
+    if (!digits || artifact_is_live(entry, name, false)) continue;
     std::string remove_error;
     if (gda::cli::platform::fs_remove_file(path, remove_error)) removed.push_back(entry);
   }
@@ -233,6 +296,7 @@ int cleanup_stale_new_files(const std::string& target) {
   int removed = 0;
   for (const std::string& entry : entries) {
     if (entry.rfind("." + name + "-new-", 0) != 0) continue;
+    if (artifact_is_live(entry, name, true)) continue;
     std::string remove_error;
     if (gda::cli::platform::fs_remove_file(gda::cli::platform::path_join(directory, entry), remove_error)) {
       ++removed;
@@ -243,52 +307,47 @@ int cleanup_stale_new_files(const std::string& target) {
 
 int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
                  const std::string& current_executable, std::int64_t parent_pid, int parent_wait_millis) {
+  const std::string started_at = iso_now();
+  const auto finish = [&](bool ok, bool rolled_back, const std::string& reason,
+                          const std::string& detail, int code) {
+    return write_result(plugin_root, result_document(started_at, ok, rolled_back, reason, detail,
+                                                     flags.expected_version))
+               ? code
+               : 1;
+  };
   const std::int64_t effective_parent = parent_pid > 0 ? parent_pid : flags.parent_pid;
   if (flags.source.empty() || flags.target.empty() || flags.expected_version.empty() ||
       flags.expected_sha256.empty()) {
-    write_result(plugin_root,
-                 result_document(false, false, "", "apply-update requires --source, --target, --expected-version, and "
-                                                   "--expected-sha256",
-                                 flags.expected_version));
-    return 2;
+    return finish(false, false, "", "apply-update requires --source, --target, --expected-version, and "
+                                    "--expected-sha256", 2);
   }
   if (flags.skip_verify) {
-    write_result(plugin_root, result_document(false, false, "",
-                                              "--skip-verify is not allowed; the updated binary must be verified",
-                                              flags.expected_version));
-    return 2;
+    return finish(false, false, "", "--skip-verify is not allowed; the updated binary must be verified", 2);
   }
   if (normalize_key(flags.target) != normalize_key(current_executable)) {
-    write_result(plugin_root, result_document(false, false, "",
-                                              "--target must be the currently running gda executable",
-                                              flags.expected_version));
-    return 2;
+    return finish(false, false, "", "--target must be the currently running gda executable", 2);
   }
-  if (parent_pid == 0 && flags.parent_pid > 0 &&
-      flags.parent_pid != gda::cli::platform::process_parent_pid()) {
-    write_result(plugin_root, result_document(false, false,
-                                              "", "--parent-pid does not match the parent process of apply-update",
-                                              flags.expected_version));
-    return 2;
+  if (effective_parent > 0 &&
+      effective_parent != gda::cli::platform::process_parent_pid()) {
+    return finish(false, false, "", "--parent-pid does not match the parent process of apply-update", 2);
   }
   if (!wait_for_parent(effective_parent, parent_wait_millis)) {
-    write_result(plugin_root, result_document(false, false, "", "parent process did not exit before timeout",
-                                               flags.expected_version));
-    return 1;
+    return finish(false, false, "", "parent process did not exit before timeout", 1);
   }
 
   const std::string directory = gda::cli::platform::path_parent(flags.target);
   const std::string temp = gda::cli::platform::path_join(
       directory, "." + gda::cli::platform::path_filename(flags.target) + "-new-" +
                      std::to_string(gda::cli::platform::process_current_pid()));
-  const std::string backup =
-      flags.target + ".old-" + std::to_string(gda::cli::platform::clock_now_millis());
+  const std::string backup = flags.target + ".old-" +
+                             std::to_string(gda::cli::platform::process_current_pid()) + "-" +
+                             std::to_string(gda::cli::platform::clock_now_millis());
+  TempFileGuard staged_guard{temp};
   std::string error;
   std::string bytes;
   if (!gda::cli::platform::fs_make_directories(directory, error) ||
       !gda::cli::platform::fs_read_file(flags.source, bytes, error)) {
-    write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
-    return 1;
+    return finish(false, false, "", error, 1);
   }
   {
     const std::string actual_sha = lower_ascii(gda::cli::services::crypto::sha256_hex(bytes));
@@ -296,26 +355,21 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
     const bool well_formed = expected_sha.size() == 64 &&
         expected_sha.find_first_not_of("0123456789abcdef") == std::string::npos;
     if (!well_formed || actual_sha != expected_sha) {
-      write_result(plugin_root, result_document(false, false, "",
-                                               "source sha256 does not match --expected-sha256",
-                                               flags.expected_version));
-      return 2;
+      return finish(false, false, "", "source sha256 does not match --expected-sha256", 2);
     }
   }
   if (!gda::cli::platform::fs_write_file(temp, bytes, error) ||
       !gda::cli::platform::fs_make_executable(temp, error)) {
-    write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
-    return 1;
+    return finish(false, false, "", error, 1);
   }
   const bool had_target = gda::cli::platform::fs_exists(flags.target);
   if (had_target && !gda::cli::platform::fs_replace_file_with_backup(temp, flags.target, backup, error)) {
-    write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
-    return 1;
+    return finish(false, false, "", error, 1);
   }
   if (!had_target && !gda::cli::platform::fs_rename(temp, flags.target, error)) {
-    write_result(plugin_root, result_document(false, false, "", error, flags.expected_version));
-    return 1;
+    return finish(false, false, "", error, 1);
   }
+  staged_guard.release();
   std::string verify_error;
   if (!verify_binary(flags.target, flags.expected_version, verify_error)) {
     bool restored = false;
@@ -326,21 +380,27 @@ int apply_update(const ApplyFlags& flags, const std::string& plugin_root,
     } else if (!gda::cli::platform::fs_remove_file(flags.target, recovery_error)) {
       verify_error += "; failed to remove unverified binary: " + recovery_error;
     }
-    write_result(plugin_root, result_document(false, restored, verify_error, verify_error, flags.expected_version));
-    return 1;
+    return finish(false, restored, verify_error, verify_error, 1);
   }
   std::string remove_error;
   gda::cli::platform::fs_remove_file(backup, remove_error);
-  write_result(plugin_root, result_document(true, false, "", "", flags.expected_version));
+  const int result = finish(true, false, "", "", 0);
   if (!flags.log_path.empty()) {
     std::string existing;
     std::string read_error;
-    gda::cli::platform::fs_read_file(flags.log_path, existing, read_error);
-    existing += "updated " + flags.target + " to " + flags.expected_version + "\n";
-    std::string write_error;
-    gda::cli::platform::fs_write_file(flags.log_path, existing, write_error);
+    if (!gda::cli::platform::fs_read_file(flags.log_path, existing, read_error)) {
+      std::fprintf(stderr, "[gda] cannot read update log %s: %s\n", flags.log_path.c_str(),
+                   read_error.c_str());
+    } else {
+      existing += "updated " + flags.target + " to " + flags.expected_version + "\n";
+      std::string write_error;
+      if (!gda::cli::platform::fs_write_file(flags.log_path, existing, write_error)) {
+        std::fprintf(stderr, "[gda] cannot write update log %s: %s\n", flags.log_path.c_str(),
+                     write_error.c_str());
+      }
+    }
   }
-  return 0;
+  return result;
 }
 
 }  // namespace update

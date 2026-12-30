@@ -78,6 +78,8 @@ const GODOT_API_PATTERNS: ReadonlyArray<readonly [string, string]> = [
   ["using namespace godot", "\\b(?:Engine|OS|FileAccess|DirAccess|ResourceLoader|ResourceSaver|SceneTree|Input|Time|DisplayServer|TranslationServer|ProjectSettings|ClassDB|GDScript|TCPServer|StreamPeerTCP|JSON|RegEx|PackedScene|Node|Control|RefCounted|Object|String|StringName|NodePath|Callable|Signal|Variant|Array|Dictionary)::[A-Za-z_]\\w*"],
 ];
 
+const USING_NAMESPACE_GODOT = /\busing\s+namespace\s+godot\s*;/;
+
 const CROSS_FILE_EXEMPTIONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:game_develop_autopilot::)?util::/, "util 为纯数据转换，跨文件调用不直接触碰引擎状态"],
 ];
@@ -129,12 +131,26 @@ function blank(chunk: string): string {
   return chunk.replace(/[^\n]/g, " ");
 }
 
-function maskLiterals(text: string): string {
+function maskCommentsAndLiterals(text: string): string {
   const out: string[] = [];
   const n = text.length;
   let index = 0;
   while (index < n) {
     const ch = text[index];
+    if (ch === "/" && index + 1 < n && text[index + 1] === "/") {
+      let end = text.indexOf("\n", index);
+      if (end === -1) end = n;
+      out.push(blank(text.slice(index, end)));
+      index = end;
+      continue;
+    }
+    if (ch === "/" && index + 1 < n && text[index + 1] === "*") {
+      let end = text.indexOf("*/", index + 2);
+      end = end === -1 ? n : end + 2;
+      out.push(blank(text.slice(index, end)));
+      index = end;
+      continue;
+    }
     if (ch === "R" || ch === "U" || ch === "L" || ch === "u") {
       const match = matchRawStart(text, index);
       if (match !== null) {
@@ -146,7 +162,8 @@ function maskLiterals(text: string): string {
         continue;
       }
     }
-    if (ch === '"') {
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
       let next = index + 1;
       while (next < n) {
         const current = text[next];
@@ -154,29 +171,7 @@ function maskLiterals(text: string): string {
           next += 2;
           continue;
         }
-        if (current === '"') {
-          next += 1;
-          break;
-        }
-        if (current === "\n") {
-          next += 1;
-          break;
-        }
-        next += 1;
-      }
-      out.push(blank(text.slice(index, next)));
-      index = next;
-      continue;
-    }
-    if (ch === "'") {
-      let next = index + 1;
-      while (next < n) {
-        const current = text[next];
-        if (current === "\\") {
-          next += 2;
-          continue;
-        }
-        if (current === "'") {
+        if (current === quote) {
           next += 1;
           break;
         }
@@ -191,31 +186,6 @@ function maskLiterals(text: string): string {
       continue;
     }
     out.push(ch);
-    index += 1;
-  }
-  return out.join("");
-}
-
-function stripComments(text: string): string {
-  const out: string[] = [];
-  const n = text.length;
-  let index = 0;
-  while (index < n) {
-    if (text[index] === "/" && index + 1 < n && text[index + 1] === "/") {
-      let end = text.indexOf("\n", index);
-      end = end === -1 ? n : end;
-      out.push(blank(text.slice(index, end)));
-      index = end;
-      continue;
-    }
-    if (text[index] === "/" && index + 1 < n && text[index + 1] === "*") {
-      let end = text.indexOf("*/", index + 2);
-      end = end === -1 ? n : end + 2;
-      out.push(blank(text.slice(index, end)));
-      index = end;
-      continue;
-    }
-    out.push(text[index]);
     index += 1;
   }
   return out.join("");
@@ -461,7 +431,7 @@ function lineOf(starts: number[], offset: number): number {
 }
 
 function scanFile(relPath: string, text: string): Violation[] {
-  const masked = stripComments(maskLiterals(text));
+  const masked = maskCommentsAndLiterals(text);
   const scopes = buildScopes(masked);
   const starts = lineStarts(text);
   if (contextOf(relPath) !== CTX_FOREIGN) return [];
@@ -469,7 +439,10 @@ function scanFile(relPath: string, text: string): Violation[] {
   const violations: Violation[] = [];
   const seen = new Set<string>();
   const sourceLines = text.split("\n");
-  for (const [symbol, pattern] of GODOT_API_PATTERNS) {
+  const patterns = USING_NAMESPACE_GODOT.test(masked)
+    ? GODOT_API_PATTERNS
+    : GODOT_API_PATTERNS.slice(0, 1);
+  for (const [symbol, pattern] of patterns) {
     for (const match of masked.matchAll(new RegExp(pattern, "g"))) {
       const offset = match.index ?? 0;
       const chain = chainAt(scopes, offset);
@@ -497,7 +470,7 @@ function mainThreadGodotFunctions(files: ReadonlyMap<string, string>): Set<strin
   const names = new Set<string>();
   for (const [rel, text] of files) {
     if (contextOf(rel) !== CTX_MAIN) continue;
-    const masked = stripComments(maskLiterals(text));
+    const masked = maskCommentsAndLiterals(text);
     const scopes = buildScopes(masked);
     for (const match of masked.matchAll(/\bgodot::[A-Za-z_]\w*/g)) {
       const functions = functionScopes(chainAt(scopes, match.index ?? 0));
@@ -513,7 +486,7 @@ function crossFileViolations(files: ReadonlyMap<string, string>): Violation[] {
   if (definitions.size === 0) return violations;
   for (const [rel, text] of files) {
     if (contextOf(rel) !== CTX_FOREIGN) continue;
-    const masked = stripComments(maskLiterals(text));
+    const masked = maskCommentsAndLiterals(text);
     const starts = lineStarts(text);
     const sourceLines = text.split("\n");
     for (const name of definitions) {
@@ -523,7 +496,12 @@ function crossFileViolations(files: ReadonlyMap<string, string>): Violation[] {
         ? name.slice("game_develop_autopilot::".length) : name;
       const pattern = new RegExp(`\\b${escapeRegExp(target)}\\s*\\(`, "g");
       for (const match of masked.matchAll(pattern)) {
-        const line = lineOf(starts, match.index ?? 0);
+        const offset = match.index ?? 0;
+        const before = masked.slice(0, offset);
+        const linePrefix = before.slice(before.lastIndexOf("\n") + 1);
+        if (/\.\s*$|->\s*$/.test(linePrefix)) continue;
+        if (/^\s*(?:inline\s+|static\s+|virtual\s+|extern\s+)*(?:void|bool|int|auto|const\s+[\w:]+|[\w:]+(?:\s*[*&])?)\s+(?:[A-Za-z_]\w*::)*$/.test(linePrefix)) continue;
+        const line = lineOf(starts, offset);
         const snippet = Array.from(sourceLines[line - 1]?.trim() ?? "").slice(0, SNIPPET_MAX).join("");
         violations.push([rel, line, snippet, "cross-file", name]);
       }
@@ -624,6 +602,28 @@ function runSelfTests(): number {
   ]);
   if (crossFileViolations(exemptFiles).length !== 0) {
     console.error("self-test FAIL: util 显式豁免未生效");
+    return 1;
+  }
+  const quoteInComment =
+    '// "using namespace godot;\nnamespace game_develop_autopilot { void f() { godot::Engine::get_singleton(); } }\n';
+  if (scanFile(fixtureRel, quoteInComment).length === 0) {
+    console.error("self-test FAIL: comment quote corrupts literal masking");
+    return 1;
+  }
+  const unqualifiedWithoutUsing =
+    'namespace game_develop_autopilot { void f() { Object::foo(); } }';
+  if (scanFile(fixtureRel, unqualifiedWithoutUsing).length !== 0) {
+    console.error("self-test FAIL: unqualified Object:: without using namespace godot was flagged");
+    return 1;
+  }
+  const memberAndDeclarationFiles = new Map<string, string>([
+    ["src/core/editor_coords.cpp",
+      "void godot_probe() { godot::Engine::get_singleton(); }"],
+    ["src/core/self_test_fixture.cpp",
+      "void godot_probe();\nvoid f(Probe* p) { p->godot_probe(); Probe q; q.godot_probe(); }"],
+  ]);
+  if (crossFileViolations(memberAndDeclarationFiles).length !== 0) {
+    console.error("self-test FAIL: member calls and declarations were flagged as cross-file violations");
     return 1;
   }
   console.log("main-thread-guard self-test OK");

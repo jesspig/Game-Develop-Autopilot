@@ -39,6 +39,12 @@ std::string string_field(const gda::cli::model::JsonValue& value, std::string_vi
   return field->as_string();
 }
 
+std::string format_frame_limit(std::size_t limit) {
+  if (limit % (1024u * 1024u) == 0) return std::to_string(limit / (1024u * 1024u)) + " MiB";
+  if (limit % 1024u == 0) return std::to_string(limit / 1024u) + " KiB";
+  return std::to_string(limit) + " bytes";
+}
+
 }  // namespace
 
 std::string endpoint_label(const Endpoint& endpoint) {
@@ -110,6 +116,8 @@ bool Session::send(std::string_view payload, bool request_phase, SessionError& e
   const std::string frame = encode_frame(payload);
   std::string write_error;
   if (channel_.write_all(frame, write_error)) return true;
+  closed_ = true;
+  channel_.close();
   if (request_phase) {
     error.failed = true;
     error.retryable = true;
@@ -134,11 +142,8 @@ bool Session::read_frame(bool pre_auth, std::string& frame, std::int64_t deadlin
       if (size > limit) {
         error.failed = true;
         error.retryable = true;
-        if (pre_auth) {
-          error.message = "the native IPC response exceeds the 8 KiB pre-auth frame limit.";
-        } else {
-          error.message = "the native IPC response exceeds the 4 MiB frame limit.";
-        }
+        error.message = "the native IPC response exceeds the " + format_frame_limit(limit) +
+                        (pre_auth ? " pre-auth frame limit." : " frame limit.");
         closed_ = true;
         channel_.close();
         return false;
@@ -161,6 +166,8 @@ bool Session::read_frame(bool pre_auth, std::string& frame, std::int64_t deadlin
                         " ms (" + endpoint_label(endpoint_) + "); it was not retried.";
         error.request_sent = true;
       }
+      closed_ = true;
+      channel_.close();
       return false;
     }
     std::string chunk;
@@ -263,6 +270,33 @@ bool Session::request(std::string_view request_json, std::string_view request_id
     if (id != request_id) continue;
     response_text = incoming;
     return true;
+  }
+}
+
+bool Session::read_event_frame(int timeout_millis, std::string& frame, SessionError& error) {
+  error = SessionError();
+  frame.clear();
+  if (!authenticated_ || closed_) {
+    error.failed = true;
+    error.message = "the native IPC session is not open.";
+    return false;
+  }
+  const std::int64_t deadline =
+      gda::cli::platform::clock_monotonic_millis() + timeout_millis;
+  for (;;) {
+    std::string incoming;
+    if (!read_frame(false, incoming, deadline, error)) return false;
+    gda::cli::model::JsonValue parsed;
+    if (!parse_frame_json(incoming, parsed)) {
+      error.failed = true;
+      error.retryable = true;
+      error.message = "the native IPC server returned a frame that is not valid JSON.";
+      return false;
+    }
+    if (string_field(parsed, "kind") == "event") {
+      frame = incoming;
+      return true;
+    }
   }
 }
 

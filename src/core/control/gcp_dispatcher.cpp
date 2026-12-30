@@ -1,14 +1,19 @@
 #include "core/control/gcp_dispatcher.hpp"
 
+#include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "core/control/control_types.hpp"
+#include "core/control/log_stream.hpp"
+#include "core/observability/sanitize_policy.hpp"
 #include "core/control/trace_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
 #include "util/json_value.hpp"
@@ -165,22 +170,21 @@ gcp::GcpEnvelope event_envelope(const EventRecord &record) {
 GcpDispatcher::GcpDispatcher(ControlService &service,
                              const std::string &instance_id,
                              InvocationSink *sink)
-    : service_(service), instance_id_(instance_id), sink_(sink) {
-  if (sink_ != nullptr) {
-    service_.invocation().set_sink(sink_);
+    : service_(service), instance_id_(instance_id) {
+  if (sink != nullptr) {
+    service_.invocation().set_sink(sink);
   }
 }
 
 void GcpDispatcher::set_sink(InvocationSink *sink) {
-  sink_ = sink;
-  if (sink_ != nullptr) {
-    service_.invocation().set_sink(sink_);
-  }
+  service_.invocation().set_sink(sink);
 }
 
 void GcpDispatcher::set_instance_id(const std::string &instance_id) {
   instance_id_ = instance_id;
 }
+
+void GcpDispatcher::set_log_stream(LogStream *stream) { log_stream_ = stream; }
 
 bool GcpDispatcher::looks_like_auth_frame(const JsonValue &doc) {
   if (!doc.IsObject()) {
@@ -298,6 +302,11 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
     error = "v must be an integer";
     return false;
   }
+  if (version < std::numeric_limits<int>::min() ||
+      version > std::numeric_limits<int>::max()) {
+    error = "v out of int range";
+    return false;
+  }
   out.v = static_cast<int>(version);
   std::string kind;
   if (!read_string(doc, "kind", kind) || !gcp::parse_kind(kind, out.kind)) {
@@ -354,6 +363,10 @@ bool GcpDispatcher::decode(const JsonValue &doc, gcp::GcpEnvelope &out,
   read_string(doc, "error_message", out.error_message);
   std::int64_t seq = 0;
   if (read_int(doc, "seq", seq)) {
+    if (seq < 0) {
+      error = "seq must be non-negative";
+      return false;
+    }
     out.seq = static_cast<std::uint64_t>(seq);
   }
   read_string(doc, "event_type", out.event_type);
@@ -381,7 +394,9 @@ GcpDispatcher::response_envelope(const gcp::GcpEnvelope &request,
   }
   out.deadline_ms =
       request.deadline_ms > 0 ? request.deadline_ms : gcp::kDefaultDeadlineMs;
-  out.request_id = request.id.empty() ? std::string("unknown") : request.id;
+  out.request_id = request.id.empty()
+                       ? std::string("unknown")
+                       : request.id.substr(0, gcp::kMaxIdLength);
   out.status = status;
   return out;
 }
@@ -472,10 +487,16 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     const std::string *version_text =
         gcp::find_param(request.params, "protocol_version");
     if (version_text != nullptr) {
-      try {
-        version = std::stoll(*version_text);
-      } catch (...) {
+      int parsed = 0;
+      const char *begin = version_text->data();
+      const char *end = begin + version_text->size();
+      const std::from_chars_result result = std::from_chars(begin, end, parsed);
+      if (result.ec != std::errc() || result.ptr != end) {
+        return fail(request, gcp::ErrorCode::unsupported_version,
+                    "protocol version is invalid",
+                    DispatchState::validation_failed);
       }
+      version = parsed;
     }
     requested.protocol_version = static_cast<int>(version);
     const std::string *methods = gcp::find_param(request.params, "methods");
@@ -632,21 +653,48 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                   "subscription_id is required",
                   DispatchState::validation_failed);
     }
+    const std::optional<std::uint64_t> owner =
+        service_.events().subscription_connection(id);
+    if (owner.has_value() && *owner != connection_id) {
+      return fail(request, gcp::ErrorCode::result_unknown,
+                  "subscription not found",
+                  DispatchState::validation_failed);
+    }
+    const std::int64_t requested_limit =
+        param_int(request.params, "limit", 20);
+    if (requested_limit <= 0 ||
+        requested_limit > static_cast<std::int64_t>(kEventOutboxHardLimit)) {
+      return fail(request, gcp::ErrorCode::result_unknown,
+                  "limit must be between 1 and " +
+                      std::to_string(kEventOutboxHardLimit),
+                  DispatchState::validation_failed);
+    }
+    const std::size_t available = kEventOutboxHardLimit > outbox_.size()
+                                      ? kEventOutboxHardLimit - outbox_.size()
+                                      : 0;
+    if (available == 0) {
+      return fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  "event outbox hard limit reached",
+                  DispatchState::validation_failed);
+    }
     gcp::Backpressure pressure = gcp::Backpressure::none;
-    const std::size_t limit = static_cast<std::size_t>(
-        param_int(request.params, "limit", 20));
+    const std::size_t limit = std::min<std::size_t>(
+        static_cast<std::size_t>(requested_limit), available);
     const std::vector<EventRecord> records =
         service_.events().poll(id, limit, &pressure);
     bool truncated = pressure == gcp::Backpressure::hard;
     JsonValue delivered(JsonValue::array_tag);
+    std::size_t delivered_count = 0;
     for (const EventRecord &record : records) {
-      delivered.PushBack(event_record_json(record));
       if (!enqueue_event(event_envelope(record), connection_id)) {
         truncated = true;
+        break;
       }
+      delivered.PushBack(event_record_json(record));
+      ++delivered_count;
     }
     JsonValue result(JsonValue::object_tag);
-    result["delivered"] = JsonValue(static_cast<std::int64_t>(records.size()));
+    result["delivered"] = JsonValue(static_cast<std::int64_t>(delivered_count));
     result["events"] = std::move(delivered);
     if (truncated) {
       result["status"] = JsonValue("backpressure_truncated");
@@ -664,9 +712,50 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
                   "subscription_id is required",
                   DispatchState::validation_failed);
     }
+    const std::optional<std::uint64_t> owner =
+        service_.events().subscription_connection(id);
+    if (owner.has_value() && *owner != connection_id) {
+      return fail(request, gcp::ErrorCode::result_unknown,
+                  "subscription not found",
+                  DispatchState::validation_failed);
+    }
     JsonValue result(JsonValue::object_tag);
     result["removed"] =
         JsonValue(service_.events().unsubscribe(id));
+    return complete(request, gcp::Status::ok, result.Dump());
+  }
+
+  if (method == "log.subscribe") {
+    if (event_pressure() == gcp::Backpressure::hard) {
+      return fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  "event outbox hard limit reached",
+                  DispatchState::validation_failed);
+    }
+    const std::string source = string_param(request.params, "source", "all");
+    const std::string severity = string_param(request.params, "severity", "all");
+    const std::string redact_text =
+        string_param(request.params, "redact", "true");
+    const bool redact = game_develop_autopilot::sanitize_policy::enabled() &&
+                        redact_text != "0" && redact_text != "false";
+    std::string error;
+    if (log_stream_ == nullptr ||
+        !log_stream_->subscribe(connection_id, source, severity, redact, error)) {
+      return fail(request, gcp::ErrorCode::backpressure_exceeded,
+                  error.empty() ? "log stream unavailable" : error,
+                  DispatchState::validation_failed);
+    }
+    JsonValue result(JsonValue::object_tag);
+    result["subscription_id"] = JsonValue("log-" + std::to_string(connection_id));
+    result["source"] = JsonValue(source);
+    result["severity"] = JsonValue(severity);
+    result["redacted"] = JsonValue(redact);
+    return complete(request, gcp::Status::ok, result.Dump());
+  }
+
+  if (method == "log.unsubscribe") {
+    JsonValue result(JsonValue::object_tag);
+    result["removed"] = JsonValue(
+        log_stream_ != nullptr && log_stream_->unsubscribe(connection_id));
     return complete(request, gcp::Status::ok, result.Dump());
   }
 
@@ -725,6 +814,13 @@ DispatchResult GcpDispatcher::handle_frame(
         DispatchState::decode_failed);
     result.connection_id = connection_id;
 
+    return result;
+  }
+  if (request.id.empty() || request.id.size() > gcp::kMaxIdLength) {
+    DispatchResult result = fail(request, gcp::ErrorCode::result_unknown,
+                                 "request id must be non-empty and bounded",
+                                 DispatchState::validation_failed);
+    result.connection_id = connection_id;
     return result;
   }
   const LedgerOwner owner = ledger_owner(connection_id, request);
@@ -804,6 +900,7 @@ DispatchState GcpDispatcher::state() const { return state_; }
 
 void GcpDispatcher::close_connection(std::uint64_t connection_id) {
   service_.ledger().close_connection(connection_id);
+  if (log_stream_ != nullptr) log_stream_->close_connection(connection_id);
   for (std::vector<OutboxEntry>::iterator it = outbox_.begin();
        it != outbox_.end();) {
     it = it->connection_id == connection_id ? outbox_.erase(it) : it + 1;

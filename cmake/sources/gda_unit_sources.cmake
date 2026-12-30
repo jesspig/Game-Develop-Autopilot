@@ -35,12 +35,8 @@ set(GDA_UNIT_BUSINESS_SOURCES
     ${CMAKE_SOURCE_DIR}/src/runtime/debugger_ops.cpp
     ${CMAKE_SOURCE_DIR}/src/composition/program.cpp)
 
-# API 基座自带的 测试用例（tests/unit 下的 glob 已自动收集，此处显式登记
-# 便于评审核对；tests/CMakeLists.txt 汇入时去重，不会重复编译）。
+# API 基座自带的测试用例（由 tests/CMakeLists.txt 的 unit/*.cpp glob 编译，
+# 显式登记仅用于源清单双向核对，不并入业务源清单以免依赖外部过滤）。
 set(GDA_UNIT_API_BASE_TESTS
     ${CMAKE_SOURCE_DIR}/tests/unit/project_store_test.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/instance_registry_test.cpp)
-
-set(GDA_UNIT_BUSINESS_SOURCES
-    ${GDA_UNIT_BUSINESS_SOURCES}
-    ${GDA_UNIT_API_BASE_TESTS})

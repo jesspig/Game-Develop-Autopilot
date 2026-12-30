@@ -2,7 +2,6 @@
 #include <exception>
 #include <initializer_list>
 #include <memory>
-#include <new>
 #include <string>
 #include <typeinfo>
 #include <utility>
@@ -38,6 +37,7 @@
 #include "composition/engine.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "ui/gda_log_dock.hpp"
+#include "plugin_teardown.hpp"
 
 using game_develop_autopilot::OperationCategory;
 using game_develop_autopilot::OperationEvent;
@@ -65,7 +65,7 @@ static void log_setup_failure(const char *step) {
       std::move(data));
 }
 
-static game_develop_autopilot::ServerContext *g_server_ctx = nullptr;
+static std::unique_ptr<game_develop_autopilot::ServerContext> g_server_ctx;
 
 static bool gda_cmdline_mode() {
   if (const char *force_headless_env = std::getenv("GDA_FORCE_HEADLESS")) {
@@ -150,6 +150,9 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
   s_queue.open();
   game_develop_autopilot::runtime_ops::set_editor_queue(&s_queue);
 
+  export_guard_.instantiate();
+  add_export_plugin(export_guard_);
+
   if (gda_cmdline_mode()) {
     Json data(Json::object_tag);
     data["reason"] = "no drawable window";
@@ -205,8 +208,14 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
     log_setup_failure("debugger plugin");
   }
 
-  g_server_ctx = new (std::nothrow)
-      game_develop_autopilot::ServerContext(GameDevelopAutopilotPlugin::queue());
+  try {
+    g_server_ctx = std::make_unique<game_develop_autopilot::ServerContext>
+                   (GameDevelopAutopilotPlugin::queue());
+  } catch (const std::exception &e) {
+    log_setup_failure("server context", e);
+  } catch (...) {
+    log_setup_failure("server context");
+  }
   if (g_server_ctx) {
     g_server_ctx->set_executor(game_develop_autopilot::composition::execute);
     bool started = g_server_ctx->start();
@@ -233,9 +242,6 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
     }
   }
 
-  export_guard_.instantiate();
-  add_export_plugin(export_guard_);
-
   journal.log_typed(LogSeverity::Info, OperationCategory::System,
                     "plugin.ready", "plugin", "Plugin ready",
                     Json(Json::object_tag));
@@ -245,7 +251,11 @@ void GameDevelopAutopilotPlugin::_process(double delta) {
   (void)delta;
   s_queue.drain(game_develop_autopilot::CommandQueue::kFrameDrainBudgetMs);
   game_develop_autopilot::runtime_ops::process_pending();
-  game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
+  if (g_server_ctx) {
+    g_server_ctx->pump();
+  } else {
+    game_develop_autopilot::ipc_transport::ipc_transport_instance().pump();
+  }
   if (log_dock) {
     log_dock->poll_new_entries();
   }
@@ -253,53 +263,58 @@ void GameDevelopAutopilotPlugin::_process(double delta) {
 
 void GameDevelopAutopilotPlugin::_exit_tree() {
   OperationLog &journal = OperationLog::instance();
-  try {
-    s_queue.close();
-    game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
-    if (g_server_ctx) {
-      g_server_ctx->stop();
-      delete g_server_ctx;
-      g_server_ctx = nullptr;
-    }
-    if (export_guard_.is_valid()) {
-      remove_export_plugin(export_guard_);
-      export_guard_.unref();
-    }
-
-    if (debug_plugin_.is_valid()) {
-      remove_debugger_plugin(debug_plugin_);
-      debug_plugin_.unref();
-    }
-
-    if (output_logger_.is_valid()) {
-      auto *os = godot::OS::get_singleton();
-      if (os) {
-        os->remove_logger(output_logger_);
-      }
-      output_logger_.unref();
-    }
-
-    if (log_dock) {
-      remove_dock(log_dock);
-      memdelete(log_dock);
-      log_dock = nullptr;
-    }
-    journal.log_typed(LogSeverity::Info, OperationCategory::System,
-                      "plugin.exit_tree", "plugin", "Editor plugin exited",
-                      Json(Json::object_tag));
-  } catch (const std::exception &e) {
+  auto report = [&](const std::string &step, const std::string &error) {
     Json data(Json::object_tag);
-    data["exception"] = e.what();
-    data["exception_type"] = typeid(e).name();
+    data["exception"] = error;
+    data["exception_type"] = step;
     journal.log_typed(LogSeverity::Error, OperationCategory::System,
                       "plugin.exit_exception", "plugin",
                       "exit tree exception", std::move(data));
-  } catch (...) {
-    journal.log_typed(LogSeverity::Error, OperationCategory::System,
-                      "plugin.exit_exception", "plugin",
-                      "exit tree exception: unknown exception",
-                      Json(Json::object_tag));
-  }
+  };
+  game_develop_autopilot::TeardownSteps steps(report);
+  steps.run_all({
+      {"queue", [&]() { s_queue.close(); }},
+      {"runtime_queue", [&]() {
+        game_develop_autopilot::runtime_ops::set_editor_queue(nullptr);
+      }},
+      {"server_context", [&]() {
+        if (g_server_ctx) {
+          g_server_ctx->stop();
+          g_server_ctx.reset();
+        }
+      }},
+      {"export_guard", [&]() {
+        if (export_guard_.is_valid()) {
+          remove_export_plugin(export_guard_);
+          export_guard_.unref();
+        }
+      }},
+      {"debug_plugin", [&]() {
+        if (debug_plugin_.is_valid()) {
+          remove_debugger_plugin(debug_plugin_);
+          debug_plugin_.unref();
+        }
+      }},
+      {"output_logger", [&]() {
+        if (output_logger_.is_valid()) {
+          auto *os = godot::OS::get_singleton();
+          if (os) os->remove_logger(output_logger_);
+          output_logger_.unref();
+        }
+      }},
+      {"dock_remove", [&]() {
+        if (log_dock) remove_dock(log_dock);
+      }},
+      {"dock_delete", [&]() {
+        if (log_dock) {
+          memdelete(log_dock);
+          log_dock = nullptr;
+        }
+      }},
+  });
+  journal.log_typed(LogSeverity::Info, OperationCategory::System,
+                    "plugin.exit_tree", "plugin", "Editor plugin exited",
+                    Json(Json::object_tag));
   journal.shutdown();
   game_develop_autopilot::EditorOutputLog::instance().shutdown();
 }

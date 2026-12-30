@@ -34,6 +34,27 @@ int run_print(int argc, char** argv) {
   return 0;
 }
 
+int run_fake_godot() {
+  const char* out_path = std::getenv("GDA_PCK_PATHS_OUT");
+  if (out_path != nullptr) {
+    std::FILE* out = std::fopen(out_path, "wb");
+    if (out != nullptr) {
+      std::fputs("LOAD_PACK=false\n", out);
+      std::fclose(out);
+    }
+    return 0;
+  }
+  const char* pck_path = std::getenv("GDA_PCK_PATH");
+  if (pck_path != nullptr) {
+    std::FILE* pck = std::fopen(pck_path, "wb");
+    if (pck != nullptr) {
+      std::fputs("fake", pck);
+      std::fclose(pck);
+    }
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -47,6 +68,7 @@ int main(int argc, char** argv) {
     std::fflush(stdout);
     return 0;
   }
+  if (argc > 1 && std::strcmp(argv[1], "--headless") == 0) return run_fake_godot();
   if (!mode.empty() && mode[0] == '-') {
     sleep_millis(60000);
     return 0;

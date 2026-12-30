@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -603,16 +604,10 @@ TEST(IpcTransportTest, CoalescedAuthAndMultipleRequestsAreDispatchedInOrder) {
   transport.stop();
 }
 
-TEST(IpcTransportTest, WrongTokenFollowedByLargeRequestIsRejectedAndRateLimited) {
+TEST(IpcTransportTest, WrongTokenFollowedByLargeRequestIsRejectedWithoutDispatch) {
   namespace framing = game_develop_autopilot::ipc_framing;
   namespace ipc = game_develop_autopilot::ipc_transport;
-  ScopedAdmissionEnv backoff_env("GDA_IPC_AUTH_FAILURE_BACKOFF_MS", "100");
   std::string error;
-  ASSERT_TRUE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
-                                         ipc::kIpcHandshakeTimeout,
-                                         ipc::kMaxAuthFailuresPerConnection,
-                                         std::chrono::milliseconds(100), error))
-      << error;
   ipc::IpcTransport transport;
   ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "right-token", error)) << error;
   std::atomic<bool> running{true};
@@ -640,7 +635,47 @@ TEST(IpcTransportTest, WrongTokenFollowedByLargeRequestIsRejectedAndRateLimited)
   EXPECT_NE(recv_frame(socket).find(R"("status":"error")"), std::string::npos);
   EXPECT_EQ(handled.load(), 0);
   EXPECT_GE(transport.stats().unauthenticated_rejected, 1u);
-  for (int attempt = 2; attempt <= 3; ++attempt) {
+  const std::uint64_t closed_before = transport.stats().closed;
+  for (int attempt = 0;
+       attempt < 700 && transport.stats().closed <= closed_before; ++attempt) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  EXPECT_GT(transport.stats().closed, closed_before);
+  EXPECT_EQ(handled.load(), 0);
+
+  running.store(false);
+  pump.join();
+  close_test_socket(socket);
+  transport.stop();
+}
+
+TEST(IpcTransportTest, AuthFailureBackoffAndAttemptLimitCloseConnection) {
+  namespace framing = game_develop_autopilot::ipc_framing;
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  ScopedAdmissionEnv backoff_env("GDA_IPC_AUTH_FAILURE_BACKOFF_MS", "100");
+  std::string error;
+  ASSERT_TRUE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
+                                         ipc::kIpcHandshakeTimeout,
+                                         ipc::kMaxAuthFailuresPerConnection,
+                                         std::chrono::milliseconds(100), error))
+      << error;
+  ipc::IpcTransport transport;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "right-token", error)) << error;
+  std::atomic<bool> running{true};
+  std::atomic<int> handled{0};
+  transport.set_line_handler([&](std::uint64_t, const std::string &) {
+    handled.fetch_add(1);
+  });
+  std::thread pump([&]() {
+    while (running.load()) {
+      transport.pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
+
+  const test_socket socket = connect_tcp(transport.port());
+  ASSERT_NE(socket, kInvalidTestSocket);
+  for (int attempt = 1; attempt <= 3; ++attempt) {
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     const std::string frame = framing::encode_length_prefixed(
         R"({"v":1,"kind":"auth","id":"auth-2","params":{"gda_token":"wrong"}})");
@@ -1275,4 +1310,134 @@ TEST(IpcFramingTest, EnvOverrideRejectsInvalidLimits) {
   EXPECT_EQ(ipc::max_frame_bytes(false),
             ipc::kMaxUnauthenticatedFrameBytes);
   EXPECT_EQ(ipc::max_frame_bytes(true), ipc::kMaxFrameBytes);
+}
+
+TEST(IpcTransportTest, QueueLineReportsOutboxOverflowToCaller) {
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  ipc::IpcTransport transport;
+  std::string error;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "overflow-token", error)) << error;
+  EXPECT_FALSE(transport.queue_line(1, std::string(ipc::kMaxIpcOutboxBytes, 'x')));
+  EXPECT_EQ(transport.stats().dropped_outbox.load(), 1u);
+  EXPECT_TRUE(transport.queue_line(1, "fits-after-drop"));
+  EXPECT_EQ(transport.stats().dropped_outbox.load(), 1u);
+  transport.stop();
+}
+
+TEST(IpcTransportTest, StatsAndStopRemainSafeAcrossThreads) {
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  ipc::IpcTransport transport;
+  std::string error;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "stats-token", error)) << error;
+  const test_socket socket = connect_tcp(transport.port());
+  ASSERT_NE(socket, kInvalidTestSocket);
+  std::atomic<bool> running{true};
+  std::thread pump([&]() {
+    while (running.load()) {
+      transport.pump();
+    }
+  });
+  std::thread reader([&]() {
+    for (int i = 0; i < 500; ++i) {
+      EXPECT_LE(transport.stats().unauthenticated_rejected.load(),
+                std::numeric_limits<std::uint64_t>::max());
+      EXPECT_GE(transport.stats().accepted.load(), 0u);
+    }
+  });
+  reader.join();
+  transport.stop();
+  running.store(false);
+  pump.join();
+  close_test_socket(socket);
+  EXPECT_FALSE(transport.is_listening());
+}
+
+TEST(IpcTransportTest, ReentrantCloseHandlerStopDoesNotInvalidateIteration) {
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  ipc::IpcTransport transport;
+  std::string error;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "reentrant-token", error)) << error;
+  std::atomic<int> closed{0};
+  transport.set_connection_close_handler([&](std::uint64_t) {
+    ++closed;
+    transport.stop();
+  });
+  std::vector<test_socket> sockets;
+  for (int i = 0; i < 4; ++i) {
+    const test_socket socket = connect_tcp(transport.port());
+    ASSERT_NE(socket, kInvalidTestSocket);
+    sockets.push_back(socket);
+  }
+  transport.pump();
+  for (test_socket socket : sockets) close_test_socket(socket);
+  for (int round = 0; round < 50; ++round) transport.pump();
+  EXPECT_GE(closed.load(), 1);
+  transport.stop();
+}
+
+TEST(IpcTransportTest, AdmissionLimitsReloadDuringServicing) {
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  std::string error;
+  std::atomic<bool> stop{false};
+  std::thread reloader([&]() {
+    for (int i = 0; i < 500 && !stop.load(); ++i) {
+      ASSERT_TRUE(ipc::load_admission_limits(
+          2, std::chrono::milliseconds(5000), 3,
+          std::chrono::milliseconds(1000), error)) << error;
+      ASSERT_TRUE(ipc::load_admission_limits(
+          4, std::chrono::milliseconds(2000), 5,
+          std::chrono::milliseconds(500), error)) << error;
+    }
+  });
+  ipc::IpcTransport transport;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "admission-token", error)) << error;
+  const test_socket socket = connect_tcp(transport.port());
+  ASSERT_NE(socket, kInvalidTestSocket);
+  for (int round = 0; round < 100; ++round) {
+    transport.pump();
+    EXPECT_GE(ipc::max_unauthenticated_connections(), 2u);
+    EXPECT_LE(ipc::max_unauthenticated_connections(), 4u);
+  }
+  stop.store(true);
+  reloader.join();
+  transport.stop();
+  close_test_socket(socket);
+  ASSERT_TRUE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
+                                         ipc::kIpcHandshakeTimeout,
+                                         ipc::kMaxAuthFailuresPerConnection,
+                                         ipc::kAuthFailureBackoff, error)) << error;
+}
+
+TEST(IpcTransportTest, PreAuthAccumulationUsesUnauthenticatedLimit) {
+  namespace framing = game_develop_autopilot::ipc_framing;
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  std::string error;
+  ASSERT_TRUE(framing::load_frame_limits(1024, 16384, error)) << error;
+  ipc::IpcTransport transport;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "preauth-token", error)) << error;
+  const test_socket socket = connect_tcp(transport.port());
+  ASSERT_NE(socket, kInvalidTestSocket);
+  std::atomic<bool> running{true};
+  std::thread pump([&]() {
+    while (running.load()) {
+      transport.pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
+  const std::string small = framing::encode_length_prefixed(std::string(900, 'a'));
+  const std::string oversized = framing::encode_length_prefixed(std::string(9000, 'b'));
+  ASSERT_TRUE(send_all(socket, small + oversized));
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+  while (transport.stats().unauthenticated_rejected == 0 &&
+         std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  EXPECT_GE(transport.stats().unauthenticated_rejected, 1u);
+  EXPECT_EQ(transport.stats().parse_attempts, 0u);
+  running.store(false);
+  pump.join();
+  close_test_socket(socket);
+  transport.stop();
+  ASSERT_TRUE(framing::load_frame_limits(framing::kMaxUnauthenticatedFrameBytes,
+                                         framing::kMaxFrameBytes, error)) << error;
 }

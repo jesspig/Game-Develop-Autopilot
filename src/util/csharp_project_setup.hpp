@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/project_settings.hpp>
 
 #include <cctype>
+#include <cstdint>
 #include <string>
 
 #include "util/error_util.hpp"
@@ -14,17 +15,27 @@
 namespace game_develop_autopilot {
 namespace csharp_setup {
 
+inline std::string sdk_version_numbers(int64_t major, int64_t minor,
+                                       int64_t patch) {
+  if (major < 0 || minor < 0 || patch < 0)
+    return "";
+  return std::to_string(major) + "." + std::to_string(minor) + "." +
+         std::to_string(patch);
+}
+
 inline std::string engine_version_short() {
   auto *engine = godot::Engine::get_singleton();
   if (engine == nullptr)
     return "";
   const godot::Dictionary info = engine->get_version_info();
-  if (!info.has("string"))
+  if (!info.has("major") || !info.has("minor"))
     return "";
-  const std::string full =
-      util::to_std(godot::String(info["string"]));
-  const size_t dash = full.find('-');
-  return dash == std::string::npos ? full : full.substr(0, dash);
+  const int64_t major = static_cast<int64_t>(info["major"]);
+  const int64_t minor = static_cast<int64_t>(info["minor"]);
+  const int64_t patch = info.has("patch")
+                            ? static_cast<int64_t>(info["patch"])
+                            : 0;
+  return sdk_version_numbers(major, minor, patch);
 }
 
 inline std::string project_name() {
@@ -38,9 +49,9 @@ inline std::string project_name() {
   return name.empty() ? "Game" : name;
 }
 
-inline std::string assembly_name() {
+inline std::string assembly_name_from(const std::string &raw_name) {
   std::string out;
-  for (const char raw : project_name()) {
+  for (const char raw : raw_name) {
     const unsigned char c = static_cast<unsigned char>(raw);
     if (std::isalnum(c) != 0 || c == '_') {
       out.push_back(static_cast<char>(c));
@@ -58,6 +69,10 @@ inline std::string assembly_name() {
   return out;
 }
 
+inline std::string assembly_name() {
+  return assembly_name_from(project_name());
+}
+
 inline std::string target_framework(const std::string &dotnet_version) {
   const size_t dot = dotnet_version.find('.');
   const std::string major =
@@ -71,10 +86,18 @@ inline std::string target_framework(const std::string &dotnet_version) {
   return "net" + major + ".0";
 }
 
-inline std::string project_file_name() { return project_name() + ".csproj"; }
+inline std::string project_file_name_from(const std::string &raw_name) {
+  return assembly_name_from(raw_name) + ".csproj";
+}
+
+inline std::string project_file_name() {
+  return project_file_name_from(project_name());
+}
 
 inline std::string project_template(const std::string &target_framework_value) {
   const std::string sdk = engine_version_short();
+  if (sdk.empty())
+    return "";
   const std::string assembly = assembly_name();
   std::string out = "<Project Sdk=\"Godot.NET.Sdk/" + sdk + "\">\n";
   out += "  <PropertyGroup>\n";
@@ -101,13 +124,20 @@ inline game_develop_autopilot::util::JsonValue missing_project_error(const std::
       assembly + "\"; then retry dotnet_environment and run create_csharp_script"
       " and build_csharp_assembly.");
   game_develop_autopilot::util::JsonValue template_info(game_develop_autopilot::util::JsonValue::object_tag);
-  template_info["path"] = game_develop_autopilot::util::JsonValue(project_file);
-  template_info["content"] =
-      game_develop_autopilot::util::JsonValue(project_template(tfm.empty() ? "net8.0" : tfm));
-  template_info["target_framework"] =
-      game_develop_autopilot::util::JsonValue(tfm.empty() ? "net8.0" : tfm);
-  template_info["assembly_name"] = game_develop_autopilot::util::JsonValue(assembly);
-  error["template"] = std::move(template_info);
+  const std::string template_content =
+      project_template(tfm.empty() ? "net8.0" : tfm);
+  if (!template_content.empty()) {
+    template_info["path"] = game_develop_autopilot::util::JsonValue(project_file);
+    template_info["content"] =
+        game_develop_autopilot::util::JsonValue(template_content);
+    template_info["target_framework"] =
+        game_develop_autopilot::util::JsonValue(tfm.empty() ? "net8.0" : tfm);
+    template_info["assembly_name"] = game_develop_autopilot::util::JsonValue(assembly);
+    error["template"] = std::move(template_info);
+  } else {
+    error["hint"] = game_develop_autopilot::util::JsonValue(
+        "cannot generate csproj template without Godot engine version information");
+  }
   return error;
 }
 

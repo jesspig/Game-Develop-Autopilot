@@ -2,23 +2,40 @@ import fs from "node:fs";
 
 import { BRIDGE_SOURCES, PLATFORM_LIBS } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
-import { GDEXTENSION_NAME, librariesEntries } from "../lib/gdextension";
+import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME, librariesEntries } from "../lib/gdextension";
 import { readZip, validateZipLayout, type ZipArchiveEntry } from "../lib/zip";
 
 const ADDON_SUBPATH = "addons/game-develop-autopilot";
 const RES_PREFIX = "res://";
 
-function collectProblems(entries: ZipArchiveEntry[]): string[] {
+export function isSafeEntryName(name: string): boolean {
+  const trimmed = name.endsWith("/") ? name.slice(0, -1) : name;
+  if (trimmed === "") return false;
+  if (trimmed.startsWith("/") || trimmed.includes("\\") || /^[A-Za-z]:/.test(trimmed)) return false;
+  return !trimmed.split("/").some((part) => part === "..");
+}
+
+export function collectProblems(entries: ZipArchiveEntry[]): string[] {
   const problems: string[] = [];
   const files = new Map<string, Buffer>();
   let addonDirPresent = false;
   for (const entry of entries) {
-    if (entry.name === `${ADDON_SUBPATH}/` || entry.name.startsWith(`${ADDON_SUBPATH}/`)) {
-      addonDirPresent = true;
+    if (!isSafeEntryName(entry.name)) {
+      problems.push(`zip 内含不安全路径：${entry.name}`);
+      continue;
     }
-    if (!entry.name.endsWith("/")) files.set(entry.name, entry.data);
+    if (entry.name.endsWith("/")) {
+      if (entry.name === `${ADDON_SUBPATH}/` || entry.name.startsWith(`${ADDON_SUBPATH}/`)) addonDirPresent = true;
+      continue;
+    }
+    if (files.has(entry.name)) {
+      problems.push(`zip 内重复文件：${entry.name}`);
+      continue;
+    }
+    if (entry.name === ADDON_SUBPATH || entry.name.startsWith(`${ADDON_SUBPATH}/`)) addonDirPresent = true;
+    files.set(entry.name, entry.data);
   }
-  if (!addonDirPresent) return [`zip 内缺少插件目录 ${ADDON_SUBPATH}`];
+  if (!addonDirPresent) problems.push(`zip 内缺少插件目录 ${ADDON_SUBPATH}`);
 
   const addonFile = (name: string): string => `${ADDON_SUBPATH}/${name}`;
 
@@ -29,6 +46,7 @@ function collectProblems(entries: ZipArchiveEntry[]): string[] {
   for (const name of BRIDGE_SOURCES) {
     if (!files.has(addonFile(name))) problems.push(`缺少 C# 桥源码 ${name}`);
   }
+  if (!files.has(addonFile(EDITOR_PLUGIN_SCRIPT_NAME))) problems.push(`缺少编辑器插件脚本 ${EDITOR_PLUGIN_SCRIPT_NAME}`);
 
   const gdextension = files.get(addonFile(GDEXTENSION_NAME));
   if (gdextension === undefined) {
@@ -42,7 +60,12 @@ function collectProblems(entries: ZipArchiveEntry[]): string[] {
         problems.push(`gdextension 条目不是 res:// 路径：${resPath}`);
         continue;
       }
-      if (!files.has(resPath.slice(RES_PREFIX.length))) missingTargets.add(resPath);
+      const target = resPath.slice(RES_PREFIX.length);
+      if (!isSafeEntryName(target) || !target.startsWith(`${ADDON_SUBPATH}/`)) {
+        problems.push(`gdextension 条目路径越界：${resPath}`);
+        continue;
+      }
+      if (!files.has(target)) missingTargets.add(resPath);
     }
     for (const resPath of [...missingTargets].sort()) {
       problems.push(`gdextension 条目 ${resPath} 在包内不存在`);

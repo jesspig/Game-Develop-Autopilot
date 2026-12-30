@@ -37,10 +37,13 @@ ${CMAKE_SOURCE_DIR}/src/cli/spec/parse_global_options_ext.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/app/commands/composed_exec.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/app/composed_manifest.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/app/commands/driver.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/log_tail.cpp
+${CMAKE_SOURCE_DIR}/src/cli/app/commands/log_stream.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/backend.cpp
 ${CMAKE_SOURCE_DIR}/src/cli/backends/variant_bridge.cpp
     src/cli/app/native.cpp
     src/cli/app/output.cpp
+    src/cli/app/test_command.cpp
     src/cli/app/commands/helpers.cpp
     src/cli/services/crypto/sha256.cpp
     src/cli/services/gcp/request.cpp

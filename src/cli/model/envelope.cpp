@@ -20,9 +20,14 @@ JsonValue meta_value(const EnvelopeMeta& meta) {
   result.set("project", JsonValue::string(meta.project));
   result.set("duration_ms", JsonValue::number(meta.duration_ms));
   for (const std::pair<std::string, JsonValue>& member : meta.extra) {
-    result.set(member.first, member.second);
+    if (result.find(member.first) == nullptr) result.set(member.first, member.second);
   }
   return result;
+}
+
+bool is_error_control_key(std::string_view key) {
+  return key == "code" || key == "message" || key == "retryable" || key == "request_sent" ||
+         key == "requestSent" || key == "suggestion";
 }
 
 JsonValue error_value(ExitCode code, std::string_view message, bool request_sent,
@@ -35,7 +40,7 @@ JsonValue error_value(ExitCode code, std::string_view message, bool request_sent
   if (!suggestion.empty()) error.set("suggestion", JsonValue::string(std::string(suggestion)));
   if (details != nullptr && details->is_object()) {
     for (const JsonValue::Member& member : details->members()) {
-      error.set(member.first, member.second);
+      if (!is_error_control_key(member.first)) error.set(member.first, member.second);
     }
   }
   return error;
@@ -75,16 +80,19 @@ JsonValue normalize_error(const JsonValue& value, bool ok) {
     result.set("code", JsonValue::string(std::string(error_code_name(fallback_code))));
   }
   result.set("message", raw_message != nullptr && raw_message->is_string() ? *raw_message : JsonValue::string(""));
-  result.set("retryable", JsonValue::boolean(retryable != nullptr && retryable->is_boolean() && retryable->as_boolean()));
-  const bool sent = (request_sent != nullptr && request_sent->is_boolean() && request_sent->as_boolean()) ||
-                    (request_sent_camel != nullptr && request_sent_camel->is_boolean() && request_sent_camel->as_boolean());
+  const bool transport_code = !ok && raw_code != nullptr && raw_code->is_string() &&
+                              raw_code->as_string() == error_code_name(ExitCode::kTransport);
+  const bool default_retryable = transport_code;
+  result.set("retryable", JsonValue::boolean(retryable != nullptr && retryable->is_boolean()
+                                                 ? retryable->as_boolean()
+                                                 : default_retryable));
+  bool sent = false;
+  if (request_sent != nullptr && request_sent->is_boolean()) sent = request_sent->as_boolean();
+  else if (request_sent_camel != nullptr && request_sent_camel->is_boolean()) sent = request_sent_camel->as_boolean();
   result.set("request_sent", JsonValue::boolean(sent));
   if (suggestion != nullptr && suggestion->is_string()) result.set("suggestion", *suggestion);
   for (const JsonValue::Member& member : value.members()) {
-    if (member.first == "code" || member.first == "message" || member.first == "retryable" ||
-        member.first == "request_sent" || member.first == "requestSent" || member.first == "suggestion") {
-      continue;
-    }
+    if (is_error_control_key(member.first)) continue;
     result.set(member.first, member.second);
   }
   return result;
@@ -163,7 +171,9 @@ JsonValue normalize_envelope(const JsonValue& payload, std::string_view command,
                                           normalized_ok));
     JsonValue merged = meta_value(meta);
     if (raw_meta != nullptr && raw_meta->is_object()) {
-      for (const JsonValue::Member& member : raw_meta->members()) merged.set(member.first, member.second);
+      for (const JsonValue::Member& member : raw_meta->members()) {
+        if (merged.find(member.first) == nullptr) merged.set(member.first, member.second);
+      }
     }
     envelope.set("meta", std::move(merged));
     envelope.set("warnings",
@@ -183,6 +193,58 @@ std::string hardcoded_failure_envelope() {
   return "{\"schema_version\":1,\"ok\":false,\"command\":\"\",\"data\":null,\"error\":{\"code\":"
          "\"TOOL_FAILURE\",\"message\":\"render failed\",\"retryable\":false,\"request_sent\":false},"
          "\"meta\":{},\"warnings\":[]}";
+}
+
+namespace {
+
+bool field_selected(const std::vector<std::string>& fields, std::string_view key) {
+  for (const std::string& field : fields) if (field == key) return true;
+  return false;
+}
+
+JsonValue* find_member(JsonValue& value, std::string_view key) {
+  for (JsonValue::Member& member : value.members()) if (member.first == key) return &member.second;
+  return nullptr;
+}
+
+}  // namespace
+
+JsonValue project_fields(const JsonValue& value, const std::vector<std::string>& fields) {
+  if (fields.empty()) return value;
+  if (value.is_object()) {
+    JsonValue projected = JsonValue::object();
+    for (const JsonValue::Member& member : value.members()) {
+      if (field_selected(fields, member.first)) projected.set(member.first, member.second);
+    }
+    return projected;
+  }
+  if (value.is_array()) {
+    JsonValue projected = JsonValue::array();
+    for (const JsonValue& item : value.items()) projected.push(project_fields(item, fields));
+    return projected;
+  }
+  return value;
+}
+
+void project_envelope_data(JsonValue& envelope, const std::vector<std::string>& fields) {
+  if (fields.empty() || !envelope.is_object()) return;
+  JsonValue* data = find_member(envelope, "data");
+  if (data == nullptr || !data->is_object()) return;
+  JsonValue* value = find_member(*data, "value");
+  if (value != nullptr) {
+    *value = project_fields(*value, fields);
+    return;
+  }
+  JsonValue* results = find_member(*data, "results");
+  if (results != nullptr && results->is_array()) {
+    for (JsonValue& item : results->items()) {
+      if (!item.is_object()) continue;
+      JsonValue* item_value = find_member(item, "value");
+      if (item_value != nullptr) *item_value = project_fields(*item_value, fields);
+    }
+    return;
+  }
+  *data = project_fields(*data, fields);
 }
 
 }  // namespace model

@@ -37,23 +37,24 @@ void register_resource(const godot::Ref<godot::Resource> &res,
   std::string oid = oid_key(static_cast<int64_t>(res->get_instance_id()));
   g_cache[oid] = res;
   if (!name.empty()) {
-    g_cache["name:" + name] = res;
+    g_cache[lookup_key_by_name(name)] = res;
   }
 }
 
-godot::Ref<godot::Resource> lookup_memory(const std::string &name) {
+godot::Ref<godot::Resource> lookup_by_name(const std::string &name) {
   std::lock_guard<std::mutex> lock(g_cache_mutex);
-  auto it = g_cache.find("name:" + name);
-  if (it != g_cache.end()) {
-    return it->second;
-  }
-  if (is_object_id_key(name)) {
-    auto it_oid = g_cache.find(name);
-    if (it_oid != g_cache.end()) {
-      return it_oid->second;
-    }
-  }
-  return godot::Ref<godot::Resource>();
+  auto it = g_cache.find(lookup_key_by_name(name));
+  return it != g_cache.end() ? it->second : godot::Ref<godot::Resource>();
+}
+
+godot::Ref<godot::Resource> lookup_by_object_id(int64_t object_id) {
+  std::lock_guard<std::mutex> lock(g_cache_mutex);
+  auto it = g_cache.find(oid_key(object_id));
+  return it != g_cache.end() ? it->second : godot::Ref<godot::Resource>();
+}
+
+godot::Ref<godot::Resource> lookup_memory(const std::string &name) {
+  return lookup_by_name(name);
 }
 
 bool name_key_points_to(const std::string &key, int64_t instance_id,

@@ -49,6 +49,7 @@ export function walkFiles(root: string): string[] {
     }
     for (const entry of entries) {
       const full = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) throw new Error("walkFiles encountered a symlink " + full);
       if (entry.isDirectory()) stack.push(full);
       else if (entry.isFile()) found.push(full);
     }

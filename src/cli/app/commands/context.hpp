@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "services/target/target.hpp"
 #include "spec/parse_options.hpp"
@@ -17,6 +18,7 @@ struct CommandContext {
   std::string plugin_root;
   std::string cli_home;
   bool pretty = false;
+  std::vector<std::string> fields;
 };
 
 }  // namespace app

@@ -60,6 +60,31 @@ TEST(ComposedSpec, DescribesBridgeLocators) {
   EXPECT_FALSE(app::composed_help({"list", "--runtime", "--help"}, help, error));
 }
 
+TEST(ComposedSpec, FiltersManifestByVerbAndDimension) {
+  using namespace gda::cli;
+  model::JsonValue out;
+  std::string error;
+  ASSERT_TRUE(app::composed_manifest_filter("get", "scene", out, error)) << error;
+  EXPECT_EQ(out.find("filter")->find("verb")->as_string(), "get");
+  EXPECT_EQ(out.find("filter")->find("dimension")->as_string(), "scene");
+  EXPECT_EQ(out.find("commands")->dump_compact(), "[\"get\"]");
+  ASSERT_NE(out.find("capabilities")->find("get"), nullptr);
+  EXPECT_EQ(out.find("capabilities")->size(), 1u);
+  EXPECT_EQ(out.find("capabilities")->find("get")->find("ref_dimensions")->dump_compact(), "[\"scene\"]");
+  EXPECT_FALSE(out.find("capabilities")->find("get")->find("confirm")->as_boolean());
+  ASSERT_TRUE(app::composed_manifest_filter("", "runtime", out, error)) << error;
+  EXPECT_EQ(out.find("commands")->dump_compact(), "[\"get\",\"exec\"]");
+  EXPECT_EQ(out.find("capabilities")->find("get")->find("ref_dimensions")->dump_compact(), "[\"runtime\"]");
+  EXPECT_TRUE(out.find("capabilities")->find("exec")->find("confirm")->as_boolean());
+  ASSERT_TRUE(app::composed_manifest_filter("tree", "runtime", out, error)) << error;
+  EXPECT_EQ(out.find("commands")->dump_compact(), "[]");
+  EXPECT_EQ(out.find("capabilities")->size(), 0u);
+  EXPECT_FALSE(app::composed_manifest_filter("nope", "", out, error));
+  EXPECT_FALSE(app::composed_manifest_filter("", "nope", out, error));
+  ASSERT_TRUE(app::composed_manifest_filter("", "", out, error)) << error;
+  ASSERT_NE(out.find("contract"), nullptr);
+}
+
 TEST(ComposedSpec, NarrowsHelpByFlagAndVerb) {
   model::JsonValue help;
   std::string error;
@@ -83,4 +108,28 @@ TEST(ComposedSpec, NarrowsHelpByFlagAndVerb) {
   EXPECT_FALSE(app::composed_help({"get", "--scene", "--group", "--help"}, help, error));
 }
 
+
+TEST(ComposedSpec, HelpRejectsInvalidConfirmBooleanAndExtraManagementWords) {
+  using namespace gda::cli;
+  model::JsonValue help;
+  std::string error;
+  EXPECT_FALSE(app::composed_help({"get", "--confirm=maybe", "--help"}, help, error));
+  EXPECT_NE(error.find("invalid boolean for --confirm"), std::string::npos);
+  EXPECT_FALSE(app::composed_help({"driver", "list", "bogus", "--help"}, help, error));
+  EXPECT_NE(error.find("unknown help topic"), std::string::npos);
+}
+
+TEST(ComposedSpec, FilterPrunesUnrelatedLocatorOverrides) {
+  using namespace gda::cli;
+  model::JsonValue out;
+  std::string error;
+  ASSERT_TRUE(app::composed_manifest_filter("get", "scene", out, error)) << error;
+  const auto* overrides = out.find("capabilities")->find("get")->find("locator_overrides");
+  EXPECT_TRUE(overrides == nullptr || overrides->size() == 0u);
+  ASSERT_TRUE(app::composed_manifest_filter("get", "runtime", out, error)) << error;
+  const auto* runtime_overrides = out.find("capabilities")->find("get")->find("locator_overrides");
+  ASSERT_NE(runtime_overrides, nullptr);
+  EXPECT_EQ(runtime_overrides->size(), 1u);
+  EXPECT_NE(runtime_overrides->find("runtime"), nullptr);
+}
 }

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <thread>
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -52,7 +53,10 @@ bool create_directory_link(const std::filesystem::path &target,
   if (ec) {
     return false;
   }
-  const std::wstring target_text = target.wstring();
+  std::wstring target_text = target.wstring();
+  for (wchar_t &c : target_text) {
+    if (c == L'/') c = L'\\';
+  }
   const std::wstring substitute_text = L"\\??\\" + target_text;
   const size_t substitute_bytes = substitute_text.size() * sizeof(wchar_t);
   const size_t print_bytes = target_text.size() * sizeof(wchar_t);
@@ -200,6 +204,32 @@ TEST_F(SchemePathContainmentTest, RejectsSymlinkOutsideProject) {
                    .valid());
 }
 
+TEST_F(SchemePathContainmentTest, RejectsDanglingLinkToOutside) {
+  std::error_code ec;
+  const std::filesystem::path link = root / "dangling_to_outside";
+  create_directory_link(outside, link, ec);
+  if (ec) {
+    GTEST_SKIP() << "directory link creation not permitted: " << ec.value()
+                 << " " << ec.message();
+  }
+  std::filesystem::remove(outside, ec);
+  ASSERT_FALSE(ec) << ec.message();
+  std::error_code link_ec;
+  const auto link_status = std::filesystem::status(link, link_ec);
+  ASSERT_EQ(link_ec, std::errc::no_such_file_or_directory)
+      << "expected dangling link target";
+
+  const auto status = project_path_resolve_status(link.generic_string(),
+                                                  root.generic_string());
+  EXPECT_NE(status, ProjectPathResolveStatus::Inside);
+  EXPECT_FALSE(normalize_project_path("res://dangling_to_outside/child.tres",
+                                      false, false)
+                   .valid());
+  EXPECT_FALSE(normalize_project_path((link / "child.tres").generic_string(),
+                                      false, false)
+                   .valid());
+}
+
 TEST_F(SchemePathContainmentTest, RejectsSymlinkOutsideUserNamespace) {
   std::error_code ec;
   const std::filesystem::path link = user / "link_to_outside";
@@ -263,6 +293,29 @@ TEST_F(SchemePathContainmentTest, ThrowingProviderFailsClosed) {
       normalize_project_path("res://themes/ui.tres", false, false).valid());
 }
 
+TEST_F(SchemePathContainmentTest, ProviderReplacementIsThreadSafe) {
+  const std::string expected = (root / "themes/ui.tres").generic_string();
+  set_scheme_globalize_provider([expected](const std::string &) -> std::string {
+    return expected;
+  });
+  std::thread writer([&]() {
+    for (int i = 0; i < 200; ++i) {
+      set_scheme_globalize_provider([expected](const std::string &) -> std::string {
+        return expected;
+      });
+    }
+  });
+  std::thread reader([&]() {
+    for (int i = 0; i < 200; ++i) {
+      std::string absolute;
+      EXPECT_TRUE(game_develop_autopilot::util::project_path_globalize(
+          "res://themes/ui.tres", absolute));
+      EXPECT_EQ(absolute, expected);
+    }
+  });
+  writer.join();
+  reader.join();
+}
 #ifndef _WIN32
 TEST_F(SchemePathContainmentTest, SymlinkLoopIsUnresolvedAndRejected) {
   std::error_code ec;

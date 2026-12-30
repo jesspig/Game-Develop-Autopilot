@@ -3,12 +3,18 @@
 #
 # 由并行子任务分支「API 契约」独占维护：新增测试编译单元只登记到本文件，
 # 不改 tests/CMakeLists.txt，避免多分支归并冲突。
+# tests/unit 与 tests/support 下的条目仅用于源清单核对，实际编译由
+# tests/CMakeLists.txt 的 glob 与过滤规则驱动。
 # ====================================================================
+set(GDA_GCP_ENVELOPE_SOURCE ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp)
+
 set(GDA_UNIT_CONTRACT_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/server_context.cpp
     ${CMAKE_SOURCE_DIR}/src/core/plugin_config.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
+    ${GDA_GCP_ENVELOPE_SOURCE}
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/control/log_stream.cpp
+    ${CMAKE_SOURCE_DIR}/tests/unit/log_stream_test.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/project_operation_lock.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/control_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/invocation_service.cpp
@@ -19,6 +25,7 @@ set(GDA_UNIT_CONTRACT_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/support/gcp_dispatcher_fixture.cpp
     ${CMAKE_SOURCE_DIR}/src/util/json_value.cpp)
 
+# gda_gcp_contract_tests 不链接 gda_test_business，故共享同一源文件变量按需复用
 set(GDA_GCP_CONTRACT_SOURCES
-    ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
+    ${GDA_GCP_ENVELOPE_SOURCE}
     ${CMAKE_SOURCE_DIR}/tests/support/gcp_contract_fixture.cpp)

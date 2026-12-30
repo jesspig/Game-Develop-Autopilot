@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -68,16 +69,19 @@ std::string normalize_project_path(const std::string &path) {
 
 #ifdef _WIN32
 bool equals_ignore_case(const std::string &left, const std::string &right) {
-  if (left.size() != right.size()) {
+  if (left == right) {
+    return true;
+  }
+  const std::wstring wide_left = std::filesystem::u8path(left).wstring();
+  const std::wstring wide_right = std::filesystem::u8path(right).wstring();
+  if (wide_left.size() != wide_right.size()) {
     return false;
   }
-  for (size_t index = 0; index < left.size(); ++index) {
-    if (std::tolower(static_cast<unsigned char>(left[index])) !=
-        std::tolower(static_cast<unsigned char>(right[index]))) {
-      return false;
-    }
-  }
-  return true;
+  return ::CompareStringOrdinal(wide_left.c_str(),
+                                static_cast<int>(wide_left.size()),
+                                wide_right.c_str(),
+                                static_cast<int>(wide_right.size()), TRUE) ==
+         CSTR_EQUAL;
 }
 #endif
 
@@ -95,6 +99,10 @@ PortProbe probe_bind_v4(int port) {
   address.sin_family = AF_INET;
   address.sin_port = htons(static_cast<uint16_t>(port));
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+#ifndef _WIN32
+  const int reuse = 1;
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+#endif
   const int result =
       bind(handle, reinterpret_cast<sockaddr *>(&address), sizeof(address));
   const int error = result == 0 ? 0 : last_socket_error();
@@ -118,6 +126,14 @@ PortProbe probe_bind_v6(int port) {
   address.sin6_family = AF_INET6;
   address.sin6_port = htons(static_cast<uint16_t>(port));
   address.sin6_addr = in6addr_loopback;
+#ifdef _WIN32
+  const BOOL reuse = TRUE;
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR,
+             reinterpret_cast<const char *>(&reuse), sizeof(reuse));
+#else
+  const int reuse = 1;
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+#endif
   const int result =
       bind(handle, reinterpret_cast<sockaddr *>(&address), sizeof(address));
   const int error = result == 0 ? 0 : last_socket_error();
@@ -199,18 +215,14 @@ bool process_is_alive(int pid) {
   }
 #ifdef _WIN32
   HANDLE handle =
-      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE,
                   static_cast<DWORD>(pid));
   if (handle == nullptr) {
     return GetLastError() == ERROR_ACCESS_DENIED;
   }
-  DWORD exit_code = 0;
-  const bool queried = GetExitCodeProcess(handle, &exit_code) != FALSE;
+  const DWORD wait_result = WaitForSingleObject(handle, 0);
   CloseHandle(handle);
-  if (!queried) {
-    return false;
-  }
-  return exit_code == STILL_ACTIVE;
+  return wait_result == WAIT_TIMEOUT;
 #else
   if (kill(static_cast<pid_t>(pid), 0) == 0) {
     return true;
@@ -229,8 +241,14 @@ bool port_is_in_use(int port, const std::string &host) {
   const PortProbe probe = host_is_ipv6_loopback(host)
                               ? probe_bind_v6(port)
                               : probe_bind_v4(port);
+#ifdef _WIN32
+  const bool reachable = probe == PortProbe::kOccupied &&
+                         connect_tcp_loopback(port);
+#else
+  const bool reachable = probe == PortProbe::kOccupied;
+#endif
   stop_socket_library();
-  return probe == PortProbe::kOccupied;
+  return reachable;
 }
 
 bool InstanceGuard::multi_instance_allowed() {

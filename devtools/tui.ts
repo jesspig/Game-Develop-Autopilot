@@ -18,12 +18,16 @@ import { runClean } from "./commands/clean";
 import { runDeploy } from "./commands/deploy";
 import { runPackage } from "./commands/package";
 import { runTests } from "./commands/test";
-import { PLATFORM_LIBS, addonDir, discoverExampleProjects, hostPlatform } from "./lib/config";
+import { PLATFORM_LIBS, PROJECT_ROOT, addonDir, discoverExampleProjects, hostPlatform } from "./lib/config";
 
 const MENU_ACTIONS = ["构建", "部署", "打包", "清理", "跑测试", "查看部署状态", "退出"] as const;
 type MenuAction = (typeof MENU_ACTIONS)[number];
 
 class Cancelled extends Error {}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 function unwrap<T>(value: T): Exclude<T, symbol> {
   if (isCancel(value)) {
@@ -59,10 +63,13 @@ function pad(text: string, width: number): string {
 }
 
 function formatMtime(target: string): string {
-  if (!fs.existsSync(target)) return "✗";
-  const value = new Date(fs.statSync(target).mtime);
-  const two = (input: number): string => String(input).padStart(2, "0");
-  return `✓ ${two(value.getMonth() + 1)}-${two(value.getDate())} ${two(value.getHours())}:${two(value.getMinutes())}`;
+  try {
+    const value = new Date(fs.statSync(target).mtime);
+    const two = (input: number): string => String(input).padStart(2, "0");
+    return `✓ ${two(value.getMonth() + 1)}-${two(value.getDate())} ${two(value.getHours())}:${two(value.getMinutes())}`;
+  } catch {
+    return "✗";
+  }
 }
 
 function statusRows(projects: readonly string[]): Array<[string, string, string]> {
@@ -108,6 +115,22 @@ function printStatus(): void {
   note(renderStatusTable(projects), "插件部署状态");
 }
 
+function isFile(target: string): boolean {
+  try {
+    return fs.statSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isDirectory(target: string): boolean {
+  try {
+    return fs.statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 async function promptProjectDir(message: string): Promise<string | null> {
   const raw = unwrap(
     await promptPath({
@@ -120,9 +143,9 @@ async function promptProjectDir(message: string): Promise<string | null> {
     log.warn("未输入工程路径，已取消");
     return null;
   }
-  const projectDir = path.resolve(raw);
-  if (!fs.existsSync(path.join(projectDir, "project.godot"))) {
-    log.error(`不是 Godot 工程（缺少 project.godot）：${projectDir}`);
+  const projectDir = path.resolve(PROJECT_ROOT, raw);
+  if (!isFile(path.join(projectDir, "project.godot"))) {
+    log.error(`不是 Godot 工程（缺少 project.godot 文件或路径不是目录）：${projectDir}`);
     return null;
   }
   return projectDir;
@@ -194,11 +217,12 @@ async function actionPackage(): Promise<void> {
       log.warn("未输入目录，已取消");
       return;
     }
-    if (!fs.existsSync(raw) || !fs.statSync(raw).isDirectory()) {
-      log.error(`目录不存在：${raw}`);
+    const resolved = path.resolve(PROJECT_ROOT, raw);
+    if (!isDirectory(resolved)) {
+      log.error(`目录不存在或不是目录：${resolved}`);
       return;
     }
-    libsDir = raw;
+    libsDir = resolved;
   } else {
     preset = (await choosePreset("打包哪一版构建产物")) === "Release" ? "release" : "debug";
   }
@@ -279,6 +303,7 @@ export async function runTui(): Promise<number> {
     return 2;
   }
   intro("Game-Develop-Autopilot 构建控制台");
+  try {
   for (;;) {
     let action: MenuAction;
     try {
@@ -308,5 +333,14 @@ export async function runTui(): Promise<number> {
       }
       throw error;
     }
+  }
+  } catch (error) {
+    log.error(`TUI 异常：${errorMessage(error)}`);
+    try {
+      outro("异常退出");
+    } catch {
+      console.error(`[ERROR] TUI 无法关闭终端会话：${errorMessage(error)}`);
+    }
+    return 1;
   }
 }

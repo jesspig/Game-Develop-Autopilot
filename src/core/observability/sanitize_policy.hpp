@@ -60,7 +60,12 @@ inline bool has_key_token(const std::string &key, std::string_view token) {
     start = end;
   }
   const bool suffix_token = token == "token" || token == "secret" ||
-                            token == "password";
+                            token == "password" || token == "passwd" ||
+                            token == "apikey" || token == "auth" ||
+                            token == "passphrase" || token == "accesskey" ||
+                            token == "secretkey" || token == "privatekey" ||
+                            token == "credential" || token == "credentials" ||
+                            token == "authorization" || token == "cookie";
   return suffix_token && key.size() > token.size() &&
          key.compare(key.size() - token.size(), token.size(), token) == 0;
 }
@@ -72,6 +77,27 @@ inline std::string lowercase_trimmed(std::string_view raw) {
     if (!std::isspace(c) && c != '"' && c != '\'') {
       value += static_cast<char>(std::tolower(c));
     }
+  }
+  return value;
+}
+
+inline std::string lowercase_spaced(std::string_view raw) {
+  std::string value;
+  value.reserve(raw.size());
+  bool pending_space = false;
+  for (unsigned char c : raw) {
+    if (c == '"' || c == '\'') {
+      continue;
+    }
+    if (std::isspace(c)) {
+      pending_space = !value.empty();
+      continue;
+    }
+    if (pending_space) {
+      value += ' ';
+      pending_space = false;
+    }
+    value += static_cast<char>(std::tolower(c));
   }
   return value;
 }
@@ -119,7 +145,8 @@ inline bool is_sensitive_key(std::string_view raw_key) {
   }
   static constexpr std::string_view kTokens[] = {
       "token", "password", "passwd", "secret", "credential",
-      "credentials", "authorization", "cookie", "key"};
+      "credentials", "authorization", "cookie", "key", "apikey",
+      "accesskey", "secretkey", "privatekey", "auth", "passphrase"};
   for (std::string_view token : kTokens) {
     if (detail::has_key_token(key, token)) {
       return true;
@@ -143,20 +170,23 @@ inline bool metadata_marks_sensitive(std::string_view metadata_key,
                                      std::string_view metadata_value) {
   const std::string key = detail::normalized_key(metadata_key);
   if (key == "hint" || key == "hint_string") {
-    const std::string value = detail::lowercase_trimmed(metadata_value);
-    return value.find("password") != std::string::npos ||
-           value.find("passwd") != std::string::npos ||
-           value.find("secret") != std::string::npos ||
-           value.find("credential") != std::string::npos ||
-           value.find("authorization") != std::string::npos ||
-           value.find("token") != std::string::npos ||
-           value.find("api_key") != std::string::npos ||
-           value.find("api key") != std::string::npos ||
-           value.find("access_key") != std::string::npos ||
-           value.find("access key") != std::string::npos ||
-           value.find("private_key") != std::string::npos ||
-           value.find("private key") != std::string::npos ||
-           value.find("apikey") != std::string::npos;
+    const std::string compact = detail::lowercase_trimmed(metadata_value);
+    const std::string spaced = detail::lowercase_spaced(metadata_value);
+    return compact.find("password") != std::string::npos ||
+           compact.find("passwd") != std::string::npos ||
+           compact.find("secret") != std::string::npos ||
+           compact.find("credential") != std::string::npos ||
+           compact.find("authorization") != std::string::npos ||
+           compact.find("token") != std::string::npos ||
+           compact.find("api_key") != std::string::npos ||
+           compact.find("apikey") != std::string::npos ||
+           compact.find("access_key") != std::string::npos ||
+           compact.find("accesskey") != std::string::npos ||
+           compact.find("private_key") != std::string::npos ||
+           compact.find("privatekey") != std::string::npos ||
+           spaced.find("api key") != std::string::npos ||
+           spaced.find("access key") != std::string::npos ||
+           spaced.find("private key") != std::string::npos;
   }
   static constexpr std::string_view kMetadataTokens[] = {
       "sensitive", "secret", "password", "passwd", "credential",
@@ -177,11 +207,12 @@ struct RedactionResult {
 namespace detail {
 
 inline RedactionResult redact_json_impl(
-    const game_develop_autopilot::util::JsonValue &value, const std::vector<std::string> &allowed_keys) {
+    const game_develop_autopilot::util::JsonValue &value,
+    const std::vector<std::string> &allowed_keys, bool top_level = true) {
   if (value.IsObject()) {
     RedactionResult result{game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::object_tag), false};
     for (const auto &entry : value.GetObject()) {
-      if (sensitive_key_is_allowed(entry.first, allowed_keys)) {
+      if (top_level && sensitive_key_is_allowed(entry.first, allowed_keys)) {
         result.value[entry.first] = entry.second;
         continue;
       }
@@ -190,7 +221,7 @@ inline RedactionResult redact_json_impl(
         result.redacted = true;
         continue;
       }
-      RedactionResult child = redact_json_impl(entry.second, allowed_keys);
+      RedactionResult child = redact_json_impl(entry.second, allowed_keys, false);
       result.value[entry.first] = std::move(child.value);
       result.redacted = result.redacted || child.redacted;
     }
@@ -199,7 +230,7 @@ inline RedactionResult redact_json_impl(
   if (value.IsArray()) {
     RedactionResult result{game_develop_autopilot::util::JsonValue(game_develop_autopilot::util::JsonValue::array_tag), false};
     for (const game_develop_autopilot::util::JsonValue &item : value.GetArray()) {
-      RedactionResult child = redact_json_impl(item, allowed_keys);
+      RedactionResult child = redact_json_impl(item, allowed_keys, false);
       result.value.PushBack(std::move(child.value));
       result.redacted = result.redacted || child.redacted;
     }

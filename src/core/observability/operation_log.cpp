@@ -17,6 +17,7 @@
 
 #include <version.hpp>
 
+#include "core/observability/log_rotation.hpp"
 #include "core/observability/sanitize_policy.hpp"
 #include "core/path_util.hpp"
 
@@ -171,7 +172,7 @@ bool operation_parse_category(std::string_view text, OperationCategory *out) {
 
 TraceIds parse_traceparent(std::string_view traceparent) {
   TraceIds ids;
-  if (traceparent.size() < 55) {
+  if (traceparent.size() != 55) {
     return ids;
   }
   const std::string version(traceparent.substr(0, 2));
@@ -181,7 +182,9 @@ TraceIds parse_traceparent(std::string_view traceparent) {
   const std::string span(traceparent.substr(36, 16));
   const char dash3 = traceparent[52];
   if (version != "00" || dash1 != '-' || dash2 != '-' || dash3 != '-' ||
-      !log_is_hex(trace) || !log_is_hex(span)) {
+      !log_is_hex(trace) || !log_is_hex(span) ||
+      trace.find_first_not_of('0') == std::string::npos ||
+      span.find_first_not_of('0') == std::string::npos) {
     return ids;
   }
   ids.trace_id = trace;
@@ -214,12 +217,13 @@ struct OperationLog::Impl {
   bool active = false;
   bool writer_failed = false;
 
-  void write_metadata(bool ended, std::uint64_t event_count);
+  bool write_metadata(bool ended, std::uint64_t event_count);
+  void append_event_locked(OperationEvent event);
 };
 
-void OperationLog::Impl::write_metadata(bool ended, std::uint64_t event_count) {
+bool OperationLog::Impl::write_metadata(bool ended, std::uint64_t event_count) {
   if (session_dir.empty()) {
-    return;
+    return true;
   }
   Json meta(Json::object_tag);
   meta["schema_version"] = 1;
@@ -245,7 +249,7 @@ void OperationLog::Impl::write_metadata(bool ended, std::uint64_t event_count) {
   if (failed) {
     meta["writer_failed"] = true;
   }
-  write_file_atomically(join_path(session_dir, "meta.json"), meta.Dump(2));
+  bool ok = write_file_atomically(join_path(session_dir, "meta.json"), meta.Dump(2));
   if (!ended) {
     Json latest(Json::object_tag);
     latest["schema_version"] = 1;
@@ -254,8 +258,14 @@ void OperationLog::Impl::write_metadata(bool ended, std::uint64_t event_count) {
     latest["started_at_ms"] = started_at_ms;
     latest["path"] = std::string("sessions/") + session_id;
     latest["events"] = std::string("sessions/") + session_id + "/events.jsonl";
-    write_file_atomically(join_path(log_root, "latest.json"), latest.Dump(2));
+    const bool latest_ok =
+        write_file_atomically(join_path(log_root, "latest.json"), latest.Dump(2));
+    ok = ok && latest_ok;
   }
+  if (!ok) {
+    writer_failed = true;
+  }
+  return ok;
 }
 
 OperationLog::OperationLog() : impl_(std::make_unique<Impl>()) {}
@@ -269,11 +279,9 @@ OperationLog &OperationLog::instance() {
 
 bool OperationLog::initialize(const std::string &project_root) {
   Impl &d = *impl_;
-  {
-    std::lock_guard<std::mutex> lock(d.mutex);
-    if (d.active) {
-      return d.active && !d.writer_failed;
-    }
+  std::lock_guard<std::mutex> lock(d.mutex);
+  if (d.active) {
+    return !d.writer_failed;
   }
   const std::int64_t started_at = log_now_ms();
   const std::string normalized = trim_path_trailing_separators(project_root);
@@ -294,50 +302,61 @@ bool OperationLog::initialize(const std::string &project_root) {
   if (ec) {
     return false;
   }
+  log_rotation::prune_segments(sessions_dir, session_dir);
   const std::string events_path = join_path(session_dir, "events.jsonl");
   std::ofstream probe(std::filesystem::u8path(events_path), std::ios::app | std::ios::binary);
   if (!probe.is_open()) {
     return false;
   }
   probe.close();
-  {
-    std::lock_guard<std::mutex> lock(d.mutex);
-    d.project_root = normalized;
-    d.log_root = log_root;
-    d.session_id = session_id;
-    d.session_dir = session_dir;
-    d.events_path = events_path;
-    d.started_at_ms = started_at;
-    d.next_seq = 1;
-    d.active = true;
-    d.writer_failed = false;
-    d.recent.clear();
+  d.project_root = normalized;
+  d.log_root = log_root;
+  d.session_id = session_id;
+  d.session_dir = session_dir;
+  d.events_path = events_path;
+  d.started_at_ms = started_at;
+  d.next_seq = 1;
+  d.active = true;
+  d.writer_failed = false;
+  d.recent.clear();
+  d.out.clear();
+  d.out.open(std::filesystem::u8path(events_path), std::ios::app | std::ios::binary);
+  if (!d.out.is_open()) {
+    d.writer_failed = true;
+    d.active = false;
+    return false;
+  }
+  if (!d.write_metadata(false, 0)) {
     d.out.clear();
-    d.out.open(std::filesystem::u8path(events_path), std::ios::app | std::ios::binary);
-    if (!d.out.is_open()) {
-      d.writer_failed = true;
-    }
+    d.out.close();
+    d.active = false;
+    return false;
   }
-  {
-    std::lock_guard<std::mutex> lock(d.mutex);
-    d.write_metadata(false, 0);
-  }
-  log_typed(LogSeverity::Info, OperationCategory::System, "session.start", "plugin",
-            std::string("GDA plugin operation log started"), Json(Json::object_tag));
-  return persistent();
+  OperationEvent start_event;
+  start_event.severity = LogSeverity::Info;
+  start_event.category = OperationCategory::System;
+  start_event.type = "session.start";
+  start_event.source = "plugin";
+  start_event.message = "GDA plugin operation log started";
+  start_event.data = Json(Json::object_tag);
+  d.append_event_locked(std::move(start_event));
+  return d.active && !d.writer_failed;
 }
 
 void OperationLog::shutdown() {
   Impl &d = *impl_;
-  {
-    std::lock_guard<std::mutex> lock(d.mutex);
-    if (!d.active) {
-      return;
-    }
-  }
-  log_typed(LogSeverity::Info, OperationCategory::System, "session.end", "plugin",
-            "GDA plugin operation log ended", Json(Json::object_tag));
   std::lock_guard<std::mutex> lock(d.mutex);
+  if (!d.active) {
+    return;
+  }
+  OperationEvent end_event;
+  end_event.severity = LogSeverity::Info;
+  end_event.category = OperationCategory::System;
+  end_event.type = "session.end";
+  end_event.source = "plugin";
+  end_event.message = "GDA plugin operation log ended";
+  end_event.data = Json(Json::object_tag);
+  d.append_event_locked(std::move(end_event));
   if (d.out.is_open()) {
     d.out.flush();
     d.out.close();
@@ -407,27 +426,31 @@ void OperationLog::write(OperationEvent event) {
   if (event.source.empty()) event.source = "plugin";
   Impl &d = *impl_;
   std::lock_guard<std::mutex> lock(d.mutex);
-  if (!d.active) {
+  d.append_event_locked(std::move(event));
+}
+
+void OperationLog::Impl::append_event_locked(OperationEvent event) {
+  if (!active) {
     return;
   }
-  event.seq = d.next_seq++;
-  event.session_id = d.session_id;
-  d.recent.push_back(event);
-  while (d.recent.size() > kRecentCapacity) {
-    d.recent.pop_front();
+  event.seq = next_seq++;
+  event.session_id = session_id;
+  recent.push_back(event);
+  while (recent.size() > kRecentCapacity) {
+    recent.pop_front();
   }
-  if (d.out.is_open()) {
+  if (out.is_open()) {
     const std::string line = to_json(event);
-    d.out.write(line.data(), static_cast<std::streamsize>(line.size()));
-    d.out.put('\n');
-    d.out.flush();
-    if (!d.out.good()) {
-      d.writer_failed = true;
-      d.out.clear();
-      d.out.close();
+    out.write(line.data(), static_cast<std::streamsize>(line.size()));
+    out.put('\n');
+    out.flush();
+    if (!out.good()) {
+      writer_failed = true;
+      out.clear();
+      out.close();
     }
   } else {
-    d.writer_failed = true;
+    writer_failed = true;
   }
 }
 

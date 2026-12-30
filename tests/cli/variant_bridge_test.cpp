@@ -42,3 +42,16 @@ TEST(VariantBridge, TextToJsonRoundTrip) {
   ASSERT_NE(x, nullptr);
   EXPECT_DOUBLE_EQ(x->as_number(), 2.0);
 }
+
+TEST(VariantBridge, FailureClearsStaleOutput) {
+  using gda::cli::model::JsonValue;
+  JsonValue out = JsonValue::object();
+  out.set("stale", JsonValue::number(1));
+  std::string error;
+  EXPECT_FALSE(gda::cli::backends::variant_text_to_json("{not json", "Vector2", out, error));
+  EXPECT_TRUE(out.is_null());
+  out = JsonValue::object();
+  out.set("stale", JsonValue::number(1));
+  EXPECT_FALSE(gda::cli::backends::variant_text_to_json("123", "Vector2", out, error));
+  EXPECT_TRUE(out.is_null());
+}

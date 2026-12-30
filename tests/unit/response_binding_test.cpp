@@ -66,3 +66,28 @@ TEST(ResponseBindingTest, ReRecordingSameIdUpdatesMetadataWithoutGrowth) {
   EXPECT_EQ(updated->op, "new");
   EXPECT_TRUE(updated->is_cancel);
 }
+
+TEST(ResponseBindingTest, NegativeIdsDoNotConsumeCapacity) {
+  binding::Registry registry(1);
+  EXPECT_TRUE(registry.record(-1, "negative", false));
+  EXPECT_TRUE(registry.record(-9223372036854775807LL - 1, "min", true));
+  EXPECT_EQ(registry.size(), 0u);
+  EXPECT_EQ(registry.find(-1), nullptr);
+  EXPECT_TRUE(registry.record(7, "real", false));
+  EXPECT_FALSE(registry.record(8, "overflow", false));
+}
+
+TEST(ResponseBindingTest, OversizedOpIsRejectedWithoutConsumingCapacity) {
+  binding::Registry registry(2);
+  const std::string exact(128, 'x');
+  const std::string oversized(128 + 1, 'y');
+  EXPECT_TRUE(registry.record(1, exact, false));
+  EXPECT_FALSE(registry.record(2, oversized, false));
+  EXPECT_EQ(registry.size(), 1u);
+  EXPECT_EQ(registry.find(2), nullptr);
+  EXPECT_FALSE(registry.record(1, oversized, true));
+  auto *existing = registry.find(1);
+  ASSERT_NE(existing, nullptr);
+  EXPECT_EQ(existing->op, exact);
+  EXPECT_FALSE(existing->is_cancel);
+}

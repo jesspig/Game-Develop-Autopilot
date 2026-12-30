@@ -43,28 +43,50 @@ InvocationService::InvocationService(InvocationDeps deps)
   }
 }
 
-void InvocationService::set_clock(Clock *clock) { deps_.clock = clock; }
+InvocationDeps InvocationService::deps_snapshot() const {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
+  return deps_;
+}
+
+void InvocationService::set_clock(Clock *clock) {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
+  deps_.clock = clock;
+}
 
 void InvocationService::set_export_probe(ExportProbe *probe) {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
   deps_.export_probe = probe;
 }
 
-void InvocationService::set_sink(InvocationSink *sink) { deps_.sink = sink; }
+void InvocationService::set_sink(InvocationSink *sink) {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
+  deps_.sink = sink;
+}
+
+void InvocationService::set_project_root_provider(
+    std::function<std::string()> provider) {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
+  deps_.project_root_provider = std::move(provider);
+}
 
 void InvocationService::set_desensitize(bool enabled) {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
   deps_.desensitize = enabled;
 }
 
 void InvocationService::set_ledger(RequestLedger *ledger) {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
   ledger_ = ledger;
 }
 
 RequestLedger &InvocationService::ledger() {
+  std::lock_guard<std::mutex> lock(deps_mutex_);
   return ledger_ == nullptr ? owned_ledger_ : *ledger_;
 }
 
 std::int64_t InvocationService::now_ms() const {
-  return deps_.clock == nullptr ? 0 : deps_.clock->now_ms();
+  const InvocationDeps deps = deps_snapshot();
+  return deps.clock == nullptr ? 0 : deps.clock->now_ms();
 }
 
 std::int64_t InvocationService::record_error(const std::string &request_id) {
@@ -99,7 +121,7 @@ void InvocationService::finalize(InvocationResult &result,
   if (result.status == gcp::Status::error || result.error != gcp::ErrorCode::none) {
     ledger().record_error(owner, request_id, now_ms());
   }
-  if (deps_.desensitize) {
+  if (deps_snapshot().desensitize) {
     result.payload = sanitize_text(result.payload);
     result.error_message = sanitize_text(result.error_message);
   }
@@ -114,16 +136,17 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
   const LedgerOwner owner = request.connection_id == 0
       ? LedgerOwner{}
       : LedgerOwner{request.connection_id, request.instance_id, request.generation};
-  if (deps_.sink == nullptr) {
+  const InvocationDeps deps = deps_snapshot();
+  if (deps.sink == nullptr) {
     return reject(request.request_id, gcp::ErrorCode::result_unknown,
                   "no dispatch sink", owner);
   }
-  if (deps_.export_probe != nullptr && deps_.export_probe->exporting()) {
+  if (deps.export_probe != nullptr && deps.export_probe->exporting()) {
     return reject(request.request_id, gcp::ErrorCode::export_in_progress,
                   "export in progress", owner);
   }
-  const std::string project = deps_.project_root_provider
-      ? deps_.project_root_provider()
+  const std::string project = deps.project_root_provider
+      ? deps.project_root_provider()
       : std::string();
   std::string lock_project;
   if (!project.empty()) {
@@ -161,7 +184,7 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
         std::move(data));
     lock_project = project;
   }
-  InvocationResult result = deps_.sink->dispatch(request);
+  InvocationResult result = deps.sink->dispatch(request);
   if (!lock_project.empty()) {
     if (result.status == gcp::Status::pending && !result.task_id.empty()) {
       owned_project_lock_.bind_task(lock_project, request.request_id,
@@ -181,10 +204,10 @@ InvocationResult InvocationService::invoke(const InvocationRequest &request) {
     }
   }
   if (request.deferred && result.status == gcp::Status::pending &&
-      !result.task_id.empty() && deps_.jobs != nullptr) {
+      !result.task_id.empty() && deps.jobs != nullptr) {
     const TaskKey key{request.instance_id, request.generation, result.task_id};
-    if (!deps_.jobs->exists(key)) {
-      deps_.jobs->create(request.instance_id, request.generation,
+    if (!deps.jobs->exists(key)) {
+      deps.jobs->create(request.instance_id, request.generation,
                          result.task_id, 0, now_ms(), TaskOwner{
                              request.connection_id, request.client_run_id,
                              request.client_project, request.request_id});
@@ -231,7 +254,8 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
                                            const std::string &request_id,
                                            const TaskOwner &task_owner) {
   const auto &id = request_id.empty() ? task_id : request_id;
-  if (deps_.jobs == nullptr) {
+  const InvocationDeps deps = deps_snapshot();
+  if (deps.jobs == nullptr) {
     return reject(id, gcp::ErrorCode::task_not_found, "no job service", owner);
   }
   const TaskKey key{instance_id, generation, task_id};
@@ -247,14 +271,19 @@ InvocationResult InvocationService::cancel(const std::string &instance_id,
         "operation.cancel_requested", "control", "task cancel requested",
         std::move(data));
   }
-  if (!deps_.jobs->exists(key)) {
+  if (!deps.jobs->exists(key)) {
     return reject(id, gcp::ErrorCode::task_not_found, "task not found", owner);
   }
-  if (!deps_.jobs->is_owner(key, task_owner)) {
+  if (task_owner.connection_id == 0 && task_owner.client_run_id.empty() &&
+      task_owner.client_project.empty() && task_owner.request_id.empty()) {
+    return reject(id, gcp::ErrorCode::result_unknown,
+                  "task owner is required", owner);
+  }
+  if (!deps.jobs->is_owner(key, task_owner)) {
     return reject(id, gcp::ErrorCode::task_not_found,
                   "task is owned by another caller", owner);
   }
-  if (deps_.jobs->stop_execution(key, now_ms())) {
+  if (deps.jobs->stop_execution(key, now_ms())) {
     release_task(task_id);
     InvocationResult result;
     result.task_id = task_id;

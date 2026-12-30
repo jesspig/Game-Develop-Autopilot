@@ -47,7 +47,6 @@ struct TaskRecord {
   std::string kind;
   std::string detail;
   std::weak_ptr<game_develop_autopilot::CommandQueue::Execution> execution;
-  game_develop_autopilot::CommandQueue *queue = nullptr;
 };
 
 class JobService {
@@ -90,11 +89,11 @@ public:
   bool bind_execution(const TaskKey &key, game_develop_autopilot::CommandQueue &queue,
                       const std::shared_ptr<game_develop_autopilot::CommandQueue::Execution> &execution);
   bool stop_execution(const TaskKey &key, std::int64_t now_ms);
-  bool request_cancel(const TaskKey &key, std::int64_t now_ms);
+  bool request_cancel(const TaskKey &key, std::int64_t now_ms) const;
   bool advance_cancel(const TaskKey &key, gcp::CancelStage stage,
                       std::int64_t now_ms);
 
-  std::size_t expire(std::int64_t now_ms);
+  std::size_t expire(std::int64_t now_ms) const;
   std::vector<TaskRecord> list(const std::string &instance_id,
                                std::int64_t generation,
                                std::int64_t now_ms = 0) const;
@@ -111,13 +110,18 @@ public:
   void clear();
 
 private:
-  TaskRecord *mutable_find(const TaskKey &key);
+  TaskRecord *mutable_find(const TaskKey &key) const;
   const TaskRecord *const_find(const TaskKey &key) const;
+  void release_execution(const std::string &task_id) const;
+  void cancel_bound_execution(const TaskKey &key,
+                              const TaskRecord &record,
+                              std::int64_t now_ms) const;
 
   mutable std::recursive_mutex mutex_;
   std::int64_t default_ttl_ms_ = 300000;
-  std::size_t task_counter_ = 0;
-  std::map<std::string, TaskRecord> tasks_;
+  mutable std::size_t task_counter_ = 0;
+  mutable std::map<std::string, TaskRecord> tasks_;
+  mutable std::map<std::string, game_develop_autopilot::CommandQueue *> execution_queues_;
   std::map<std::string, std::int64_t> generations_;
 };
 

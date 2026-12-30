@@ -15,7 +15,12 @@ function numberField(record: TraceRecord, key: string): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function readTraceRecords(projectRoot: string = process.cwd()): TraceRecord[] {
+function eventWallMs(record: TraceRecord): number {
+  const wall = numberField(record, "wall_end_ms");
+  return wall !== 0 ? wall : numberField(record, "ts_ms");
+}
+
+export function readTraceRecords(projectRoot: string = process.cwd()): TraceRecord[] {
   const records: TraceRecord[] = [];
   const runsRoot = path.join(projectRoot, ".gda", "logs", "cli", "operations", "runs");
   let runs: import("node:fs").Dirent[] = [];
@@ -40,7 +45,7 @@ function readTraceRecords(projectRoot: string = process.cwd()): TraceRecord[] {
     }
   }
   records.sort((left, right) => {
-    const wall = numberField(left, "wall_end_ms") - numberField(right, "wall_end_ms");
+    const wall = eventWallMs(left) - eventWallMs(right);
     if (wall !== 0) return wall;
     return numberField(left, "seq") - numberField(right, "seq");
   });
@@ -217,6 +222,16 @@ function firstFlag(flags: string[], names: Set<string>): string {
   return "";
 }
 
+function isConfirmedFlag(flags: string[]): boolean {
+  for (const flag of flags) {
+    const [name, ...rest] = flag.split("=");
+    if (name.replace(/^--/, "") !== "confirm") continue;
+    const value = rest.join("=").toLowerCase();
+    return value === "" || ["true", "yes", "1", "on"].includes(value);
+  }
+  return false;
+}
+
 function cliCoverageRecords(records: TraceRecord[], startedAtMs?: number): CoverageTraceRecord[] {
   const runs = new Map<string, TraceRecord[]>();
   records.forEach((record, index) => {
@@ -236,29 +251,38 @@ function cliCoverageRecords(records: TraceRecord[], startedAtMs?: number): Cover
       .filter((record) => record.type === "target.resolved" || record.type === "target.failed")
       .map((record) => cliString(cliData(record), "chain"))
       .filter((value) => value !== ""))];
-    const outcomes = group.filter((record) => record.type === "request.outcome");
-    let ok: boolean | null = null;
-    let requestSent: boolean | undefined;
-    if (outcomes.length > 0) {
-      ok = outcomes.every((record) => cliString(cliData(record), "outcome") === "completed");
-      const sent = outcomes.map((record) => cliBoolean(cliData(record), "request_sent"));
-      requestSent = sent.includes(true) ? true : sent.every((value) => value === false) ? false : undefined;
-    }
-    let wallEndMs = 0;
-    for (const record of group) wallEndMs = Math.max(wallEndMs, numberField(record, "ts_ms"));
-    if (startedAtMs !== undefined && wallEndMs < startedAtMs) continue;
-    scoped.push({
+    const result = group.find((record) => record.type === "cli.result");
+    const resultData = result ? cliData(result) : undefined;
+    const exitCode = resultData ? Number(resultData.exit_code) : NaN;
+    const resultOk = resultData && Number.isFinite(exitCode) ? exitCode === 0 : undefined;
+    const base = {
       ...dimensions({ verb: cliString(commandData, "command") }),
-      kind: "cli.operation",
+      kind: "cli.operation" as const,
       run_id: stringField(command, "run_id"),
       locator: firstFlag(flags, refFlags),
       capability: firstFlag(flags, memberFlags),
-      safety: flags.some((flag) => flag.replace(/^--/, "") === "confirm") ? "confirmed" : "unconfirmed",
+      safety: isConfirmedFlag(flags) ? "confirmed" : "unconfirmed",
       chain,
-      request_sent: requestSent,
-      ok,
-      wall_end_ms: wallEndMs,
-    });
+    };
+    const outcomes = group.filter((record) => record.type === "request.outcome");
+    const candidates = outcomes.length > 0 ? outcomes : [result ?? command];
+    for (const candidate of candidates) {
+      const data = cliData(candidate);
+      const wallEndMs = numberField(candidate, "ts_ms") || Math.max(0, ...group.map((record) => numberField(record, "ts_ms")));
+      if (startedAtMs !== undefined && wallEndMs < startedAtMs) continue;
+      let ok: boolean | null;
+      let requestSent: boolean | undefined;
+      if (outcomes.length > 0) {
+        const outcome = cliString(data, "outcome");
+        ok = outcome === "completed" ? true : outcome === "" ? resultOk ?? null : false;
+        requestSent = cliBoolean(data, "request_sent");
+      } else {
+        ok = resultOk ?? null;
+        requestSent = cliBoolean(resultData ?? {}, "request_sent");
+        if (requestSent === undefined && !group.some((record) => record.type === "request.prepared")) requestSent = false;
+      }
+      scoped.push({ ...base, request_sent: requestSent, ok, wall_end_ms: wallEndMs });
+    }
   }
   return scoped;
 }
@@ -304,7 +328,7 @@ export function readRoundCoverageRecords(
     scoped.push({
       ...dimensions(fields),
       kind: "tool_call",
-      ok: typeof record.ok === "boolean" ? record.ok : null,
+      ok: typeof record.ok === "boolean" ? record.ok : typeof fields.ok === "boolean" ? fields.ok : null,
       request_sent: typeof sent === "boolean" ? sent : undefined,
       wall_end_ms,
     });
@@ -327,7 +351,7 @@ export function parseTraceJsonl(text: string, startedAtMs?: number): CoverageTra
 export function parseRoundStartMs(roundName: string): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})[_-](\d{2})-(\d{2})(?:-(\d{2}))?$/.exec(roundName);
   if (match === null) return undefined;
-  const timestamp = new Date(
+  const timestamp = Date.UTC(
     Number(match[1]),
     Number(match[2]) - 1,
     Number(match[3]),
@@ -335,18 +359,21 @@ export function parseRoundStartMs(roundName: string): number | undefined {
     Number(match[5]),
     Number(match[6] ?? 0),
     0,
-  ).getTime();
+  );
   return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
 export function countEvidenceRows(text: string): number {
   const lines = text.split(/\r?\n/);
+  const indicator = /img\/|trace-|截图|evidence|screenshot|\.png\b|\.jpe?g\b|\.webp\b|\.jsonl\b/i;
   const tableRows = lines.filter((line) => {
     const trimmed = line.trim();
     return trimmed.startsWith("|") && trimmed.endsWith("|") && !/^\|[\s:\-|]+\|$/.test(trimmed);
   });
-  if (tableRows.length > 1) return tableRows.length - 1;
-  return lines.filter((line) => /img\/|trace-|截图|evidence/i.test(line)).length;
+  const tableSet = new Set(tableRows);
+  const tableEvidence = tableRows.slice(1).filter((line) => indicator.test(line)).length;
+  const proseEvidence = lines.filter((line) => !tableSet.has(line) && indicator.test(line)).length;
+  return tableEvidence + proseEvidence;
 }
 
 function emptyCounts(): Counts {

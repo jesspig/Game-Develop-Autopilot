@@ -1,5 +1,7 @@
 #include "util/skill_gen.hpp"
 
+#include <utility>
+
 #include <skill_content_embedded.h>
 
 namespace game_develop_autopilot::skill_gen {

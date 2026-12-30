@@ -1,4 +1,5 @@
 #include "game_bridge.hpp"
+#include "runtime/game_validate_element.hpp"
 
 #include "core/config.hpp"
 #include "runtime/gda_protocol.hpp"
@@ -137,6 +138,14 @@ protected:
   static void _bind_methods() {}
 
 public:
+  void _notification(int p_what) {
+    if (p_what == godot::Node::NOTIFICATION_EXIT_TREE && !done_) {
+      done_ = true;
+      if (request_id_ != 0)
+        unregister_cancel_handler(request_id_);
+    }
+  }
+
   void setup(int64_t request_id, uint64_t target_instance_id,
              const std::string &node_path, const std::string &prop_name,
              int64_t frames, int64_t interval, int64_t timeout_ms,
@@ -157,10 +166,12 @@ public:
     start_ticks_ms_ = godot::Time::get_singleton()
                           ? godot::Time::get_singleton()->get_ticks_msec()
                           : 0;
-    if (godot::SceneTree *tree = get_scene_tree())
+    if (godot::SceneTree *tree = get_scene_tree()) {
       tree->get_root()->add_child(this);
-    else
+    } else {
       done_ = true;
+      return;
+    }
     register_cancel_handler(request_id_, [this] { cancel(); });
   }
 
@@ -257,8 +268,7 @@ JV evidence_status() {
     r["fps"] = JV(engine->get_frames_per_second());
     r["physics_frame"] = JV(static_cast<int64_t>(engine->get_physics_frames()));
   }
-  r[GDA_FIELD_LAST_ACTIVITY_MS] = JV(static_cast<int64_t>(0));
-  r[GDA_FIELD_HEALTHY] = JV(true);
+  append_activity_fields(r);
   if (auto *tree = get_scene_tree()) {
     r["paused"] = JV(tree->is_paused());
     r["node_count"] = JV(node_count::user_node_count(tree));
@@ -278,8 +288,7 @@ JV evidence_status() {
   return r;
 }
 
-struct ValidateElement {
-  std::string path;
+struct ValidateElement : public ValidateElementBase {
   std::string type;
   double x = 0.0;
   double y = 0.0;
@@ -321,6 +330,7 @@ void walk_validate_elements(godot::Node *node, int depth, int64_t max_elements,
       return;
     }
     ValidateElement element;
+    element.instance_id = static_cast<uint64_t>(node->get_instance_id());
     element.path = util::to_std(godot::String(node->get_path()));
     element.type = util::to_std(godot::String(node->get_class()));
     element.mouse_filter = static_cast<int>(ctrl->get_mouse_filter());
@@ -698,8 +708,16 @@ JV op_validate_ui_layout(const JV &params) {
   std::vector<VisibleItem> visible;
   int64_t skipped_invisible = 0;
   for (const ValidateElement &element : elements) {
-    godot::Node *node = root->get_node_or_null(
-        godot::NodePath(godot::String::utf8(element.path.c_str())));
+    godot::Node *node = resolve_validate_node<godot::Node>(
+        element,
+        [&](const std::string &path) -> godot::Node * {
+          return root->get_node_or_null(
+              godot::NodePath(godot::String::utf8(path.c_str())));
+        },
+        [](uint64_t id) -> godot::Node * {
+          return godot::Object::cast_to<godot::Node>(
+              godot::ObjectDB::get_instance(id));
+        });
     if (!node)
       continue;
     auto *ctrl = godot::Object::cast_to<godot::Control>(node);

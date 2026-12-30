@@ -31,6 +31,7 @@ bool SocketChannel::connect(const Endpoint& endpoint, int timeout_millis, std::s
     error = status.message.empty() ? std::string("connection failed") : status.message;
     return false;
   }
+  close();
   handle_ = handle;
   connected_ = true;
   return true;
@@ -62,16 +63,24 @@ bool SocketChannel::read_some(std::string& out, int timeout_millis, bool& closed
   const gda::cli::platform::NetStatus wait =
       gda::cli::platform::net_wait_readable(handle_, timeout_millis, readable);
   if (wait.error == gda::cli::platform::NetError::kTimeout) return true;
+  if (wait.error == gda::cli::platform::NetError::kPeerClosed) {
+    closed = true;
+    close();
+    return false;
+  }
   if (!gda::cli::platform::net_ok(wait)) {
     error = wait.message.empty() ? std::string("wait failed") : wait.message;
     return false;
   }
+  if (!readable) return true;
   char buffer[kReadChunkBytes];
   std::size_t received = 0;
   const gda::cli::platform::NetStatus status =
       gda::cli::platform::net_recv(handle_, buffer, sizeof(buffer), received);
+  if (status.error == gda::cli::platform::NetError::kTimeout) return true;
   if (status.error == gda::cli::platform::NetError::kPeerClosed) {
     closed = true;
+    close();
     return false;
   }
   if (!gda::cli::platform::net_ok(status)) {

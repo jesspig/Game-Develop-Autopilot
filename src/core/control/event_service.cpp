@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,17 +17,23 @@ EventService::EventService(std::size_t soft_limit, std::size_t hard_limit)
     : soft_limit_(soft_limit), hard_limit_(hard_limit) {}
 
 void EventService::set_limits(std::size_t soft_limit, std::size_t hard_limit) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   soft_limit_ = soft_limit;
   hard_limit_ = hard_limit;
 }
 
-void EventService::set_ledger(RequestLedger *ledger) { ledger_ = ledger; }
+void EventService::set_ledger(RequestLedger *ledger) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  ledger_ = ledger;
+}
 
 RequestLedger &EventService::ledger() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   return ledger_ == nullptr ? owned_ledger_ : *ledger_;
 }
 
 const RequestLedger &EventService::ledger() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   return ledger_ == nullptr ? owned_ledger_ : *ledger_;
 }
 
@@ -37,7 +44,15 @@ bool EventService::matches(const Subscription &subscription,
     return false;
   }
   return subscription.event_type.empty() ||
+         subscription.event_type == "all" ||
          subscription.event_type == event.event_type;
+}
+
+std::optional<std::uint64_t> EventService::subscription_connection(
+    const std::string &id) const {
+  const std::optional<Subscription> found = ledger().subscription(id);
+  if (!found.has_value() || !found->active) return std::nullopt;
+  return found->owner.connection_id;
 }
 
 std::size_t EventService::pending_count(
@@ -56,6 +71,7 @@ EventRecord EventService::publish(
     const std::string &payload, const std::string &traceparent,
     const std::optional<std::string> &task_id,
     const std::optional<std::string> &request_id) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   EventRecord event;
   event.seq = next_seq_++;
   event.instance_id = instance_id;
@@ -87,11 +103,11 @@ std::string EventService::subscribe(const std::string &instance_id,
                                     const std::string &event_type,
                                     std::uint64_t cursor,
                                     const LedgerOwner &owner) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!cursor_valid(instance_id, cursor)) {
     return std::string();
   }
-  ++subscription_counter_;
-  const std::string id = "sub-" + std::to_string(subscription_counter_);
+  const std::string id = "sub-" + std::to_string(subscription_counter_ + 1);
   LedgerSubscription subscription;
   subscription.id = id;
   subscription.owner = owner;
@@ -101,46 +117,51 @@ std::string EventService::subscribe(const std::string &instance_id,
   if (!ledger().subscribe(owner, subscription)) {
     return std::string();
   }
+  ++subscription_counter_;
   return id;
 }
 
 bool EventService::unsubscribe(const std::string &id) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   return ledger().unsubscribe(id);
 }
 
 std::vector<EventRecord> EventService::poll(const std::string &id,
                                             std::size_t limit,
                                             gcp::Backpressure *pressure) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<EventRecord> out;
-  LedgerSubscription *found = ledger().subscription(id);
-  if (found == nullptr) {
+  const bool found = ledger().with_subscription(id, [&](LedgerSubscription &subscription) {
+    std::uint64_t examined = subscription.cursor;
+    for (const EventRecord &event : events_) {
+      if (limit > 0 && out.size() >= limit) {
+        break;
+      }
+      if (event.seq > subscription.cursor) {
+        examined = event.seq;
+        if (matches(subscription, event)) {
+          out.push_back(event);
+        }
+      }
+    }
+    subscription.cursor = examined;
+    if (!out.empty()) {
+      subscription.delivered += out.size();
+    }
     if (pressure != nullptr) {
-      *pressure = gcp::Backpressure::none;
+      *pressure = gcp::classify_backpressure(pending_count(subscription),
+                                            soft_limit_, hard_limit_);
     }
-    return out;
-  }
-  Subscription &subscription = *found;
-  const gcp::Backpressure level = backpressure(id);
-  if (pressure != nullptr) {
-    *pressure = level;
-  }
-  for (const EventRecord &event : events_) {
-    if (limit > 0 && out.size() >= limit) {
-      break;
-    }
-    if (event.seq > subscription.cursor && matches(subscription, event)) {
-      out.push_back(event);
-    }
-  }
-  if (!out.empty()) {
-    subscription.cursor = out.back().seq;
-    subscription.delivered += out.size();
+  });
+  if (!found && pressure != nullptr) {
+    *pressure = gcp::Backpressure::none;
   }
   return out;
 }
 
 bool EventService::cursor_valid(const std::string &instance_id,
                                 std::uint64_t cursor) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (instance_id.empty() || cursor > highest_seq(instance_id)) {
     return false;
   }
@@ -150,22 +171,31 @@ bool EventService::cursor_valid(const std::string &instance_id,
 }
 
 gcp::Backpressure EventService::backpressure(const std::string &id) const {
-  const LedgerSubscription *found = ledger().subscription(id);
-  if (found == nullptr) {
-    return gcp::Backpressure::none;
-  }
-  return gcp::classify_backpressure(pending_count(*found), soft_limit_,
-                                    hard_limit_);
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  gcp::Backpressure level = gcp::Backpressure::none;
+  ledger().with_subscription(id, [&](const LedgerSubscription &subscription) {
+    level = gcp::classify_backpressure(pending_count(subscription), soft_limit_,
+                                       hard_limit_);
+  });
+  return level;
 }
 
 std::size_t EventService::pending_for(const std::string &id) const {
-  const LedgerSubscription *found = ledger().subscription(id);
-  return found == nullptr ? 0 : pending_count(*found);
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  std::size_t pending = 0;
+  ledger().with_subscription(id, [&](const LedgerSubscription &subscription) {
+    pending = pending_count(subscription);
+  });
+  return pending;
 }
 
-std::uint64_t EventService::next_seq() const { return next_seq_; }
+std::uint64_t EventService::next_seq() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return next_seq_;
+}
 
 std::uint64_t EventService::highest_seq(const std::string &instance_id) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::map<std::string, std::uint64_t>::const_iterator found =
       highest_.find(instance_id);
   return found == highest_.end() ? 0 : found->second;
@@ -173,6 +203,7 @@ std::uint64_t EventService::highest_seq(const std::string &instance_id) const {
 
 void EventService::set_floor(const std::string &instance_id,
                              std::uint64_t floor) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::map<std::string, std::uint64_t>::iterator found =
       floors_.find(instance_id);
   if (found == floors_.end() || found->second < floor) {
@@ -182,6 +213,7 @@ void EventService::set_floor(const std::string &instance_id,
 
 std::uint64_t EventService::floor_for(
     const std::string &instance_id) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::map<std::string, std::uint64_t>::const_iterator found =
       floors_.find(instance_id);
   return found == floors_.end() ? 0 : found->second;
@@ -190,6 +222,7 @@ std::uint64_t EventService::floor_for(
 std::vector<EventRecord> EventService::since(const std::string &instance_id,
                                              std::uint64_t cursor,
                                              std::size_t limit) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<EventRecord> out;
   if (!cursor_valid(instance_id, cursor)) {
     return out;
@@ -205,15 +238,18 @@ std::vector<EventRecord> EventService::since(const std::string &instance_id,
   return out;
 }
 
-std::size_t EventService::size() const { return events_.size(); }
+std::size_t EventService::size() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return events_.size();
+}
 
 void EventService::clear() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   events_.clear();
   ledger().clear();
   highest_.clear();
   floors_.clear();
   next_seq_ = 1;
-  subscription_counter_ = 0;
 }
 
 } // namespace control

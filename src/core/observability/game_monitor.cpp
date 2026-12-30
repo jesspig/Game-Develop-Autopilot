@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,8 @@ namespace {
 
 constexpr int kFlushFrames = 120;
 constexpr int64_t kFlushMicros = 1000000;
+constexpr int64_t kEnvIntCeiling = 2LL * 1024LL * 1024LL * 1024LL;
+constexpr int64_t kEnvFileCeiling = 100000LL;
 
 struct CustomInfo {
   std::string id;
@@ -45,10 +49,14 @@ struct CustomInfo {
 
 int64_t env_int(const char *name, int64_t fallback) {
   if (const char *value = std::getenv(name)) {
+    errno = 0;
     char *end = nullptr;
     const long long parsed = std::strtoll(value, &end, 10);
-    if (end != nullptr && *end == '\0' && parsed > 0) {
-      return static_cast<int64_t>(parsed);
+    if (errno != ERANGE && end != nullptr && *end == '\0' && parsed > 0) {
+      const int64_t ceiling = std::strcmp(name, "GDA_MONITOR_MAX_FILES") == 0
+                                  ? kEnvFileCeiling
+                                  : kEnvIntCeiling;
+      return static_cast<int64_t>(std::min<long long>(parsed, ceiling));
     }
   }
   return fallback;
@@ -66,11 +74,21 @@ struct PruneEntry {
   uint64_t size = 0;
 };
 
+struct DirListGuard {
+  godot::Ref<godot::DirAccess> dir;
+  ~DirListGuard() {
+    if (dir.is_valid()) {
+      dir->list_dir_end();
+    }
+  }
+};
+
 void prune_dir(const godot::String &dir_path) {
-  godot::Ref<godot::DirAccess> dir = godot::DirAccess::open(dir_path);
-  if (dir.is_null() || dir->list_dir_begin() != godot::OK) {
+  DirListGuard listing{godot::DirAccess::open(dir_path)};
+  if (listing.dir.is_null() || listing.dir->list_dir_begin() != godot::OK) {
     return;
   }
+  godot::Ref<godot::DirAccess> dir = listing.dir;
   std::vector<PruneEntry> entries;
   godot::String name = dir->get_next();
   while (name != godot::String()) {
@@ -98,7 +116,7 @@ void prune_dir(const godot::String &dir_path) {
   const int64_t limit_files = max_files();
   const int64_t limit_bytes = max_bytes();
   for (std::size_t i = 0; i < entries.size(); ++i) {
-    const bool too_many = static_cast<int64_t>(entries.size() - i) > limit_files;
+    const bool too_many = static_cast<int64_t>(entries.size() - i) >= limit_files;
     const bool too_big = static_cast<int64_t>(total) > limit_bytes;
     if (!too_many && !too_big) {
       break;
@@ -353,7 +371,11 @@ private:
     if (buffer_.empty() || file_.is_null()) {
       return;
     }
-    file_->store_string(godot::String::utf8(buffer_.c_str()));
+    if (!file_->store_string(godot::String::utf8(buffer_.c_str()))) {
+      write_failed_ = true;
+      return;
+    }
+    write_failed_ = false;
     buffer_.clear();
   }
 
@@ -368,6 +390,7 @@ private:
   int64_t last_flush_us_ = 0;
   int64_t last_mod_time_ = -1;
   std::string buffer_;
+  bool write_failed_ = false;
   std::vector<CustomInfo> customs_;
   godot::Ref<godot::FileAccess> file_;
 };
@@ -377,7 +400,6 @@ Recorder &recorder() {
   return instance;
 }
 
-godot::Ref<godot::RefCounted> g_listener;
 godot::SceneTree *g_tree = nullptr;
 bool g_connected = false;
 bool g_class_registered = false;
@@ -394,6 +416,8 @@ protected:
 public:
   void on_process_frame() { recorder().tick(); }
 };
+
+godot::Ref<GameMonitorListener> g_listener;
 
 godot::Callable listener_callable() {
   return godot::Callable(g_listener.ptr(),
@@ -414,7 +438,11 @@ void connect_listener(godot::SceneTree *tree) {
   if (g_listener.is_null()) {
     return;
   }
-  tree->connect("process_frame", listener_callable());
+  const godot::Error connect_error =
+      tree->connect("process_frame", listener_callable());
+  if (connect_error != godot::OK) {
+    return;
+  }
   g_tree = tree;
   g_connected = true;
   recorder().start();

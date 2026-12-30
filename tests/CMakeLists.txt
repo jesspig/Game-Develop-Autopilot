@@ -49,7 +49,7 @@ target_include_directories(gda_test_business PRIVATE
 if(WIN32)
     target_compile_definitions(gda_test_business PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
-target_link_libraries(gda_test_business PRIVATE godot-cpp)
+target_link_libraries(gda_test_business PRIVATE godot-cpp gda_rapidjson)
 set_target_properties(gda_test_business PROPERTIES
     UNITY_BUILD ON
     UNITY_BUILD_BATCH_SIZE 4)
@@ -209,6 +209,7 @@ set(GDA_CONTRACT_SERVER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/observability/operation_log.cpp
     ${CMAKE_SOURCE_DIR}/src/core/protocol/gcp_envelope.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/gcp_dispatcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/control/log_stream.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/job_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/event_service.cpp
     ${CMAKE_SOURCE_DIR}/src/core/control/trace_service.cpp
@@ -221,7 +222,7 @@ if(WIN32)
     target_compile_definitions(gda_contract_server PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(gda_contract_server PRIVATE ws2_32)
 endif()
-target_link_libraries(gda_contract_server PRIVATE Threads::Threads)
+target_link_libraries(gda_contract_server PRIVATE Threads::Threads gda_rapidjson)
 set_target_properties(gda_contract_server PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON)
@@ -360,7 +361,7 @@ set_tests_properties(contract_fixture_guard contract_fixture_guard_self_test PRO
 # 与 cli_unit 里的 skills_contract.test.ts 共享同一实现。
 add_test(NAME cli_entry_e2e
     COMMAND "${GDA_BUN_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_entry_e2e.ts"
-            "$<TARGET_FILE:gda_cli>")
+            "$<TARGET_FILE:gda_cli>" "$<TARGET_FILE:gda_contract_server>")
 set_tests_properties(cli_entry_e2e PROPERTIES LABELS "cli_unit" TIMEOUT 60)
 
 add_test(NAME skills_guard

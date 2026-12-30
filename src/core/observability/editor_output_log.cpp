@@ -18,6 +18,7 @@
 
 #include <version.hpp>
 
+#include "core/observability/log_rotation.hpp"
 #include "core/path_util.hpp"
 #include "util/json_value.hpp"
 
@@ -130,6 +131,7 @@ void EditorOutputLog::Impl::write_meta(bool complete) {
   Json meta(Json::object_tag);
   meta["schema_version"] = 1;
   meta["kind"] = "gda.editor_output.segment";
+  meta["source"] = "editor_output";
   meta["segment_id"] = segment_id;
   meta["project_root"] = project_root;
   meta["gda_version"] = GDA_VERSION;
@@ -140,13 +142,21 @@ void EditorOutputLog::Impl::write_meta(bool complete) {
   meta["bytes"] = static_cast<std::int64_t>(bytes);
   meta["complete"] = complete;
   if (writer_failed) meta["writer_failed"] = true;
-  write_file_atomically(join_path(segment_dir, "meta.json"), meta.Dump(2));
+  if (!write_file_atomically(join_path(segment_dir, "meta.json"), meta.Dump(2))) {
+    writer_failed = true;
+  }
 }
 
 void EditorOutputLog::Impl::close_segment_locked(const std::string &reason, std::int64_t ended_ms) {
+  bool stream_ok = true;
   if (out.is_open()) {
     out.flush();
+    if (!out.good()) stream_ok = false;
     out.close();
+    if (!out.good()) stream_ok = false;
+  }
+  if (!stream_ok) {
+    writer_failed = true;
   }
   if (segment_id.empty()) return;
   Json meta = read_meta(join_path(segment_dir, "meta.json"));
@@ -154,16 +164,20 @@ void EditorOutputLog::Impl::close_segment_locked(const std::string &reason, std:
   meta["ended_at"] = output_utc(ended_ms);
   meta["end_reason"] = reason;
   meta["bytes"] = static_cast<std::int64_t>(bytes);
-  meta["complete"] = true;
+  meta["complete"] = !writer_failed;
   if (writer_failed) meta["writer_failed"] = true;
-  write_file_atomically(join_path(segment_dir, "meta.json"), meta.Dump(2));
+  if (!write_file_atomically(join_path(segment_dir, "meta.json"), meta.Dump(2))) {
+    writer_failed = true;
+  }
 }
 
 bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
   const std::int64_t now = output_now_ms();
   std::error_code ec;
   std::filesystem::create_directories(to_fs_path(segments_root), ec);
-  if (ec) return false;
+  if (ec || !std::filesystem::is_directory(to_fs_path(segments_root), ec) || ec) {
+    return false;
+  }
   const std::string id = output_stamp(now) + "-editor-output-" + std::to_string(output_pid()) + "-" + output_random_hex();
   const std::string dir = join_path(segments_root, id);
   std::filesystem::create_directories(to_fs_path(dir), ec);
@@ -175,6 +189,7 @@ bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
     writer_failed = true;
     return false;
   }
+  writer_failed = false;
   segment_id = id;
   segment_dir = dir;
   output_path = path;
@@ -183,6 +198,7 @@ bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
   Json meta(Json::object_tag);
   meta["schema_version"] = 1;
   meta["kind"] = "gda.editor_output.segment";
+  meta["source"] = "editor_output";
   meta["segment_id"] = id;
   meta["project_root"] = project_root;
   meta["gda_version"] = GDA_VERSION;
@@ -193,7 +209,6 @@ bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
   meta["start_reason"] = reason;
   meta["bytes"] = 0;
   meta["complete"] = false;
-  write_file_atomically(join_path(dir, "meta.json"), meta.Dump(2));
   Json pointer(Json::object_tag);
   pointer["schema_version"] = 1;
   pointer["kind"] = "gda.editor_output.latest";
@@ -201,7 +216,16 @@ bool EditorOutputLog::Impl::open_segment_locked(const std::string &reason) {
   pointer["started_at_ms"] = now;
   pointer["path"] = std::string("segments/") + id;
   pointer["output"] = std::string("segments/") + id + "/output.log";
-  write_file_atomically(join_path(log_root, "latest.json"), pointer.Dump(2));
+  if (!write_file_atomically(join_path(log_root, "latest.json"), pointer.Dump(2))) {
+    writer_failed = true;
+  }
+  if (writer_failed) {
+    meta["writer_failed"] = true;
+  }
+  if (!write_file_atomically(join_path(dir, "meta.json"), meta.Dump(2))) {
+    writer_failed = true;
+  }
+  log_rotation::prune_segments(segments_root, dir);
   return true;
 }
 
@@ -226,8 +250,8 @@ bool EditorOutputLog::initialize(const std::string &project_root) {
   std::error_code ec;
   std::filesystem::create_directories(to_fs_path(d.segments_root), ec);
   if (ec) return false;
-  d.active = true;
   if (!d.open_segment_locked("editor.start")) return false;
+  d.active = true;
   return true;
 }
 
@@ -270,10 +294,14 @@ void EditorOutputLog::append(const std::string &text, bool is_error) {
   std::lock_guard<std::mutex> lock(d.mutex);
   if (!d.active || !d.out.is_open()) return;
   d.out.write(text.data(), static_cast<std::streamsize>(text.size()));
-  if (text.empty() || text.back() != '\n') d.out.put('\n');
+  const bool added_newline = text.empty() || text.back() != '\n';
+  if (added_newline) d.out.put('\n');
   d.out.flush();
-  d.bytes += text.size() + 1;
-  if (!d.out.good()) d.writer_failed = true;
+  if (!d.out.good()) {
+    d.writer_failed = true;
+  } else {
+    d.bytes += text.size() + (added_newline ? 1u : 0u);
+  }
 }
 
 void EditorOutputLog::begin_segment(const std::string &reason) {
@@ -285,6 +313,7 @@ void EditorOutputLog::begin_segment(const std::string &reason) {
     d.segment_id.clear();
     d.segment_dir.clear();
     d.output_path.clear();
+    d.active = false;
   }
 }
 

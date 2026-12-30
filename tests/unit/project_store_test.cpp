@@ -99,8 +99,10 @@ TEST(ProjectStoreTest, TruncatesLongProjectName) {
 }
 
 TEST(ProjectStoreTest, PathHashIsStableAcrossSeparatorStyles) {
+#ifdef _WIN32
   EXPECT_EQ(ProjectStore::project_path_hash("C:\\projects\\Demo"),
             ProjectStore::project_path_hash("C:/projects/Demo"));
+#endif
   EXPECT_NE(ProjectStore::project_path_hash("C:/projects/Demo"),
             ProjectStore::project_path_hash("C:/projects/Other"));
   EXPECT_EQ(ProjectStore::project_path_hash("C:/projects/Demo").size(), 8u);

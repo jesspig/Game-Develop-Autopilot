@@ -36,18 +36,18 @@ function relativeLabel(root: string, file: string): string {
   return toPosix(path.relative(root, file));
 }
 
-function readText(root: string, file: string, errors: string[], required: boolean): string | null {
+function readText(root: string, file: string, errors: string[]): string | null {
   let data: Buffer;
   try {
     data = readBytes(file);
   } catch (error) {
-    if (required) errors.push(`${relativeLabel(root, file)}: read error: ${(error as Error).message}`);
+    errors.push(`${relativeLabel(root, file)}: read error: ${(error as Error).message}`);
     return null;
   }
   try {
     return decodeUtf8Strict(data);
   } catch (error) {
-    if (required) errors.push(`${relativeLabel(root, file)}: decode error: ${(error as Error).message}`);
+    errors.push(`${relativeLabel(root, file)}: decode error: ${(error as Error).message}`);
     return null;
   }
 }
@@ -74,7 +74,7 @@ function collectScanFiles(root: string): Array<[string, string]> {
   return [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function versionHeader(root: string, buildDir: string | null, sourceOnly: boolean): string | null {
+function versionHeader(root: string, buildDir: string | null, sourceOnly: boolean, errors: string[]): string | null {
   if (sourceOnly) return null;
   if (buildDir !== null) {
     return path.resolve(root, buildDir, "generated", "version.hpp");
@@ -87,6 +87,7 @@ function versionHeader(root: string, buildDir: string | null, sourceOnly: boolea
       .map((entry) => path.join(buildRoot, entry.name, "generated", "version.hpp"))
       .filter((file) => fs.existsSync(file))
       .sort();
+    if (candidates.length > 1) errors.push("multiple generated version headers found; pass --build-dir");
     if (candidates.length > 0) return candidates[0] as string;
   }
   return path.join(buildRoot, "debug", "generated", "version.hpp");
@@ -107,7 +108,7 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
   let nonVersionRefs = 0;
   let version = "";
 
-  const versionText = readText(root, path.join(root, "VERSION"), errors, true);
+  const versionText = readText(root, path.join(root, "VERSION"), errors);
   if (versionText !== null) {
     version = versionText.trim();
     if (version === "") errors.push("VERSION: no version value found");
@@ -116,25 +117,27 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
     else checked.push(["VERSION", 1, version, "VERSION"]);
   }
 
-  const headerFile = versionHeader(root, buildDir, sourceOnly);
+  const headerFile = versionHeader(root, buildDir, sourceOnly, errors);
   if (headerFile !== null) {
-    const headerText = readText(root, headerFile, errors, false);
     if (!fs.existsSync(headerFile)) {
       errors.push(`${relativeLabel(root, headerFile)}: missing generated version header`);
-    } else if (headerText !== null) {
-      const match = PLUGIN_HEADER_PATTERN.exec(headerText);
-      if (match === null) {
-        errors.push(`${relativeLabel(root, headerFile)}: no GDA_VERSION definition`);
-      } else {
-        const lineno = (headerText.slice(0, match.index).match(/\n/g)?.length ?? 0) + 1;
-        checked.push([relativeLabel(root, headerFile), lineno, match[1], "GDA_VERSION"]);
+    } else {
+      const headerText = readText(root, headerFile, errors);
+      if (headerText !== null) {
+        const match = PLUGIN_HEADER_PATTERN.exec(headerText);
+        if (match === null) {
+          errors.push(`${relativeLabel(root, headerFile)}: no GDA_VERSION definition`);
+        } else {
+          const lineno = (headerText.slice(0, match.index).match(/\n/g)?.length ?? 0) + 1;
+          checked.push([relativeLabel(root, headerFile), lineno, match[1], "GDA_VERSION"]);
+        }
       }
     }
   }
 
   const scanFiles = collectScanFiles(root);
   for (const [rel, file] of scanFiles) {
-    const text = readText(root, file, errors, false);
+    const text = readText(root, file, errors);
     if (text === null) continue;
     const lines = splitLines(text);
     for (let index = 0; index < lines.length; index += 1) {
@@ -144,7 +147,6 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
           checked.push([rel, index + 1, ref, `${rel} pin`]);
         } else if (ALLOWED_NON_VERSION_REFS.has(ref)) {
           nonVersionRefs += 1;
-          checked.push([rel, index + 1, version, `${rel} pin`]);
         } else {
           errors.push(`${rel}:${index + 1}: unknown ref kind: ${ref}`);
         }
@@ -203,6 +205,8 @@ type SelfCase = {
   headerVersion?: string;
   omitHeader?: boolean;
   sourceOnly?: boolean;
+  corruptReadme?: boolean;
+  extraHeaderDirs?: string[];
 };
 
 function runSelfTests(): number {
@@ -267,15 +271,42 @@ function runSelfTests(): number {
       expectErrors: [],
       expectMismatch: false,
     },
+    {
+      name: "only non-version refs do not satisfy minimum pins",
+      version: "0.3.7-dev",
+      readme: "branch: github:jesspig/Game-Develop-Autopilot#develop\ntag: github:jesspig/Game-Develop-Autopilot#<VERSION>\n",
+      expectErrors: ["version pins below minimum: 0 < 1"],
+      expectMismatch: false,
+    },
+    {
+      name: "ambiguous build directories require --build-dir",
+      version: "0.3.7-dev",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
+      extraHeaderDirs: ["release"],
+      expectErrors: ["multiple generated version headers found; pass --build-dir"],
+      expectMismatch: false,
+    },
+    {
+      name: "corrupt readme is reported",
+      version: "0.3.7-dev",
+      readme: "",
+      corruptReadme: true,
+      expectErrors: ["README.md: decode error: The encoded data was not valid for encoding utf-8", "version pins below minimum: 0 < 1"],
+      expectMismatch: false,
+    },
   ];
 
   for (const testCase of cases) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "gda-version-guard-"));
     try {
       writeSample(root, "VERSION", `${testCase.version}\n`);
-      writeSample(root, "README.md", testCase.readme);
+      if (testCase.corruptReadme) fs.writeFileSync(path.join(root, "README.md"), Buffer.from([0xff, 0xfe]));
+      else writeSample(root, "README.md", testCase.readme);
       if (!testCase.omitHeader) {
         writeSample(root, path.join("build", "debug", "generated", "version.hpp"), `#define GDA_VERSION "${testCase.headerVersion ?? testCase.version}"\n`);
+      }
+      for (const dir of testCase.extraHeaderDirs ?? []) {
+        writeSample(root, path.join("build", dir, "generated", "version.hpp"), `#define GDA_VERSION "${testCase.headerVersion ?? testCase.version}"\n`);
       }
       const result = scan(root, null, testCase.sourceOnly ?? false);
       const errors = [...result.errors].sort();

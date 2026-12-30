@@ -194,6 +194,17 @@ TEST(Bm25IndexTest, InvalidUtf8QueryBytesAreIgnored) {
   EXPECT_EQ(results[0].name, "audio_play");
 }
 
+TEST(Bm25IndexTest, OverlongAndMalformedUtf8NeverBecomesCjkTokens) {
+  Bm25Index idx;
+  const std::string overlong = "\xF0\x84\xB8\x80\xF0\x84\xB8\xAD";
+  idx.add_entry("overlong_doc", "misc", "Misc", {overlong});
+  EXPECT_TRUE(idx.search(make_text_query(overlong)).empty());
+  idx.replace_entries({{"surrogate_doc", "misc", "Misc", {"\xED\xA0\x80\xED\xB0\x80"}}});
+  EXPECT_TRUE(idx.search(make_text_query("\xE9\xA9\xAC")).empty());
+  idx.replace_entries({{"beyond_doc", "misc", "Misc", {"\xF4\x90\x80\x80"}}});
+  EXPECT_TRUE(idx.search(make_text_query("\xE4\xB8\x80")).empty());
+}
+
 TEST(Bm25IndexTest, AsciiEnglishRegressionUnchangedByTokenizerRework) {
   Bm25Index idx;
   add_sprite_entries(idx);
@@ -201,4 +212,26 @@ TEST(Bm25IndexTest, AsciiEnglishRegressionUnchangedByTokenizerRework) {
   ASSERT_EQ(results.size(), 1u);
   EXPECT_EQ(results[0].name, "sprite_frames");
   EXPECT_GT(results[0].score, 0.0);
+}
+
+#include "support/source_tree.hpp"
+
+#include <clocale>
+
+TEST(Bm25IndexTest, CompactForSearchUsesAsciiTablesUnderLocale) {
+  const std::string source = gda_test::read_source("src/util/bm25_index.cpp");
+  EXPECT_EQ(source.find("std::isalnum(c)"), std::string::npos);
+  EXPECT_NE(source.find("kAsciiAlnum[c]"), std::string::npos);
+  EXPECT_NE(source.find("kAsciiLower[c]"), std::string::npos);
+  const char *previous = std::setlocale(LC_CTYPE, nullptr);
+  const std::string saved = previous != nullptr ? previous : "C";
+  const char *turkish = std::setlocale(LC_CTYPE, "Turkish");
+  if (turkish != nullptr) {
+    Bm25Index idx;
+    idx.add_entry("INDEXER", "unrelated text", "Misc", {});
+    auto results = idx.search(make_text_query("indexer"));
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_GT(results[0].score, 0.0);
+  }
+  std::setlocale(LC_CTYPE, saved.c_str());
 }

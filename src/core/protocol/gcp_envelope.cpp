@@ -204,6 +204,8 @@ const std::vector<std::string> &all_methods() {
       "events.subscribe",
       "events.resume",
       "events.unsubscribe",
+      "log.subscribe",
+      "log.unsubscribe",
       "trace.get",
   };
   return methods;
@@ -218,7 +220,7 @@ CapabilitySet default_capabilities() {
   CapabilitySet set;
   set.protocol_version = kEnvelopeVersion;
   set.methods = all_methods();
-  set.features = {"program", "confirmation", "tasks", "events", "trace"};
+  set.features = {"program", "confirmation", "tasks", "events", "log_stream", "trace"};
   return set;
 }
 
@@ -278,19 +280,20 @@ std::string param_digest(const Params &params) {
             });
   std::uint64_t hash = 14695981039346656037ULL;
   const std::uint64_t prime = 1099511628211ULL;
+  const auto mix_field = [&](const std::string &field) {
+    const std::string prefix = std::to_string(field.size()) + ':';
+    for (char c : prefix) {
+      hash ^= static_cast<unsigned char>(c);
+      hash *= prime;
+    }
+    for (char c : field) {
+      hash ^= static_cast<unsigned char>(c);
+      hash *= prime;
+    }
+  };
   for (const Param *param : ordered) {
-    for (char c : param->key) {
-      hash ^= static_cast<unsigned char>(c);
-      hash *= prime;
-    }
-    hash ^= static_cast<unsigned char>('\n');
-    hash *= prime;
-    for (char c : param->value) {
-      hash ^= static_cast<unsigned char>(c);
-      hash *= prime;
-    }
-    hash ^= static_cast<unsigned char>('\n');
-    hash *= prime;
+    mix_field(param->key);
+    mix_field(param->value);
   }
   static const char hex[] = "0123456789abcdef";
   std::string out;
@@ -364,15 +367,26 @@ bool valid_traceparent(const std::string &traceparent) {
       traceparent[52] != '-') {
     return false;
   }
+  bool trace_id_nonzero = false;
   for (std::size_t i = 3; i < 35; ++i) {
     if (!is_hex(traceparent[i])) {
       return false;
     }
+    if (traceparent[i] != '0') {
+      trace_id_nonzero = true;
+    }
   }
+  bool span_id_nonzero = false;
   for (std::size_t i = 36; i < 52; ++i) {
     if (!is_hex(traceparent[i])) {
       return false;
     }
+    if (traceparent[i] != '0') {
+      span_id_nonzero = true;
+    }
+  }
+  if (!trace_id_nonzero || !span_id_nonzero) {
+    return false;
   }
   for (std::size_t i = 53; i < 55; ++i) {
     if (!is_hex(traceparent[i])) {

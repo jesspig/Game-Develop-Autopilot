@@ -110,9 +110,7 @@ public:
   void set_clock(Clock *clock);
   void set_export_probe(ExportProbe *probe);
   void set_sink(InvocationSink *sink);
-  void set_project_root_provider(std::function<std::string()> provider) {
-    deps_.project_root_provider = std::move(provider);
-  }
+  void set_project_root_provider(std::function<std::string()> provider);
   void set_desensitize(bool enabled);
 
   std::int64_t record_error(const std::string &request_id);
@@ -130,6 +128,7 @@ public:
     std::string project;
     std::string request_id;
   };
+  InvocationDeps deps_snapshot() const;
   std::int64_t now_ms() const;
   InvocationResult reject(const std::string &request_id, gcp::ErrorCode code,
                           const std::string &message, const LedgerOwner &owner);
@@ -140,6 +139,7 @@ public:
   RequestLedger *ledger_ = nullptr;
   RequestLedger owned_ledger_;
   ProjectOperationLock owned_project_lock_;
+  mutable std::mutex deps_mutex_;
   std::mutex invoke_mutex_;
   std::mutex pending_locks_mutex_;
   std::map<std::string, PendingLock> pending_locks_;

@@ -37,6 +37,21 @@ size_t utf8_sequence_length(const std::string &text, size_t pos) {
   if (len == 0 || pos + len > text.size()) {
     return 0;
   }
+  unsigned char min_second = 0x80;
+  unsigned char max_second = 0xBF;
+  if (lead == 0xE0) {
+    min_second = 0xA0;
+  } else if (lead == 0xED) {
+    max_second = 0x9F;
+  } else if (lead == 0xF0) {
+    min_second = 0x90;
+  } else if (lead == 0xF4) {
+    max_second = 0x8F;
+  }
+  const unsigned char second = static_cast<unsigned char>(text[pos + 1]);
+  if (second < min_second || second > max_second) {
+    return 0;
+  }
   for (size_t i = 1; i < len; ++i) {
     if ((static_cast<unsigned char>(text[pos + i]) & 0xC0) != 0x80) {
       return 0;
@@ -55,27 +70,6 @@ char32_t decode_utf8_codepoint(const std::string &text, size_t pos,
   return cp;
 }
 
-std::string compact_for_search(const std::string &source) {
-  std::string out;
-  size_t i = 0;
-  while (i < source.size()) {
-    const unsigned char c = static_cast<unsigned char>(source[i]);
-    if (c < 0x80) {
-      if (std::isalnum(c)) {
-        out.push_back(game_develop_autopilot::util::ascii_tolower(static_cast<char>(c)));
-      }
-      ++i;
-      continue;
-    }
-    const size_t len = utf8_sequence_length(source, i);
-    if (len > 0 &&
-        is_cjk_codepoint(decode_utf8_codepoint(source, i, len))) {
-      out.append(source, i, len);
-    }
-    i += len > 0 ? len : 1;
-  }
-  return out;
-}
 constexpr std::array<bool, 256> make_ascii_alnum_table() {
   std::array<bool, 256> table{};
   for (int i = 0; i < 256; ++i) {
@@ -96,6 +90,27 @@ constexpr std::array<char, 256> make_ascii_lower_table() {
 
 constexpr std::array<bool, 256> kAsciiAlnum = make_ascii_alnum_table();
 constexpr std::array<char, 256> kAsciiLower = make_ascii_lower_table();
+std::string compact_for_search(const std::string &source) {
+  std::string out;
+  size_t i = 0;
+  while (i < source.size()) {
+    const unsigned char c = static_cast<unsigned char>(source[i]);
+    if (c < 0x80) {
+      if (kAsciiAlnum[c]) {
+        out.push_back(kAsciiLower[c]);
+      }
+      ++i;
+      continue;
+    }
+    const size_t len = utf8_sequence_length(source, i);
+    if (len > 0 &&
+        is_cjk_codepoint(decode_utf8_codepoint(source, i, len))) {
+      out.append(source, i, len);
+    }
+    i += len > 0 ? len : 1;
+  }
+  return out;
+}
 } // namespace
 
 namespace game_develop_autopilot {
@@ -397,8 +412,17 @@ void Bm25Index::replace_entries(const std::vector<Entry> &entries) {
       }
     };
     std::vector<std::thread> threads;
-    for (unsigned w = 1; w < workers; ++w) {
-      threads.emplace_back(run_chunk, w);
+    try {
+      for (unsigned w = 1; w < workers; ++w) {
+        threads.emplace_back(run_chunk, w);
+      }
+    } catch (...) {
+      for (std::thread &thread : threads) {
+        if (thread.joinable()) {
+          thread.join();
+        }
+      }
+      throw;
     }
     run_chunk(0);
     for (std::thread &thread : threads) {

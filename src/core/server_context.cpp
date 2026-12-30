@@ -20,8 +20,10 @@
 #include "core/control/gcp_dispatcher.hpp"
 #include "core/control/gcp_invocation_sink.hpp"
 #include "core/control/invocation_service.hpp"
+#include "core/control/log_stream.hpp"
 #include "core/control/trace_service.hpp"
 #include "core/protocol/gcp_envelope.hpp"
+#include "core/server_error_response.hpp"
 #include "util/json_value.hpp"
 #include "core/transport/api_token.hpp"
 #include "core/path_util.hpp"
@@ -97,8 +99,7 @@ ServerContext::ServerContext(CommandQueue &queue) : queue_(queue) {
   }
   g_server_context_instance = this;
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
-                            "IPC control plane configured on " + host_ +
-                                ":" + std::to_string(port_));
+                            "IPC control plane configuration loaded");
 }
 
 ServerContext::~ServerContext() {
@@ -111,6 +112,9 @@ ServerContext::~ServerContext() {
 }
 
 bool ServerContext::start() {
+  if (running_) {
+    return true;
+  }
   std::string endpoint = host_ + ":" + std::to_string(port_);
   last_error_.clear();
   if (legacy_transport_env_refused_) {
@@ -195,11 +199,11 @@ bool ServerContext::start() {
       std::string ipc_error;
       if (ipc_transport::ipc_transport_instance().listen_tcp(
               "127.0.0.1", 0, ipc_token_, ipc_error)) {
+        port_ = ipc_transport::ipc_transport_instance().port();
+        host_ = ipc_transport::ipc_transport_instance().host();
         OperationLog::instance().log(
             LogSeverity::Info, OperationCategory::Transport,
-            "IPC transport listening on tcp 127.0.0.1:" +
-                std::to_string(
-                    ipc_transport::ipc_transport_instance().port()));
+            "IPC transport listening on tcp " + host_ + ":" + std::to_string(port_));
       } else {
         return reject_start("IPC transport unavailable: " + ipc_error);
       }
@@ -215,11 +219,19 @@ bool ServerContext::start() {
       const std::filesystem::path fallback_dir = run_dir;
       std::error_code ec;
       std::filesystem::create_directories(run_dir, ec);
+      if (ec) {
+        return reject_start("IPC run directory creation failed: " +
+                            ec.message());
+      }
       const std::string socket_path = ipc_endpoint::derive_socket_path(
           project_name, project_root, run_dir.string(), fallback_dir.string(),
           util::api_host_process_id(), ipc_endpoint::generate_socket_suffix());
       std::filesystem::create_directories(
           std::filesystem::path(socket_path).parent_path(), ec);
+      if (ec) {
+        return reject_start("IPC socket directory creation failed: " +
+                            ec.message());
+      }
       std::string ipc_error;
       if (ipc_transport::ipc_transport_instance().listen_unix(
               socket_path, ipc_token_, ipc_error)) {
@@ -247,8 +259,13 @@ bool ServerContext::start() {
             release_control->invocation().release_task(task_id);
           }
         });
+    const std::string logs_root =
+        std::filesystem::path(ProjectStore::root_dir_for_project(
+            util::api_host_project_root())).append("logs").string();
+    log_stream_ = std::make_unique<gda::control::LogStream>(logs_root);
     gcp_dispatcher_ = std::make_unique<gda::control::GcpDispatcher>(
         *gcp_control_, gcp_instance_id_, gcp_sink_.get());
+    gcp_dispatcher_->set_log_stream(log_stream_.get());
     ipc_transport::ipc_transport_instance().set_connection_close_handler(
         [this](std::uint64_t connection_id) {
           if (gcp_dispatcher_ != nullptr) {
@@ -256,17 +273,16 @@ bool ServerContext::start() {
           }
         });
 
-    const auto queue_protocol_error = [this](std::uint64_t connection_id,
+    const auto queue_protocol_error = [this](const JsonValue &doc,
+                                             std::uint64_t connection_id,
                                              const std::string &message) {
-      gda::gcp::GcpEnvelope envelope;
-      envelope.v = gda::gcp::kEnvelopeVersion;
-      envelope.kind = gda::gcp::Kind::response;
-      envelope.id = "gcp-protocol-error";
-      envelope.instance_id = gcp_instance_id_;
-      envelope.status = gda::gcp::Status::error;
-      envelope.error = gda::gcp::ErrorCode::result_unknown;
-      envelope.error_message = message;
-      envelope.request_id = std::string("unknown");
+      const std::string traceparent =
+          gda::control::TraceService::make_traceparent(
+              gda::control::TraceService::new_trace_id(),
+              gda::control::TraceService::new_span_id());
+      const gda::gcp::GcpEnvelope envelope = server_error_response::build(
+          doc, gcp_instance_id_, gda::gcp::ErrorCode::result_unknown, message,
+          traceparent, "gcp-protocol-error");
       std::string frame;
       if (gda::control::GcpDispatcher::encode(envelope, frame)) {
         ipc_transport::ipc_transport_instance().queue_line(connection_id,
@@ -284,30 +300,24 @@ bool ServerContext::start() {
                 line, game_develop_autopilot::util::DuplicateKeyPolicy::strict,
                 ipc_transport::ipc_parse_limits());
           } catch (...) {
-            queue_protocol_error(connection_id, "message parse failed");
+            queue_protocol_error(JsonValue(JsonValue::object_tag), connection_id,
+                                 "message parse failed");
             return;
           }
           if (gcp_dispatcher_ == nullptr ||
               !gda::control::GcpDispatcher::looks_like_gcp(doc)) {
-            queue_protocol_error(connection_id,
+            queue_protocol_error(doc, connection_id,
                                  "only GCP frames are supported");
             return;
           }
           if (!ipc.acquire_in_flight()) {
-            gda::gcp::GcpEnvelope envelope;
-            envelope.v = gda::gcp::kEnvelopeVersion;
-            envelope.kind = gda::gcp::Kind::response;
-            envelope.id = "gcp-backpressure";
-            envelope.instance_id = gcp_instance_id_;
-            envelope.method = "hello";
-            envelope.trace.traceparent =
+            const std::string traceparent =
                 gda::control::TraceService::make_traceparent(
                     gda::control::TraceService::new_trace_id(),
                     gda::control::TraceService::new_span_id());
-            envelope.status = gda::gcp::Status::error;
-            envelope.error = gda::gcp::ErrorCode::backpressure_exceeded;
-            envelope.error_message = "too many in-flight IPC requests";
-            envelope.request_id = std::string("unknown");
+            const gda::gcp::GcpEnvelope envelope = server_error_response::build(
+                doc, gcp_instance_id_, gda::gcp::ErrorCode::backpressure_exceeded,
+                "too many in-flight IPC requests", traceparent, "unknown");
             std::string frame;
             if (gda::control::GcpDispatcher::encode(envelope, frame)) {
               ipc.queue_line(connection_id, std::move(frame));
@@ -399,6 +409,7 @@ void ServerContext::rollback_start() {
   ipc_transport::ipc_transport_instance().stop();
   ipc_waiters_.join();
   gcp_dispatcher_.reset();
+  log_stream_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
   remove_instance_record();
@@ -474,12 +485,64 @@ void ServerContext::stop() {
                             "IPC control plane stopping");
   ipc_waiters_.join();
   gcp_dispatcher_.reset();
+  log_stream_.reset();
   gcp_sink_.reset();
   gcp_control_.reset();
   remove_instance_record();
   ipc_token_.clear();
   OperationLog::instance().log(LogSeverity::Info, OperationCategory::Transport,
                             "IPC control plane stopped");
+}
+
+void ServerContext::pump() {
+  auto &ipc = ipc_transport::ipc_transport_instance();
+  ipc.pump();
+  if (!running_ || gcp_dispatcher_ == nullptr || log_stream_ == nullptr ||
+      log_stream_->subscription_count() == 0) {
+    return;
+  }
+  const std::int64_t now_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now().time_since_epoch())
+          .count();
+  const std::vector<gda::control::LogStreamItem> items =
+      log_stream_->poll(now_ms);
+  for (const gda::control::LogStreamItem &item : items) {
+    JsonValue payload(JsonValue::object_tag);
+    payload["source"] = JsonValue(item.source);
+    payload["segment"] = JsonValue(item.segment);
+    payload["offset"] = JsonValue(static_cast<std::int64_t>(item.offset));
+    payload["seq"] = JsonValue(static_cast<std::int64_t>(item.seq));
+    payload["severity"] = JsonValue(item.severity);
+    payload["type"] = JsonValue(item.type);
+    payload["ts"] = JsonValue(item.ts);
+    payload["message"] = JsonValue(item.message);
+    payload["request_id"] = JsonValue(item.request_id);
+    payload["line"] = JsonValue(item.line);
+    payload["redacted"] = JsonValue(item.redacted);
+    payload["dropped"] = JsonValue(static_cast<std::int64_t>(item.dropped));
+    gda::gcp::GcpEnvelope event;
+    event.v = gda::gcp::kEnvelopeVersion;
+    event.kind = gda::gcp::Kind::event;
+    event.id = "log-" + std::to_string(item.seq);
+    event.instance_id = gcp_instance_id_;
+    event.seq = item.seq;
+    event.event_type = "log.line";
+    event.params.push_back(gda::gcp::Param{"result", payload.Dump()});
+    event.trace.traceparent = gda::control::TraceService::make_traceparent(
+        gda::control::TraceService::new_trace_id(),
+        gda::control::TraceService::new_span_id());
+    if (!gcp_dispatcher_->enqueue_event(event, item.connection_id)) {
+      OperationLog::instance().log(
+          LogSeverity::Warning, OperationCategory::Transport,
+          "log stream event dropped: outbox limit reached");
+      break;
+    }
+  }
+  for (const gda::control::OutboxEntry &entry :
+       gcp_dispatcher_->drain_events()) {
+    ipc.queue_line(entry.connection_id, entry.frame);
+  }
 }
 
 int ServerContext::get_port() const { return port_; }

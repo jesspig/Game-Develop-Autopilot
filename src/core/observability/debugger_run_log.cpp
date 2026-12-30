@@ -18,6 +18,7 @@
 #include <version.hpp>
 
 #include "core/observability/sanitize_policy.hpp"
+#include "core/observability/log_rotation.hpp"
 #include "core/observability/operation_log.hpp"
 #include "core/path_util.hpp"
 
@@ -104,11 +105,13 @@ struct DebuggerRunLog::Impl {
   std::int64_t started_ms = 0;
   bool active = false;
   bool writer_failed = false;
-  void write_meta(bool complete);
+  bool write_meta(bool complete);
+  void log_event_locked(const char *severity, const std::string &type,
+                        const std::string &message, Json data);
 };
 
-void DebuggerRunLog::Impl::write_meta(bool complete) {
-  if (run_dir.empty()) return;
+bool DebuggerRunLog::Impl::write_meta(bool complete) {
+  if (run_dir.empty()) return true;
   Json meta(Json::object_tag);
   meta["schema_version"] = 1;
   meta["kind"] = "gda.debugger.run";
@@ -129,7 +132,7 @@ void DebuggerRunLog::Impl::write_meta(bool complete) {
     meta["complete"] = false;
   }
   if (writer_failed) meta["writer_failed"] = true;
-  write_file_atomically(join_path(run_dir, "meta.json"), meta.Dump(2));
+  bool ok = write_file_atomically(join_path(run_dir, "meta.json"), meta.Dump(2));
   if (!complete) {
     Json latest(Json::object_tag);
     latest["schema_version"] = 1;
@@ -139,8 +142,14 @@ void DebuggerRunLog::Impl::write_meta(bool complete) {
     latest["started_at_ms"] = started_ms;
     latest["path"] = std::string("runs/") + run_id;
     latest["events"] = std::string("runs/") + run_id + "/events.jsonl";
-    write_file_atomically(join_path(log_root, "latest.json"), latest.Dump(2));
+    const bool latest_ok =
+        write_file_atomically(join_path(log_root, "latest.json"), latest.Dump(2));
+    ok = ok && latest_ok;
   }
+  if (!ok) {
+    writer_failed = true;
+  }
+  return ok;
 }
 
 DebuggerRunLog::DebuggerRunLog() : impl_(std::make_unique<Impl>()) {}
@@ -171,29 +180,27 @@ bool DebuggerRunLog::initialize(const std::string &project_root) {
   d.out.open(std::filesystem::u8path(d.events_path), std::ios::app | std::ios::binary);
   if (!d.out.is_open()) {
     d.writer_failed = true;
-    return false;
   }
   d.next_seq = 1;
   d.started_ms = now;
   d.active = true;
   d.writer_failed = false;
   d.write_meta(false);
+  log_rotation::prune_segments(join_path(d.log_root, "runs"), d.run_dir);
   Json data(Json::object_tag);
   data["gda_version"] = GDA_VERSION;
   data["pid"] = debugger_pid();
-  lock.unlock();
-  log_event("info", "run.start", "Game debugger run started", std::move(data));
+  d.log_event_locked("info", "run.start", "Game debugger run started",
+                     std::move(data));
   return true;
 }
 
 void DebuggerRunLog::shutdown() {
   Impl &d = *impl_;
-  {
-    std::lock_guard<std::mutex> lock(d.mutex);
-    if (!d.active) return;
-  }
-  log_event("info", "run.end", "Game debugger run ended", Json(Json::object_tag));
   std::lock_guard<std::mutex> lock(d.mutex);
+  if (!d.active) return;
+  d.log_event_locked("info", "run.end", "Game debugger run ended",
+                     Json(Json::object_tag));
   if (d.out.is_open()) {
     d.out.flush();
     d.out.close();
@@ -227,19 +234,27 @@ std::string DebuggerRunLog::log_root() const {
   return impl_->log_root;
 }
 
-void DebuggerRunLog::log_event(const char *severity, const std::string &type, const std::string &message, Json data) {
-  Impl &d = *impl_;
-  data = sanitize_data(std::move(data));
-  std::lock_guard<std::mutex> lock(d.mutex);
-  if (!d.active) return;
+void DebuggerRunLog::Impl::log_event_locked(const char *severity, const std::string &type,
+                                            const std::string &message, Json data) {
+  if (!active) return;
+  if (!out.is_open()) {
+    out.clear();
+    out.open(std::filesystem::u8path(events_path), std::ios::app | std::ios::binary);
+    if (!out.is_open()) {
+      writer_failed = true;
+      return;
+    }
+  }
+  const bool was_failed = writer_failed;
   const std::int64_t now = debugger_now_ms();
   Json doc(Json::object_tag);
   doc["schema_version"] = 1;
   doc["kind"] = "gda.debugger.run";
-  doc["seq"] = static_cast<std::int64_t>(d.next_seq++);
+  doc["seq"] = static_cast<std::int64_t>(next_seq++);
   doc["ts_ms"] = now;
   doc["ts"] = debugger_utc(now);
-  doc["run_id"] = d.run_id;
+  doc["run_id"] = run_id;
+  doc["game_run_id"] = run_id;
   doc["pid"] = debugger_pid();
   doc["severity"] = severity ? severity : "info";
   doc["type"] = type;
@@ -247,10 +262,26 @@ void DebuggerRunLog::log_event(const char *severity, const std::string &type, co
   doc["message"] = message.size() > 16384 ? operation_truncate_utf8(message, 16384) : message;
   doc["data"] = std::move(data);
   const std::string line = doc.Dump();
-  d.out.write(line.data(), static_cast<std::streamsize>(line.size()));
-  d.out.put('\n');
-  d.out.flush();
-  if (!d.out.good()) d.writer_failed = true;
+  out.write(line.data(), static_cast<std::streamsize>(line.size()));
+  out.put('\n');
+  out.flush();
+  if (!out.good()) {
+    writer_failed = true;
+    out.clear();
+    out.close();
+    return;
+  }
+  if (was_failed) {
+    writer_failed = false;
+    write_meta(false);
+  }
+}
+
+void DebuggerRunLog::log_event(const char *severity, const std::string &type, const std::string &message, Json data) {
+  Impl &d = *impl_;
+  data = sanitize_data(std::move(data));
+  std::lock_guard<std::mutex> lock(d.mutex);
+  d.log_event_locked(severity, type, message, std::move(data));
 }
 
 void DebuggerRunLog::log_message(bool is_error, const std::string &text) {
@@ -292,7 +323,6 @@ void DebuggerSessionIndex::Impl::update_record_locked(std::int32_t id, const std
     const std::int64_t now = debugger_now_ms();
     const std::string name = "editor-" + std::to_string(id) + "-" + debugger_stamp(now) + "-" + debugger_random_hex8() + ".json";
     path = join_path(sessions_root, name);
-    records[id] = path;
     Json record(Json::object_tag);
     record["schema_version"] = 1;
     record["kind"] = "gda.debugger.editor_session";
@@ -303,31 +333,52 @@ void DebuggerSessionIndex::Impl::update_record_locked(std::int32_t id, const std
     record["started_at_ms"] = now;
     record["started_at"] = debugger_utc(now);
     record["status"] = "waiting_for_game";
-    write_file_atomically(path, record.Dump(2));
+    if (!write_file_atomically(path, record.Dump(2))) {
+      OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                   "Debugger session record write failed: " + path);
+      return;
+    }
+    records[id] = path;
   } else {
     path = it->second;
   }
   if (!has_game) return;
   std::string text;
+  bool read_ok = false;
   {
     std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
-    if (in) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    read_ok = static_cast<bool>(in);
+    if (read_ok) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  if (!read_ok) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session record read failed: " + path);
+    return;
   }
   Json record(Json::object_tag);
-  if (!text.empty()) {
-    try {
-      Json parsed = Json::Parse(text);
-      if (parsed.IsObject()) record = std::move(parsed);
-    } catch (...) {
+  try {
+    Json parsed = Json::Parse(text);
+    if (!parsed.IsObject()) {
+      OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                   "Debugger session record is not an object: " + path);
+      return;
     }
+    record = std::move(parsed);
+  } catch (const std::exception &ex) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session record parse failed: " + path + ": " + ex.what());
+    return;
   }
-  if (!record.IsObject()) record = Json(Json::object_tag);
   record["game_run_id"] = game_run_id;
   record["scene_ready"] = scene_ready;
   record["status"] = "linked";
   record["linked_at_ms"] = debugger_now_ms();
   record["linked_at"] = debugger_utc(debugger_now_ms());
-  write_file_atomically(path, record.Dump(2));
+  if (!write_file_atomically(path, record.Dump(2))) {
+    OperationLog::instance().log(LogSeverity::Error, OperationCategory::System,
+                                 "Debugger session link write failed: " + path);
+    records.erase(id);
+  }
 }
 
 DebuggerSessionIndex::DebuggerSessionIndex() : impl_(std::make_unique<Impl>()) {}

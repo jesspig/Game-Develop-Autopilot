@@ -1,5 +1,7 @@
 #include "util/json_value.hpp"
 
+#include <algorithm>
+
 #include "util/hash_util.hpp"
 
 #include <rapidjson/error/en.h>
@@ -53,22 +55,29 @@ std::string FormatDouble(double d) {
          precision <= std::numeric_limits<double>::max_digits10; ++precision) {
       int len = std::snprintf(fallback_buf.data(), fallback_buf.size(), "%.*g",
                               precision, d);
-      if (std::strtod(fallback_buf.data(), nullptr) == d) {
-        repr.assign(fallback_buf.data(), static_cast<size_t>(len));
+      if (len < 0 || static_cast<size_t>(len) >= fallback_buf.size()) continue;
+      std::string candidate(fallback_buf.data(), static_cast<size_t>(len));
+      std::replace(candidate.begin(), candidate.end(), ',', '.');
+      if (std::strtod(candidate.c_str(), nullptr) == d) {
+        repr = candidate;
         break;
       }
     }
     if (repr.empty()) {
       int len = std::snprintf(fallback_buf.data(), fallback_buf.size(), "%.*g",
                               std::numeric_limits<double>::max_digits10, d);
-      repr.assign(fallback_buf.data(), static_cast<size_t>(len));
+      if (len >= 0 && static_cast<size_t>(len) < fallback_buf.size()) {
+        repr.assign(fallback_buf.data(), static_cast<size_t>(len));
+        std::replace(repr.begin(), repr.end(), ',', '.');
+      }
     }
   }
   if (repr.find_first_of("eE") != std::string::npos && std::isfinite(d) &&
       std::floor(d) == d && std::abs(d) < 1e15) {
     std::array<char, 64> fixed_buf;
     int len = std::snprintf(fixed_buf.data(), fixed_buf.size(), "%.0f", d);
-    if (std::strtod(fixed_buf.data(), nullptr) == d) {
+    if (len >= 0 && static_cast<size_t>(len) < fixed_buf.size() &&
+        std::strtod(fixed_buf.data(), nullptr) == d) {
       return std::string(fixed_buf.data(), static_cast<size_t>(len));
     }
   }
@@ -133,7 +142,7 @@ size_t EstimateSize(const JsonValue& value, int indent) {
 
 void DumpValue(std::string& out, const JsonValue& value, int indent, int depth) {
   auto indent_at = [&](int level) {
-    int n = level * indent;
+    size_t n = static_cast<size_t>(level) * static_cast<size_t>(indent);
     if (n > 0) out.append(static_cast<size_t>(n), ' ');
   };
 
@@ -277,7 +286,7 @@ void MeasureEscapedString(DumpStatsSink &sink, const std::string &s) {
 void MeasureValue(DumpStatsSink &sink, const JsonValue &value, int indent,
                   int depth) {
   auto indent_at = [&](int level) {
-    int n = level * indent;
+    size_t n = static_cast<size_t>(level) * static_cast<size_t>(indent);
     if (n > 0) sink.append_spaces(static_cast<size_t>(n));
   };
 
@@ -569,6 +578,16 @@ class BuildHandler : public rapidjson::BaseReaderHandler<rapidjson::UTF8<>, Buil
 
 JsonValue ParseWithLimits(std::string_view json, DuplicateKeyPolicy policy,
                           const ParseLimits &limits) {
+  constexpr std::size_t kHardMaxDepth = 1000;
+  constexpr std::size_t kHardMaxNodes = 1000000;
+  if (limits.max_depth > kHardMaxDepth) {
+    ThrowParse("max_depth exceeds hard ceiling " +
+               std::to_string(kHardMaxDepth));
+  }
+  if (limits.max_nodes > kHardMaxNodes) {
+    ThrowParse("max_nodes exceeds hard ceiling " +
+               std::to_string(kHardMaxNodes));
+  }
   if (json.empty()) ThrowParse("unexpected end of input");
   if (json.size() > limits.max_bytes) {
     ThrowParse("byte quota exceeds " + std::to_string(limits.max_bytes));
@@ -884,6 +903,24 @@ bool JsonValue::Contains(std::string_view key) const {
 
 JsonValue& JsonValue::operator[](size_t i) { return GetArray()[i]; }
 const JsonValue& JsonValue::operator[](size_t i) const { return GetArray()[i]; }
+
+namespace {
+void require_non_negative_index(int i) {
+  if (i < 0) {
+    throw JsonError(JsonErrorCode::deserialization_failed,
+                    "JsonValue: negative array index: " + std::to_string(i));
+  }
+}
+} // namespace
+
+JsonValue& JsonValue::operator[](int i) {
+  require_non_negative_index(i);
+  return (*this)[static_cast<size_t>(i)];
+}
+const JsonValue& JsonValue::operator[](int i) const {
+  require_non_negative_index(i);
+  return (*this)[static_cast<size_t>(i)];
+}
 
 JsonValue& JsonValue::operator[](std::string_view key) {
   auto& obj = GetObject();

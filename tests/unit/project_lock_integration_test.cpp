@@ -42,7 +42,8 @@ constexpr const char *kProject = "C:/projects/lock-integration";
 
 std::string request_json(const std::string &method, const std::string &id,
                          const Params &params, const std::string &run_id,
-                         std::int64_t deadline_ms = 5000) {
+                         std::int64_t deadline_ms = 5000,
+                         const std::string &client_project = "C:/cli") {
   gda::gcp::GcpEnvelope envelope;
   envelope.v = gda::gcp::kEnvelopeVersion;
   envelope.kind = gda::gcp::Kind::request;
@@ -52,7 +53,7 @@ std::string request_json(const std::string &method, const std::string &id,
   envelope.params = params;
   envelope.trace.traceparent = gda::control::fixture::make_traceparent(7);
   envelope.client_run_id = run_id;
-  envelope.client_project = "C:/cli";
+  envelope.client_project = client_project;
   envelope.deadline_ms = deadline_ms;
   std::string text;
   GcpDispatcher::encode(envelope, text);
@@ -196,7 +197,7 @@ TEST(ProjectLockIntegrationTest, DifferentProjectsRunInParallel) {
   EXPECT_FALSE(second_service.invocation().project_lock().is_held("C:/projects/B"));
 }
 
-TEST(ProjectLockIntegrationTest, OnlyOwnerCanCancelAndCancelReleasesLock) {
+TEST(ProjectLockIntegrationTest, OnlyProjectCanCancelAndCancelReleasesLock) {
   ControlService service;
   FixedClock clock(1000);
   use_project(service, clock, kProject);
@@ -213,18 +214,18 @@ TEST(ProjectLockIntegrationTest, OnlyOwnerCanCancelAndCancelReleasesLock) {
 
   const Params cancel_param{{"task_id", started.task_id}};
   const auto stranger = dispatcher.handle_frame(
-      2, request_json("task.cancel", "cancel-stranger", cancel_param, "run-other"));
+      2, request_json("task.cancel", "cancel-stranger", cancel_param, "run-other", 5000, "C:/other"));
   EXPECT_EQ(stranger.error, ErrorCode::task_not_found);
   EXPECT_TRUE(service.invocation().project_lock().is_held(kProject));
 
   const auto owner = dispatcher.handle_frame(
-      1, request_json("task.cancel", "cancel-owner", cancel_param, "run-owner"));
+      3, request_json("task.cancel", "cancel-owner", cancel_param, "run-owner"));
   EXPECT_EQ(owner.status, Status::ok);
   EXPECT_FALSE(service.invocation().project_lock().is_held(kProject));
   EXPECT_EQ(service.jobs().get(key)->state, TaskState::cancelled);
 }
 
-TEST(ProjectLockIntegrationTest, TaskGetAndListAreOwnerScoped) {
+TEST(ProjectLockIntegrationTest, TaskGetAndListAreProjectScoped) {
   ControlService service;
   FixedClock clock(1000);
   use_project(service, clock, kProject);
@@ -238,25 +239,59 @@ TEST(ProjectLockIntegrationTest, TaskGetAndListAreOwnerScoped) {
   const std::string foreign_id = service.jobs().make_task_id();
   service.jobs().create("inst-1", 0, foreign_id, 0,
                         gda::control::SystemClock().now_ms(),
-                        TaskOwner{2, "run-other", "C:/cli", "foreign"});
+                        TaskOwner{2, "run-other", "C:/other", "foreign"});
 
   const Params get_owned{{"task_id", owned.task_id}};
   const auto hidden = dispatcher.handle_frame(
-      2, request_json("task.get", "get-stranger", get_owned, "run-other"));
+      2, request_json("task.get", "get-stranger", get_owned, "run-other", 5000, "C:/other"));
   EXPECT_EQ(hidden.error, ErrorCode::task_not_found);
   const auto visible = dispatcher.handle_frame(
-      1, request_json("task.get", "get-owner", get_owned, "run-owner"));
+      3, request_json("task.get", "get-owner", get_owned, "run-owner"));
   EXPECT_EQ(visible.status, Status::ok);
   EXPECT_NE(visible.response_text.find(owned.task_id), std::string::npos);
 
+  const auto list_same = dispatcher.handle_frame(
+      4, request_json("task.list", "list-same-project", Params(), "run-other"));
+  EXPECT_EQ(list_same.status, Status::ok);
+  EXPECT_NE(list_same.response_text.find(owned.task_id), std::string::npos);
+  EXPECT_EQ(list_same.response_text.find(foreign_id), std::string::npos);
+
   const auto list_other = dispatcher.handle_frame(
-      2, request_json("task.list", "list-stranger", Params(), "run-other"));
+      5, request_json("task.list", "list-stranger", Params(), "run-other", 5000, "C:/other"));
   EXPECT_EQ(list_other.status, Status::ok);
   EXPECT_EQ(list_other.response_text.find(owned.task_id), std::string::npos);
   EXPECT_NE(list_other.response_text.find(foreign_id), std::string::npos);
 
   const std::vector<TaskRecord> all = service.jobs().list("inst-1", 0, 0, nullptr);
   EXPECT_EQ(all.size(), 2u);
+}
+
+TEST(ProjectLockIntegrationTest, TaskQueryFollowsProjectScopeAcrossConnections) {
+  ControlService service;
+  FixedClock clock(1000);
+  use_project(service, clock, kProject);
+  ControllableSink sink(service.jobs());
+  sink.mode = ControllableSink::Mode::kPending;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+
+  const auto started = dispatcher.handle_frame(
+      1, request_json("program.run", "project-scope-start", run_param(), "run-1"));
+  ASSERT_EQ(started.status, Status::pending);
+
+  const Params get{{"task_id", started.task_id}};
+  const auto queried = dispatcher.handle_frame(
+      2, request_json("task.get", "get-other-conn", get, "run-2"));
+  EXPECT_EQ(queried.status, Status::ok);
+  EXPECT_NE(queried.response_text.find(started.task_id), std::string::npos);
+
+  const auto listed = dispatcher.handle_frame(
+      3, request_json("task.list", "list-other-conn", Params(), "run-3"));
+  EXPECT_EQ(listed.status, Status::ok);
+  EXPECT_NE(listed.response_text.find(started.task_id), std::string::npos);
+
+  const auto foreign = dispatcher.handle_frame(
+      4, request_json("task.get", "get-foreign", get, "run-4", 5000, "C:/other"));
+  EXPECT_EQ(foreign.error, ErrorCode::task_not_found);
 }
 
 TEST(ProjectLockIntegrationTest, DisconnectDoesNotReleaseRunningTask) {

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace game_develop_autopilot {
@@ -16,6 +17,7 @@ inline constexpr std::size_t max_wire_buffer_bytes() {
   return kMaxFrameBytes + kLengthPrefixBytes;
 }
 
+std::pair<std::size_t, std::size_t> frame_limits();
 std::size_t max_frame_bytes(bool authenticated);
 bool load_frame_limits(std::size_t unauthenticated_bytes,
                        std::size_t authenticated_bytes,

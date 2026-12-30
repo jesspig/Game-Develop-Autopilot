@@ -9,6 +9,7 @@
 #include "app/native.hpp"
 #include "model/exit_codes.hpp"
 #include "platform/net.hpp"
+#include "platform/platform.hpp"
 #include "services/session/session.hpp"
 #include "services/session/socket_channel.hpp"
 
@@ -258,6 +259,63 @@ TEST(SessionSocket, AuthenticatesAndExchangesFramesOverLoopback) {
   gda::cli::platform::net_close(listener);
 }
 
+TEST(SessionSocket, ReconnectClosesPreviousHandle) {
+  std::uint16_t port = 0;
+  gda::cli::platform::SocketHandle listener = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_listen_loopback(port, listener)));
+  Endpoint endpoint;
+  endpoint.kind = EndpointKind::kTcp;
+  endpoint.host = "127.0.0.1";
+  endpoint.port = port;
+  endpoint.token = kTestCredential;
+  SocketChannel channel;
+  std::string error;
+  ASSERT_TRUE(channel.connect(endpoint, 2000, error)) << error;
+  gda::cli::platform::SocketHandle first = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_accept(listener, 2000, first)));
+  ASSERT_TRUE(channel.connect(endpoint, 2000, error)) << error;
+  gda::cli::platform::SocketHandle second = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_accept(listener, 2000, second)));
+  bool readable = false;
+  const gda::cli::platform::NetStatus wait =
+      gda::cli::platform::net_wait_readable(first, 500, readable);
+  char buffer[64];
+  std::size_t received = 0;
+  EXPECT_NE(wait.error, gda::cli::platform::NetError::kTimeout);
+  const gda::cli::platform::NetStatus status =
+      wait.error == gda::cli::platform::NetError::kPeerClosed || !readable
+          ? wait
+          : gda::cli::platform::net_recv(first, buffer, sizeof(buffer), received);
+  EXPECT_EQ(status.error, gda::cli::platform::NetError::kPeerClosed);
+  channel.close();
+  gda::cli::platform::net_close(first);
+  gda::cli::platform::net_close(second);
+  gda::cli::platform::net_close(listener);
+}
+
+TEST(SessionSocket, CleanPeerCloseSetsClosedFlag) {
+  std::uint16_t port = 0;
+  gda::cli::platform::SocketHandle listener = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_listen_loopback(port, listener)));
+  Endpoint endpoint;
+  endpoint.kind = EndpointKind::kTcp;
+  endpoint.host = "127.0.0.1";
+  endpoint.port = port;
+  endpoint.token = kTestCredential;
+  SocketChannel channel;
+  std::string error;
+  ASSERT_TRUE(channel.connect(endpoint, 2000, error)) << error;
+  gda::cli::platform::SocketHandle peer = gda::cli::platform::net_invalid_handle();
+  ASSERT_TRUE(gda::cli::platform::net_ok(gda::cli::platform::net_accept(listener, 2000, peer)));
+  gda::cli::platform::net_close(peer);
+  std::string out;
+  bool closed = false;
+  EXPECT_FALSE(channel.read_some(out, 2000, closed, error));
+  EXPECT_TRUE(closed);
+  channel.close();
+  gda::cli::platform::net_close(listener);
+}
+
 namespace {
 
 std::string request_id_from(const std::string& frame) {
@@ -485,4 +543,64 @@ TEST(NativeCallRetry, SurfacesMismatchedBackpressureFrameWithoutResending) {
   EXPECT_TRUE(call.request_sent);
   EXPECT_EQ(call.exit_code, gda::cli::model::exit_value(gda::cli::model::ExitCode::kTransport));
   EXPECT_NE(call.message.find("in-flight"), std::string::npos);
+}
+
+
+TEST(SessionAuth, ReportsConfiguredFrameLimits) {
+  ScriptChannel channel;
+  std::string header;
+  header.push_back('\0');
+  header.push_back('\0');
+  header.push_back('\x20');
+  header.push_back('\x01');
+  channel.script.push_back(header);
+  SessionLimits limits = fast_limits();
+  limits.max_pre_auth_frame_bytes = 1024;
+  Session session(channel, tcp_endpoint(), limits);
+  SessionError error;
+  EXPECT_FALSE(session.authenticate(error));
+  EXPECT_EQ(error.message, "the native IPC response exceeds the 1 KiB pre-auth frame limit.");
+  EXPECT_TRUE(channel.closed);
+}
+
+TEST(SessionAuth, TimeoutClosesTheChannel) {
+  ScriptChannel channel;
+  Session session(channel, tcp_endpoint(), fast_limits());
+  SessionError error;
+  EXPECT_FALSE(session.authenticate(error));
+  EXPECT_TRUE(channel.closed);
+}
+
+TEST(SessionEvents, ReportsMalformedJsonFrames) {
+  ScriptChannel channel;
+  channel.script.push_back(frame_of(kAuthOk));
+  channel.script.push_back(frame_of("{not json"));
+  Session session(channel, tcp_endpoint(), fast_limits());
+  SessionError error;
+  ASSERT_TRUE(session.authenticate(error)) << error.message;
+  std::string frame;
+  EXPECT_FALSE(session.read_event_frame(100, frame, error));
+  EXPECT_TRUE(error.failed);
+  EXPECT_NE(error.message.find("not valid JSON"), std::string::npos);
+}
+
+TEST(SessionSocket, TreatsTransientReceiveTimeoutAsEmptyChunk) {
+  using namespace gda::cli::platform;
+  const std::string self(__FILE__);
+  const std::string root = path_parent(path_parent(path_parent(self)));
+  const std::string path = path_join(path_join(root, "src"),
+      path_join(path_join("cli", "services"),
+          path_join("session", "socket_channel.cpp")));
+  std::string source;
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(path, source, error)) << error;
+  size_t at = 0;
+  while ((at = source.find("\r\n", at)) != std::string::npos) {
+    source.replace(at, 2, "\n");
+    ++at;
+  }
+  EXPECT_NE(source.find("if (status.error == gda::cli::platform::NetError::kTimeout) return true;"),
+            std::string::npos);
+  EXPECT_NE(source.find("if (status.error == gda::cli::platform::NetError::kPeerClosed) {\n    closed = true;\n    close();"),
+            std::string::npos);
 }

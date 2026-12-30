@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <cstdint>
 #include <string>
+#include <thread>
 
 #include "core/control/control_types.hpp"
 #include "core/control/invocation_service.hpp"
@@ -24,6 +26,16 @@ TEST(ControlInvocationTest, ResponseSanitizeCoversCaseAndValueShapes) {
   EXPECT_EQ(sanitize_text("url?access_token=abc123&x=1"),
             "url?access_token=[redacted]&x=1");
   EXPECT_EQ(sanitize_text("name=visible&count=2"), "name=visible&count=2");
+}
+
+TEST(ControlInvocationTest, SanitizeCoversHyphenatedAndEscapedValues) {
+  EXPECT_EQ(sanitize_text("x-api-key: abcdef&name=ok"),
+            "x-api-key: [redacted]&name=ok");
+  EXPECT_EQ(sanitize_text("Authorization: abcdef"),
+            "Authorization: [redacted]");
+  EXPECT_EQ(sanitize_text("{\"token\": \"ab\\u0031cd\"}"),
+            "{\"token\": \"[redacted]\"}");
+  EXPECT_EQ(sanitize_text("token_count=7"), "token_count=7");
 }
 
 TEST(ControlInvocationTest, ForwardsProgramVerbatim) {
@@ -162,6 +174,75 @@ TEST(ControlInvocationTest, ErrorCountsLiveInLedgerAndClearOnDisconnect) {
   EXPECT_EQ(ledger.record_error(owner, "r"), 1);
   EXPECT_EQ(ledger.close_connection(31), 0u);
   EXPECT_EQ(ledger.consume_new_errors(owner, "r"), 0);
+}
+
+TEST(ControlInvocationTest, DependencyReconfigurationIsThreadSafe) {
+  FixedClock clock(1000);
+  StaticExportProbe probe;
+  FakeSink sink;
+  InvocationService service(
+      InvocationDeps{&clock, &probe, &sink, nullptr, true});
+  std::atomic<bool> stop{false};
+  std::thread writer([&] {
+    std::size_t index = 0;
+    while (!stop.load(std::memory_order_acquire)) {
+      const std::string project = "project-" + std::to_string(index++);
+      service.set_project_root_provider(
+          [project] { return project; });
+      service.set_desensitize(index % 2 == 0);
+    }
+  });
+  for (std::size_t index = 0; index < 200; ++index) {
+    EXPECT_EQ(service.invoke(fixture::make_request(
+                  "r" + std::to_string(index), "{}")).status,
+              gcp::Status::ok);
+    service.record_error("err");
+  }
+  stop.store(true, std::memory_order_release);
+  writer.join();
+  EXPECT_EQ(sink.calls, 200);
+}
+
+TEST(ControlInvocationTest, CancelRequiresNonEmptyTaskOwner) {
+  FixedClock clock(1000);
+  StaticExportProbe probe;
+  JobService jobs;
+  game_develop_autopilot::CommandQueue queue;
+  queue.drain();
+  FakeSink sink;
+  InvocationService service(
+      InvocationDeps{&clock, &probe, &sink, &jobs, true});
+  const TaskKey key = jobs.create("inst-1", 1, "task-ownerless").key;
+  auto execution = std::make_shared<game_develop_autopilot::CommandQueue::Execution>();
+  ASSERT_TRUE(jobs.bind_execution(key, queue, execution));
+  const InvocationResult rejected = service.cancel(
+      "inst-1", 1, "task-ownerless", LedgerOwner{9, "inst-1", 1}, "cancel-1");
+  EXPECT_EQ(rejected.status, gcp::Status::error);
+  EXPECT_EQ(rejected.error, gcp::ErrorCode::result_unknown);
+  EXPECT_EQ(queue.stats().cancelled, 0u);
+  EXPECT_TRUE(jobs.exists(key));
+  const TaskOwner owner{9, "run-9", "proj-9", "req-9"};
+  const TaskKey owned = jobs.create("inst-1", 1, "task-owned", 0, 1000, owner).key;
+  ASSERT_TRUE(jobs.bind_execution(owned, queue, execution));
+  EXPECT_EQ(service.cancel("inst-1", 1, "task-owned", LedgerOwner{9, "inst-1", 1},
+                           "cancel-2", TaskOwner{}).status,
+            gcp::Status::error);
+  EXPECT_EQ(service.cancel("inst-1", 1, "task-owned", LedgerOwner{9, "inst-1", 1},
+                           "cancel-3", TaskOwner{10, "run-10", "proj-other", "req-10"}).status,
+            gcp::Status::error);
+  EXPECT_TRUE(jobs.exists(owned));
+}
+
+TEST(ControlInvocationTest, ParamIntRequiresWholeNumericString) {
+  const gcp::Params params = {{"generation", "12abc"}, {"cursor", "1e9"},
+                              {"limit", "42"}, {"negative", "-3"},
+                              {"huge", "9223372036854775808"}};
+  EXPECT_EQ(param_int(params, "generation", 7), 7);
+  EXPECT_EQ(param_int(params, "cursor", 9), 9);
+  EXPECT_EQ(param_int(params, "limit", 0), 42);
+  EXPECT_EQ(param_int(params, "negative", 0), -3);
+  EXPECT_EQ(param_int(params, "huge", 5), 5);
+  EXPECT_EQ(param_int(params, "absent", 6), 6);
 }
 
 } // namespace

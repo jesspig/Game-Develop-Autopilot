@@ -1,10 +1,12 @@
 #include "core/transport/ipc_framing.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <string>
+#include <utility>
 
 namespace game_develop_autopilot {
 namespace ipc_framing {
@@ -14,8 +16,15 @@ namespace {
 constexpr std::size_t kMinFrameBytes = 1024;
 constexpr std::size_t kMaxFrameBytesLimit = 16 * 1024 * 1024;
 
-std::size_t g_unauthenticated_frame_bytes = kMaxUnauthenticatedFrameBytes;
-std::size_t g_authenticated_frame_bytes = kMaxFrameBytes;
+std::atomic<std::uint64_t> g_limits_packed{
+    (static_cast<std::uint64_t>(kMaxUnauthenticatedFrameBytes) << 32) |
+    static_cast<std::uint64_t>(kMaxFrameBytes)};
+
+std::pair<std::size_t, std::size_t> snapshot_frame_limits() {
+  const std::uint64_t packed = g_limits_packed.load(std::memory_order_acquire);
+  return {static_cast<std::size_t>(packed >> 32),
+          static_cast<std::size_t>(packed & 0xFFFFFFFFu)};
+}
 
 bool parse_frame_limit(const char *name, std::size_t fallback,
                        std::size_t &out, std::string &error) {
@@ -49,9 +58,13 @@ bool parse_frame_limit(const char *name, std::size_t fallback,
 
 } // namespace
 
+std::pair<std::size_t, std::size_t> frame_limits() {
+  return snapshot_frame_limits();
+}
+
 std::size_t max_frame_bytes(bool authenticated) {
-  return authenticated ? g_authenticated_frame_bytes
-                       : g_unauthenticated_frame_bytes;
+  const std::pair<std::size_t, std::size_t> limits = snapshot_frame_limits();
+  return authenticated ? limits.second : limits.first;
 }
 
 bool load_frame_limits(std::size_t unauthenticated_bytes,
@@ -87,8 +100,10 @@ bool load_frame_limits(std::size_t unauthenticated_bytes,
     error = "GDA_IPC_UNAUTH_FRAME_BYTES must stay below the authenticated frame limit";
     return false;
   }
-  g_unauthenticated_frame_bytes = resolved_unauthenticated;
-  g_authenticated_frame_bytes = resolved_authenticated;
+  g_limits_packed.store(
+      (static_cast<std::uint64_t>(resolved_unauthenticated) << 32) |
+          static_cast<std::uint64_t>(resolved_authenticated),
+      std::memory_order_release);
   return true;
 }
 

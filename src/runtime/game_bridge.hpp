@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/vector2.hpp>
 #include "util/json_value.hpp"
 
 namespace game_develop_autopilot {
@@ -61,6 +62,8 @@ void register_cancel_handler(int64_t request_id,
                              std::function<void()> handler);
 
 void unregister_cancel_handler(int64_t request_id);
+
+void append_activity_fields(JV &r);
 
 JV op_eval(const JV &params, int64_t request_id);
 

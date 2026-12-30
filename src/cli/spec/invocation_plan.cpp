@@ -83,11 +83,18 @@ bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& e
   parsed.ref.dimension = dimension->as_string();
   parsed.ref.value = ref_value->as_string();
   const model::JsonValue* member = value.find("member");
-  if (member != nullptr && member->is_object()) {
+  if (member != nullptr) {
+    if (!member->is_object()) { error = "invalid member"; return false; }
     const model::JsonValue* kind = member->find("kind");
     const model::JsonValue* name = member->find("name");
-    if (kind != nullptr && kind->is_string()) parsed.member.kind = kind->as_string();
-    if (name != nullptr && name->is_string()) parsed.member.name = name->as_string();
+    if (kind != nullptr) {
+      if (!kind->is_string()) { error = "invalid member kind"; return false; }
+      parsed.member.kind = kind->as_string();
+    }
+    if (name != nullptr) {
+      if (!name->is_string()) { error = "invalid member name"; return false; }
+      parsed.member.name = name->as_string();
+    }
   }
   const model::JsonValue* payload = value.find("value");
   if (payload != nullptr) parsed.value = *payload;
@@ -104,13 +111,21 @@ bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& e
     parsed.as = alias->as_string();
   }
   const model::JsonValue* hint = value.find("type_hint");
-  if (hint != nullptr && hint->is_string()) parsed.type_hint = hint->as_string();
+  if (hint != nullptr) {
+    if (!hint->is_string()) { error = "invalid type_hint"; return false; }
+    parsed.type_hint = hint->as_string();
+  }
   const model::JsonValue* confirm = value.find("confirm");
-  if (confirm != nullptr && confirm->is_boolean()) parsed.confirm = confirm->as_boolean();
+  if (confirm != nullptr) {
+    if (!confirm->is_boolean()) { error = "invalid confirm"; return false; }
+    parsed.confirm = confirm->as_boolean();
+  }
   const model::JsonValue* flags = value.find("flags");
-  if (flags != nullptr && flags->is_array()) {
+  if (flags != nullptr) {
+    if (!flags->is_array()) { error = "invalid flags"; return false; }
     for (const model::JsonValue& item : flags->items()) {
-      if (item.is_string()) parsed.flags.push_back(item.as_string());
+      if (!item.is_string()) { error = "invalid flag entry"; return false; }
+      parsed.flags.push_back(item.as_string());
     }
   }
   out = std::move(parsed);

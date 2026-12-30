@@ -1,4 +1,6 @@
 #include "runtime/runtime_ops.hpp"
+#include "runtime/game_response_match.hpp"
+#include "runtime/runtime_cancellation.hpp"
 #include "composition/grammar.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "runtime/capture_retention.hpp"
@@ -271,29 +273,27 @@ CommandQueue *current_editor_queue() {
 }
 
 void cancel_all_pending(const std::string &reason) {
-  std::vector<std::shared_ptr<PendingRequest>> pending_requests;
+  int released_suppressions = 0;
   {
     std::lock_guard<std::mutex> lock(g_pending_mtx);
-    for (auto &entry : g_pending)
-      pending_requests.push_back(entry.second);
-    g_pending.clear();
-  }
-
-  int released_suppressions = 0;
-  for (const auto &pending : pending_requests) {
-    std::lock_guard<std::mutex> lock(pending->mtx);
-    if (pending->state != PendingRequest::State::Waiting)
-      continue;
-    pending->state = PendingRequest::State::Cancelled;
-    pending->response = error_json(reason);
-    if (pending->error_breaks_suppressed) {
-      pending->error_breaks_suppressed = false;
-      ++released_suppressions;
+    for (auto &entry : g_pending) {
+      const auto &pending = entry.second;
+      std::lock_guard<std::mutex> pending_lock(pending->mtx);
+      if (pending->state != PendingRequest::State::Waiting)
+        continue;
+      pending->state = PendingRequest::State::Cancelled;
+      pending->response = error_json(reason);
+      if (pending->error_breaks_suppressed) {
+        pending->error_breaks_suppressed = false;
+        ++released_suppressions;
+      }
+      pending->cv.notify_all();
     }
-    pending->cv.notify_all();
+    g_pending.clear();
+    runtime_ops_detail::CancellationOrderState order;
+    runtime_ops_detail::finish_cancellation_under_lock(
+        order, released_suppressions, []() { restore_error_breaks(); });
   }
-  for (int i = 0; i < released_suppressions; ++i)
-    restore_error_breaks();
 }
 
 JV session_selection_error(const std::string &code, const std::string &message,
@@ -446,7 +446,8 @@ JV send_request(int64_t request_id, const std::string &op, const JV &params,
         request_id, pending,
         session_selection_error(
             "invalid_session",
-            "game session_id " + std::to_string(*requested_session_id) +
+            "game session_id " +
+                std::to_string(requested_session_id.value_or(-1)) +
                 " is not active",
             active_sessions));
   }
@@ -1049,6 +1050,7 @@ game_develop_autopilot::util::JsonValue wait_pending_response(int64_t request_id
     bool awaiting_ready = pending->awaiting_ready;
     int64_t responses_received = pending->responses_received;
     int64_t error_responses_at_dispatch = pending->error_responses_at_dispatch;
+    int64_t timeout_ms_snapshot = pending->timeout_ms;
     pending->error_breaks_suppressed = false;
     pending->state = PendingRequest::State::Cancelled;
     lock.unlock();
@@ -1068,7 +1070,7 @@ game_develop_autopilot::util::JsonValue wait_pending_response(int64_t request_id
     GameTimeoutReceiptInput input;
     input.op = op_name;
     input.request_id = request_id;
-    input.timeout_ms = timeout_ms > 0 ? timeout_ms : pending->timeout_ms;
+    input.timeout_ms = timeout_ms > 0 ? timeout_ms : timeout_ms_snapshot;
     input.session_count = session_count;
     input.awaiting_ready = awaiting_ready;
     input.responses_received = responses_received;
@@ -1296,7 +1298,8 @@ JV poll_response(int64_t request_id) {
     std::lock_guard<std::mutex> lock(g_pending_mtx);
     const auto it = g_pending.find(request_id);
     if (it == g_pending.end())
-      return JV::Object{{"ok", false}, {"error", "runtime request not found or already collected"}};
+      return JV::Object{{"ok", false}, {"error", "runtime request not found or already collected"},
+                        {"request_id", request_id}};
     auto &pending = *it->second;
     std::lock_guard<std::mutex> guard(pending.mtx);
     if (pending.state == PendingRequest::State::Waiting &&
@@ -1306,6 +1309,7 @@ JV poll_response(int64_t request_id) {
   JV result = wait_pending_response(request_id, 0);
   if (result.Contains("error")) {
     result["ok"] = JV(false);
+    if (!result.Contains("request_id")) result["request_id"] = JV(request_id);
     return result;
   }
   return JV::Object{{"ok", true}, {"pending", false}, {"request_id", request_id},
@@ -1350,7 +1354,8 @@ void process_pending() {
     stored->deadline_ms = now;
     stored->self_check = false;
     std::lock_guard<std::mutex> lock(g_pending_mtx);
-    g_pending.emplace(id, std::move(stored));
+    if (g_pending.find(id) == g_pending.end())
+      g_pending.emplace(id, std::move(stored));
   }
 }
 
@@ -1363,7 +1368,10 @@ void run_channel_self_check(int32_t id) {
   }
   std::lock_guard<std::mutex> lock(g_pending_mtx);
   auto it = g_pending.find(sent.At("request_id").GetInt());
-  if (it != g_pending.end()) it->second->self_check = true;
+  if (it != g_pending.end()) {
+    std::lock_guard<std::mutex> pending_lock(it->second->mtx);
+    it->second->self_check = true;
+  }
 }
 
 void on_session_ready(int32_t session_id) {
@@ -1509,12 +1517,13 @@ void handle_game_response(const std::string &json_str, int32_t session_id) {
     record_late_result(request_id, parsed);
     return;
   }
-  if (pending->session_id >= 0 && session_id >= 0 && pending->session_id != session_id) {
+  const auto snapshot = runtime::snapshot_pending_response(*pending);
+  if (runtime::response_session_mismatches(snapshot, session_id)) {
     OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response session mismatch discarded (request_id " + std::to_string(request_id) + ")");
     return;
   }
-  if (!response_op.empty() && !pending->op.empty() && response_op != pending->op) {
+  if (runtime::response_op_mismatches(snapshot, response_op)) {
     OperationLog::instance().log(LogSeverity::Warning, OperationCategory::Operation,
         "game response op mismatch discarded (request_id " + std::to_string(request_id) + ")");
     return;

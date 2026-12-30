@@ -9,6 +9,7 @@ import {
   GDEXTENSION_CONTENT,
   GDEXTENSION_NAME,
   generateGdextension,
+  libraries,
 } from "./gdextension";
 
 const tempDirs: string[] = [];
@@ -30,6 +31,22 @@ describe("gdextension content", () => {
     const plugin = configuration.split("[plugin]")[1] ?? "";
     expect(configuration.split("[plugin]")[0]).not.toContain("script");
     expect(plugin).toContain("script");
+  });
+
+  test("libraries ignores ConfigFile comments and section trailers", () => {
+    const text = [
+      "[libraries] ; main libraries",
+      '; linux.debug.x86_64 = "res://disabled/lib.so"',
+      'linux.debug.x86_64 = "res://addons/game-develop-autopilot/libgame-develop-autopilot.so" ; debug build',
+      "[other]",
+      'windows.debug.x86_64 = "res://ignored.dll"',
+    ].join("\n");
+    expect(libraries(text)).toEqual([
+      {
+        key: "linux.debug.x86_64",
+        path: "res://addons/game-develop-autopilot/libgame-develop-autopilot.so",
+      },
+    ]);
   });
 
   test("generateGdextension writes the extension and editor plugin script", () => {

@@ -44,7 +44,7 @@ private:
   };
 
   void worker_loop();
-  void start_workers_locked();
+  void start_workers_locked(std::unique_lock<std::mutex> &lock);
   static std::size_t default_worker_count();
 
   ExceptionHandler exception_handler_;
@@ -72,7 +72,7 @@ inline std::size_t IpcWaiterSet::default_worker_count() {
   return hc;
 }
 
-inline void IpcWaiterSet::start_workers_locked() {
+inline void IpcWaiterSet::start_workers_locked(std::unique_lock<std::mutex> &lock) {
   if (!workers_.empty()) {
     return;
   }
@@ -86,9 +86,10 @@ inline void IpcWaiterSet::start_workers_locked() {
     accepting_ = false;
     shutdown_ = true;
     work_cv_.notify_all();
+    lock.unlock();
     for (std::thread &worker : workers_) {
       if (worker.joinable()) {
-        worker.detach();
+        worker.join();
       }
     }
     workers_.clear();
@@ -140,13 +141,13 @@ inline void IpcWaiterSet::set_exception_handler(ExceptionHandler handler) {
 }
 
 inline void IpcWaiterSet::open() {
-  std::lock_guard<std::mutex> lock(mutex_);
+  std::unique_lock<std::mutex> lock(mutex_);
   if (!active_.empty() || !queue_.empty()) {
     throw std::logic_error("cannot reopen IPC waiter set with active waiters");
   }
   accepting_ = true;
   shutdown_ = false;
-  start_workers_locked();
+  start_workers_locked(lock);
 }
 
 inline bool IpcWaiterSet::spawn(Task task, ExceptionHandler on_exception) {
@@ -155,11 +156,11 @@ inline bool IpcWaiterSet::spawn(Task task, ExceptionHandler on_exception) {
   }
   bool queued = false;
   {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::unique_lock<std::mutex> lock(mutex_);
     if (!accepting_) {
       return false;
     }
-    start_workers_locked();
+    start_workers_locked(lock);
     const std::uint64_t id = next_id_++;
     CancellationToken cancelled = std::make_shared<std::atomic<bool>>(false);
     active_.emplace(id, cancelled);

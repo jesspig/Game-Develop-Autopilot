@@ -30,6 +30,11 @@ void interrupt_handler(int) { g_interrupted = 1; }
 
 bool is_separator(char ch) { return ch == '/'; }
 
+bool is_symlink(const std::string& path) {
+  struct stat info{};
+  return ::lstat(path.c_str(), &info) == 0 && S_ISLNK(info.st_mode);
+}
+
 }  // namespace
 
 char path_separator() { return '/'; }
@@ -42,7 +47,7 @@ std::string path_join(std::string_view left, std::string_view right) {
   if (left.empty()) return std::string(right);
   std::string result(left);
   while (result.size() > 1 && is_separator(result.back())) result.pop_back();
-  result += '/';
+  if (result.back() != '/') result += '/';
   result.append(right);
   return result;
 }
@@ -84,6 +89,12 @@ std::string path_parent(std::string_view path) {
   return text.substr(0, position);
 }
 
+std::string temp_directory() {
+  const char* value = std::getenv("TMPDIR");
+  if (value != nullptr && *value != '\0') return value;
+  return "/tmp";
+}
+
 std::string path_filename(std::string_view path) {
   const std::string text = path_normalize(path);
   const std::size_t position = text.find_last_of('/');
@@ -114,7 +125,7 @@ bool fs_read_file(std::string_view path, std::string& out, std::string& error) {
   out.clear();
   error.clear();
   const std::string narrow(path);
-  const int handle = ::open(narrow.c_str(), O_RDONLY);
+  const int handle = ::open(narrow.c_str(), O_RDONLY | O_CLOEXEC);
   if (handle < 0) {
     error = std::strerror(errno);
     return false;
@@ -138,7 +149,7 @@ bool fs_read_file(std::string_view path, std::string& out, std::string& error) {
 bool fs_write_file(std::string_view path, std::string_view bytes, std::string& error) {
   error.clear();
   const std::string narrow(path);
-  const int handle = ::open(narrow.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  const int handle = ::open(narrow.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
   if (handle < 0) {
     error = std::strerror(errno);
     return false;
@@ -160,16 +171,36 @@ bool fs_write_file(std::string_view path, std::string_view bytes, std::string& e
 
 bool fs_make_directories(std::string_view path, std::string& error) {
   error.clear();
-  const std::string normalized = path_normalize(path);
-  if (normalized == "." || normalized == "/") return true;
-  std::size_t cursor = 1;
-  while (cursor <= normalized.size()) {
-    const std::size_t separator = normalized.find('/', cursor);
-    const std::string current = separator == std::string::npos ? normalized : normalized.substr(0, separator);
-    if (!current.empty() && !fs_is_directory(current)) {
-      if (::mkdir(current.c_str(), 0755) != 0 && errno != EEXIST) {
-        error = std::strerror(errno);
-        return false;
+  const std::string original(path);
+  if (original.empty()) return true;
+  std::size_t check = path_is_absolute(original) ? 1 : 0;
+  while (check <= original.size()) {
+    const std::size_t separator = original.find('/', check);
+    const std::string segment =
+        separator == std::string::npos ? original.substr(check) : original.substr(check, separator - check);
+    if (segment == "..") {
+      error = "parent traversal is not allowed in fs_make_directories: " + original;
+      return false;
+    }
+    if (separator == std::string::npos) break;
+    check = separator + 1;
+  }
+  std::size_t cursor = path_is_absolute(original) ? 1 : 0;
+  while (cursor <= original.size()) {
+    const std::size_t separator = original.find('/', cursor);
+    const std::string segment =
+        separator == std::string::npos ? original.substr(cursor) : original.substr(cursor, separator - cursor);
+    if (segment == "..") {
+      error = "parent traversal is not allowed in fs_make_directories: " + original;
+      return false;
+    }
+    if (!segment.empty() && segment != ".") {
+      const std::string current = separator == std::string::npos ? original : original.substr(0, separator);
+      if (!fs_is_directory(current) && ::mkdir(current.c_str(), 0755) != 0) {
+        if (errno != EEXIST || !fs_is_directory(current)) {
+          error = std::strerror(errno);
+          return false;
+        }
       }
     }
     if (separator == std::string::npos) break;
@@ -190,19 +221,20 @@ bool fs_remove_file(std::string_view path, std::string& error) {
 
 bool fs_remove_tree(std::string_view path, std::string& error) {
   error.clear();
+  const std::string narrow(path);
+  if (is_symlink(narrow)) return fs_remove_file(path, error);
   if (!fs_exists(path)) return true;
   if (!fs_is_directory(path)) return fs_remove_file(path, error);
   std::vector<std::string> entries;
   if (!fs_list_directory(path, entries, error)) return false;
   for (const std::string& entry : entries) {
     const std::string child = path_join(path, entry);
-    if (fs_is_directory(child)) {
+    if (!is_symlink(child) && fs_is_directory(child)) {
       if (!fs_remove_tree(child, error)) return false;
     } else {
       if (!fs_remove_file(child, error)) return false;
     }
   }
-  const std::string narrow(path);
   if (::rmdir(narrow.c_str()) != 0 && errno != ENOENT) {
     error = std::strerror(errno);
     return false;
@@ -240,12 +272,22 @@ bool fs_list_directory(std::string_view path, std::vector<std::string>& out, std
     error = std::strerror(errno);
     return false;
   }
-  while (struct dirent* entry = ::readdir(handle)) {
+  while (true) {
+    errno = 0;
+    struct dirent* entry = ::readdir(handle);
+    if (entry == nullptr) {
+      const int read_error = errno;
+      ::closedir(handle);
+      if (read_error != 0) {
+        error = std::strerror(read_error);
+        return false;
+      }
+      break;
+    }
     const std::string name(entry->d_name);
     if (name == "." || name == "..") continue;
     out.push_back(name);
   }
-  ::closedir(handle);
   std::sort(out.begin(), out.end());
   return true;
 }
@@ -264,7 +306,7 @@ bool fs_current_directory(std::string& out, std::string& error) {
 FileCreateResult fs_create_exclusive(std::string_view path, std::string_view bytes, std::string& error) {
   error.clear();
   const std::string target(path);
-  const int fd = open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+  const int fd = open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
   if (fd < 0) {
     if (errno == EEXIST) return FileCreateResult::Exists;
     error = std::strerror(errno);
@@ -277,6 +319,7 @@ FileCreateResult fs_create_exclusive(std::string_view path, std::string_view byt
       if (errno == EINTR) continue;
       error = std::strerror(errno);
       close(fd);
+      ::unlink(target.c_str());
       return FileCreateResult::Failed;
     }
     written_total += static_cast<std::size_t>(written);
@@ -312,16 +355,28 @@ bool fs_replace_file_with_backup(std::string_view from, std::string_view to, std
                                  std::string& error) {
   error.clear();
   const std::string target(to);
+  bool created_backup = false;
   if (fs_exists(target)) {
     const std::string backup_path(backup);
     std::string remove_error;
-    fs_remove_file(backup_path, remove_error);
+    if (!fs_remove_file(backup_path, remove_error)) {
+      error = remove_error;
+      return false;
+    }
     if (link(target.c_str(), backup_path.c_str()) != 0) {
       error = std::strerror(errno);
       return false;
     }
+    created_backup = true;
   }
-  return fs_replace_file(from, to, error);
+  if (!fs_replace_file(from, to, error)) {
+    if (created_backup) {
+      std::string rollback_error;
+      fs_remove_file(backup, rollback_error);
+    }
+    return false;
+  }
+  return true;
 }
 
 std::string path_absolute(std::string_view path) {
@@ -402,10 +457,16 @@ int interrupt_exit_code() { return 130; }
 
 void sleep_millis(std::int64_t millis) {
   if (millis <= 0) return;
-  timespec request{};
-  request.tv_sec = static_cast<time_t>(millis / 1000);
-  request.tv_nsec = static_cast<long>((millis % 1000) * 1000000);
-  while (nanosleep(&request, &request) != 0 && errno == EINTR) {
+  const std::int64_t deadline = clock_monotonic_millis() + millis;
+  timespec remaining{};
+  for (;;) {
+    const std::int64_t left = deadline - clock_monotonic_millis();
+    if (left <= 0) return;
+    timespec request{};
+    request.tv_sec = static_cast<time_t>(left / 1000);
+    request.tv_nsec = static_cast<long>((left % 1000) * 1000000);
+    if (nanosleep(&request, &remaining) == 0) return;
+    if (errno != EINTR || interrupted()) return;
   }
 }
 

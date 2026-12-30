@@ -1,6 +1,6 @@
 ---
 name: gda-bootstrap
-description: "首次使用 GDA、怀疑连错 Godot 工程或不知该用哪册时，核验 CLI 和目标，分派开发任务。"
+description: "核验 GDA CLI 与目标 Godot 工程，分派开发任务；首次配置、怀疑连错工程、不知该用哪册、确认实例与后端时使用。"
 ---
 
 # 从哪个工程开始
@@ -17,18 +17,17 @@ description: "首次使用 GDA、怀疑连错 Godot 工程或不知该用哪册�
 | 用户要做什么 | 技能册 |
 | --- | --- |
 | 查属性签名、拼命令、引用上一步结果、解析报错 | `gda-command-composition` |
-| 建工程、装配节点、挂脚本、保存场景或资源 | `gda-project-authoring` |
+| 从零做游戏、新建 Godot 工程、搭场景/UI/角色/关卡、装配节点、挂脚本、保存场景或资源 | `gda-project-authoring` |
+| 把 AI 用纯脚本生成的工程重组为人类可读的节点结构 | `gda-project-restructure` |
 | 跑游戏、模拟输入、调试、截图或导出 | `gda-runtime-verification` |
 | 删除、覆盖、执行代码或判断断线后能否重试 | `gda-safe-operations` |
-| 限时做完可玩版本、验收交付 | `gda-game-jam-delivery` |
-| 用 Blender 建模并导出到 Godot | `gda-blender-modeling` |
 
 高风险任务先判安全门，再回目标册。未匹配时报告缺口。遵循 headless-first，仅视觉取证时打开可见窗口并保留证据。
 
 ## 安装与卸载边界
 
 - 只做项目级安装：在工程根把 CLI 装到 `.gda/bin/`、插件到 `addons/game-develop-autopilot/`、项目技能到 `.agents/skills/`；不提供全局安装选项，不改 PATH，不写用户目录，不替用户新建或切换工程。
-- 安装后确认项目根 `.gitignore` 的 GDA 托管块存在，至少忽略 `/.gda/`、`/addons/game-develop-autopilot/`、安装临时/备份路径和 7 个 GDA 项目技能目录；缺失就补齐该块，保留用户原有条目，不改无关路径。GDA 自己不提交这些文件，是否提交 `.gitignore` 改动由用户决定。
+- 安装后确认项目根 `.gitignore` 的 GDA 托管块存在，至少忽略 `/.gda/`、`/addons/game-develop-autopilot/`、安装临时/备份路径和 6 个 GDA 项目技能目录；缺失就补齐该块，保留用户原有条目，不改无关路径。GDA 自己不提交这些文件，是否提交 `.gitignore` 改动由用户决定。
 - 卸载按工程逐个处理：停编辑器，先保存需要的日志——删 `.gda/` 会连同日志一起删除；再删插件、`.gda/`、项目 GDA 技能目录，并移除 `.gitignore` 的 GDA 托管块。
 
 ## 现场核对

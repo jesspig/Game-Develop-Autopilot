@@ -10,7 +10,7 @@ namespace cli {
 namespace platform {
 
 struct SocketHandle {
-  std::intptr_t value;
+  std::intptr_t value = -1;
 };
 
 enum class NetError {

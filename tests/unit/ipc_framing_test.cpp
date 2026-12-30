@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <string>
+#include <thread>
 
 #include "core/transport/ipc_framing.hpp"
 
@@ -78,4 +80,32 @@ TEST(IpcFramingTest, OverflowNextChecksOnlyTheFrameAtOffset) {
   EXPECT_TRUE(framing::framing_overflow_next(small + large, small.size(), 100));
   EXPECT_FALSE(framing::framing_overflow_next(small + large, small.size(), 300));
   EXPECT_FALSE(framing::framing_overflow_next(small, small.size(), 10));
+}
+
+TEST(IpcFramingTest, ReloadPublishesBothLimitsWithoutTornConfiguration) {
+  namespace framing = game_develop_autopilot::ipc_framing;
+  std::atomic<bool> stop{false};
+  std::atomic<int> violations{0};
+  std::string error;
+  std::thread reader([&]() {
+    while (!stop.load(std::memory_order_relaxed)) {
+      const std::pair<std::size_t, std::size_t> limits = framing::frame_limits();
+      const std::size_t unauth = limits.first;
+      const std::size_t auth = limits.second;
+      if (unauth > auth || unauth > auth / 8) {
+        violations.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
+  });
+  for (int round = 0; round < 20000; ++round) {
+    ASSERT_TRUE(framing::load_frame_limits(
+        8192, 65536, error)) << error;
+    ASSERT_TRUE(framing::load_frame_limits(
+        4096, 32768, error)) << error;
+  }
+  stop.store(true, std::memory_order_relaxed);
+  reader.join();
+  EXPECT_EQ(violations.load(), 0);
+  ASSERT_TRUE(framing::load_frame_limits(
+      framing::kMaxUnauthenticatedFrameBytes, framing::kMaxFrameBytes, error)) << error;
 }

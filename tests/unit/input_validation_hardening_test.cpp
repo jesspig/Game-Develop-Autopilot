@@ -187,6 +187,80 @@ TEST(InputValidationHardening, ProjectPathResolvesSymlinkContainment) {
   std::filesystem::remove_all(base, ec);
 }
 
+TEST(InputValidationHardening, ObjectLocatorRejectsNonObjectAndFractionalId) {
+  using game_develop_autopilot::util::JsonValue;
+  using game_develop_autopilot::util::LocatorFieldStatus;
+  using game_develop_autopilot::util::ObjectLocatorFields;
+  using game_develop_autopilot::util::parse_object_locator;
+  ObjectLocatorFields out;
+  const char *bad = nullptr;
+  JsonValue scalar(123);
+  EXPECT_EQ(parse_object_locator(scalar, false, out, &bad),
+            LocatorFieldStatus::WrongType);
+  JsonValue obj(JsonValue::object_tag);
+  obj["object_id"] = JsonValue(1.5);
+  bad = nullptr;
+  EXPECT_EQ(parse_object_locator(obj, false, out, &bad),
+            LocatorFieldStatus::WrongType);
+  EXPECT_STREQ(bad, "object_id");
+  obj["object_id"] = JsonValue(static_cast<int64_t>(42));
+  bad = nullptr;
+  EXPECT_EQ(parse_object_locator(obj, false, out, &bad), LocatorFieldStatus::Ok);
+  EXPECT_TRUE(out.has_object_id);
+  EXPECT_EQ(out.object_id, 42);
+}
+
+TEST(InputValidationHardening, ObjectLocatorDoesNotMutateOnFailure) {
+  using game_develop_autopilot::util::JsonValue;
+  using game_develop_autopilot::util::LocatorFieldStatus;
+  using game_develop_autopilot::util::ObjectLocatorFields;
+  using game_develop_autopilot::util::parse_object_locator;
+  ObjectLocatorFields out;
+  out.name = "sentinel";
+  out.path = "res://sentinel";
+  out.has_object_id = true;
+  out.object_id = 77;
+  JsonValue obj(JsonValue::object_tag);
+  obj["name"] = JsonValue("node");
+  obj["object_id"] = JsonValue(static_cast<int64_t>(42));
+  obj["unknown"] = JsonValue(1);
+  EXPECT_EQ(parse_object_locator(obj, true, out),
+            LocatorFieldStatus::UnknownField);
+  EXPECT_EQ(out.name, "sentinel");
+  EXPECT_EQ(out.path, "res://sentinel");
+  EXPECT_TRUE(out.has_object_id);
+  EXPECT_EQ(out.object_id, 77);
+  obj.GetObject().erase("unknown");
+  obj["object_id_str"] = JsonValue("99999999999999999999999999");
+  EXPECT_EQ(parse_object_locator(obj, true, out),
+            LocatorFieldStatus::OutOfRange);
+  EXPECT_EQ(out.object_id, 77);
+}
+
+TEST(InputValidationHardening, ParseLocatorStringOverflowDoesNotSetObjectId) {
+  using game_develop_autopilot::util::ObjectLocatorFields;
+  using game_develop_autopilot::util::parse_locator_string;
+  ObjectLocatorFields out;
+  out.name = "sentinel";
+  bool out_of_range = false;
+  parse_locator_string("99999999999999999999999999", true, out, out_of_range);
+  EXPECT_TRUE(out_of_range);
+  EXPECT_FALSE(out.has_object_id);
+  EXPECT_EQ(out.object_id, 0);
+  EXPECT_EQ(out.name, "sentinel");
+}
+
+TEST(InputValidationHardening, ResourceUriPathRejectsSchemesAndDrivePrefixes) {
+  using game_develop_autopilot::util::normalize_resource_uri_path;
+  std::string out = "sentinel";
+  EXPECT_FALSE(normalize_resource_uri_path("C:/Windows/x.gd", out));
+  EXPECT_FALSE(normalize_resource_uri_path("C:\\Windows\\x.gd", out));
+  EXPECT_FALSE(normalize_resource_uri_path("user://secret", out));
+  EXPECT_FALSE(normalize_resource_uri_path("res://user://secret", out));
+  EXPECT_FALSE(normalize_resource_uri_path("/absolute/x.gd", out));
+  EXPECT_EQ(out, "sentinel");
+}
+
 TEST(InputValidationHardening, Bm25EmptyTextHonorsTags) {
   game_develop_autopilot::Bm25Index idx;
   idx.add_entry("alpha", "desc", "CatA", {"tag-a"});

@@ -9,14 +9,22 @@
 #include "util/sha256.hpp"
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <filesystem>
 #include <limits>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace game_develop_autopilot {
 namespace resource_fs {
@@ -57,7 +65,100 @@ struct TextWriteReplaceResult {
   TextWriteStage stage = TextWriteStage::kNone;
   godot::Error error = godot::OK;
   std::string message;
+  bool rollback_failed = false;
+  bool backup_cleanup_failed = false;
+  std::string backup_path;
 };
+
+inline uint64_t next_text_write_serial();
+
+struct TextWriteCommitIo {
+  std::function<bool(const std::filesystem::path &, std::error_code &)> exists;
+  std::function<std::error_code(const std::filesystem::path &,
+                                const std::filesystem::path &)> rename;
+  std::function<std::error_code(const std::filesystem::path &)> remove;
+};
+
+inline bool text_write_staged_is_owned(
+    const TextWriteReplaceResult &stage_result) {
+  return !(stage_result.stage == TextWriteStage::kOpen &&
+           stage_result.error == godot::ERR_FILE_ALREADY_IN_USE);
+}
+
+inline std::string resource_fs_process_token() {
+#ifdef _WIN32
+  const std::uint64_t pid = static_cast<std::uint64_t>(_getpid());
+#else
+  const std::uint64_t pid = static_cast<std::uint64_t>(getpid());
+#endif
+  return std::to_string(pid) + "-" + std::to_string(std::random_device{}());
+}
+
+inline std::string text_write_staged_path(const std::string &path) {
+  return path + ".gda-write-" + resource_fs_process_token() + "-" +
+         std::to_string(next_text_write_serial()) + ".tmp";
+}
+
+inline TextWriteReplaceResult commit_text_write_replace(
+    const std::string &path, const std::filesystem::path &staged_fs,
+    const std::filesystem::path &target_fs,
+    const std::filesystem::path &backup_fs,
+    const TextWriteCommitIo &io) {
+  TextWriteReplaceResult result;
+  std::error_code rename_error = io.rename(staged_fs, target_fs);
+  if (rename_error) {
+    std::error_code exists_ec;
+    const bool target_exists = io.exists(target_fs, exists_ec);
+    if (target_exists && !exists_ec) {
+      std::error_code backup_error = io.rename(target_fs, backup_fs);
+      if (!backup_error) {
+        rename_error = io.rename(staged_fs, target_fs);
+        if (!rename_error) {
+          const std::error_code cleanup_error = io.remove(backup_fs);
+          if (cleanup_error) {
+            result.backup_cleanup_failed = true;
+            result.backup_path = backup_fs.u8string();
+            result.message =
+                "replacement succeeded but backup cleanup failed: " +
+                result.backup_path;
+          }
+        } else {
+          const std::error_code restore_error = io.rename(backup_fs, target_fs);
+          if (restore_error) {
+            result.rollback_failed = true;
+            result.backup_path = backup_fs.u8string();
+            rename_error = restore_error;
+          }
+        }
+      } else {
+        rename_error = backup_error;
+      }
+    }
+  }
+  if (rename_error) {
+    std::error_code staged_cleanup;
+    io.remove(staged_fs);
+    (void)staged_cleanup;
+    result.ok = false;
+    result.stage = TextWriteStage::kRename;
+    result.error = godot::ERR_FILE_CANT_WRITE;
+    if (result.rollback_failed) {
+      result.message =
+          "failed to replace text write target and rollback failed; backup "
+          "retained at " +
+          result.backup_path + ": " + path;
+    } else {
+      result.message = "failed to replace text write target: " + path;
+    }
+    return result;
+  }
+  result.ok = true;
+  result.stage = TextWriteStage::kNone;
+  result.error = godot::OK;
+  if (!result.backup_cleanup_failed)
+    result.message.clear();
+  return result;
+}
 
 struct TextWriteResult {
   bool ok = false;
@@ -209,12 +310,11 @@ class GodotTextWriteFs final : public TextWriteFs {
   TextWriteReplaceResult replace(const std::string &path,
                                  const std::string &content) override {
     TextWriteReplaceResult result;
-    const std::string staged =
-        path + ".gda-write-" + std::to_string(next_text_write_serial()) +
-        ".tmp";
+    const std::string staged = text_write_staged_path(path);
     result = stage_text_write(staged, content);
     if (!result.ok) {
-      remove_text_write_path_best_effort(staged);
+      if (text_write_staged_is_owned(result))
+        remove_text_write_path_best_effort(staged);
       return result;
     }
     auto *settings = godot::ProjectSettings::get_singleton();
@@ -229,50 +329,32 @@ class GodotTextWriteFs final : public TextWriteFs {
         godot::String::utf8(staged.c_str()));
     const godot::String target_global =
         settings->globalize_path(godot::String::utf8(path.c_str()));
-    std::error_code rename_error;
-    std::filesystem::rename(
-        std::filesystem::u8path(staged_global.utf8().get_data()),
-        std::filesystem::u8path(target_global.utf8().get_data()),
-        rename_error);
-    if (rename_error) {
-      const std::filesystem::path target_fs =
-          std::filesystem::u8path(target_global.utf8().get_data());
-      std::error_code target_exists;
-      if (std::filesystem::exists(target_fs, target_exists) && !target_exists) {
-        const std::filesystem::path backup_fs = std::filesystem::u8path(
-            target_global.utf8().get_data() +
-            std::string(".gda-backup-") +
-            std::to_string(next_text_write_serial()));
-        std::error_code backup_error;
-        std::filesystem::rename(target_fs, backup_fs, backup_error);
-        if (!backup_error) {
-          std::filesystem::rename(
-              std::filesystem::u8path(staged_global.utf8().get_data()),
-              target_fs, rename_error);
-          if (!rename_error) {
-            std::error_code ignored_error;
-            std::filesystem::remove(backup_fs, ignored_error);
-          } else {
-            std::error_code restore_error;
-            std::filesystem::rename(backup_fs, target_fs, restore_error);
-          }
-        } else {
-          rename_error = backup_error;
-        }
-      }
-    }
-    if (rename_error) {
-      remove_text_write_path_best_effort(staged);
-      result.stage = TextWriteStage::kRename;
-      result.error = godot::ERR_FILE_CANT_WRITE;
-      result.message = "failed to replace text write target: " + path;
-      return result;
-    }
-    result.ok = true;
-    result.stage = TextWriteStage::kNone;
-    result.error = godot::OK;
-    result.message.clear();
-    return result;
+    const godot::String backup_global = settings->globalize_path(
+        godot::String::utf8(
+            (path + ".gda-backup-" + resource_fs_process_token() + "-" +
+             std::to_string(next_text_write_serial())).c_str()));
+    const std::filesystem::path staged_fs =
+        std::filesystem::u8path(staged_global.utf8().get_data());
+    const std::filesystem::path target_fs =
+        std::filesystem::u8path(target_global.utf8().get_data());
+    const std::filesystem::path backup_fs =
+        std::filesystem::u8path(backup_global.utf8().get_data());
+    TextWriteCommitIo io;
+    io.exists = [](const std::filesystem::path &p, std::error_code &ec) {
+      return std::filesystem::exists(p, ec);
+    };
+    io.rename = [](const std::filesystem::path &from,
+                   const std::filesystem::path &to) {
+      std::error_code ec;
+      std::filesystem::rename(from, to, ec);
+      return ec;
+    };
+    io.remove = [](const std::filesystem::path &p) {
+      std::error_code ec;
+      std::filesystem::remove(p, ec);
+      return ec;
+    };
+    return commit_text_write_replace(path, staged_fs, target_fs, backup_fs, io);
   }
 
   bool open(const std::string &path,
@@ -311,8 +393,18 @@ class GodotTextWriteFs final : public TextWriteFs {
       last_error_ = godot::ERR_FILE_CANT_READ;
       return false;
     }
-    const godot::CharString utf8 = file_->get_as_text().utf8();
-    out.assign(utf8.ptr(), static_cast<size_t>(utf8.length()));
+    const int64_t size = length();
+    if (size < 0) {
+      last_error_ = godot::ERR_FILE_CANT_READ;
+      return false;
+    }
+    const godot::PackedByteArray bytes = file_->get_buffer(size);
+    if (bytes.size() > 0 && bytes.ptr() != nullptr) {
+      out.assign(reinterpret_cast<const char *>(bytes.ptr()),
+                 static_cast<size_t>(bytes.size()));
+    } else {
+      out.clear();
+    }
     const godot::Error error = file_->get_error();
     return error == godot::OK || error == godot::ERR_FILE_EOF;
   }
@@ -831,6 +923,11 @@ class GodotFileTransactionFs final : public FileTransactionFs {
     }
     std::error_code cleanup_ec;
     std::filesystem::remove(staged_fs, cleanup_ec);
+    if (cleanup_ec) {
+      error = "failed to clean up staged file " + staged + ": " +
+              cleanup_ec.message();
+      return false;
+    }
     return true;
   }
 
@@ -902,6 +999,7 @@ struct FileTransactionJournalEntry {
   std::string backup;
   FileTransactionSnapshot before;
   FileTransactionSnapshot after;
+  std::string source_backup;
 };
 
 struct FileTransactionJournal {
@@ -948,8 +1046,8 @@ inline std::string sha256_hex(std::string_view content) {
 
 inline std::string file_transaction_temp_path(const std::string &destination,
                                               uint64_t serial, size_t index) {
-  return destination + ".gda-txn-" + std::to_string(serial) + "-" +
-         std::to_string(index);
+  return destination + ".gda-txn-" + resource_fs_process_token() + "-" +
+         std::to_string(serial) + "-" + std::to_string(index);
 }
 
 inline FileTransactionResult commit_file_transaction(
@@ -962,6 +1060,7 @@ inline FileTransactionResult commit_file_transaction(
     FileTransactionSnapshot staged_snapshot;
     std::string staged;
     std::string backup;
+    std::string source_backup;
     bool backed_up = false;
   };
 
@@ -999,20 +1098,20 @@ inline FileTransactionResult commit_file_transaction(
             }
             continue;
           }
-          FileTransactionSnapshot target_now;
-          if (!fs.inspect(entry->destination, target_now, error)) {
+          FileTransactionSnapshot backup_now;
+          if (!fs.inspect(entry->source_backup, backup_now, error)) {
             result.compensation_errors.push_back(error);
             protected_targets.insert(entry->op_index);
             continue;
           }
-          if (!target_now.same_file_as(entry->after)) {
+          if (!backup_now.same_file_as(entry->before)) {
             result.compensation_errors.push_back(
-                "refusing to restore source from modified target: " +
-                entry->destination);
+                "refusing to restore source from modified snapshot: " +
+                entry->source_backup);
             protected_targets.insert(entry->op_index);
             continue;
           }
-          if (!fs.commit_staged(entry->destination, entry->source, error)) {
+          if (!fs.commit_staged(entry->source_backup, entry->source, error)) {
             result.compensation_errors.push_back(error);
             protected_targets.insert(entry->op_index);
           }
@@ -1077,6 +1176,10 @@ inline FileTransactionResult commit_file_transaction(
       if (result.compensation_errors.empty() && !item.backup.empty()) {
         std::string ignored;
         fs.remove_file(item.backup, ignored);
+      }
+      if (result.compensation_errors.empty() && !item.source_backup.empty()) {
+        std::string ignored;
+        fs.remove_file(item.source_backup, ignored);
       }
     }
     if (!result.compensation_errors.empty()) {
@@ -1176,7 +1279,7 @@ inline FileTransactionResult commit_file_transaction(
       return fail("write_failed", "transaction staging did not create a file");
     }
     if (item.op.kind == FileTransactionKind::kWrite ||
-        item.op.has_content) {
+        (item.op.kind == FileTransactionKind::kMove && item.op.has_content)) {
       const auto expected = static_cast<uintmax_t>(item.op.content.size());
       if (item.staged_snapshot.size != expected ||
           item.staged_snapshot.sha256 != sha256_hex(item.op.content)) {
@@ -1186,6 +1289,20 @@ inline FileTransactionResult commit_file_transaction(
     } else if (!item.staged_snapshot.same_file_as(item.source_before)) {
       return fail("readback_mismatch",
                   "staged copy hash mismatch for " + item.op.destination);
+    }
+    if (item.op.kind == FileTransactionKind::kMove) {
+      item.source_backup =
+          file_transaction_temp_path(item.op.source, serial + 2000000,
+                                     static_cast<std::size_t>(&item - prepared.data()));
+      if (!fs.stage_copy(item.op.source, item.source_backup, error)) {
+        return fail("write_failed", error);
+      }
+      FileTransactionSnapshot source_backup_now;
+      if (!fs.inspect(item.source_backup, source_backup_now, error) ||
+          !source_backup_now.same_file_as(item.source_before)) {
+        return fail("readback_mismatch",
+                    "source backup hash mismatch for " + item.op.source);
+      }
     }
   }
 
@@ -1258,7 +1375,7 @@ inline FileTransactionResult commit_file_transaction(
       }
       item.backed_up = true;
       journal.entries.push_back({FileTransactionJournalKind::kTargetBackedUp, i,
-                                 item.op.destination, item.backup, item.backup,
+                                 item.op.source, item.op.destination, item.backup,
                                  item.destination_before, item.destination_before});
       FileTransactionSnapshot backup_now;
       if (!fs.inspect(item.backup, backup_now, error) ||
@@ -1298,7 +1415,7 @@ inline FileTransactionResult commit_file_transaction(
       journal.entries.push_back({FileTransactionJournalKind::kSourceRemoved, i,
                                  item.op.source, item.op.destination,
                                  item.backup, item.source_before,
-                                 item.staged_snapshot});
+                                 item.staged_snapshot, item.source_backup});
     }
   }
 
@@ -1310,6 +1427,10 @@ inline FileTransactionResult commit_file_transaction(
     if (!item.staged.empty()) {
       std::string ignored;
       fs.remove_file(item.staged, ignored);
+    }
+    if (!item.source_backup.empty()) {
+      std::string ignored;
+      fs.remove_file(item.source_backup, ignored);
     }
   }
   result.ok = true;

@@ -55,8 +55,8 @@ inline godot::Node *resolve_scene_node(const std::string &path_str,
   if (clean.empty() || clean == root_name) {
     return scene_root;
   }
-  godot::Node *node = scene_root->get_node_or_null(
-      godot::NodePath(godot::String(clean.c_str())));
+  godot::Node *node = scene_root->get_node_or_null(godot::NodePath(
+      godot::String::utf8(clean.c_str(), static_cast<int>(clean.size()))));
   if (node) {
     if (node == scene_root) {
       return node;

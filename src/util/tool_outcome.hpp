@@ -170,6 +170,13 @@ struct ToolOutcome {
     outcome.payload["error"] = JsonValue(outcome.message);
     outcome.payload["code"] = JsonValue(to_string(outcome.code));
     outcome.payload["retryable"] = JsonValue(outcome.retryable);
+    if (!outcome.details.IsNull() && !outcome.details.Empty()) {
+      if (outcome.details.IsObject()) {
+        outcome.payload["structured_error"] = outcome.details;
+      } else {
+        outcome.payload["error_details"] = outcome.details;
+      }
+    }
     return outcome;
   }
 
@@ -180,19 +187,33 @@ struct ToolOutcome {
       return outcome;
     }
     outcome.ok = false;
-    if (const JsonValue *error = result.Find("error");
-        error != nullptr && error->IsString()) {
+    const JsonValue *error = result.Find("error");
+    const JsonValue *error_object =
+        error != nullptr && error->IsObject() ? error : nullptr;
+    if (error != nullptr && error->IsString()) {
       outcome.message = error->GetString();
+    } else if (error_object != nullptr) {
+      if (const JsonValue *text = error_object->Find("message");
+          text != nullptr && text->IsString()) {
+        outcome.message = text->GetString();
+      }
     } else if (const JsonValue *text = result.Find("error_message");
                text != nullptr && text->IsString()) {
       outcome.message = text->GetString();
-    } else {
+    }
+    if (outcome.message.empty()) {
       outcome.message = "tool failure";
     }
     std::string symbol;
     if (const JsonValue *value = result.Find("code");
         value != nullptr && value->IsString()) {
       symbol = value->GetString();
+    }
+    if (symbol.empty() && error_object != nullptr) {
+      if (const JsonValue *value = error_object->Find("code");
+          value != nullptr && value->IsString()) {
+        symbol = value->GetString();
+      }
     }
     if (const JsonValue *structured = result.Find("structured_error");
         structured != nullptr && structured->IsObject()) {
@@ -207,15 +228,27 @@ struct ToolOutcome {
     }
     outcome.code = symbol.empty() ? ErrorCode::internal_error
                                   : error_code_from_string(symbol);
+    if (!symbol.empty() && outcome.code == ErrorCode::internal_error &&
+        to_string(ErrorCode::internal_error) != symbol) {
+      if (!outcome.details.IsObject()) {
+        outcome.details = JsonValue(JsonValue::object_tag);
+      }
+      outcome.details["unknown_code"] = JsonValue(symbol);
+    }
     if (const JsonValue *value = result.Find("retryable");
         value != nullptr && value->IsBool()) {
       outcome.retryable = value->GetBool();
+    } else if (error_object != nullptr) {
+      if (const JsonValue *retryable = error_object->Find("retryable");
+          retryable != nullptr && retryable->IsBool()) {
+        outcome.retryable = retryable->GetBool();
+      }
     }
     return outcome;
   }
 
   JsonValue to_json() const {
-    if (ok || !payload.IsNull()) {
+    if (ok || (!payload.IsNull() && !payload.Empty())) {
       return payload;
     }
     return failure(code, message, retryable, details).payload;

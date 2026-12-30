@@ -8,8 +8,7 @@ import path from "node:path";
 import { readZip, validateZipLayout, writeZip } from "../../devtools/lib/zip";
 
 function fail(message: string): never {
-  console.error(`zip-layout-guard: ${message}`);
-  process.exit(1);
+  throw new Error(`zip-layout-guard: ${message}`);
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gda-zip-layout-"));
@@ -39,6 +38,9 @@ try {
   fs.writeFileSync(broken, buffer);
   const brokenLayout = validateZipLayout(broken);
   if (brokenLayout === null) fail("validateZipLayout accepted a broken central directory offset");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

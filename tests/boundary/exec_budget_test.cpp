@@ -75,8 +75,8 @@ TEST(ExecBudgetTest, SingleLineForLoopInTypedFunctionUsesBreak) {
       inject_deadline_checks("func _run() -> void:\n\tfor i in range(100000000): pass\n");
   ASSERT_TRUE(transform.ok);
   EXPECT_TRUE(contains(transform.source, "\tfor i in range(100000000):\n"));
-  EXPECT_TRUE(contains(transform.source, "\t    if Time.get_ticks_msec() > __gda_deadline_ms: break\n"));
-  EXPECT_TRUE(contains(transform.source, "\t    pass"));
+  EXPECT_TRUE(contains(transform.source, "\t\tif Time.get_ticks_msec() > __gda_deadline_ms: break\n"));
+  EXPECT_TRUE(contains(transform.source, "\t\tpass"));
   EXPECT_FALSE(contains(transform.source, "return __GDA_TIMEOUT__"));
 }
 

@@ -16,12 +16,12 @@ namespace {
 
 using namespace game_develop_autopilot::skill_gen;
 
-constexpr size_t kSkillCount = 7;
-constexpr size_t kSkillFileCount = 25;
+constexpr size_t kSkillCount = 6;
+constexpr size_t kSkillFileCount = 20;
 const char *const kExpectedSkillNames[kSkillCount] = {
-    "gda-bootstrap", "gda-command-composition", "gda-game-jam-delivery",
-    "gda-project-authoring", "gda-runtime-verification", "gda-safe-operations",
-    "gda-blender-modeling"};
+    "gda-bootstrap", "gda-command-composition",
+    "gda-project-authoring", "gda-project-restructure", "gda-runtime-verification",
+    "gda-safe-operations"};
 
 bool is_word_char(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
@@ -154,6 +154,15 @@ TEST(SkillGenTest, SkillNamesFollowSpecRules) {
               ".agents/skills/" + spec.name + "/SKILL.md")
         << spec.name;
   }
+}
+
+TEST(SkillGenTest, SkillFilePathRejectsTraversalAndAbsoluteInputs) {
+  EXPECT_TRUE(skill_file_path("../..", "outside.txt").empty());
+  EXPECT_TRUE(skill_file_path("gda-bootstrap", "../../outside").empty());
+  EXPECT_TRUE(skill_file_path("gda-bootstrap", "/etc/passwd").empty());
+  EXPECT_TRUE(skill_file_path("gda-bootstrap", "references\\..\\secret").empty());
+  EXPECT_EQ(skill_file_path("gda-bootstrap", "references/ref.md"),
+            ".agents/skills/gda-bootstrap/references/ref.md");
 }
 
 TEST(SkillGenTest, DescriptionsValid) {
@@ -460,3 +469,34 @@ TEST(SkillGenTest, EmbeddedBatchExamplesUseNativeGrammar) {
 }
 
 } // namespace
+
+#include "support/source_tree.hpp"
+
+using game_develop_autopilot::skill_gen::SkillSpec;
+using game_develop_autopilot::skill_gen::SkillFile;
+using game_develop_autopilot::skill_gen::render_skill_md;
+
+TEST(SkillGenTest, YamlUnsafeDescriptionsAreAlwaysQuoted) {
+  const std::vector<std::string> unsafe = {"Use GDA #1", "trailing:", "true",
+                                           "null", "123", "line1\nline2",
+                                           "~"};
+  for (const std::string &description : unsafe) {
+    SkillSpec spec{"safe-name", description, {SkillFile{"SKILL.md", "# Body\n"}}};
+    const std::string rendered = render_skill_md(spec);
+    EXPECT_NE(rendered.find("description: \""), std::string::npos) << description;
+    EXPECT_EQ(rendered.find("description: " + description + "\n"),
+              std::string::npos) << description;
+  }
+}
+
+TEST(SkillGenTest, InvalidNameIsRejectedByRender) {
+  SkillSpec spec{"bad name: injected", "description",
+                 {SkillFile{"SKILL.md", "# Body\n"}}};
+  EXPECT_TRUE(render_skill_md(spec).empty());
+}
+
+TEST(SkillGenTest, GeneratedSkillSourceIncludesUtilityHeader) {
+  const std::string source =
+      gda_test::read_source("src/util/skill_content_generated.cpp");
+  EXPECT_NE(source.find("#include <utility>"), std::string::npos);
+}

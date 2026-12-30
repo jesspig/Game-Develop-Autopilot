@@ -11,7 +11,7 @@ NO_PLUGIN=0
 NO_VERIFY=0
 DRY_RUN=0
 GITHUB_BASE="${GDA_GITHUB_BASE:-https://github.com/jesspig/Game-Develop-Autopilot/releases}"
-GDA_SKILLS=(gda-blender-modeling gda-bootstrap gda-command-composition gda-game-jam-delivery gda-project-authoring gda-runtime-verification gda-safe-operations)
+GDA_SKILLS=(gda-bootstrap gda-command-composition gda-project-authoring gda-project-restructure gda-runtime-verification gda-safe-operations)
 GITIGNORE_BEGIN="# >>> GDA managed (project install) >>>"
 GITIGNORE_END="# <<< GDA managed (project install) <<<"
 
@@ -113,13 +113,19 @@ ensure_gitignore_block() {
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --version) VERSION="$2"; shift 2 ;;
-    --archive) ARCHIVE="$2"; shift 2 ;;
-    --project) PROJECT="$2"; shift 2 ;;
+    --version|--archive|--project)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then fail "$1 requires a value"; fi
+      case "$2" in --*) fail "$1 requires a value" ;; esac
+      case "$1" in
+        --version) VERSION="$2" ;;
+        --archive) ARCHIVE="$2" ;;
+        --project) PROJECT="$2" ;;
+      esac
+      shift 2 ;;
     --skills|--skills-project) SKILLS_MODE="project"; shift ;;
     --no-skills) NO_SKILLS=1; shift ;;
     --no-plugin) NO_PLUGIN=1; shift ;;
-    --skip-checksum) NO_VERIFY=1; shift ;;
+    --skip-checksum) NO_VERIFY=1; printf 'warning: --skip-checksum is deprecated and has no effect; checksum verification is mandatory\n' >&2; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     --*scope*|--*prefix*|--*path*)
@@ -190,10 +196,40 @@ if [ -z "$VERSION" ]; then
   fi
 fi
 VERSION="${VERSION#v}"
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+  fail "invalid version: $VERSION"
+fi
 
+
+validate_archive_entries() {
+  local archive="$1" listing="" entry winroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  if command -v unzip >/dev/null 2>&1; then
+    listing="$(unzip -Z1 "$archive")" || fail "cannot list ${archive##*/}"
+  elif command -v bsdtar >/dev/null 2>&1; then
+    listing="$(bsdtar -tf "$archive")" || fail "cannot list ${archive##*/}"
+  elif [ -n "$winroot" ] && command -v cygpath >/dev/null 2>&1 && [ -x "$(cygpath -u "$winroot")/System32/tar.exe" ]; then
+    listing="$("$(cygpath -u "$winroot")/System32/tar.exe" -tf "$(cygpath -w "$archive")")" || fail "cannot list ${archive##*/}"
+  elif tar --version 2>/dev/null | grep -qi bsdtar; then
+    listing="$(tar -tf "$archive")" || fail "cannot list ${archive##*/}"
+  else
+    fail "cannot inspect entries of ${archive##*/}: install unzip or bsdtar and retry"
+  fi
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    case "$entry" in
+      /*|*\\*|[A-Za-z]:*) fail "unsafe archive entry in ${archive##*/}: $entry" ;;
+    esac
+    case "/$entry/" in
+      */../*) fail "unsafe archive entry in ${archive##*/}: $entry" ;;
+    esac
+  done <<EOF
+$listing
+EOF
+}
 
 extract_zip() {
   local archive="$1" dest="$2" winroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  validate_archive_entries "$archive"
   if command -v unzip >/dev/null 2>&1; then
     run unzip -q -o "$archive" -d "$dest"
   elif command -v bsdtar >/dev/null 2>&1; then
@@ -237,7 +273,7 @@ CACHE_DIR="${DATA_ROOT}/cache/cli/${VERSION}/${PLATFORM}"
 verify_checksum() {
   local file="$1" sums="$2" name="${3:-$ASSET}" expected actual
   if [ ! -f "$sums" ]; then fail "checksum file missing: $sums"; fi
-  expected="$(grep "  ${name}$" "$sums" | awk '{print $1}' || true)"
+  expected="$(awk -v name="$name" '$2 == name { print $1; exit }' "$sums" || true)"
   if [ -z "$expected" ]; then
     if [ "$NO_VERIFY" -eq 1 ]; then fail "$name is not listed in $sums; --skip-checksum cannot install an unverified archive"; fi
     fail "$name is not listed in $sums"
@@ -301,6 +337,15 @@ else
   fi
 fi
 
+EXTRACT_SOURCE="$CACHE_DIR/$ASSET"
+VERIFIED_COPY=""
+if [ "$DRY_RUN" -eq 0 ]; then
+  VERIFIED_COPY="$CACHE_DIR/.verified-$ASSET.$$"
+  run cp "$CACHE_DIR/$ASSET" "$VERIFIED_COPY"
+  verify_checksum "$VERIFIED_COPY" "$SUMS"
+  EXTRACT_SOURCE="$VERIFIED_COPY"
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then
   TARGET_LABEL="$PREFIX/gda"
   if [ "$EXT" = "zip" ]; then TARGET_LABEL="$PREFIX/gda.exe"; fi
@@ -315,31 +360,79 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-UNPACK="${CACHE_DIR}/unpacked"
-run rm -rf "$UNPACK"
-run mkdir -p "$UNPACK"
-if [ "$EXT" = "zip" ]; then extract_zip "$CACHE_DIR/$ASSET" "$UNPACK"; else run tar -xzf "$CACHE_DIR/$ASSET" -C "$UNPACK"; fi
+mkdir -p "$DATA_ROOT" || fail "cannot prepare $DATA_ROOT"
+LOCK_DIR="$DATA_ROOT/.install.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  fail "another install is already running for $PROJECT (lock: $LOCK_DIR)"
+fi
+LOCK_CREATED=1
+UNPACK=""
+PLUGIN_UNPACK=""
+SKILLS_UNPACK=""
+cleanup_install() {
+  for dir in "$UNPACK" "$PLUGIN_UNPACK" "$SKILLS_UNPACK"; do
+    if [ -n "$dir" ] && [ -d "$dir" ] && [ ! -L "$dir" ]; then rm -rf "$dir" 2>/dev/null || true; fi
+  done
+  if [ "${LOCK_CREATED:-0}" -eq 1 ]; then rmdir "$LOCK_DIR" 2>/dev/null || true; fi
+}
+trap cleanup_install EXIT
+mkdir -p "$CACHE_DIR" || fail "cannot prepare $CACHE_DIR"
+UNPACK="$(mktemp -d "${CACHE_DIR}/unpacked.XXXXXXXX")" || fail "cannot create unpack directory"
+validate_archive_entries "$EXTRACT_SOURCE"
+if [ "$EXT" = "zip" ]; then extract_zip "$EXTRACT_SOURCE" "$UNPACK"; else run tar -xzf "$EXTRACT_SOURCE" -C "$UNPACK"; fi
+if [ "$DRY_RUN" -eq 0 ]; then rm -f "$VERIFIED_COPY"; fi
 BIN=""
 for candidate in "$UNPACK/gda" "$UNPACK/gda.exe" "$UNPACK/bin/gda" "$UNPACK/bin/gda.exe"; do
   if [ -f "$candidate" ]; then BIN="$candidate"; break; fi
 done
 if [ -z "$BIN" ]; then fail "no gda binary in $UNPACK"; fi
 
-run mkdir -p "$PREFIX"
 case "$EXT" in zip) TARGET="$PREFIX/gda.exe" ;; *) TARGET="$PREFIX/gda" ;; esac
-TMP="${TARGET}.new-$$"
-BACKUP=""
-run cp "$BIN" "$TMP"
-run chmod +x "$TMP"
-if [ -f "$TARGET" ]; then BACKUP="${TARGET}.old-$(date +%s)-$$"; run mv "$TARGET" "$BACKUP"; fi
-if ! mv "$TMP" "$TARGET"; then
-  rm -f "$TMP"
-  [ -n "$BACKUP" ] || fail "failed to install new binary; no previous installation"
-  if ! mv "$BACKUP" "$TARGET"; then fail "failed to install new binary; restore failed, backup retained at $BACKUP"; fi
-  fail "failed to install new binary; previous version was restored"
+
+install_cli_binary() {
+  run mkdir -p "$PREFIX"
+  TMP="${TARGET}.new-$$"
+  BACKUP=""
+  run cp "$BIN" "$TMP"
+  run chmod +x "$TMP"
+  if [ -f "$TARGET" ]; then BACKUP="${TARGET}.old-$(date +%s)-$$"; run mv "$TARGET" "$BACKUP"; fi
+  if ! mv "$TMP" "$TARGET"; then
+    rm -f "$TMP"
+    [ -n "$BACKUP" ] || fail "failed to install new binary; no previous installation"
+    if ! mv "$BACKUP" "$TARGET"; then fail "failed to install new binary; restore failed, backup retained at $BACKUP"; fi
+    fail "failed to install new binary; previous version was restored"
+  fi
+  printf 'installed gda %s to %s\n' "$VERSION" "$TARGET"
+  printf 'project: %s (%s)\n' "$PROJECT" "$PROJECT_SOURCE"
+}
+
+SKILLS_SOURCE=""
+SKILLS_DIR="$PROJECT/.agents/skills"
+if [ "$SKILLS_MODE" = "project" ]; then
+  SELF="${BASH_SOURCE[0]:-$0}"
+  case "$SELF" in
+    *install.sh) SCRIPT_DIR="$(cd "$(dirname "$SELF")" 2>/dev/null && pwd)" ;;
+    *) SCRIPT_DIR="" ;;
+  esac
+  if [ -f "$SUMS" ] && grep -q '  skills\.zip$' "$SUMS"; then
+    SKILLS_ZIP="$CACHE_DIR/skills.zip"
+    if [ -d "$ARCHIVE" ] && [ -f "$ARCHIVE/skills.zip" ]; then run cp "$ARCHIVE/skills.zip" "$SKILLS_ZIP"
+    elif [ -n "$ARCHIVE" ]; then fail "skills.zip not found in --archive: $ARCHIVE"
+    else fetch "${GITHUB_BASE}/download/${ASSET_TAG}/skills.zip" "$SKILLS_ZIP"; fi
+    verify_checksum "$SKILLS_ZIP" "$SUMS" "skills.zip"
+    SKILLS_UNPACK="$(mktemp -d "${CACHE_DIR}/skills-unpacked.XXXXXXXX")" || fail "cannot create skills unpack directory"
+    extract_zip "$SKILLS_ZIP" "$SKILLS_UNPACK"
+    SKILLS_SOURCE="$SKILLS_UNPACK/skills"
+  else
+    if [ -d "$UNPACK/skills" ] && [ -f "$UNPACK/skills/gda-bootstrap/SKILL.md" ]; then SKILLS_SOURCE="$UNPACK/skills"; fi
+    if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ] && [ -n "$SCRIPT_DIR" ]; then
+      SKILLS_SOURCE="$SCRIPT_DIR/../skills"
+    fi
+  fi
+  if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ]; then
+    fail "skill books are not available at $SKILLS_SOURCE; run the installer from a source tree that contains skills/"
+  fi
 fi
-printf 'installed gda %s to %s\n' "$VERSION" "$TARGET"
-printf 'project: %s (%s)\n' "$PROJECT" "$PROJECT_SOURCE"
 
 PLUGIN_READY=false
 if [ "$NO_PLUGIN" -eq 0 ]; then
@@ -348,9 +441,7 @@ if [ "$NO_PLUGIN" -eq 0 ]; then
   elif [ -n "$ARCHIVE" ]; then fail "addons.zip not found in --archive: $ARCHIVE"
   else fetch "${GITHUB_BASE}/download/${ASSET_TAG}/addons.zip" "$PLUGIN_ZIP"; fi
   verify_checksum "$PLUGIN_ZIP" "$SUMS" "addons.zip"
-  PLUGIN_UNPACK="$CACHE_DIR/addons-unpacked"
-  run rm -rf "$PLUGIN_UNPACK"
-  run mkdir -p "$PLUGIN_UNPACK"
+  PLUGIN_UNPACK="$(mktemp -d "${CACHE_DIR}/addons-unpacked.XXXXXXXX")" || fail "cannot create plugin unpack directory"
   extract_zip "$PLUGIN_ZIP" "$PLUGIN_UNPACK"
   ADDON_SOURCE="$PLUGIN_UNPACK/addons/game-develop-autopilot"
   if [ ! -f "$ADDON_SOURCE/game-develop-autopilot.gdextension" ]; then
@@ -385,29 +476,6 @@ fi
 
 SKILLS_READY=false
 if [ "$SKILLS_MODE" = "project" ]; then
-  SKILLS_DIR="$PROJECT/.agents/skills"
-  SELF="${BASH_SOURCE[0]:-$0}"
-  case "$SELF" in
-    *install.sh) SCRIPT_DIR="$(cd "$(dirname "$SELF")" 2>/dev/null && pwd)" ;;
-    *) SCRIPT_DIR="" ;;
-  esac
-  SKILLS_SOURCE=""
-  if [ -n "$SCRIPT_DIR" ]; then SKILLS_SOURCE="$SCRIPT_DIR/../skills"; fi
-  if [ -d "$UNPACK/skills" ] && [ -f "$UNPACK/skills/gda-bootstrap/SKILL.md" ]; then SKILLS_SOURCE="$UNPACK/skills"; fi
-  if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ]; then
-    if [ -n "$ARCHIVE" ] || [ -z "${ASSET_TAG:-}" ]; then
-      fail "skill books are not available at $SKILLS_SOURCE; run the installer from a source tree that contains skills/"
-    fi
-    SKILLS_ZIP="$CACHE_DIR/skills.zip"
-    fetch "${GITHUB_BASE}/download/${ASSET_TAG}/skills.zip" "$SKILLS_ZIP"
-    if [ "$DRY_RUN" -eq 0 ]; then verify_checksum "$SKILLS_ZIP" "$SUMS" "skills.zip"; fi
-    SKILLS_UNPACK="$CACHE_DIR/skills-unpacked"
-    rm -rf "$SKILLS_UNPACK"
-    mkdir -p "$SKILLS_UNPACK"
-    extract_zip "$SKILLS_ZIP" "$SKILLS_UNPACK"
-    SKILLS_SOURCE="$SKILLS_UNPACK/skills"
-  fi
-  if [ ! -f "$SKILLS_SOURCE/gda-bootstrap/SKILL.md" ]; then fail "skill books are not available at $SKILLS_SOURCE"; fi
   run mkdir -p "$SKILLS_DIR"
   for book in "$SKILLS_SOURCE"/*; do
     [ -d "$book" ] || continue
@@ -422,6 +490,7 @@ else
   printf 'skills: skipped\n'
 fi
 
+install_cli_binary
 write_project_marker "$PLUGIN_READY" "$SKILLS_READY"
 ensure_gitignore_block
 printf 'updated GDA managed block in %s/.gitignore\n' "$PROJECT"

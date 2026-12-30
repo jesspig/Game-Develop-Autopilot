@@ -10,6 +10,16 @@
 #include <sys/random.h>
 #else
 #include <unistd.h>
+#if defined(__has_include)
+#if __has_include(<sys/random.h>)
+#include <sys/random.h>
+#define GDA_POSIX_GETENTROPY 1
+#endif
+#endif
+#if !defined(GDA_POSIX_GETENTROPY)
+#include <cerrno>
+#include <fcntl.h>
+#endif
 #endif
 
 namespace gda {
@@ -18,9 +28,24 @@ namespace platform {
 
 bool crypto_random_bytes(void* buffer, std::size_t size) {
 #ifdef _WIN32
-  return BCRYPT_SUCCESS(BCryptGenRandom(nullptr, static_cast<PUCHAR>(buffer), static_cast<ULONG>(size), BCRYPT_USE_SYSTEM_PREFERRED_RNG));
+  auto* cursor = static_cast<unsigned char*>(buffer);
+  while (size > 0) {
+    const ULONG chunk = size > 256 ? 256 : static_cast<ULONG>(size);
+    if (!BCRYPT_SUCCESS(BCryptGenRandom(nullptr, cursor, chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
+      return false;
+    cursor += chunk;
+    size -= chunk;
+  }
+  return true;
 #elif defined(__APPLE__)
-  return getentropy(buffer, size) == 0;
+  unsigned char* cursor = static_cast<unsigned char*>(buffer);
+  while (size > 0) {
+    const std::size_t chunk = size > 256 ? 256 : size;
+    if (getentropy(cursor, chunk) != 0) return false;
+    cursor += chunk;
+    size -= chunk;
+  }
+  return true;
 #elif defined(__linux__)
   unsigned char* cursor = static_cast<unsigned char*>(buffer);
   while (size > 0) {
@@ -35,6 +60,7 @@ bool crypto_random_bytes(void* buffer, std::size_t size) {
   }
   return true;
 #else
+#ifdef GDA_POSIX_GETENTROPY
   unsigned char* cursor = static_cast<unsigned char*>(buffer);
   while (size > 0) {
     const std::size_t chunk = size > 256 ? 256 : size;
@@ -43,6 +69,27 @@ bool crypto_random_bytes(void* buffer, std::size_t size) {
     size -= chunk;
   }
   return true;
+#else
+  const int fd = ::open("/dev/urandom", O_RDONLY);
+  if (fd < 0) return false;
+  unsigned char* cursor = static_cast<unsigned char*>(buffer);
+  while (size > 0) {
+    const ssize_t taken = ::read(fd, cursor, size);
+    if (taken < 0) {
+      if (errno == EINTR) continue;
+      ::close(fd);
+      return false;
+    }
+    if (taken == 0) {
+      ::close(fd);
+      return false;
+    }
+    cursor += taken;
+    size -= static_cast<std::size_t>(taken);
+  }
+  ::close(fd);
+  return true;
+#endif
 #endif
 }
 

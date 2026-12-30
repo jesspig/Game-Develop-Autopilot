@@ -41,6 +41,26 @@ void close_fd(int fd) {
 
 bool set_close_on_exec(int fd) { return fcntl(fd, F_SETFD, FD_CLOEXEC) == 0; }
 
+void write_child_errno(int fd, int code) {
+  const auto* cursor = reinterpret_cast<const char*>(&code);
+  std::size_t remaining = sizeof(code);
+  while (remaining > 0) {
+    const ssize_t written = ::write(fd, cursor, remaining);
+    if (written > 0) {
+      cursor += written;
+      remaining -= static_cast<std::size_t>(written);
+      continue;
+    }
+    if (written < 0 && errno == EINTR) continue;
+    break;
+  }
+}
+
+bool redirect_fd(int source, int target) {
+  if (dup2(source, target) < 0) return false;
+  return true;
+}
+
 std::string resolve_executable(std::string_view executable) {
   if (executable.empty()) return std::string();
   if (executable.find('/') != std::string_view::npos) return std::string(executable);
@@ -174,6 +194,18 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   for (const std::string& entry : environment_storage) environment.push_back(const_cast<char*>(entry.c_str()));
   environment.push_back(nullptr);
 
+  for (int fd = 0; fd < 3; ++fd) {
+    if (::fcntl(fd, F_GETFD) == -1 && errno == EBADF) {
+      const int reserved = ::open("/dev/null", O_RDWR);
+      if (reserved >= 0) {
+        if (reserved != fd) {
+          ::dup2(reserved, fd);
+          ::close(reserved);
+        }
+      }
+    }
+  }
+
   const int input = open("/dev/null", O_RDONLY);
   if (input < 0) {
     result.error = "cannot open the null device: " + std::string(std::strerror(errno));
@@ -194,8 +226,15 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
     close_fd(output);
     return result;
   }
-  set_close_on_exec(failure_pipe[0]);
-  set_close_on_exec(failure_pipe[1]);
+  if (!set_close_on_exec(failure_pipe[0]) || !set_close_on_exec(failure_pipe[1])) {
+    result.error = "cannot set close-on-exec on the exec status pipe: " +
+                   std::string(std::strerror(errno));
+    close_fd(input);
+    close_fd(output);
+    close_fd(failure_pipe[0]);
+    close_fd(failure_pipe[1]);
+    return result;
+  }
 
   const pid_t child = fork();
   if (child < 0) {
@@ -208,24 +247,29 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   }
   if (child == 0) {
     close_fd(failure_pipe[0]);
-    setsid();
+    if (setsid() < 0) {
+      const int code = errno;
+      write_child_errno(failure_pipe[1], code);
+      _exit(127);
+    }
     if (!launch.working_directory.empty()) {
       if (chdir(launch.working_directory.c_str()) != 0) {
         const int code = errno;
-        if (write(failure_pipe[1], &code, sizeof(code)) < 0) {
-        }
+        write_child_errno(failure_pipe[1], code);
         _exit(127);
       }
     }
-    dup2(input, STDIN_FILENO);
-    dup2(output, STDOUT_FILENO);
-    dup2(output, STDERR_FILENO);
-    close_fd(input);
-    close_fd(output);
+    if (!redirect_fd(input, STDIN_FILENO) || !redirect_fd(output, STDOUT_FILENO) ||
+        !redirect_fd(output, STDERR_FILENO)) {
+      const int code = errno;
+      write_child_errno(failure_pipe[1], code);
+      _exit(127);
+    }
+    if (input > 2) close_fd(input);
+    if (output > 2) close_fd(output);
     execve(executable.c_str(), arguments.data(), environment.data());
     const int code = errno;
-    if (write(failure_pipe[1], &code, sizeof(code)) < 0) {
-    }
+    write_child_errno(failure_pipe[1], code);
     _exit(127);
   }
 
@@ -233,7 +277,10 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
   close_fd(output);
   close_fd(failure_pipe[1]);
   int child_errno = 0;
-  const ssize_t received = read(failure_pipe[0], &child_errno, sizeof(child_errno));
+  ssize_t received = 0;
+  do {
+    received = read(failure_pipe[0], &child_errno, sizeof(child_errno));
+  } while (received < 0 && errno == EINTR);
   close_fd(failure_pipe[0]);
   if (received > 0) {
     int status = 0;
@@ -248,14 +295,16 @@ ProcessStart process_launch(const ProcessLaunch& launch) {
 }
 
 bool process_is_alive(std::int64_t pid) {
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   if (kill(static_cast<pid_t>(pid), 0) != 0) return errno == EPERM;
   return !process_is_zombie(static_cast<pid_t>(pid));
 }
 
+bool process_tree_alive(std::int64_t pid) { return process_is_alive(pid); }
+
 bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
   exit_code = -1;
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   const std::int64_t deadline = clock_monotonic_millis() + (timeout_millis <= 0 ? 600000 : timeout_millis);
   for (;;) {
     int status = 0;
@@ -265,8 +314,7 @@ bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
       return true;
     }
     if (result < 0 && errno == ECHILD) {
-      exit_code = 0;
-      return true;
+      return false;
     }
     if (clock_monotonic_millis() >= deadline) return false;
     sleep_millis(25);
@@ -274,7 +322,7 @@ bool process_wait_for(std::int64_t pid, int timeout_millis, int& exit_code) {
 }
 
 void process_reap(std::int64_t pid) {
-  if (pid <= 0) return;
+  if (!valid_process_id(pid)) return;
   int status = 0;
   while (waitpid(static_cast<pid_t>(pid), &status, WNOHANG) < 0 && errno == EINTR) {
   }
@@ -282,7 +330,7 @@ void process_reap(std::int64_t pid) {
 
 bool process_start_time_millis(std::int64_t pid, std::int64_t& epoch_millis) {
   epoch_millis = 0;
-  if (pid <= 0) return false;
+  if (!valid_process_id(pid)) return false;
   return read_start_time_from_proc(static_cast<pid_t>(pid), epoch_millis);
 }
 
@@ -316,11 +364,13 @@ bool process_executable_path(std::string& out) {
 
 StopRequest process_request_graceful_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 0) {
+  if (!valid_process_id(pid)) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
-  if (kill(static_cast<pid_t>(pid), SIGTERM) == 0) {
+  const pid_t target = static_cast<pid_t>(pid);
+  const bool own_group = getpgid(target) == target && getpgrp() != target;
+  if (kill(own_group ? -target : target, SIGTERM) == 0) {
     request.requested = true;
     request.detail = "SIGTERM sent to " + std::to_string(pid);
     return request;
@@ -331,11 +381,13 @@ StopRequest process_request_graceful_stop(std::int64_t pid) {
 
 StopRequest process_request_force_stop(std::int64_t pid) {
   StopRequest request;
-  if (pid <= 0) {
+  if (!valid_process_id(pid) || pid <= 1 || pid == static_cast<std::int64_t>(getpid())) {
     request.detail = "invalid pid " + std::to_string(pid);
     return request;
   }
-  if (kill(-static_cast<pid_t>(pid), SIGKILL) != 0 && kill(static_cast<pid_t>(pid), SIGKILL) != 0) {
+  const pid_t target = static_cast<pid_t>(pid);
+  const bool own_group = getpgid(target) == target && getpgrp() != target;
+  if (kill(own_group ? -target : target, SIGKILL) != 0) {
     request.detail = "SIGKILL failed for " + std::to_string(pid) + ": " + std::string(std::strerror(errno));
     return request;
   }

@@ -13,8 +13,9 @@ constexpr size_t kTokenBytes = 32;
 
 using RandomBytesFn = std::function<bool(uint8_t *, size_t)>;
 
-RandomBytesFn &random_bytes_slot();
+RandomBytesFn random_bytes_slot();
 void register_random_bytes(RandomBytesFn provider);
+bool random_bytes(uint8_t *buffer, size_t size);
 
 std::string to_hex(const uint8_t *bytes, size_t size);
 std::string generate_token();

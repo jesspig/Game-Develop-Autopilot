@@ -43,17 +43,28 @@ class CommandQueue {
     Fn fn;
     std::promise<std::invoke_result_t<Fn>> promise;
 
-    Task(Fn &&f) : fn(std::forward<Fn>(f)) {}
+    template <typename F>
+    explicit Task(F &&f) : fn(std::forward<F>(f)) {}
     void execute() override {
       try {
         if constexpr (std::is_void_v<std::invoke_result_t<Fn>>) {
           fn();
-          promise.set_value();
+          try {
+            promise.set_value();
+          } catch (...) {
+          }
         } else {
-          promise.set_value(fn());
+          auto value = fn();
+          try {
+            promise.set_value(std::move(value));
+          } catch (...) {
+          }
         }
       } catch (...) {
-        promise.set_exception(std::current_exception());
+        try {
+          promise.set_exception(std::current_exception());
+        } catch (...) {
+        }
       }
     }
     void reject(std::exception_ptr error) noexcept override {
@@ -107,18 +118,11 @@ class CommandQueue {
     const auto lock_start = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_);
     lock_wait_ns_.fetch_add(elapsed_ns(lock_start), std::memory_order_relaxed);
-    task->task_id = next_task_id_++;
-    if (assigned_id != nullptr) {
-      *assigned_id = task->task_id;
+    if (execution != nullptr && execution->stopped_) {
+      cancelled_.fetch_add(1, std::memory_order_relaxed);
+      task->reject(std::make_exception_ptr(std::runtime_error(kTaskCancelledMessage)));
+      return false;
     }
-    if (execution != nullptr) {
-      if (execution->stopped_) {
-        task->reject(std::make_exception_ptr(std::runtime_error(kTaskCancelledMessage)));
-        return false;
-      }
-      execution->id_ = task->task_id;
-    }
-    task->enqueued_ns = now_ns();
     if (closed_) {
       rejected_closed_.fetch_add(1, std::memory_order_relaxed);
       task->reject(std::make_exception_ptr(
@@ -131,6 +135,14 @@ class CommandQueue {
           Rejected("CommandQueue is full; task was not submitted")));
       return false;
     }
+    task->task_id = next_task_id_++;
+    if (assigned_id != nullptr) {
+      *assigned_id = task->task_id;
+    }
+    if (execution != nullptr) {
+      execution->id_ = task->task_id;
+    }
+    task->enqueued_ns = now_ns();
     submitted_.fetch_add(1, std::memory_order_relaxed);
     tasks_.push_back(std::move(task));
     return true;
@@ -243,8 +255,9 @@ class CommandQueue {
   }
 
   template <typename Fn>
-  auto submit(Fn &&fn) -> std::future<std::invoke_result_t<Fn>> {
-    auto task = std::make_unique<Task<Fn>>(std::forward<Fn>(fn));
+  auto submit(Fn &&fn)
+      -> std::future<std::invoke_result_t<std::decay_t<Fn>>> {
+    auto task = std::make_unique<Task<std::decay_t<Fn>>>(std::forward<Fn>(fn));
     auto future = task->promise.get_future();
     enqueue(std::move(task));
     return future;
@@ -252,9 +265,9 @@ class CommandQueue {
 
   template <typename Fn>
   auto submit_tracked(Fn &&fn, Execution *execution = nullptr)
-      -> TrackedSubmission<std::invoke_result_t<Fn>> {
-    auto task = std::make_unique<Task<Fn>>(std::forward<Fn>(fn));
-    TrackedSubmission<std::invoke_result_t<Fn>> out;
+      -> TrackedSubmission<std::invoke_result_t<std::decay_t<Fn>>> {
+    auto task = std::make_unique<Task<std::decay_t<Fn>>>(std::forward<Fn>(fn));
+    TrackedSubmission<std::invoke_result_t<std::decay_t<Fn>>> out;
     out.future = task->promise.get_future();
     enqueue(std::move(task), &out.id, execution);
     return out;
@@ -267,11 +280,9 @@ class CommandQueue {
       if (execution.stopped_) {
         return false;
       }
+      execution.stopped_ = true;
       id = execution.id_;
-      if (!id) {
-        execution.stopped_ = true;
-        return true;
-      }
+      if (!id) return true;
     }
     return cancel(id);
   }
@@ -302,7 +313,6 @@ class CommandQueue {
   static constexpr int64_t kFrameDrainBudgetMs = 8;
 
   bool drain(int64_t budget_ms = 0) {
-    last_drain_ns_.store(now_ns(), std::memory_order_relaxed);
     uint64_t frame_end;
     {
       const auto lock_start = std::chrono::steady_clock::now();
@@ -318,6 +328,7 @@ class CommandQueue {
       }
       frame_end = next_task_id_;
     }
+    last_drain_ns_.store(now_ns(), std::memory_order_relaxed);
     const auto execute_start = std::chrono::steady_clock::now();
     for (;;) {
       std::unique_ptr<TaskBase> task;

@@ -1,7 +1,10 @@
 #include "util/gdscript_wrap.hpp"
 
+#include "support/source_tree.hpp"
+
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -305,6 +308,14 @@ TEST(GdscriptWrapTest, DeadlineChecksAreInjectedIntoInlineLoopBodies) {
   EXPECT_NE(result.source.find("print(i)"), std::string::npos);
 }
 
+TEST(GdscriptWrapTest, InlineLoopExpansionPreservesTabIndentation) {
+  const auto result = inject_deadline_checks("\tfor i in range(10): print(i)");
+  ASSERT_TRUE(result.ok);
+  EXPECT_NE(result.source.find("\t" + deadline_check_line()),
+            std::string::npos);
+  EXPECT_NE(result.source.find("\tprint(i)"), std::string::npos);
+  EXPECT_EQ(result.source.find("\t     "), std::string::npos);
+}
 
 TEST(GdscriptWrapTest, CloseSceneGuardRejectsDirectAndSpacedCalls) {
   EXPECT_TRUE(has_unsafe_close_scene_call("EditorInterface.close_scene()"));
@@ -344,4 +355,92 @@ TEST(GdscriptWrapTest, ClassBodyWithoutRunStaysWrapEligible) {
                        "    \n"
                        "    signal changed\n");
   EXPECT_EQ(find_line(r.wrapped, "    signal changed"), r.header_lines + 6);
+}
+
+using game_develop_autopilot::gdscript_wrap::declares_return_type;
+using game_develop_autopilot::gdscript_wrap::find_top_level_colon;
+using game_develop_autopilot::gdscript_wrap::insert_entry_check;
+using game_develop_autopilot::gdscript_wrap::scan_indent_style;
+using game_develop_autopilot::gdscript_wrap::undeclared_identifiers;
+
+TEST(GdscriptWrapGuard, ContinuesScanningAfterUnrelatedIdentifier) {
+  const auto names = undeclared_identifiers("Identifier spurious_without_suffix");
+  EXPECT_TRUE(names.empty());
+  const std::string source = gda_test::read_source("src/util/gdscript_wrap.hpp");
+  std::string normalized;
+  normalized.reserve(source.size());
+  for (char ch : source) {
+    if (ch != '\r') normalized.push_back(ch);
+  }
+  EXPECT_NE(normalized.find("pos = name_start;\n      continue;"), std::string::npos);
+}
+
+TEST(GdscriptWrapGuard, OverflowingLineNumberLeavesTextUnchanged) {
+  const std::string text = "gdscript://x.gd:99999999999999999999999";
+  EXPECT_EQ(map_error_line_numbers(text, 3), text);
+}
+
+TEST(GdscriptWrapGuard, TwoSpaceIndentationIsRecognizedAsSpaces) {
+  EXPECT_TRUE(scan_indent_style("func _run():\n  pass\n").uses_spaces);
+}
+
+TEST(GdscriptWrapGuard, StaticFuncEntryIsRecognized) {
+  const std::string code = "static func _run():\n\tpass\n";
+  EXPECT_TRUE(defines_function_named(code, "_run"));
+  const std::string checked = insert_entry_check(code, "_run", "\tpass");
+  EXPECT_NE(checked.find("\tpass"), std::string::npos);
+}
+
+TEST(GdscriptWrapGuard, EscapedQuotesAndCommentsDoNotConfuseColon) {
+  const std::string line = "for x in [\"a\\\"b:c\"]: pass";
+  const size_t colon = find_top_level_colon(line);
+  ASSERT_NE(colon, std::string::npos);
+  EXPECT_EQ(line.substr(colon), ": pass");
+  EXPECT_EQ(find_top_level_colon("for x in items: # note: hi"),
+            std::string("for x in items: # note: hi").find(": #"));
+}
+
+TEST(GdscriptWrapGuard, ReturnArrowInsideStringIsNotATypeAnnotation) {
+  EXPECT_FALSE(declares_return_type("func foo(a := \"x->y\"):"));
+  EXPECT_TRUE(declares_return_type("func foo() -> void:"));
+}
+
+TEST(GdscriptWrapGuard, MultilineTypedSignatureUsesBreakSentinel) {
+  const std::string code =
+      "func foo(\n    a: int\n) -> void:\n    while true:\n        pass\n";
+  const auto transformed = inject_deadline_checks(code);
+  ASSERT_TRUE(transformed.ok);
+  EXPECT_NE(transformed.source.find(": break"), std::string::npos);
+  EXPECT_EQ(transformed.source.find(": return __GDA_TIMEOUT__"),
+            std::string::npos);
+}
+
+TEST(GdscriptWrapGuard, BlockLoopKeepsBlankAndCommentBeforeCheck) {
+  const std::string code =
+      "func _run():\n    for x in items:\n\n        # body comment\n        pass\n";
+  const auto transformed = inject_deadline_checks(code);
+  ASSERT_TRUE(transformed.ok);
+  const size_t header = transformed.source.find("for x in items:");
+  const size_t blank = transformed.source.find("\n", header);
+  const size_t comment = transformed.source.find("# body comment", header);
+  const size_t check = transformed.source.find("return __GDA_TIMEOUT__", header);
+  ASSERT_NE(header, std::string::npos);
+  ASSERT_NE(check, std::string::npos);
+  EXPECT_LT(blank, comment);
+  EXPECT_LT(comment, check);
+}
+
+TEST(GdscriptWrapGuard, ExecutionDeadlineUsesSignedSaturation) {
+  const std::string source = gda_test::read_source("src/composition/scripting.cpp");
+  EXPECT_NE(source.find("compute_deadline_ms"), std::string::npos);
+  EXPECT_EQ(source.find("clock->get_ticks_msec() + timeout_ms"), std::string::npos);
+}
+
+TEST(GdscriptWrapGuard, ComputeDeadlineRejectsNegativeTicksAndSaturates) {
+  using game_develop_autopilot::gdscript_wrap::compute_deadline_ms;
+  EXPECT_EQ(compute_deadline_ms(-100, 5000), 5000);
+  EXPECT_EQ(compute_deadline_ms(0, 5000), 5000);
+  EXPECT_EQ(compute_deadline_ms(1000, 5000), 6000);
+  EXPECT_EQ(compute_deadline_ms(std::numeric_limits<int64_t>::max() - 10, 5000),
+            std::numeric_limits<int64_t>::max());
 }

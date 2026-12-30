@@ -18,6 +18,7 @@ namespace control {
 class ControlService;
 class GcpDispatcher;
 class InvocationSink;
+class LogStream;
 
 } // namespace control
 } // namespace gda
@@ -36,6 +37,7 @@ public:
 
   bool start();
   void stop();
+  void pump();
 
   int get_port() const;
   const std::string &get_host() const;
@@ -49,6 +51,7 @@ private:
   std::unique_ptr<gda::control::ControlService> gcp_control_;
   std::unique_ptr<gda::control::InvocationSink> gcp_sink_;
   std::unique_ptr<gda::control::GcpDispatcher> gcp_dispatcher_;
+  std::unique_ptr<gda::control::LogStream> log_stream_;
   IpcWaiterSet ipc_waiters_;
   int port_ = 0;
   std::string host_ = "127.0.0.1";

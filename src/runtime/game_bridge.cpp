@@ -9,6 +9,7 @@
 #include "runtime/game_node_count.hpp"
 #include "runtime/runtime_budget.hpp"
 #include "runtime/response_binding.hpp"
+#include "runtime/game_tree_walk.hpp"
 #include "util/error_util.hpp"
 #include "util/project_path.hpp"
 #include "util/input_guards.hpp"
@@ -174,6 +175,17 @@ void push_game_output(const std::string &text, int type) {
 
 } // namespace
 
+void append_activity_fields(JV &r) {
+  r[GDA_FIELD_LAST_ACTIVITY_MS] = JV(static_cast<int64_t>(g_last_activity_ms));
+  bool healthy = true;
+  if (g_last_activity_ms != 0 && godot::Time::get_singleton()) {
+    uint64_t now_ms = godot::Time::get_singleton()->get_ticks_msec();
+    healthy = (now_ms - g_last_activity_ms) <
+              static_cast<uint64_t>(GDA_HEALTHY_ACTIVITY_THRESHOLD_MS);
+  }
+  r[GDA_FIELD_HEALTHY] = JV(healthy);
+}
+
 void push_game_error(const std::string &file, const std::string &func, int line,
                      const std::string &error, const std::string &descr,
                      bool is_warning, std::vector<std::string> stack) {
@@ -329,17 +341,6 @@ public:
   }
 };
 
-void append_activity_fields(JV &r) {
-  r[GDA_FIELD_LAST_ACTIVITY_MS] = JV(static_cast<int64_t>(g_last_activity_ms));
-  bool healthy = true;
-  if (g_last_activity_ms != 0 && godot::Time::get_singleton()) {
-    uint64_t now_ms = godot::Time::get_singleton()->get_ticks_msec();
-    healthy = (now_ms - g_last_activity_ms) <
-              static_cast<uint64_t>(GDA_HEALTHY_ACTIVITY_THRESHOLD_MS);
-  }
-  r[GDA_FIELD_HEALTHY] = JV(healthy);
-}
-
 JV op_status() {
   JV r(JV::object_tag);
   auto *engine = godot::Engine::get_singleton();
@@ -420,7 +421,7 @@ JV capture_error(const std::string &code, const std::string &message) {
 constexpr int64_t kCaptureMaxDimensionMin = 64;
 constexpr int64_t kCaptureMaxDimensionMax = 4096;
 
-constexpr int MAX_TREE_DEPTH = 64;
+constexpr int MAX_TREE_DEPTH = game_bridge::kGameTreeMaxDepth;
 
 constexpr int64_t GDA_UI_ELEMENTS_DEFAULT = 100;
 constexpr int64_t GDA_UI_ELEMENTS_MAX = 1000;
@@ -817,7 +818,7 @@ godot::Node *resolve_game_node_suffixed(godot::Node *root,
                           suffix) == 0)
       return node;
     const int64_t n = node->get_child_count();
-    for (int64_t i = 0; i < n; ++i)
+    for (int64_t i = n - 1; i >= 0; --i)
       if (godot::Node *child = node->get_child(i))
         stack.push_back(child);
   }
@@ -1010,6 +1011,7 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
     final_width = planned_size.width;
     final_height = planned_size.height;
   }
+  const UniformColorProbe uniform_probe = probe_uniform_color(image);
 
   JV annotated_elements(JV::array_tag);
   if (request.annotate) {
@@ -1167,7 +1169,6 @@ JV capture_viewport_now(const CaptureRequest &request, int64_t request_id) {
   r["path"] = JV(path);
   r["width"] = JV(static_cast<int64_t>(final_width));
   r["height"] = JV(static_cast<int64_t>(final_height));
-  const UniformColorProbe uniform_probe = probe_uniform_color(image);
   if (uniform_probe.uniform) {
     r["uniform_color"] = JV(uniform_probe.color);
     r["diagnostic"] = JV(
@@ -1228,6 +1229,14 @@ protected:
   static void _bind_methods() {}
 
 public:
+  void _notification(int p_what) {
+    if (p_what == godot::Node::NOTIFICATION_EXIT_TREE && !finished_) {
+      finished_ = true;
+      if (request_id_ != 0)
+        unregister_cancel_handler(request_id_);
+    }
+  }
+
   void setup(int64_t request_id, CaptureRequest request,
              const godot::Ref<godot::Expression> &when_expr) {
     request_id_ = request_id;
@@ -1426,6 +1435,14 @@ class GameBridgeUiClickAwaiter : public godot::Node {
   static void _bind_methods() {}
 
  public:
+  void _notification(int p_what) {
+    if (p_what == godot::Node::NOTIFICATION_EXIT_TREE && !finished_) {
+      finished_ = true;
+      if (request_id_ != 0)
+        unregister_cancel_handler(request_id_);
+    }
+  }
+
   void setup(int64_t request_id, const std::string &target_path,
              const std::string &target_mouse_filter, double center_x,
              double center_y, double window_center_x, double window_center_y,
@@ -1495,31 +1512,15 @@ JV op_get_output(const JV &params) {
   return bridge_ok_result(std::move(arr));
 }
 
-constexpr int64_t MAX_TREE_NODES = 2000;
-
-struct TreeWalkState {
-  std::string out;
-  int64_t count = 0;
-  bool truncated = false;
-};
+using TreeWalkState = game_bridge::TreeWalkState;
 
 void walk_tree(godot::Node *node, int depth, TreeWalkState &state) {
-  if (state.truncated)
-    return;
-  if (depth > MAX_TREE_DEPTH) {
-    state.out += std::string(static_cast<size_t>(depth) * 2, ' ') +
-                 "(max depth " + std::to_string(MAX_TREE_DEPTH) + ")\n";
-    return;
-  }
-  if (state.count >= MAX_TREE_NODES) {
-    state.truncated = true;
-    return;
-  }
+  const int64_t child_count = node->get_child_count();
+  if (!game_bridge::tree_walk_node_allowed(state, depth, child_count)) return;
   state.out += std::string(static_cast<size_t>(depth) * 2, ' ') +
                util::to_std(godot::String(node->get_name())) + " (" +
                util::to_std(godot::String(node->get_class())) + ")\n";
   state.count++;
-  int64_t child_count = node->get_child_count();
   for (int64_t i = 0; i < child_count; i++) {
     walk_tree(node->get_child(i), depth + 1, state);
   }
@@ -1535,8 +1536,9 @@ JV op_get_tree() {
   TreeWalkState state;
   walk_tree(root, 0, state);
   if (state.truncated) {
-    state.out +=
-        "(tree truncated at " + std::to_string(MAX_TREE_NODES) + " nodes)\n";
+    state.out += "(tree truncated at depth " +
+                 std::to_string(MAX_TREE_DEPTH) + " or " +
+                 std::to_string(game_bridge::kGameTreeMaxNodes) + " nodes)\n";
   }
   return bridge_ok_result(JV(state.out));
 }
@@ -1694,7 +1696,8 @@ JV run_ui_click(const JV &click, const std::vector<UiElement> &elements,
                  center_y, static_cast<double>(window_center.x),
                  static_cast<double>(window_center.y), rounds, strict_hit);
   tree->get_root()->add_child(awaiter);
-  register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
+  if (request_id != 0)
+    register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
   return JV();
 }
 
@@ -2251,6 +2254,16 @@ public:
       if (cancel_p->IsBool())
         is_cancel = cancel_p->GetBool();
     }
+    if (op.size() > response_binding::kMaxResponseBindingOpBytes) {
+      JV body = error_result(
+          "invalid op: exceeds maximum length of " +
+          std::to_string(response_binding::kMaxResponseBindingOpBytes) + " bytes");
+      body[GDA_FIELD_OK] = JV(false);
+      body[GDA_FIELD_OP] =
+          JV(op.substr(0, response_binding::kMaxResponseBindingOpBytes));
+      send_response(request_id, std::move(body));
+      return true;
+    }
     if (!record_response_binding(request_id, op, is_cancel)) {
       JV body = error_result(
           "too many in-flight requests (limit " +
@@ -2407,13 +2420,22 @@ JV op_scene_tree(const JV &params) {
       return error_result("call_group arguments must be an array");
     const godot::StringName group_name(group_p->GetString().c_str());
     const godot::StringName method(method_p->GetString().c_str());
+    std::vector<godot::Variant> call_arguments;
     if (arguments_p) {
-      godot::Array call_arguments;
-      for (const auto &item : arguments_p->GetArray())
+      const auto &items = arguments_p->GetArray();
+      if (items.size() > 5)
+        return error_result("call_group accepts at most 5 positional arguments");
+      call_arguments.reserve(items.size());
+      for (const auto &item : items)
         call_arguments.push_back(VariantJson::deserialize(item));
-      tree->call_group(group_name, method, call_arguments);
-    } else {
-      tree->call_group(group_name, method);
+    }
+    switch (call_arguments.size()) {
+    case 0: tree->call_group(group_name, method); break;
+    case 1: tree->call_group(group_name, method, call_arguments[0]); break;
+    case 2: tree->call_group(group_name, method, call_arguments[0], call_arguments[1]); break;
+    case 3: tree->call_group(group_name, method, call_arguments[0], call_arguments[1], call_arguments[2]); break;
+    case 4: tree->call_group(group_name, method, call_arguments[0], call_arguments[1], call_arguments[2], call_arguments[3]); break;
+    default: tree->call_group(group_name, method, call_arguments[0], call_arguments[1], call_arguments[2], call_arguments[3], call_arguments[4]); break;
     }
     JV r(JV::object_tag);
     r["result"] = JV("ok");
@@ -2528,7 +2550,8 @@ JV op_capture(const JV &params, int64_t request_id) {
   GameBridgeCaptureAwaiter *awaiter = memnew(GameBridgeCaptureAwaiter);
   awaiter->setup(request_id, request, when_expr);
   tree->get_root()->add_child(awaiter);
-  register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
+  if (request_id != 0)
+    register_cancel_handler(request_id, [awaiter] { awaiter->cancel(); });
   return JV();
 }
 
@@ -2689,6 +2712,8 @@ JV op_get_errors_grouped(int64_t group_limit) {
 }
 
 void send_response(int64_t request_id, JV body) {
+  response_binding::Binding binding_copy;
+  bool has_binding = false;
   body[GDA_FIELD_REQUEST_ID] = JV(request_id);
   {
     std::lock_guard<std::mutex> lock(g_response_binding_mtx);
@@ -2698,6 +2723,8 @@ void send_response(int64_t request_id, JV body) {
         body[GDA_FIELD_OP] = JV(binding->op);
       if (binding->is_cancel && !body.Contains(GDA_FIELD_IS_CANCEL))
         body[GDA_FIELD_IS_CANCEL] = JV(true);
+      binding_copy = *binding;
+      has_binding = true;
       g_response_bindings.erase(request_id);
     }
   }
@@ -2712,6 +2739,11 @@ void send_response(int64_t request_id, JV body) {
     details["actual_bytes"] = JV(static_cast<int64_t>(serialized.size()));
     body["structured_error"] = std::move(details);
     body[GDA_FIELD_REQUEST_ID] = JV(request_id);
+    if (has_binding) {
+      body[GDA_FIELD_OP] = JV(binding_copy.op);
+      if (binding_copy.is_cancel)
+        body[GDA_FIELD_IS_CANCEL] = JV(true);
+    }
     serialized = body.Dump();
   }
   godot::Array payload;

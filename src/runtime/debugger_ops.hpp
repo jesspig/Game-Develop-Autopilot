@@ -58,12 +58,10 @@ public:
                 int32_t p_session_id) override;
   void _setup_session(int32_t p_session_id) override;
   static DebugCapturePlugin *get_instance() {
-    return s_instance.load(std::memory_order_relaxed);
+    return s_instance.load(std::memory_order_acquire);
   }
-  std::vector<int32_t> get_session_ids() const {
-    std::lock_guard<std::mutex> lock(session_mtx_);
-    return session_ids_;
-  }
+  void _notification(int p_what);
+  std::vector<int32_t> get_session_ids();
   bool has_session(int32_t id) const {
     std::lock_guard<std::mutex> lock(session_mtx_);
     return std::find(session_ids_.begin(), session_ids_.end(), id) !=
@@ -90,19 +88,19 @@ public:
     scene_ready_session_ids_.push_back(id);
     return true;
   }
-  void forget_ready_session(int32_t session_id);
+  void forget_ready_session(int32_t session_id) const;
   SessionReadiness readiness(int32_t id) const;
   void start_hello_retry(int32_t id);
-  void stop_hello_retry(int32_t id);
+  void stop_hello_retry(int32_t id) const;
   void send_hello(int32_t id);
   void _on_hello_timer(int32_t session_id);
 
 private:
   std::vector<int32_t> session_ids_;
-  std::vector<int32_t> ready_session_ids_;
-  std::vector<int32_t> scene_ready_session_ids_;
-  std::unordered_map<int32_t, SessionReadiness> readiness_;
-  std::unordered_map<int32_t, godot::Ref<godot::SceneTreeTimer>> hello_timers_;
+  mutable std::vector<int32_t> ready_session_ids_;
+  mutable std::vector<int32_t> scene_ready_session_ids_;
+  mutable std::unordered_map<int32_t, SessionReadiness> readiness_;
+  mutable std::unordered_map<int32_t, godot::Ref<godot::SceneTreeTimer>> hello_timers_;
   mutable std::mutex session_mtx_;
 };
 

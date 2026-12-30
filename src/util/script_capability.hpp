@@ -138,10 +138,16 @@ inline Result inspect_loaded(const godot::Ref<godot::Resource> &res) {
     return classify(false, false, false, "", "", false, false, false, false);
   auto *packed = godot::Object::cast_to<godot::PackedScene>(res.ptr());
   if (packed != nullptr) {
-    godot::Node *instance = packed->instantiate();
-    bool ok = instance != nullptr;
-    if (instance != nullptr)
-      memdelete(instance);
+    struct InstanceGuard {
+      godot::Node *node = nullptr;
+      ~InstanceGuard() {
+        if (node != nullptr) {
+          memdelete(node);
+        }
+      }
+    } guard;
+    guard.node = packed->instantiate();
+    const bool ok = guard.node != nullptr;
     return classify(true, true, false, "PackedScene", ok ? "Node" : "", false,
                     false, packed->can_instantiate(), ok);
   }

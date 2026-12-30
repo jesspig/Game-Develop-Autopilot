@@ -30,6 +30,8 @@ JsonValue normalize_envelope(const JsonValue& payload, std::string_view command,
                              const EnvelopeMeta& meta, bool ok);
 std::string render_json(const JsonValue& value, bool pretty);
 std::string hardcoded_failure_envelope();
+JsonValue project_fields(const JsonValue& value, const std::vector<std::string>& fields);
+void project_envelope_data(JsonValue& envelope, const std::vector<std::string>& fields);
 
 }  // namespace model
 }  // namespace cli

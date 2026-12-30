@@ -135,4 +135,13 @@ TEST(DupHelpersTest, JsonEscape) {
   std::string out = "prefix:";
   append_json_escaped(out, "x\ny");
   EXPECT_EQ(out, "prefix:x\\ny");
+  EXPECT_EQ(json_escape("中文"), "中文");
+  EXPECT_EQ(json_escape(std::string("\xFF", 1)), "\xEF\xBF\xBD");
+  EXPECT_EQ(json_escape(std::string("\xED\xA0\x80", 3)),
+            "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD");
+  const std::string raw("\xFF\xC0\x80\xE2\x82", 5);
+  const std::string escaped = json_escape(raw);
+  EXPECT_EQ(escaped,
+            "\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD");
+  EXPECT_TRUE(game_develop_autopilot::util::JsonValue::Parse("\"" + escaped + "\"").IsString());
 }

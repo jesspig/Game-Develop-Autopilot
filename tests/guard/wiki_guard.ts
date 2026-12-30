@@ -7,6 +7,7 @@ import {
   decodeUtf8Strict,
   escapeRegExp,
   readBytes,
+  relativeWithin,
   walkFiles,
 } from "./guard_support";
 type Violation = {
@@ -174,9 +175,22 @@ function checkReleaseNoteLinks(root: string, violations: Violation[]): number {
         const target = match[1];
         if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
         count += 1;
-        const clean = target.replace(/#.*$/, "");
+        let clean = target.replace(/#.*$/, "");
         if (clean === "") continue;
-        if (!fs.existsSync(path.resolve(path.dirname(file), clean))) {
+        try {
+          clean = decodeURIComponent(clean);
+        } catch {}
+        const resolved = path.resolve(path.dirname(file), clean);
+        if (relativeWithin(root, resolved) === null) {
+          violations.push({
+            file: relative,
+            line: index + 1,
+            rule: "relative-link-outside-root",
+            message: `相对链接越出仓库根目录 ${target}`,
+          });
+          continue;
+        }
+        if (!fs.existsSync(resolved)) {
           if (/\.agents\/skills\/[^/]+\/SKILL\.md$/.test(clean)) continue;
           violations.push({
             file: relative,
@@ -350,7 +364,7 @@ function writeFixture(root: string, fixture: Fixture): void {
   for (const [relative, content] of Object.entries(fixture.wikiPages ?? {})) write(`docs/wiki/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.skills ?? {})) write(`.agents/skills/${relative}`, content);
   for (const [relative, content] of Object.entries(fixture.releaseNotes ?? {})) write(`docs/release-notes/${relative}`, content);
-  write("VERSION", (fixture.version ?? "0.4.2") + "\n");
+  write("VERSION", (fixture.version ?? "0.4.3") + "\n");
   for (const [relative, content] of Object.entries(fixture.rootFiles ?? {})) write(relative, content);
   write("src/probe.cpp", "");
 }
@@ -456,6 +470,16 @@ function selfTest(): number {
       name: "release note valid relative link",
       fixture: { releaseNotes: { "ok.md": "[tests](../wiki/tests.md)" } },
       expected: [],
+    },
+    {
+      name: "release note percent-encoded relative link",
+      fixture: { releaseNotes: { "ok.md": "[page](../wiki/my%20page.md)" }, wikiPages: { "my page.md": "# 页面" } },
+      expected: [],
+    },
+    {
+      name: "release note out-of-tree relative link",
+      fixture: { releaseNotes: { "escape.md": "[x](../../../../etc/passwd)" } },
+      expected: ["relative-link-outside-root"],
     },
     {
       name: "root readme missing path",

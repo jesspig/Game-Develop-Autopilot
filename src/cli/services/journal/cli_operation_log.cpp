@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/observability/sanitize_policy.hpp"
 #include "model/json_text.hpp"
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
@@ -28,6 +29,9 @@ using gda::cli::model::JsonValue;
 constexpr std::size_t kMaxText = 256;
 constexpr std::size_t kMaxArgv = 64;
 constexpr std::size_t kMaxArgText = 512;
+constexpr std::size_t kRotationMaxFiles = 24;
+constexpr std::int64_t kRotationMaxBytes = 2LL * 1024LL * 1024LL * 1024LL;
+constexpr std::size_t kMaxEventsBytes = 2u * 1024u * 1024u;
 
 std::string quote(std::string_view text) {
   std::string out;
@@ -36,12 +40,7 @@ std::string quote(std::string_view text) {
 }
 
 bool sensitive_key(std::string_view key) {
-  std::string lower;
-  for (const char ch : key) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
-  for (const char* word : {"token", "password", "passwd", "secret", "auth", "key", "credential"}) {
-    if (lower.find(word) != std::string::npos) return true;
-  }
-  return false;
+  return game_develop_autopilot::sanitize_policy::is_sensitive_key(key);
 }
 
 std::string redact_value(std::string_view key, std::string_view value) {
@@ -82,10 +81,19 @@ std::string redact_json_value(std::string_view text) {
   return sanitize_log_text(text, kMaxArgText);
 }
 
+std::string lower_ascii(std::string_view text) {
+  std::string out(text);
+  for (char& ch : out) {
+    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+  }
+  return out;
+}
+
 std::string redact_argument(std::string_view name, std::string_view value, bool sensitive_property) {
   if (sensitive_key(name)) return "[redacted]";
-  if (name == "--value") return sensitive_property ? std::string("[redacted]") : redact_json_value(value);
-  if (name == "--args") return redact_json_args(value);
+  const std::string lowered = lower_ascii(name);
+  if (lowered == "--value") return sensitive_property ? std::string("[redacted]") : redact_json_value(value);
+  if (lowered == "--args") return redact_json_args(value);
   return sanitize_log_text(value, kMaxArgText);
 }
 
@@ -107,9 +115,20 @@ struct LogArgument {
   bool paired = false;
 };
 
+bool looks_like_flag_value(std::string_view value) {
+  if (value.empty() || value.rfind("--", 0) == 0) return false;
+  if (value.size() >= 2 && value[0] == '-' &&
+      (std::isdigit(static_cast<unsigned char>(value[1])) || value[1] == '.')) {
+    return true;
+  }
+  return value.front() != '-';
+}
+
+std::string random_hex(std::size_t bytes);
+
 std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv) {
   std::vector<LogArgument> tokens;
-  for (std::size_t index = 1; index < argv.size() && index <= kMaxArgv; ++index) {
+  for (std::size_t index = 1; index < argv.size(); ++index) {
     const std::string& token = argv[index];
     if (token.rfind("--", 0) == 0) {
       const std::size_t eq = token.find('=');
@@ -117,7 +136,8 @@ std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv
         tokens.push_back({token.substr(0, eq), token.substr(eq + 1), true});
         continue;
       }
-      if (takes_separate_value(token) && index + 1 < argv.size()) {
+      if (takes_separate_value(token) && index + 1 < argv.size() &&
+          looks_like_flag_value(argv[index + 1])) {
         tokens.push_back({token, argv[index + 1], true});
         ++index;
         continue;
@@ -131,10 +151,20 @@ std::vector<LogArgument> tokenize_arguments(const std::vector<std::string>& argv
 }
 
 bool write_atomically(const std::string& path, const std::string& text) {
-  const std::string temp = path + "." + std::to_string(platform::process_current_pid()) + ".tmp";
+  const std::string temp = path + "." + std::to_string(platform::process_current_pid()) + "." +
+                           random_hex(8) + ".tmp";
   std::string error;
-  if (!platform::fs_write_file(temp, text, error)) return false;
-  return platform::fs_rename(temp, path, error);
+  if (!platform::fs_write_file(temp, text, error)) {
+    std::string remove_error;
+    platform::fs_remove_file(temp, remove_error);
+    return false;
+  }
+  if (!platform::fs_rename(temp, path, error)) {
+    std::string remove_error;
+    platform::fs_remove_file(temp, remove_error);
+    return false;
+  }
+  return true;
 }
 
 std::string command_token(const std::vector<std::string>& argv, std::size_t start) {
@@ -143,8 +173,8 @@ std::string command_token(const std::vector<std::string>& argv, std::size_t star
     if (token.rfind("--", 0) == 0) {
       const std::size_t eq = token.find('=');
       if (eq != std::string::npos) continue;
-      gda::cli::spec::FlagType type = gda::cli::spec::FlagType::kString;
-      if (gda::cli::spec::global_flag_type(token, type) && type != gda::cli::spec::FlagType::kBoolean && index + 1 < argv.size()) {
+      if (takes_separate_value(token) && index + 1 < argv.size() &&
+          looks_like_flag_value(argv[index + 1])) {
         ++index;
       }
       continue;
@@ -153,6 +183,64 @@ std::string command_token(const std::vector<std::string>& argv, std::size_t star
     return sanitize_log_text(token, kMaxArgText);
   }
   return std::string();
+}
+
+struct RunEntry {
+  std::string path;
+  std::string name;
+  std::int64_t modified = 0;
+  std::int64_t bytes = 0;
+};
+
+bool prune_runs(const std::string& runs_root, const std::string& active_run_dir, std::string& error) {
+  std::vector<std::string> names;
+  error.clear();
+  if (!platform::fs_list_directory(runs_root, names, error)) return false;
+  std::vector<RunEntry> entries;
+  for (const auto& name : names) {
+    const std::string dir = platform::path_join(runs_root, name);
+    if (!platform::fs_is_directory(dir) || dir == active_run_dir) continue;
+    RunEntry entry;
+    entry.name = name;
+    entry.path = dir;
+    platform::fs_file_mtime_millis(dir, entry.modified);
+    std::vector<std::string> files;
+    if (!platform::fs_list_directory(dir, files, error)) {
+      entry.bytes = kRotationMaxBytes;
+    } else {
+      for (const std::string& file : files) {
+        const std::string full = platform::path_join(dir, file);
+        if (platform::fs_is_directory(full)) continue;
+        std::int64_t file_mtime = 0;
+        if (platform::fs_file_mtime_millis(full, file_mtime) && file_mtime > entry.modified) {
+          entry.modified = file_mtime;
+        }
+        std::string content;
+        if (!platform::fs_read_file(full, content, error)) {
+          entry.bytes += kRotationMaxBytes;
+        } else {
+          entry.bytes += static_cast<std::int64_t>(content.size());
+        }
+      }
+    }
+    entries.push_back(std::move(entry));
+  }
+  std::sort(entries.begin(), entries.end(), [](const RunEntry& a, const RunEntry& b) {
+    if (a.modified != b.modified) return a.modified < b.modified;
+    return a.name < b.name;
+  });
+  std::int64_t total = 0;
+  for (const auto& entry : entries) total += entry.bytes;
+  std::size_t count = entries.size();
+  for (const auto& entry : entries) {
+    if (count <= kRotationMaxFiles - 1 && total <= kRotationMaxBytes) break;
+    std::string remove_error;
+    if (platform::fs_remove_tree(entry.path, remove_error)) {
+      total -= entry.bytes;
+      --count;
+    }
+  }
+  return true;
 }
 
 std::string random_hex(std::size_t bytes) {
@@ -172,9 +260,11 @@ std::string random_hex(std::size_t bytes) {
 
 std::string make_cli_run_id() {
   const std::string pid = std::to_string(platform::process_current_pid());
-  const std::string millis = std::to_string(platform::clock_now_millis());
+  std::string millis = std::to_string(platform::clock_now_millis());
+  if (millis.size() < 13) millis.insert(0, 13 - millis.size(), '0');
   const std::string random = random_hex(8);
-  const std::string id = "run-" + pid + "-" + millis + "-" + random;
+  if (random.empty()) return std::string();
+  const std::string id = "run-" + millis + "-" + pid + "-" + random;
   return id.size() <= 128 ? id : id.substr(0, 128);
 }
 
@@ -187,22 +277,27 @@ std::string make_request_id(const std::string& cli_run_id, std::uint64_t sequenc
 std::string sanitize_log_text(std::string_view text, std::size_t limit) {
   std::string out;
   out.reserve(std::min(text.size(), limit));
+  bool truncated = false;
   for (const char ch : text) {
     const unsigned char value = static_cast<unsigned char>(ch);
     if (value < 0x20) {
-      if (out.size() + 2 > limit) break;
+      if (out.size() + 6 > limit) { truncated = true; break; }
       out += "\\u00";
       constexpr char kHex[] = "0123456789abcdef";
       out.push_back(kHex[(value >> 4) & 0xF]);
       out.push_back(kHex[value & 0xF]);
       continue;
     }
-    if (out.size() >= limit) break;
+    if (out.size() >= limit) { truncated = true; break; }
     out.push_back(ch);
   }
-  if (text.size() > limit && out.size() >= 2) {
-    out[out.size() - 1] = '.';
-    out[out.size() - 2] = '.';
+  if (truncated) {
+    if (out.size() + 2 <= limit) {
+      out += "..";
+    } else if (out.size() >= 2) {
+      out[out.size() - 1] = '.';
+      out[out.size() - 2] = '.';
+    }
   }
   return out;
 }
@@ -212,15 +307,39 @@ CliOperationLog& CliOperationLog::instance() {
   return log;
 }
 
-bool CliOperationLog::enabled() const { return enabled_; }
+bool CliOperationLog::enabled() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return enabled_;
+}
 
-const std::string& CliOperationLog::run_id() const { return run_id_; }
+const std::string& CliOperationLog::run_id() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return run_id_;
+}
 
-const std::string& CliOperationLog::project_root() const { return project_root_; }
+const std::string& CliOperationLog::project_root() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return project_root_;
+}
 
-void CliOperationLog::reset() { *this = CliOperationLog(); }
+void CliOperationLog::reset() {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  enabled_ = false;
+  run_id_.clear();
+  project_root_.clear();
+  log_dir_.clear();
+  run_dir_.clear();
+  events_path_.clear();
+  meta_path_.clear();
+  latest_path_.clear();
+  seq_ = 0;
+  started_ms_ = 0;
+  exit_code_ = 0;
+  ended_ = false;
+}
 
 bool CliOperationLog::begin(const std::string& project_root, const std::vector<std::string>& argv) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   reset();
   const auto installation = services::target::executable_installation();
   if (!installation.project_local || !installation.error.empty()) return false;
@@ -232,6 +351,7 @@ bool CliOperationLog::begin(const std::string& project_root, const std::vector<s
 }
 
 bool CliOperationLog::begin_at(const std::string& project_root, const std::vector<std::string>& argv) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   reset();
   if (project_root.empty()) return false;
   project_root_ = project_root;
@@ -245,6 +365,7 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
   latest_path_ = platform::path_join(platform::path_join(log_dir_, "cli"), "latest.json");
   std::string error;
   if (!platform::fs_make_directories(run_dir_, error)) return false;
+  if (!prune_runs(platform::path_join(operations, "runs"), run_dir_, error)) return false;
   enabled_ = true;
   started_ms_ = platform::clock_now_millis();
 
@@ -261,7 +382,8 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
   const bool redact_values = !saw_property || sensitive_property;
   JsonValue args = JsonValue::array();
   JsonValue flags = JsonValue::array();
-  for (const auto& token : tokens) {
+  for (std::size_t i = 0; i < tokens.size() && i < kMaxArgv; ++i) {
+    const auto& token = tokens[i];
     if (token.name.empty()) {
       args.push(JsonValue::string(sanitize_log_text(token.value, kMaxArgText)));
       continue;
@@ -282,6 +404,7 @@ bool CliOperationLog::begin_at(const std::string& project_root, const std::vecto
 }
 
 void CliOperationLog::end(int exit_code) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!enabled_) return;
   exit_code_ = exit_code;
   ended_ = true;
@@ -294,11 +417,13 @@ void CliOperationLog::end(int exit_code) {
 
 void CliOperationLog::event(std::string_view type, std::string_view message, std::string_view severity,
                             const std::vector<CliLogDataEntry>& data) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   append_event(type, message, severity, {}, {}, 0, data);
 }
 
 void CliOperationLog::event(std::string_view type, std::string_view message, std::string_view severity,
                             const JsonValue& data) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<CliLogDataEntry> entries;
   if (data.is_object()) {
     for (const auto& member : data.members()) {
@@ -309,6 +434,7 @@ void CliOperationLog::event(std::string_view type, std::string_view message, std
 }
 
 void CliOperationLog::request_prepared(std::string_view request_id, std::string_view method, int timeout_millis) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::vector<CliLogDataEntry> data = {{"request_id", std::string(request_id)},
                                              {"method", std::string(method)},
                                              {"timeout_ms", std::to_string(timeout_millis)}};
@@ -317,6 +443,7 @@ void CliOperationLog::request_prepared(std::string_view request_id, std::string_
 
 void CliOperationLog::target_resolved(std::string_view target_project, std::string_view instance_id,
                                       std::string_view chain, bool ok, std::string_view message) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const std::vector<CliLogDataEntry> data = {{"target_project", std::string(target_project)},
                                              {"instance_id", std::string(instance_id)},
                                              {"chain", std::string(chain)}};
@@ -324,16 +451,19 @@ void CliOperationLog::target_resolved(std::string_view target_project, std::stri
 }
 
 void CliOperationLog::connection_failed(std::string_view message) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   append_event("connection.failed", message, "error", {}, {}, 0, {});
 }
 
 void CliOperationLog::auth_failed(std::string_view message) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   append_event("auth.failed", message, "error", {}, {}, 0, {});
 }
 
 void CliOperationLog::request_outcome(std::string_view request_id, std::string_view outcome,
                                       bool request_sent, std::int64_t duration_ms,
                                       std::string_view message, std::string_view task_id) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   std::vector<CliLogDataEntry> data = {{"outcome", std::string(outcome)},
                                        {"request_sent", request_sent ? "true" : "false"}};
   if (!message.empty()) data.push_back({"message", sanitize_log_text(message)});
@@ -370,7 +500,15 @@ void CliOperationLog::append_event(std::string_view type, std::string_view messa
   text.push_back('\n');
   std::string existing;
   std::string error;
-  if (platform::fs_read_file(events_path_, existing, error)) text = existing + text;
+  if (platform::fs_read_file(events_path_, existing, error)) {
+    const std::size_t budget =
+        kMaxEventsBytes > text.size() ? kMaxEventsBytes - text.size() : 0;
+    if (existing.size() > budget) {
+      const std::size_t cut = existing.rfind('\n', budget);
+      existing = cut == std::string::npos ? std::string() : existing.substr(cut + 1);
+    }
+    text = existing + text;
+  }
   write_atomically(events_path_, text);
   write_latest();
 }

@@ -26,14 +26,20 @@ public partial class GdaCSharpBridge : RefCounted
     {
         private readonly GodotObject _target;
         private readonly StringName _method;
+        private readonly Action<ulong> _unsubscribe;
+        private readonly ulong _token;
         private string _lastError = string.Empty;
         private int _failureCount;
 
-        public Forwarder(GodotObject target, StringName method)
+        public Forwarder(GodotObject target, StringName method, Action<ulong> unsubscribe, ulong token)
         {
             _target = target;
             _method = method;
+            _unsubscribe = unsubscribe;
+            _token = token;
         }
+
+        public bool TargetAlive { get { return _target != null && GodotObject.IsInstanceValid(_target); } }
 
         public string LastError { get { return _lastError; } }
 
@@ -73,6 +79,10 @@ public partial class GdaCSharpBridge : RefCounted
                     _lastError = "event target is freed";
                     _failureCount++;
                     GD.PushWarning("GDA event forward to '" + _method + "' skipped: event target is freed");
+                    if (_unsubscribe != null)
+                    {
+                        _unsubscribe(_token);
+                    }
                     return;
                 }
                 Variant[] callArgs = new Variant[eventArgs.Length];
@@ -80,6 +90,13 @@ public partial class GdaCSharpBridge : RefCounted
                 {
                     string conversionError = string.Empty;
                     callArgs[i] = WrapResult(eventArgs[i], 1, ref conversionError);
+                    if (conversionError.Length > 0)
+                    {
+                        _lastError = "argument " + i + " conversion failed: " + conversionError;
+                        _failureCount++;
+                        GD.PushWarning("GDA event forward to '" + _method + "' argument " + i + " failed: " + conversionError);
+                        return;
+                    }
                 }
                 _target.Call(_method, callArgs);
             }
@@ -155,7 +172,8 @@ public partial class GdaCSharpBridge : RefCounted
                 }
                 forwarder = forwarder.MakeGenericMethod(typeArgs);
             }
-            Forwarder closure = new Forwarder(sink, targetMethod);
+            ulong token = AllocateToken();
+            Forwarder closure = new Forwarder(sink, targetMethod, UnsubscribeInternal, token);
             Delegate handler;
             try
             {
@@ -166,7 +184,6 @@ public partial class GdaCSharpBridge : RefCounted
                 return Fail("cannot bind event '" + eventName + "' (" + ev.EventHandlerType.FullName + "): " + e.Message);
             }
             ev.AddEventHandler(source, handler);
-            ulong token = AllocateToken();
             Subscription sub = new Subscription();
             sub.Source = source;
             sub.Event = ev;
@@ -194,13 +211,20 @@ public partial class GdaCSharpBridge : RefCounted
             {
                 return Fail("unknown subscription token " + token);
             }
-            bool alive = sub.Source != null && GodotObject.IsInstanceValid(sub.Source);
+            bool sourceAlive = sub.Source != null && GodotObject.IsInstanceValid(sub.Source);
             Forwarder relay = sub.Relay;
+            bool targetAlive = relay != null && relay.TargetAlive;
+            if (!targetAlive)
+            {
+                UnsubscribeInternal(token);
+            }
             return new Godot.Collections.Dictionary
             {
                 { "ok", true },
                 { "token", (long)token },
-                { "source_alive", alive },
+                { "source_alive", sourceAlive },
+                { "target_alive", targetAlive },
+                { "alive", sourceAlive && targetAlive },
                 { "failures", relay == null ? 0L : (long)relay.FailureCount },
                 { "last_error", relay == null ? string.Empty : relay.LastError }
             };
@@ -211,26 +235,33 @@ public partial class GdaCSharpBridge : RefCounted
         }
     }
 
+    private void UnsubscribeInternal(ulong token)
+    {
+        Subscription sub;
+        if (!_subscriptions.TryGetValue(token, out sub))
+        {
+            return;
+        }
+        bool sourceAlive = sub.Source != null && GodotObject.IsInstanceValid(sub.Source);
+        if (!sourceAlive)
+        {
+            GD.PushWarning("GDA unsubscribe " + token + ": source is freed, dropping subscription handle");
+            _subscriptions.Remove(token);
+            return;
+        }
+        sub.Event.RemoveEventHandler(sub.Source, sub.Handler);
+        _subscriptions.Remove(token);
+    }
+
     public Godot.Collections.Dictionary unsubscribe(ulong token)
     {
         try
         {
-            Subscription sub;
-            if (!_subscriptions.TryGetValue(token, out sub))
+            if (!_subscriptions.ContainsKey(token))
             {
                 return Fail("unknown subscription token " + token);
             }
-            if (sub.Source == null || !GodotObject.IsInstanceValid(sub.Source))
-            {
-                GD.PushWarning("GDA unsubscribe " + token + ": source is freed, dropping subscription handle");
-                _subscriptions.Remove(token);
-                return Ok();
-            }
-            sub.Event.RemoveEventHandler(sub.Source, sub.Handler);
-            if (!_subscriptions.Remove(token))
-            {
-                return Fail("cannot remove subscription token " + token);
-            }
+            UnsubscribeInternal(token);
             return Ok();
         }
         catch (Exception e)
@@ -246,29 +277,18 @@ public partial class GdaCSharpBridge : RefCounted
         var tokens = new System.Collections.Generic.List<ulong>(_subscriptions.Keys);
         foreach (ulong token in tokens)
         {
-            Subscription sub;
-            if (!_subscriptions.TryGetValue(token, out sub)) continue;
-            if (sub.Source == null || !GodotObject.IsInstanceValid(sub.Source))
+            try
             {
-                GD.PushWarning("GDA unsubscribeAll " + token + ": source is freed, dropping subscription handle");
-                if (_subscriptions.Remove(token))
+                int before = _subscriptions.Count;
+                UnsubscribeInternal(token);
+                if (_subscriptions.Count < before)
                 {
                     removed++;
                 }
-                continue;
-            }
-            try
-            {
-                sub.Event.RemoveEventHandler(sub.Source, sub.Handler);
             }
             catch (Exception e)
             {
                 GD.PushWarning("GDA unsubscribeAll " + token + " failed: " + e.Message);
-                continue;
-            }
-            if (_subscriptions.Remove(token))
-            {
-                removed++;
             }
         }
         return removed;

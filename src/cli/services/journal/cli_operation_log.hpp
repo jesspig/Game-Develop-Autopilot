@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,6 +63,7 @@ class CliOperationLog {
   std::int64_t started_ms_ = 0;
   int exit_code_ = 0;
   bool ended_ = false;
+  mutable std::recursive_mutex mutex_;
 };
 
 class CliLogScope {

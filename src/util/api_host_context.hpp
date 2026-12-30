@@ -5,6 +5,7 @@
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/gdextension_interface_loader.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include "util/project_path.hpp"
 
 #include <string>
 
@@ -25,6 +26,10 @@ inline int api_host_process_id() {
   return static_cast<int>(os->get_process_id());
 }
 
+inline std::string api_host_root_prefix(std::string root) {
+  return project_path_root_prefix(std::move(root));
+}
+
 inline std::string api_host_project_root() {
   if (!godot_api_available())
     return std::string();
@@ -32,12 +37,8 @@ inline std::string api_host_project_root() {
   if (!settings) {
     return std::string();
   }
-  std::string root =
-      std::string(settings->globalize_path("res://").utf8().get_data());
-  while (root.size() > 1 && (root.back() == '/' || root.back() == '\\')) {
-    root.pop_back();
-  }
-  return root;
+  return api_host_root_prefix(
+      std::string(settings->globalize_path("res://").utf8().get_data()));
 }
 
 inline bool api_host_process_alive(int pid) {
