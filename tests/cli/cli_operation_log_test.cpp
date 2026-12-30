@@ -616,11 +616,12 @@ TEST(CliOperationLog, RunIdAndRotationGuardEntropyAndDiskAccounting) {
   const std::string timestamp = run_id.substr(4, first_sep - 4);
   EXPECT_EQ(timestamp.size(), 13u);
   EXPECT_EQ(timestamp.find_first_not_of("0123456789"), std::string::npos);
-  const std::int64_t first_ms = platform::clock_now_millis();
   std::string next_id;
-  do {
+  for (int attempt = 0; attempt < 2000; ++attempt) {
     next_id = services::journal::make_cli_run_id();
-  } while (platform::clock_now_millis() <= first_ms);
+    if (next_id.substr(4, 13) != timestamp) break;
+  }
+  EXPECT_NE(next_id.substr(4, 13), timestamp);
   EXPECT_LT(run_id, next_id);
   const std::string case_dir = case_root("rotation");
   services::journal::CliOperationLog& log = services::journal::CliOperationLog::instance();
