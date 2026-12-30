@@ -97,7 +97,7 @@ resource: docs/wiki/build.md
 
 ## 打包命令
 
-`package` 将产物写入 `dist` 目录，包名模式为 `game-develop-autopilot-<版本>.zip`。包内含三平台库、C# 桥 6 个源文件与清单声明的全部文件，不含 `.pdb`。缺任一平台库时打包失败。zip 压缩级别不在本页钉定的范围内。
+`package` 将产物写入 `dist` 目录，包名模式为 `game-develop-autopilot-<版本>.zip`。包内含 `csharp_bridge` 下的全部 C# 桥源文件、生成的 `.gdextension` 描述文件与可收集到的平台库，不含 `.pdb`；使用 `--libs-dir` 时须提供三平台库，缺任一平台库即失败，使用 `--preset` 时至少须提供当前平台库。zip 压缩级别不在本页钉定的范围内。
 
 ## 打包自检
 
