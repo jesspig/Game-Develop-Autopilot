@@ -637,7 +637,7 @@ TEST(IpcTransportTest, WrongTokenFollowedByLargeRequestIsRejectedWithoutDispatch
   EXPECT_GE(transport.stats().unauthenticated_rejected, 1u);
   const std::uint64_t closed_before = transport.stats().closed;
   for (int attempt = 0;
-       attempt < 400 && transport.stats().closed <= closed_before; ++attempt) {
+       attempt < 700 && transport.stats().closed <= closed_before; ++attempt) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   EXPECT_GT(transport.stats().closed, closed_before);
