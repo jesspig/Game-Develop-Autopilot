@@ -549,7 +549,7 @@ TEST(GcpRequestFrame, ResponseRejectsNonFiniteAndOutOfRangeErrorNumbers) {
 
 TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
   const std::string frame = gda::cli::services::gcp::build_request_frame(
-      "program.run", {}, "inst-1", 5000, "id-1", "run-1", "C:/owner");
+      "program.run", {}, "inst-1", 5000, "id-1", "run-1", "owner-project");
   JsonValue doc;
   std::string error;
   ASSERT_TRUE(gda::cli::model::parse_json(frame, doc, error)) << error;
@@ -558,7 +558,7 @@ TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
   ASSERT_NE(client->find("run_id"), nullptr);
   EXPECT_EQ(client->find("run_id")->as_string(), "run-1");
   ASSERT_NE(client->find("project"), nullptr);
-  EXPECT_EQ(client->find("project")->as_string(), "C:/owner");
+  EXPECT_EQ(client->find("project")->as_string(), "owner-project");
   const std::string legacy = gda::cli::services::gcp::build_request_frame("hello", {}, "inst-1", 1000, "id-2");
   JsonValue legacy_doc;
   ASSERT_TRUE(gda::cli::model::parse_json(legacy, legacy_doc, error));
@@ -567,9 +567,9 @@ TEST(GcpRequestFrame, OptionalClientFieldsAreEmitted) {
 TEST(GcpEnvelopeClient, EnvelopeCarriesClientIdentity) {
   gda::gcp::GcpEnvelope envelope;
   envelope.client_run_id = "run-42";
-  envelope.client_project = "C:/owner";
+  envelope.client_project = "owner-project";
   EXPECT_EQ(envelope.client_run_id, "run-42");
-  EXPECT_EQ(envelope.client_project, "C:/owner");
+  EXPECT_EQ(envelope.client_project, "owner-project");
   gda::gcp::GcpEnvelope legacy;
   EXPECT_TRUE(legacy.client_run_id.empty());
   EXPECT_TRUE(legacy.client_project.empty());
@@ -611,6 +611,17 @@ TEST(CliOperationLog, RunIdAndRotationGuardEntropyAndDiskAccounting) {
   EXPECT_EQ(run_id.find("run-"), 0u);
   const std::string suffix = run_id.substr(run_id.size() - 16);
   EXPECT_EQ(suffix.find_first_not_of("0123456789abcdef"), std::string::npos);
+  const std::size_t first_sep = run_id.find('-', 4);
+  ASSERT_NE(first_sep, std::string::npos);
+  const std::string timestamp = run_id.substr(4, first_sep - 4);
+  EXPECT_EQ(timestamp.size(), 13u);
+  EXPECT_EQ(timestamp.find_first_not_of("0123456789"), std::string::npos);
+  const std::int64_t first_ms = platform::clock_now_millis();
+  std::string next_id;
+  do {
+    next_id = services::journal::make_cli_run_id();
+  } while (platform::clock_now_millis() <= first_ms);
+  EXPECT_LT(run_id, next_id);
   const std::string case_dir = case_root("rotation");
   services::journal::CliOperationLog& log = services::journal::CliOperationLog::instance();
   log.reset();

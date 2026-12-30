@@ -204,8 +204,8 @@ TEST_F(ApplyTest, CleanupSkipsArtifactsOwnedByLiveProcess) {
   const std::string pid = std::to_string(process_current_pid());
   const std::string live_new = path_join(root_, ".gda.exe-new-" + pid);
   const std::string live_old = path_join(root_, "gda.exe.old-" + pid + "-123");
-  const std::string stale_new = path_join(root_, ".gda.exe-new-123");
-  const std::string stale_old = path_join(root_, "gda.exe.old-123");
+  const std::string stale_new = path_join(root_, ".gda.exe-new-2147483647");
+  const std::string stale_old = path_join(root_, "gda.exe.old-2147483647");
   std::string error;
   for (const auto& path : {live_new, live_old, stale_new, stale_old}) {
     ASSERT_TRUE(fs_write_file(path, "x", error)) << error;
@@ -256,8 +256,8 @@ TEST_F(ApplyTest, RejectsSkipVerifyAndMismatchedTargets) {
 
 TEST_F(ApplyTest, CleansStaleArtifactsBeforeTheNextUpdate) {
   std::string error;
-  const std::string stale_new = gda::cli::platform::path_join(root_, ".gda.exe-new-123");
-  const std::string stale_old = gda::cli::platform::path_join(root_, "gda.exe.old-123");
+  const std::string stale_new = gda::cli::platform::path_join(root_, ".gda.exe-new-2147483647");
+  const std::string stale_old = gda::cli::platform::path_join(root_, "gda.exe.old-2147483647");
   ASSERT_TRUE(gda::cli::platform::fs_write_file(stale_new, "x", error)) << error;
   ASSERT_TRUE(gda::cli::platform::fs_write_file(stale_old, "x", error)) << error;
   std::vector<std::string> removed;

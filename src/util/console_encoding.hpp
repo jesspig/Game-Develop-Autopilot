@@ -88,6 +88,16 @@ inline std::string sanitize_utf8(const std::string &text) {
   return clean;
 }
 
+inline bool is_cjk_ideograph(uint32_t codepoint) {
+  return (codepoint >= 0x3400 && codepoint <= 0x4DBF) ||
+         (codepoint >= 0x4E00 && codepoint <= 0x9FFF) ||
+         (codepoint >= 0xF900 && codepoint <= 0xFAFF) ||
+         (codepoint >= 0x20000 && codepoint <= 0x2A6DF) ||
+         (codepoint >= 0x2A700 && codepoint <= 0x2EBEF) ||
+         (codepoint >= 0x2F800 && codepoint <= 0x2FA1F) ||
+         (codepoint >= 0x30000 && codepoint <= 0x3134F);
+}
+
 #ifdef _WIN32
 
 inline bool decode_utf8_codepoint(const std::string &text, size_t offset,
@@ -108,16 +118,6 @@ inline bool decode_utf8_codepoint(const std::string &text, size_t offset,
     codepoint =
         (codepoint << 6) | static_cast<uint32_t>(bytes[offset + i] & 0x3F);
   return true;
-}
-
-inline bool is_cjk_ideograph(uint32_t codepoint) {
-  return (codepoint >= 0x3400 && codepoint <= 0x4DBF) ||
-         (codepoint >= 0x4E00 && codepoint <= 0x9FFF) ||
-         (codepoint >= 0xF900 && codepoint <= 0xFAFF) ||
-         (codepoint >= 0x20000 && codepoint <= 0x2A6DF) ||
-         (codepoint >= 0x2A700 && codepoint <= 0x2EBEF) ||
-         (codepoint >= 0x2F800 && codepoint <= 0x2FA1F) ||
-         (codepoint >= 0x30000 && codepoint <= 0x3134F);
 }
 
 inline bool contains_cjk_ideograph(const std::string &text) {

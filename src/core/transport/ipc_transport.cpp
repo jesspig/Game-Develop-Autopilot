@@ -98,6 +98,8 @@ constexpr int kSendFlags = MSG_NOSIGNAL;
 constexpr int kSendFlags = 0;
 #endif
 
+native_socket to_native(socket_handle handle) { return handle; }
+
 void suppress_sigpipe(socket_handle handle) {
 #ifdef SO_NOSIGPIPE
   const int enabled = 1;
@@ -107,8 +109,6 @@ void suppress_sigpipe(socket_handle handle) {
   (void)handle;
 #endif
 }
-
-native_socket to_native(socket_handle handle) { return handle; }
 
 void close_socket(socket_handle handle) {
   if (handle != kInvalidSocket) {

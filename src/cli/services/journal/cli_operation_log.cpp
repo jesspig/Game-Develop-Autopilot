@@ -211,6 +211,10 @@ bool prune_runs(const std::string& runs_root, const std::string& active_run_dir,
       for (const std::string& file : files) {
         const std::string full = platform::path_join(dir, file);
         if (platform::fs_is_directory(full)) continue;
+        std::int64_t file_mtime = 0;
+        if (platform::fs_file_mtime_millis(full, file_mtime) && file_mtime > entry.modified) {
+          entry.modified = file_mtime;
+        }
         std::string content;
         if (!platform::fs_read_file(full, content, error)) {
           entry.bytes += kRotationMaxBytes;
@@ -256,10 +260,11 @@ std::string random_hex(std::size_t bytes) {
 
 std::string make_cli_run_id() {
   const std::string pid = std::to_string(platform::process_current_pid());
-  const std::string millis = std::to_string(platform::clock_now_millis());
+  std::string millis = std::to_string(platform::clock_now_millis());
+  if (millis.size() < 13) millis.insert(0, 13 - millis.size(), '0');
   const std::string random = random_hex(8);
   if (random.empty()) return std::string();
-  const std::string id = "run-" + pid + "-" + millis + "-" + random;
+  const std::string id = "run-" + millis + "-" + pid + "-" + random;
   return id.size() <= 128 ? id : id.substr(0, 128);
 }
 
