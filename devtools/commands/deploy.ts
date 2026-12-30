@@ -112,7 +112,8 @@ function warnUnownedBridgeFiles(targetAddonDir: string, sourceNames: ReadonlySet
   for (const entry of fs.readdirSync(targetAddonDir, { withFileTypes: true })) {
     const unknownBridge = entry.isFile() && entry.name.endsWith(".cs") && !sourceNames.has(entry.name);
     if (unknownBridge || entry.name.startsWith("~") || entry.isDirectory() || entry.isSymbolicLink()) {
-      console.log(`  [WARN] preserved unowned addon entry: ${entry.name}`);
+      const kind = entry.isSymbolicLink() ? "symlink" : entry.isDirectory() ? "directory" : "file";
+      console.log(`  [WARN] preserved unowned addon entry (${kind}): ${entry.name}`);
     }
   }
 }
