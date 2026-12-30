@@ -1,6 +1,6 @@
 # 测试体系说明
 
-> 构建、运行和分层查询方法见下文。注册数量由当前构建的 [CTest 清单](../docs/wiki/tests.md)给出。
+> 构建、运行和分层查询方法见下文。分层口径、注册计数与复算命令见 [测试体系与计数基线](../docs/wiki/tests.md)。
 
 ## 1. 概述
 
@@ -19,8 +19,8 @@ CLI 在 `src/cli/spec/` 将动词、目标和参数解析为 `InvocationPlan`。
 | ---- | ---- |
 | CMake 3.28+ | 测试目标经根 `CMakeLists.txt` 的 `GDA_ENABLE_TESTS` 选项引入；该开关已固化在 `CMakePresets.json` 的 `base-debug`/`base-release` 基座（默认 ON）并经 `inherits` 下发给全部 4 个可执行 configure 预设，清理 `build/` 后重新配置自动恢复（裸 `cmake` 不带 preset 时默认 OFF） |
 | Ninja（可选） | 构建生成器。有 ninja 时用 `debug`/`release`（更快）；无 ninja 时自动落到 `debug-portable`/`release-portable`（省略 generator，由 CMake 发现平台默认生成器），共用同一 `build/{debug,release}` 目录。`bun run gda-dev-tools` 各子命令自动选路，手动 `cmake --preset` / `ctest --preset` 须自己选对预设名 |
-| clang-cl | 编译器（MSVC/GCC 自动回退，测试继承根配置） |
-| googletest | `third_party/googletest` 子模块（commit `b514bdc898e2951020cbdca1304b75f5950d1f59`），随仓库检出：`git clone --recurse-submodules <repo>`，或 `git submodule update --init --recursive`；缺失即 configure 报错，不做网络回退 |
+| C++ 编译器 | 优先探测 clang-cl 或 Clang，缺失时回退系统默认编译器（MSVC/GCC）；测试继承根配置 |
+| googletest | `third_party/googletest` 子模块，随仓库检出：`git clone --recurse-submodules <repo>`，或 `git submodule update --init --recursive`；缺失即 configure 报错，不做网络回退 |
 | Bun | 测试配置阶段即校验为必需（`tests/CMakeLists.txt` 的 `FATAL_ERROR`）；缺失即 configure 失败，无 SKIP 降级 |
 
 ## 3. 构建
@@ -45,12 +45,12 @@ cmake --build --preset debug --target gda_unit_tests gda_integration_tests
 ctest --preset debug
 
 # 单跑（按用例名正则，如守卫或某个套件）
-ctest --preset debug -R migration_guard
-ctest --preset debug -R MetaToolsSuite
+ctest --preset debug -R version_sync_guard
+ctest --preset debug -R ApiTokenTest
 
 # 集成层 gtest 直跑（--gtest_filter 排查最方便）
 build\debug\tests\gda_integration_tests.exe
-build\debug\tests\gda_integration_tests.exe --gtest_filter="IntegrationHarness.*"
+build\debug\tests\gda_integration_tests.exe --gtest_filter="ProgramIntegrationTest.*"
 
 # CLI TS 单测
 ctest --preset debug -L "cli_unit|cli_contract"
@@ -62,4 +62,4 @@ ctest --preset debug -L "cli_unit|cli_contract"
 
 ## 5. 引擎行为验收
 
-真实编辑器行为的验收清单与迁移对照见 [docs/wiki/index.md](../docs/wiki/index.md) 索引页所列页面；验收以 `e2e-loop` 闭环在 example 场地执行，本仓库测试基建不承载引擎内断言。
+真实编辑器行为的验收脚本为 `tests/e2e/scene.ts` 与 `tests/e2e/runtime_input.ts`，在隔离工程中执行；调用方式与选项见 [CLI 行为测试](cli/README.md)，契约对照见 [docs/wiki/index.md](../docs/wiki/index.md) 索引页所列页面。
