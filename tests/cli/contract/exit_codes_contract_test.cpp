@@ -40,7 +40,8 @@ TEST(ExitCodesContract, GcpErrorMappingIsFrozen) {
   const std::vector<std::pair<int, int>> expected = {
       {0, 0},   {1, 1},   {6, 2},   {7, 2},   {8, 2},   {9, 1},   {10, 2},
       {11, 2},  {12, 2},  {13, 4},  {14, 1},  {15, 2},  {16, 1},  {17, 1},
-      {18, 1},  {19, 1},  {20, 2},  {-32000, 1}, {-32602, 1}, {-32601, 1}};
+      {18, 1},  {19, 1},  {20, 2},  {21, 3}, {22, 3}, {23, 3}, {24, 2},
+      {-32000, 1}, {-32602, 1}, {-32601, 1}};
   EXPECT_EQ(gcp_exit_mappings(), expected);
   for (const auto& mapping : expected) {
     EXPECT_EQ(exit_value(exit_code_for_gcp_error(mapping.first)), mapping.second);
