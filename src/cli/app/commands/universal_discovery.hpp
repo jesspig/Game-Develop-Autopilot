@@ -374,7 +374,7 @@ inline InvocationValidation validate_invocation(const model::JsonValue& catalog,
   }
   const model::JsonValue* dimensions = target::member(*action, "dimensions");
   const model::JsonValue* chosen_dimension = nullptr;
-  if (!dimensions->is_array() || dimensions->size() == 0) {
+  if (dimensions == nullptr || !dimensions->is_array() || dimensions->size() == 0) {
     out.error_code = 22;
     out.exit_code = 3;
     out.message = "action has no dimensions: " + std::string(action_name);

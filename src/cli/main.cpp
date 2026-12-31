@@ -149,6 +149,7 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
   const std::string registry_path = platform::path_join(
       platform::path_join(context.cwd, ".gda"), "instances");
   const std::string logs_dir = platform::path_join(platform::path_join(context.cwd, ".gda"), "logs");
+  const bool dry_run = context.options != nullptr && context.options->boolean("--dry-run");
   std::string error;
   if (instances_only || prune_stale) {
     std::vector<target::InstanceRegistration> records;
@@ -167,7 +168,7 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
         converted.project = target::redact_value(record.project_path);
         converted.updated_at = platform::clock_format_iso_millis(
             record.started_at > 0 ? record.started_at : platform::clock_now_millis());
-        converted.stale = !target::endpoint_alive(converted.port);
+        converted.stale = !target::endpoint_alive(converted.host, converted.port);
         if (target::valid_registration(converted)) records.push_back(std::move(converted));
       }
     }
@@ -176,7 +177,9 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
       if (!target::prune_stale_registrations(
               registry_path,
               [](const target::InstanceRegistration& record) {
-                return !record.stale && target::cached_endpoint_alive(record.port) == true;
+                if (record.stale) return false;
+                if (target::cached_endpoint_alive(record.host, record.port)) return true;
+                return target::endpoint_alive(record.host, record.port);
               },
               removed, error)) {
         return usage_error(error, "check the .gda/instances file");
@@ -256,11 +259,13 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
   const std::string log_message = "capabilities.get instance=" + chosen.instance_id +
                                   " backend=" + chosen.backend +
                                   " traceparent=" + traceparent;
-  target::append_log_segment(logs_dir, segment,
-      target::format_log_line(platform::clock_format_iso_millis(platform::clock_now_millis()),
-                              chosen.instance_id, chosen.backend, "info", log_message, traceparent), error);
+  if (!dry_run) {
+    target::append_log_segment(logs_dir, segment,
+        target::format_log_line(platform::clock_format_iso_millis(platform::clock_now_millis()),
+                                chosen.instance_id, chosen.backend, "info", log_message, traceparent), error);
+  }
   if (!call.ok) {
-    if (call.exit_code == 8) target::mark_instance_stale(registry_path, chosen.instance_id, error);
+    if (!dry_run && call.exit_code == 8) target::mark_instance_stale(registry_path, chosen.instance_id, error);
     const int code = call.exit_code > 0 ? call.exit_code : static_cast<int>(ExitState::kTransportFailure);
     return write_universal_diagnostic(context,
         universal::failure_diagnostic(8, code, call.message, call.suggestion, "capabilities.get", 2), code);
@@ -302,6 +307,7 @@ int run_universal_invocation(const app::CommandContext& context,
   std::vector<std::pair<std::string, std::string>> dimensions;
   std::string args_text = "{}";
   bool confirm = false;
+  const bool dry_run = options.boolean("--dry-run");
   for (std::size_t i = 1; i < step.size(); ++i) {
     const std::string& token = step[i];
     const std::size_t eq = token.find('=');
@@ -413,19 +419,21 @@ int run_universal_invocation(const app::CommandContext& context,
   const std::string traceparent = services::gcp::make_traceparent();
   const std::string segment = target::log_segment_name(chosen.instance_id, chosen.updated_at);
   const std::string logs_dir = platform::path_join(platform::path_join(context.cwd, ".gda"), "logs");
-  target::append_log_segment(logs_dir, segment,
-      target::format_log_line(platform::clock_format_iso_millis(platform::clock_now_millis()),
-                              chosen.instance_id, chosen.backend, "info",
-                              "capabilities.get instance=" + chosen.instance_id +
-                                  " backend=" + chosen.backend + " traceparent=" + traceparent,
-                              traceparent), error);
+  if (!dry_run) {
+    target::append_log_segment(logs_dir, segment,
+        target::format_log_line(platform::clock_format_iso_millis(platform::clock_now_millis()),
+                                chosen.instance_id, chosen.backend, "info",
+                                "capabilities.get instance=" + chosen.instance_id +
+                                    " backend=" + chosen.backend + " traceparent=" + traceparent,
+                                traceparent), error);
+  }
   const app::NativeCall discovery = app::native_call(
       endpoint, "capabilities.get",
       {services::gcp::RequestParam{"protocol_version", "1"},
        services::gcp::RequestParam{"surface", "actions"}},
       chosen.instance_id, app::request_timeout_millis(options));
   if (!discovery.ok) {
-    if (discovery.exit_code == 8) target::mark_instance_stale(registry_path, chosen.instance_id, error);
+    if (!dry_run && discovery.exit_code == 8) target::mark_instance_stale(registry_path, chosen.instance_id, error);
     const int code = discovery.exit_code > 0 ? discovery.exit_code
                                              : static_cast<int>(universal::ExitState::kTransportFailure);
     return write_universal_diagnostic(context,
@@ -452,7 +460,7 @@ int run_universal_invocation(const app::CommandContext& context,
     return universal_gate_failure(context, action, extra);
   }
   if (validation.error_code != 0) return universal_gate_failure(context, action, validation);
-  if (options.boolean("--dry-run")) {
+  if (dry_run) {
     model::JsonValue data = model::JsonValue::object();
     data.set("dry_run", model::JsonValue::boolean(true));
     data.set("action", model::JsonValue::string(action));
@@ -554,7 +562,8 @@ int run_composed_command(const std::vector<std::string>& args) {
   std::vector<std::string> log_argv;
   log_argv.push_back("gda");
   log_argv.insert(log_argv.end(), args.begin(), args.end());
-  services::journal::CliLogScope log_scope(installation.project_root, log_argv);
+  services::journal::CliLogScope log_scope(installation.project_root, log_argv,
+                                           !options.boolean("--dry-run"));
   const auto cli_home = cli_home_path(services::target::plugin_index_root());
   const auto context = make_context(cli_home, options);
   if (!batch && !step.empty() && step[0] == "discover") {

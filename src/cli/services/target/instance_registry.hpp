@@ -9,6 +9,7 @@
 
 #include "model/json_parse.hpp"
 #include "model/json_value.hpp"
+#include "platform/lock.hpp"
 #include "platform/platform.hpp"
 
 namespace gda {
@@ -201,12 +202,42 @@ inline bool write_registrations(std::string_view path, const std::vector<Instanc
   return platform::fs_write_file(path, text, error);
 }
 
+namespace detail {
+
+class RegistryLock {
+ public:
+  RegistryLock(std::string_view path, std::string& error) : path_(std::string(path) + ".lock") {
+    const platform::LockAttempt attempt = platform::lock_acquire(
+        path_, platform::kLockDefaultTimeoutMillis, platform::kLockDefaultStaleMillis);
+    if (attempt.outcome == platform::LockOutcome::Acquired) {
+      held_ = true;
+      return;
+    }
+    error = "cannot acquire registry lock: " + path_;
+    if (!attempt.error.empty()) error += " (" + attempt.error + ")";
+  }
+  ~RegistryLock() {
+    if (held_) platform::lock_release(path_);
+  }
+  RegistryLock(const RegistryLock&) = delete;
+  RegistryLock& operator=(const RegistryLock&) = delete;
+
+ private:
+  std::string path_;
+  bool held_ = false;
+};
+
+}  // namespace detail
+
 inline bool register_instance(std::string_view path, const InstanceRegistration& record,
                               std::string& error) {
+  error.clear();
   if (!valid_registration(record)) {
     error = "invalid instance registration";
     return false;
   }
+  detail::RegistryLock lock(path, error);
+  if (!error.empty()) return false;
   std::vector<InstanceRegistration> records;
   if (!load_registrations(path, records, error)) return false;
   for (InstanceRegistration& existing : records) {
@@ -224,6 +255,9 @@ inline bool register_instance(std::string_view path, const InstanceRegistration&
 
 inline bool mark_instance_stale(std::string_view path, std::string_view instance_id,
                                 std::string& error) {
+  error.clear();
+  detail::RegistryLock lock(path, error);
+  if (!error.empty()) return false;
   std::vector<InstanceRegistration> records;
   if (!load_registrations(path, records, error)) return false;
   bool changed = false;
@@ -239,6 +273,9 @@ inline bool prune_stale_registrations(
     std::string_view path, const std::function<bool(const InstanceRegistration&)>& reachable,
     std::size_t& removed, std::string& error) {
   removed = 0;
+  error.clear();
+  detail::RegistryLock lock(path, error);
+  if (!error.empty()) return false;
   std::vector<InstanceRegistration> records;
   if (!load_registrations(path, records, error)) return false;
   std::vector<InstanceRegistration> kept;

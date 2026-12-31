@@ -35,8 +35,12 @@ bool probe_endpoint(const session::Endpoint& endpoint, ProbeLevel level, int tim
 bool probe_endpoint(const session::Endpoint& endpoint, ProbeLevel level, int timeout_millis,
                     const ChannelFactory& factory);
 
+bool endpoint_alive(std::string_view host, int port,
+                    int timeout_millis = kEndpointAliveTimeoutMillis);
 bool endpoint_alive(int port, int timeout_millis = kEndpointAliveTimeoutMillis);
+bool cached_endpoint_alive(std::string_view host, int port);
 bool cached_endpoint_alive(int port);
+void prime_endpoint_alive(std::string_view host, int port, bool alive);
 void prime_endpoint_alive(int port, bool alive);
 void clear_endpoint_alive_cache();
 
