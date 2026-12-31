@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "composition/action_protocol.hpp"
+#include "composition/godot_action_catalog.hpp"
 #include "core/control/control_service.hpp"
 #include "core/control/request_ledger.hpp"
 #include "core/control/gcp_dispatcher.hpp"
@@ -1239,4 +1240,69 @@ TEST(GcpDispatcherTest, CapabilitiesGetServesInjectedActionCatalog) {
   const DispatchResult wrong_version = dispatcher.handle_frame(
       9, fixture::make_request_json("capabilities.get", "c4", "inst-1", {{"protocol_version", "2"}}));
   EXPECT_EQ(wrong_version.error, gcp::ErrorCode::unsupported_version);
+}
+
+TEST(GcpDispatcherTest, GodotCatalogEndToEndReadOnlyAndWrite) {
+  using game_develop_autopilot::composition::actions::Binding;
+  using game_develop_autopilot::composition::actions::Catalog;
+  using game_develop_autopilot::composition::actions::backend_gate_code;
+  using game_develop_autopilot::composition::actions::parse_catalog;
+  using game_develop_autopilot::composition::godot_action_catalog;
+  using JsonValue = game_develop_autopilot::util::JsonValue;
+  const JsonValue doc = godot_action_catalog("godot-editor");
+  Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(doc, catalog, error)) << error;
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  dispatcher.set_catalog_provider([doc]() { return doc.Dump(); });
+  dispatcher.set_action_gate([&](const JsonValue &step, bool exporting,
+                                 std::string &gate_error) {
+    Binding binding;
+    return backend_gate_code(catalog, catalog.backend, step, binding, gate_error,
+                             exporting);
+  });
+  bool exporting = false;
+  dispatcher.set_export_check([&]() { return exporting; });
+  bool ok = false;
+  const auto send = [&](const std::string &id, const std::string &method,
+                        const gcp::Params &params) {
+    return dispatcher.handle_frame(
+        9, fixture::make_request_json(method, id, "inst-1", params));
+  };
+  const DispatchResult capabilities = send("e1", "capabilities.get", {});
+  ASSERT_EQ(capabilities.error, gcp::ErrorCode::none);
+  const gcp::GcpEnvelope caps = fixture::parse_response(capabilities.response_text, ok);
+  ASSERT_TRUE(ok);
+  const std::string *body = gcp::find_param(caps.params, "result");
+  ASSERT_NE(body, nullptr);
+  Catalog served;
+  ASSERT_TRUE(parse_catalog(JsonValue::Parse(*body), served, error)) << error;
+  EXPECT_EQ(served.backend, "godot");
+  EXPECT_EQ(served.instance_id, "inst-1");
+  const std::string read = R"json({"v":1,"backend":"godot","steps":[{"action":"NodeRead",
+    "dimension":"node_property","target":"Root/Player","args":{"property":"position"}}]})json";
+  EXPECT_EQ(send("e2", "program.run", {{"program", read}}).error,
+            gcp::ErrorCode::none);
+  EXPECT_EQ(sink.call_count(), 1u);
+  const std::string write = R"json({"v":1,"backend":"godot","steps":[{"action":"NodeWrite",
+    "dimension":"node_property","target":"Root/Player",
+    "args":{"property":"position","value":"1"}}]})json";
+  const DispatchResult rejected = send("e3", "program.run",
+                                        {{"program", write}});
+  EXPECT_EQ(rejected.error, gcp::ErrorCode::confirmation_required);
+  EXPECT_EQ(rejected.status, gcp::Status::needs_confirmation);
+  EXPECT_EQ(sink.call_count(), 1u);
+  const std::string confirmed = R"json({"v":1,"backend":"godot","steps":[{"action":"NodeWrite",
+    "dimension":"node_property","confirm":true,"target":"Root/Player",
+    "args":{"property":"position","value":"1"}}]})json";
+  EXPECT_EQ(send("e4", "program.run", {{"program", confirmed}}).error,
+            gcp::ErrorCode::none);
+  EXPECT_EQ(sink.call_count(), 2u);
+  exporting = true;
+  EXPECT_EQ(send("e5", "program.run", {{"program", confirmed}}).error,
+            gcp::ErrorCode::export_in_progress);
+  EXPECT_EQ(sink.call_count(), 2u);
+  game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions();
 }
