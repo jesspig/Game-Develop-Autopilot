@@ -336,3 +336,40 @@ TEST(GcpEnvelopeTest, TraceParentRejectsAllZeroTraceOrSpanId) {
   request.trace.traceparent = zero_span;
   EXPECT_FALSE(validate_envelope(request).empty());
 }
+
+TEST(GcpEnvelopeTest, UniversalActionProtocolKeepsV1Invariants) {
+  EXPECT_EQ(kEnvelopeVersion, 1);
+  EXPECT_EQ(kDefaultDeadlineMs, 30000);
+  EXPECT_EQ(kMaxParamCount, 64u);
+  EXPECT_EQ(kMaxIdLength, 128u);
+  EXPECT_EQ(kTraceparentLength, 55u);
+  const std::vector<std::string> expected_methods = {
+      "hello",
+      "capabilities.get",
+      "program.run",
+      "task.list",
+      "task.get",
+      "task.cancel",
+      "events.subscribe",
+      "events.resume",
+      "events.unsubscribe",
+      "log.subscribe",
+      "log.unsubscribe",
+      "trace.get",
+  };
+  EXPECT_EQ(all_methods(), expected_methods);
+  EXPECT_EQ(error_table().size(), 15u);
+  const char *expected_tasks[] = {"pending", "running", "blocked",
+                                  "cancelling", "cancelled", "succeeded", "failed"};
+  for (int index = 0; index < 7; ++index) {
+    EXPECT_STREQ(to_string(static_cast<TaskState>(index)), expected_tasks[index]);
+  }
+  const char *expected_cancel[] = {"requested", "acknowledged", "draining", "completed"};
+  for (int index = 0; index < 4; ++index) {
+    EXPECT_STREQ(to_string(static_cast<CancelStage>(index)), expected_cancel[index]);
+  }
+  EXPECT_EQ(classify_backpressure(63, 64, 256), Backpressure::none);
+  EXPECT_EQ(classify_backpressure(64, 64, 256), Backpressure::soft);
+  EXPECT_EQ(classify_backpressure(255, 64, 256), Backpressure::soft);
+  EXPECT_EQ(classify_backpressure(256, 64, 256), Backpressure::hard);
+}
