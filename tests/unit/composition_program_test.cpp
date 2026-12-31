@@ -327,4 +327,64 @@ TEST(ActionCatalogTest, RejectsUnknownFieldsAndBrokenBindings) {
   EXPECT_FALSE(parse_catalog(duplicate_dimension, catalog, error));
 }
 
+TEST(ActionSchemaTest, ValidatesAllAllowedKeywords) {
+  using game_develop_autopilot::composition::actions::validate_args;
+  using game_develop_autopilot::composition::actions::validate_schema;
+  const std::string text = R"json({
+    "type": "object",
+    "required": ["name", "count"],
+    "properties": {
+      "name": {"type": "string", "minLength": 2, "maxLength": 6, "pattern": "^[a-z]+$"},
+      "count": {"type": "integer", "minimum": 1, "maximum": 10},
+      "mode": {"type": "string", "enum": ["fast", "safe"]},
+      "tags": {"type": "array", "items": {"type": "string"}},
+      "nested": {"type": "object", "properties": {"flag": {"type": "boolean"}}, "additionalProperties": false}
+    },
+    "additionalProperties": false
+  })json";
+  const Json schema = Json::Parse(text);
+  std::string error;
+  ASSERT_TRUE(validate_schema(schema, error)) << error;
+  const Json valid = Json::Parse(R"json({
+    "name": "abc", "count": 3, "mode": "safe", "tags": ["a"], "nested": {"flag": true}
+  })json");
+  EXPECT_TRUE(validate_args(schema, valid, error)) << error;
+  const std::vector<std::string> invalid = {
+      R"json({"count": 3})json",
+      R"json({"name": "abc", "count": 3, "extra": 1})json",
+      R"json({"name": "A", "count": 3})json",
+      R"json({"name": "abc", "count": 11})json",
+      R"json({"name": "abc", "count": 3, "mode": "other"})json",
+      R"json({"name": "abc", "count": 3, "tags": [1]})json",
+      R"json({"name": "abc", "count": 3, "nested": {"flag": true, "x": 1}})json",
+      R"json({"name": 123, "count": 3})json"};
+  for (const auto &sample : invalid) {
+    EXPECT_FALSE(validate_args(schema, Json::Parse(sample), error)) << sample;
+  }
+}
+
+TEST(ActionSchemaTest, RejectsForbiddenKeywordsAndBrokenSchema) {
+  using game_develop_autopilot::composition::actions::validate_schema;
+  std::string error;
+  for (const char *forbidden : {"oneOf", "anyOf", "allOf", "not", "$ref", "format", "const"}) {
+    Json schema = Json::Object{{"type", "string"}};
+    schema[forbidden] = Json::Array{};
+    EXPECT_FALSE(validate_schema(schema, error)) << forbidden;
+  }
+  EXPECT_FALSE(validate_schema(Json::Parse(R"json({"type": "integer", "minimum": 5, "maximum": 2})json"), error));
+  EXPECT_FALSE(validate_schema(Json::Parse(R"json({"type": "object", "required": ["missing"]})json"), error));
+  EXPECT_FALSE(validate_schema(Json::Parse(R"json({"type": "string", "pattern": "(?=x)"})json"), error));
+  EXPECT_FALSE(validate_schema(Json::Parse(R"json({"type": "object", "additionalProperties": "false"})json"), error));
+  Json bad_catalog = Json::Parse(R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "required", "sensitive_dimensions": [],
+    "actions": [{"name": "Get", "description": "Read", "read_only": true,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "dimensions": [{"name": "node", "description": "Node", "target_required": true,
+        "input_schema": {"type": "object", "oneOf": []}}]}]
+  })json");
+  game_develop_autopilot::composition::actions::Catalog catalog;
+  EXPECT_FALSE(game_develop_autopilot::composition::actions::parse_catalog(bad_catalog, catalog, error));
+}
+
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <regex>
 #include <set>
 #include <string>
 #include <string_view>
@@ -86,6 +87,299 @@ inline bool required_string(const Json &object, std::string_view key, std::size_
   return true;
 }
 
+inline bool valid_schema_type(std::string_view text) {
+  return text == "string" || text == "integer" || text == "number" ||
+         text == "boolean" || text == "object" || text == "array" || text == "null";
+}
+
+inline bool matches_schema_type(const Json &value, std::string_view type) {
+  if (type == "string") return value.IsString();
+  if (type == "integer") return value.IsInt();
+  if (type == "number") return value.IsNumber();
+  if (type == "boolean") return value.IsBool();
+  if (type == "object") return value.IsObject();
+  if (type == "array") return value.IsArray();
+  if (type == "null") return value.IsNull();
+  return true;
+}
+
+inline std::size_t utf8_code_points(const std::string &text) {
+  std::size_t count = 0;
+  for (const unsigned char ch : text) {
+    if ((ch & 0xC0U) != 0x80U) ++count;
+  }
+  return count;
+}
+
+inline bool valid_pattern_syntax(const std::string &pattern) {
+  if (pattern.size() > 256) return false;
+  if (pattern.find("(?=") != std::string::npos || pattern.find("(?!") != std::string::npos ||
+      pattern.find("(?<=") != std::string::npos || pattern.find("(?<!") != std::string::npos) {
+    return false;
+  }
+  for (std::size_t i = 1; i < pattern.size(); ++i) {
+    if (pattern[i - 1] == '\\' && pattern[i] >= '1' && pattern[i] <= '9') return false;
+  }
+  int group_depth = 0;
+  for (std::size_t i = 0; i < pattern.size(); ++i) {
+    if (pattern[i] == '\\') {
+      ++i;
+      continue;
+    }
+    if (pattern[i] == '(') ++group_depth;
+    if (pattern[i] == ')') {
+      --group_depth;
+      if (group_depth < 0) return false;
+    }
+  }
+  if (group_depth != 0) return false;
+  try {
+    std::regex compiled(pattern, std::regex::ECMAScript);
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+inline bool validate_schema(const Json &schema, std::string &error, int depth = 1) {
+  static const std::set<std::string_view> allowed = {
+      "type", "required", "properties", "items", "enum", "minimum",
+      "maximum", "minLength", "maxLength", "pattern", "additionalProperties"};
+  if (depth > 16) {
+    error = "schema nesting exceeds limit";
+    return false;
+  }
+  if (!check_allowed_fields(schema, allowed, error)) return false;
+  std::string type;
+  if (const Json *node = schema.Find("type")) {
+    if (!node->IsString() || !valid_schema_type(node->GetString())) {
+      error = "invalid schema type";
+      return false;
+    }
+    type = node->GetString();
+  }
+  if (const Json *properties = schema.Find("properties")) {
+    if (!properties->IsObject()) {
+      error = "properties must be an object";
+      return false;
+    }
+    for (const auto &entry : properties->GetObject()) {
+      if (entry.first.empty() || entry.first.size() > 64 ||
+          !validate_schema(entry.second, error, depth + 1)) {
+        error = "invalid property schema: " + entry.first;
+        return false;
+      }
+    }
+  }
+  if (const Json *required = schema.Find("required")) {
+    if (!required->IsArray()) {
+      error = "required must be an array";
+      return false;
+    }
+    const Json *properties = schema.Find("properties");
+    std::set<std::string> seen;
+    for (const Json &item : required->GetArray()) {
+      if (!item.IsString() || !seen.insert(item.GetString()).second) {
+        error = "required contains a duplicate or non-string entry";
+        return false;
+      }
+      if (properties == nullptr || properties->Find(item.GetString()) == nullptr) {
+        error = "required key is not declared in properties";
+        return false;
+      }
+    }
+  }
+  if (const Json *items = schema.Find("items")) {
+    if (!validate_schema(*items, error, depth + 1)) return false;
+  }
+  if (const Json *enum_values = schema.Find("enum")) {
+    if (!enum_values->IsArray() || enum_values->GetArray().empty()) {
+      error = "enum must be a non-empty array";
+      return false;
+    }
+    std::set<std::string> seen;
+    for (const Json &item : enum_values->GetArray()) {
+      if (!type.empty() && !matches_schema_type(item, type)) {
+        error = "enum element does not match declared type";
+        return false;
+      }
+      if (!seen.insert(item.Dump()).second) {
+        error = "enum contains duplicate values";
+        return false;
+      }
+    }
+  }
+  const bool numeric = type.empty() || type == "integer" || type == "number";
+  double lower = 0;
+  double upper = 0;
+  bool has_lower = false;
+  bool has_upper = false;
+  if (const Json *minimum = schema.Find("minimum")) {
+    if (!numeric || !minimum->IsNumber()) {
+      error = "minimum requires numeric type";
+      return false;
+    }
+    lower = minimum->IsInt() ? static_cast<double>(minimum->GetInt()) : minimum->GetDouble();
+    has_lower = true;
+  }
+  if (const Json *maximum = schema.Find("maximum")) {
+    if (!numeric || !maximum->IsNumber()) {
+      error = "maximum requires numeric type";
+      return false;
+    }
+    upper = maximum->IsInt() ? static_cast<double>(maximum->GetInt()) : maximum->GetDouble();
+    has_upper = true;
+  }
+  if (has_lower && has_upper && lower > upper) {
+    error = "minimum exceeds maximum";
+    return false;
+  }
+  const bool textual = type.empty() || type == "string";
+  std::size_t min_length = 0;
+  std::size_t max_length = 0;
+  bool has_min_length = false;
+  bool has_max_length = false;
+  if (const Json *node = schema.Find("minLength")) {
+    if (!textual || !node->IsInt() || node->GetInt() < 0) {
+      error = "minLength requires non-negative integer";
+      return false;
+    }
+    min_length = static_cast<std::size_t>(node->GetInt());
+    has_min_length = true;
+  }
+  if (const Json *node = schema.Find("maxLength")) {
+    if (!textual || !node->IsInt() || node->GetInt() < 0) {
+      error = "maxLength requires non-negative integer";
+      return false;
+    }
+    max_length = static_cast<std::size_t>(node->GetInt());
+    has_max_length = true;
+  }
+  if (has_min_length && has_max_length && min_length > max_length) {
+    error = "minLength exceeds maxLength";
+    return false;
+  }
+  if (const Json *node = schema.Find("pattern")) {
+    if (!textual || !node->IsString() || !valid_pattern_syntax(node->GetString())) {
+      error = "invalid pattern";
+      return false;
+    }
+  }
+  if (const Json *node = schema.Find("additionalProperties")) {
+    if (!node->IsBool()) {
+      error = "additionalProperties must be boolean";
+      return false;
+    }
+  }
+  return true;
+}
+
+inline bool validate_args(const Json &schema, const Json &value, std::string &error,
+                          const std::string &path = "$", int depth = 1) {
+  if (depth > 16) {
+    error = path + ": nesting exceeds limit";
+    return false;
+  }
+  if (const Json *type = schema.Find("type")) {
+    if (!matches_schema_type(value, type->GetString())) {
+      error = path + ": type mismatch";
+      return false;
+    }
+  }
+  if (const Json *enum_values = schema.Find("enum")) {
+    bool found = false;
+    for (const Json &item : enum_values->GetArray()) {
+      if (item == value) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      error = path + ": value not in enum";
+      return false;
+    }
+  }
+  if (value.IsNumber()) {
+    const double number = value.IsInt() ? static_cast<double>(value.GetInt()) : value.GetDouble();
+    if (const Json *minimum = schema.Find("minimum")) {
+      const double lower =
+          minimum->IsInt() ? static_cast<double>(minimum->GetInt()) : minimum->GetDouble();
+      if (number < lower) {
+        error = path + ": below minimum";
+        return false;
+      }
+    }
+    if (const Json *maximum = schema.Find("maximum")) {
+      const double upper =
+          maximum->IsInt() ? static_cast<double>(maximum->GetInt()) : maximum->GetDouble();
+      if (number > upper) {
+        error = path + ": above maximum";
+        return false;
+      }
+    }
+  }
+  if (value.IsString()) {
+    const std::string text = value.GetString();
+    const std::size_t length = utf8_code_points(text);
+    if (const Json *node = schema.Find("minLength")) {
+      if (length < static_cast<std::size_t>(node->GetInt())) {
+        error = path + ": shorter than minLength";
+        return false;
+      }
+    }
+    if (const Json *node = schema.Find("maxLength")) {
+      if (length > static_cast<std::size_t>(node->GetInt())) {
+        error = path + ": longer than maxLength";
+        return false;
+      }
+    }
+    if (const Json *node = schema.Find("pattern")) {
+      if (!std::regex_search(text, std::regex(node->GetString(), std::regex::ECMAScript))) {
+        error = path + ": pattern mismatch";
+        return false;
+      }
+    }
+  }
+  if (value.IsObject()) {
+    const Json *properties = schema.Find("properties");
+    const Json *additional = schema.Find("additionalProperties");
+    const bool allow_extra = additional != nullptr && additional->GetBool();
+    for (const auto &entry : value.GetObject()) {
+      if (properties == nullptr || properties->Find(entry.first) == nullptr) {
+        if (!allow_extra) {
+          error = path + "." + entry.first + ": unexpected field";
+          return false;
+        }
+        continue;
+      }
+      if (!validate_args(properties->At(entry.first), entry.second, error,
+                         path + "." + entry.first, depth + 1)) {
+        return false;
+      }
+    }
+    if (const Json *required = schema.Find("required")) {
+      for (const Json &key : required->GetArray()) {
+        if (value.Find(key.GetString()) == nullptr) {
+          error = path + "." + key.GetString() + ": missing required field";
+          return false;
+        }
+      }
+    }
+  }
+  if (value.IsArray()) {
+    if (const Json *items = schema.Find("items")) {
+      std::size_t index = 0;
+      for (const Json &item : value.GetArray()) {
+        if (!validate_args(*items, item, error, path + "[" + std::to_string(index) + "]", depth + 1)) {
+          return false;
+        }
+        ++index;
+      }
+    }
+  }
+  return true;
+}
+
 inline bool parse_dimension(const Json &node, DimensionSpec &out, std::string &error) {
   static const std::set<std::string_view> allowed = {
       "name", "description", "target_required", "confirmation", "input_schema"};
@@ -113,6 +407,7 @@ inline bool parse_dimension(const Json &node, DimensionSpec &out, std::string &e
     error = "missing object input_schema for dimension " + out.name;
     return false;
   }
+  if (!validate_schema(*schema, error)) return false;
   out.input_schema = *schema;
   return true;
 }
@@ -145,12 +440,14 @@ inline bool parse_action(const Json &node, ActionSpec &out, std::string &error) 
     error = "missing object input_schema for action " + out.name;
     return false;
   }
+  if (!validate_schema(*schema, error)) return false;
   out.input_schema = *schema;
   if (const Json *result = node.Find("result_schema")) {
     if (!result->IsObject()) {
       error = "result_schema must be an object";
       return false;
     }
+    if (!validate_schema(*result, error)) return false;
     out.result_schema = *result;
   }
   const Json *dimensions = node.Find("dimensions");
