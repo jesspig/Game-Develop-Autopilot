@@ -37,6 +37,10 @@ enum class ErrorCode {
   invalid_type = 18,
   unknown_parameter = 19,
   project_busy = 20,
+  unknown_action = 21,
+  unknown_dimension = 22,
+  invalid_arguments = 23,
+  capability_mismatch = 24,
 };
 
 struct ErrorCodeEntry {
@@ -64,6 +68,10 @@ inline constexpr ErrorCodeEntry kErrorCodeTable[] = {
     {ErrorCode::invalid_type, 18, "invalid_type", cli_exit::tool_failure},
     {ErrorCode::unknown_parameter, 19, "unknown_parameter", cli_exit::tool_failure},
     {ErrorCode::project_busy, 20, "project_busy", cli_exit::transport},
+    {ErrorCode::unknown_action, 21, "unknown_action", cli_exit::usage},
+    {ErrorCode::unknown_dimension, 22, "unknown_dimension", cli_exit::usage},
+    {ErrorCode::invalid_arguments, 23, "invalid_arguments", cli_exit::usage},
+    {ErrorCode::capability_mismatch, 24, "capability_mismatch", cli_exit::transport},
 };
 
 inline const ErrorCodeEntry *error_code_entry(ErrorCode code) {

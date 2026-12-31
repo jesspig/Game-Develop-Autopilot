@@ -87,7 +87,7 @@ TEST(GcpEnvelopeTest, ResponseStatusSetAndTerminality) {
 
 TEST(GcpEnvelopeTest, ErrorCodesE06ThroughE16) {
   const std::vector<ErrorEntry> &table = error_table();
-  ASSERT_EQ(table.size(), 15u);
+  ASSERT_EQ(table.size(), 19u);
   const char *expected[] = {
       "unsupported_version",
       "auth_failed",
@@ -104,6 +104,10 @@ TEST(GcpEnvelopeTest, ErrorCodesE06ThroughE16) {
       "invalid_type",
       "unknown_parameter",
       "project_busy",
+      "unknown_action",
+      "unknown_dimension",
+      "invalid_arguments",
+      "capability_mismatch",
   };
   for (std::size_t index = 0; index < table.size(); ++index) {
     EXPECT_EQ(table[index].numeric, static_cast<int>(index + 6));
@@ -358,7 +362,7 @@ TEST(GcpEnvelopeTest, UniversalActionProtocolKeepsV1Invariants) {
       "trace.get",
   };
   EXPECT_EQ(all_methods(), expected_methods);
-  EXPECT_EQ(error_table().size(), 15u);
+  EXPECT_EQ(error_table().size(), 19u);
   const char *expected_tasks[] = {"pending", "running", "blocked",
                                   "cancelling", "cancelled", "succeeded", "failed"};
   for (int index = 0; index < 7; ++index) {

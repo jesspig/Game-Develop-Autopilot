@@ -33,6 +33,10 @@ enum class ErrorCode {
   backpressure_exceeded = 15,
   digest_mismatch = 16,
   project_busy = 20,
+  unknown_action = 21,
+  unknown_dimension = 22,
+  invalid_arguments = 23,
+  capability_mismatch = 24,
 };
 
 enum class TaskState {

@@ -389,8 +389,8 @@ JsonValue composed_manifest() {
   contract.set("envelope_keys", envelope_keys);
   contract.set("actions", commands);
   model::JsonValue exit_codes = model::JsonValue::object();
-  const char* const code_names[] = {"0", "1", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "-32000", "-32602", "-32601"};
-  const double code_values[] = {0, 1, 2, 2, 2, 1, 2, 2, 2, 4, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1};
+  const char* const code_names[] = {"0", "1", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "-32000", "-32602", "-32601"};
+  const double code_values[] = {0, 1, 2, 2, 2, 1, 2, 2, 2, 4, 1, 2, 1, 1, 1, 1, 2, 3, 3, 3, 2, 1, 1, 1};
   for (std::size_t i = 0; i < std::size(code_names); ++i) exit_codes.set(code_names[i], model::JsonValue::number(code_values[i]));
   contract.set("gcp_exit_codes", exit_codes);
   model::JsonValue exit_semantics = model::JsonValue::object();
