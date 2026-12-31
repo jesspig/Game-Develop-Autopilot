@@ -25,6 +25,7 @@ struct PluginEndpointRecord {
 };
 
 struct PluginInstanceRecord {
+  std::string backend = "godot";
   std::string instance_id;
   int port = 0;
   std::int64_t pid = -1;

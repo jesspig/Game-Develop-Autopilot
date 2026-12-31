@@ -161,7 +161,7 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
       for (const target::PluginInstanceRecord& record : plugin_records) {
         target::InstanceRegistration converted;
         converted.instance_id = record.instance_id;
-        converted.backend = "godot";
+        converted.backend = record.backend;
         converted.host = "127.0.0.1";
         converted.port = record.native_port();
         converted.project = target::redact_value(record.project_path);
@@ -217,7 +217,7 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
     for (const target::PluginInstanceRecord& record : plugin_records) {
       target::InstanceRegistration converted;
       converted.instance_id = record.instance_id;
-      converted.backend = "godot";
+      converted.backend = record.backend;
       converted.host = "127.0.0.1";
       converted.port = record.native_port();
       converted.project = target::redact_value(record.project_path);
@@ -380,7 +380,7 @@ int run_universal_invocation(const app::CommandContext& context,
     for (const target::PluginInstanceRecord& record : plugin_records) {
       target::InstanceRegistration converted;
       converted.instance_id = record.instance_id;
-      converted.backend = "godot";
+      converted.backend = record.backend;
       converted.host = "127.0.0.1";
       converted.port = record.native_port();
       converted.project = target::redact_value(record.project_path);

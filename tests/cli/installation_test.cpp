@@ -99,4 +99,21 @@ TEST_F(InstallationTest, ReadsProjectLocalInstanceIndexWithoutProjectDirectory) 
   EXPECT_EQ(records[0].instance_id, "local-1");
 }
 
+TEST_F(InstallationTest, AcceptsUnityProjectMarkerAndFindsUnityProjectRoot) {
+  const std::string project = gda::cli::platform::path_join(root_, "unity game");
+  const std::string deeper = gda::cli::platform::path_join(project, "Assets/Scripts");
+  touch(gda::cli::platform::path_join(project, "ProjectSettings/ProjectVersion.txt"), "m_EditorVersion: 6000.6.11f1");
+  touch(gda::cli::platform::path_join(project, ".gda/install.json"), R"({"schema_version":1,"scope":"project"})");
+  EXPECT_EQ(project_install_state(project), InstallState::kProject);
+  std::string found;
+  EXPECT_TRUE(find_godot_project_root(deeper, found));
+  EXPECT_EQ(gda::cli::platform::path_key(found), gda::cli::platform::path_key(project));
+  const std::string exe = gda::cli::platform::path_join(project, ".gda/bin/gda.exe");
+  touch(exe, "binary");
+  const InstallationContext context = inspect_executable(exe);
+  EXPECT_TRUE(context.project_local);
+  EXPECT_TRUE(context.error.empty());
+  EXPECT_EQ(gda::cli::platform::path_key(context.project_root), gda::cli::platform::path_key(project));
+}
+
 }  // namespace
