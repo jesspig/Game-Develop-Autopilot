@@ -215,7 +215,7 @@ namespace Gda.UnityBridge.Protocol
                         return SchemaResult.Fail(GcpError.InvalidArguments, path, "above maximum");
                     if (expected == "string")
                     {
-                        int length = value.AsString.Length;
+                        int length = CodePointLength(value.AsString);
                         JsonNode minLen = schema.Get("minLength");
                         JsonNode maxLen = schema.Get("maxLength");
                         if (minLen != null && length < minLen.AsInteger)
@@ -285,6 +285,18 @@ namespace Gda.UnityBridge.Protocol
             foreach (string key in sorted) reqArray.Add(JsonNode.String(key));
             merged.Set("required", reqArray);
             return merged;
+        }
+
+        private static int CodePointLength(string text)
+        {
+            int count = 0;
+            for (int i = 0; i < text.Length; ++i)
+            {
+                char c = text[i];
+                if (c >= 0xDC00 && c <= 0xDFFF) continue;
+                ++count;
+            }
+            return count;
         }
 
         private static bool MatchesType(JsonNode value, string expected)

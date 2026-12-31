@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
+using System.Threading;
 
 namespace Gda.UnityBridge.Protocol
 {
@@ -93,6 +97,8 @@ namespace Gda.UnityBridge.Protocol
                 }
                 if (step.Action == "GameObjectRead")
                 {
+                    if (args.Get("handle").AsString == "unity-go-missing")
+                        return GcpActionOutcome.Fail(GcpError.ResultUnknown, "missing object");
                     var data = JsonNode.Object();
                     data.Set("handle", JsonNode.String(args.Get("handle").AsString));
                     data.Set("property", JsonNode.String("name"));
@@ -143,10 +149,19 @@ namespace Gda.UnityBridge.Protocol
                 Check(codes.Get(pair.Key).AsInteger == pair.Value, "error_code " + pair.Key);
 
             JsonNode errorCodes = Load(root, "error_codes.json");
-            Check(errorCodes.Get("0").AsInteger == 0, "exit_code 0");
-            Check(errorCodes.Get("13").AsInteger == 4, "exit_code 13");
-            Check(errorCodes.Get("21").AsInteger == 3, "exit_code 21");
-            Check(errorCodes.Get("24").AsInteger == 2, "exit_code 24");
+            var exitCodes = new Dictionary<string, int>
+            {
+                { "0", 0 }, { "1", 1 }, { "6", 2 }, { "7", 2 }, { "8", 2 }, { "9", 1 },
+                { "10", 2 }, { "11", 2 }, { "12", 2 }, { "13", 4 }, { "14", 1 }, { "15", 2 },
+                { "16", 1 }, { "17", 1 }, { "18", 1 }, { "19", 1 }, { "20", 2 }, { "21", 3 },
+                { "22", 3 }, { "23", 3 }, { "24", 2 }, { "-32000", 1 }, { "-32602", 1 }, { "-32601", 1 }
+            };
+            Check(errorCodes.Count == 24, "error_codes fixture count");
+            foreach (var pair in exitCodes)
+                Check(errorCodes.Get(pair.Key).AsInteger == pair.Value, "exit_code " + pair.Key);
+            foreach (var pair in expected)
+                Check(errorCodes.Get(codes.Get(pair.Key).AsInteger.ToString()) != null,
+                    "exit_code declared for " + pair.Key);
         }
 
         private static void VerifyAuthFixtures(string root)
@@ -176,6 +191,21 @@ namespace Gda.UnityBridge.Protocol
             foreach (string method in GcpMethods.All) Check(GcpMethods.IsKnown(method), "method " + method);
             Check(GcpEnvelope.IsValidTraceparent(Trace), "traceparent valid");
             Check(!GcpEnvelope.IsValidTraceparent("00-short"), "traceparent invalid");
+            Check(GcpEnvelope.IsValidTraceparent("00-4BF92F3577B34DA6A3CE929D0E0E4736-00F067AA0BA902B7-01"),
+                "traceparent uppercase hex");
+            Check(!GcpEnvelope.IsValidTraceparent("00-00000000000000000000000000000000-0000000000000000-01"),
+                "traceparent all zero rejected");
+            Check(!GcpEnvelope.IsValidTraceparent("00-00000000000000000000000000000001-0000000000000000-01"),
+                "traceparent zero span rejected");
+            Check(!GcpEnvelope.IsValidTraceparent("00-00000000000000000000000000000000-0000000000000001-01"),
+                "traceparent zero trace rejected");
+            JsonNode zeroTrace = RequestFrame(instanceId, "hello", null);
+            zeroTrace.Get("trace").Set("traceparent", JsonNode.String("00-00000000000000000000000000000000-0000000000000000-01"));
+            Check(GcpEnvelope.ValidateRequest(zeroTrace, instanceId) == GcpError.InvalidType,
+                "zero traceparent request rejected");
+            JsonNode unknownRequest = RequestFrame(instanceId, "not.a.method", null);
+            Check(GcpEnvelope.ValidateRequest(unknownRequest, instanceId) == GcpError.ResultUnknown,
+                "unknown method envelope error code");
 
             JsonNode ok = Load(root, "result_ok.json");
             JsonNode result = GcpEnvelope.Result("ok", "{\"ok\":true,\"value\":\"Root\"}", 0, "", "gda-call-1", "");
@@ -236,6 +266,171 @@ namespace Gda.UnityBridge.Protocol
             Check(catalogResult.Get("extensions").Get("capabilities").Get("methods").Items.Count == 12, "capabilities catalog methods");
         }
 
+        private static void VerifyFailureAndParity(string instanceId)
+        {
+            string catalogError;
+            CatalogSpec catalog = GcpCatalog.Parse(StubCatalog(instanceId), instanceId, out catalogError);
+            Check(catalog != null, "parity catalog: " + catalogError);
+            var dispatcher = new GcpDispatcher(new StubActionHost(catalog));
+
+            string failing = "{\"v\":1,\"backend\":\"unity\",\"steps\":[" +
+                "{\"action\":\"SceneCreateObject\",\"dimension\":\"scene\",\"args\":{\"name\":\"StubObject\"},\"confirm\":true,\"as\":\"created\"}," +
+                "{\"action\":\"GameObjectRead\",\"backend\":\"unity\",\"dimension\":\"game_object\",\"args\":{\"handle\":\"unity-go-missing\"}}" +
+                "]}";
+            JsonNode failed = dispatcher.Dispatch(RequestFrame(instanceId, "program.run", failing));
+            Check(failed.Get("status").AsString == "error", "failed program status");
+            Check(failed.Get("error").AsInteger == GcpError.ResultUnknown, "failed program error code");
+            JsonNode failedRecords = LoadJson(failed.Get("error_message").AsString);
+            Check(failedRecords.Items.Count == 2, "failed program records in error_message");
+            Check(failedRecords.Items[0].Get("status").AsString == "ok", "failed program first step ok");
+            Check(failedRecords.Items[0].Get("step_index").AsInteger == 0, "failed program first step index");
+            Check(failedRecords.Items[0].Get("completed_steps").AsInteger == 1, "failed program first step completed_steps");
+            JsonNode failedStep = failedRecords.Items[1];
+            Check(failedStep.Get("status").AsString == "error", "failed step status");
+            Check(failedStep.Get("step_index").AsInteger == 1, "failed step index");
+            Check(failedStep.Get("backend").AsString == "unity", "failed step backend");
+            Check(failedStep.Get("action").AsString == "GameObjectRead", "failed step action");
+            Check(failedStep.Get("dimension").AsString == "game_object", "failed step dimension");
+            Check(failedStep.Get("error_code").AsInteger == GcpError.ResultUnknown, "failed step error_code");
+            Check(failedStep.Get("error_message").AsString == "missing object", "failed step error_message");
+            Check(failedStep.Get("completed_steps").AsInteger == 1, "failed step completed_steps");
+            Check(failedStep.Get("trace").Get("traceparent").AsString == Trace, "failed step traceparent");
+            JsonNode failedResult = LoadJson(failed.Get("params").Items[0].Get("value").AsString);
+            Check(failedResult.Get("error_message").AsString == failed.Get("error_message").AsString,
+                "failed result error_message channel");
+            Check(failedResult.Get("payload").AsString == failed.Get("error_message").AsString,
+                "failed result payload channel");
+
+            JsonNode unknownMethod = dispatcher.Dispatch(RequestFrame(instanceId, "not.a.method", null));
+            Check(unknownMethod.Get("status").AsString == "error", "unknown method status");
+            Check(unknownMethod.Get("error").AsInteger == GcpError.ResultUnknown, "unknown method error code 9");
+
+            JsonNode emojiSchema = LoadJson("{\"type\":\"string\",\"minLength\":1,\"maxLength\":1}");
+            Check(GcpSchema.ValidateValue(emojiSchema, JsonNode.String("\uD83D\uDE00"), "v").ErrorCode == 0,
+                "surrogate pair counts as one code point");
+            Check(GcpSchema.ValidateValue(emojiSchema, JsonNode.String("\uD83D\uDE00\uD83D\uDE00"), "v").ErrorCode != 0,
+                "two code points exceed maxLength 1");
+            Check(GcpSchema.ValidateValue(LoadJson("{\"type\":\"string\",\"minLength\":2}"),
+                JsonNode.String("\uD83D\uDE00"), "v").ErrorCode != 0, "one code point below minLength 2");
+            Check(GcpSchema.ValidateValue(LoadJson("{\"type\":\"string\",\"minLength\":2}"),
+                JsonNode.String("\uD83D\uDE00a"), "v").ErrorCode == 0, "two code points meet minLength 2");
+
+            JsonNode duplicate;
+            string parseError;
+            Check(!JsonNode.TryParse("{\"a\":1,\"a\":2}", out duplicate, out parseError) &&
+                  parseError.Contains("duplicate"), "duplicate object key rejected");
+            Check(!JsonNode.TryParse("{\"a\":{\"b\":1,\"b\":2}}", out duplicate, out parseError),
+                "nested duplicate object key rejected");
+            Check(JsonNode.TryParse("{\"a\":1,\"b\":2}", out duplicate, out parseError), "unique keys accepted");
+
+            MethodInfo readFrame = typeof(GcpServer).GetMethod("ReadFrame", BindingFlags.NonPublic | BindingFlags.Static);
+            foreach (byte lead in new byte[] { 0x80, 0xFF })
+            {
+                byte[] prefix = { lead, 0x00, 0x00, 0x00 };
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                try
+                {
+                    using (var client = new TcpClient())
+                    {
+                        client.Connect(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+                        using (TcpClient accepted = listener.AcceptTcpClient())
+                        {
+                            NetworkStream clientStream = client.GetStream();
+                            clientStream.Write(prefix, 0, prefix.Length);
+                            clientStream.Flush();
+                            NetworkStream stream = accepted.GetStream();
+                            int readCode = GcpServer.ReadFrame(stream, GcpConstants.MaxAuthenticatedFrame,
+                                                               GcpClock.Millis() + 2000, out _, out bool oversize);
+                            Check(readCode == -1 && oversize, "oversize unsigned frame prefix " + lead.ToString("x2"));
+                        }
+                    }
+                }
+                finally { listener.Stop(); }
+            }
+        }
+
+        private static void SendTestFrame(NetworkStream stream, string text)
+        {
+            byte[] payload = Encoding.UTF8.GetBytes(text);
+            byte[] frame = new byte[payload.Length + 4];
+            frame[0] = (byte)((payload.Length >> 24) & 0xFF);
+            frame[1] = (byte)((payload.Length >> 16) & 0xFF);
+            frame[2] = (byte)((payload.Length >> 8) & 0xFF);
+            frame[3] = (byte)(payload.Length & 0xFF);
+            Buffer.BlockCopy(payload, 0, frame, 4, payload.Length);
+            stream.Write(frame, 0, frame.Length);
+            stream.Flush();
+        }
+
+        private static void ReadExactTest(NetworkStream stream, byte[] buffer, int count)
+        {
+            int done = 0;
+            while (done < count)
+            {
+                int read = stream.Read(buffer, done, count - done);
+                if (read <= 0) throw new Exception("test frame truncated");
+                done += read;
+            }
+        }
+
+        private static JsonNode ReadTestFrame(NetworkStream stream)
+        {
+            byte[] prefix = new byte[4];
+            ReadExactTest(stream, prefix, 4);
+            uint length = ((uint)prefix[0] << 24) | ((uint)prefix[1] << 16) |
+                          ((uint)prefix[2] << 8) | prefix[3];
+            Check(length > 0 && length <= GcpConstants.MaxAuthenticatedFrame, "test frame length");
+            byte[] payload = new byte[(int)length];
+            ReadExactTest(stream, payload, (int)length);
+            return LoadJson(Encoding.UTF8.GetString(payload));
+        }
+
+        private static void VerifyBackpressure(string instanceId)
+        {
+            string catalogError;
+            CatalogSpec catalog = GcpCatalog.Parse(StubCatalog(instanceId), instanceId, out catalogError);
+            Check(catalog != null, "backpressure catalog: " + catalogError);
+            const string token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            var server = new GcpServer(new GcpDispatcher(new StubActionHost(catalog)), token, "127.0.0.1", 0);
+            server.Start();
+            try
+            {
+                var inFlight = (SemaphoreSlim)typeof(GcpServer)
+                    .GetField("inFlight", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(server);
+                for (int i = 0; i < GcpConstants.MaxInFlight; ++i)
+                    Check(inFlight.Wait(0), "backpressure saturate " + i);
+                try
+                {
+                    using (var client = new TcpClient())
+                    {
+                        client.Connect("127.0.0.1", server.Port);
+                        client.ReceiveTimeout = 4000;
+                        client.SendTimeout = 2000;
+                        NetworkStream stream = client.GetStream();
+                        var auth = JsonNode.Object();
+                        auth.Set("v", JsonNode.Integer(GcpConstants.ProtocolVersion));
+                        auth.Set("kind", JsonNode.String("auth"));
+                        auth.Set("id", JsonNode.String("auth-1"));
+                        var authParams = JsonNode.Object();
+                        authParams.Set("gda_token", JsonNode.String(token));
+                        auth.Set("params", authParams);
+                        SendTestFrame(stream, auth.Serialize());
+                        Check(ReadTestFrame(stream).Get("status").AsString == "ok", "backpressure auth ok");
+                        SendTestFrame(stream, RequestFrame(instanceId, "capabilities.get", null).Serialize());
+                        JsonNode response = ReadTestFrame(stream);
+                        Check(response.Get("status").AsString == "error", "backpressure status");
+                        Check(response.Get("error").AsInteger == GcpError.BackpressureExceeded, "backpressure error code 15");
+                    }
+                }
+                finally
+                {
+                    for (int i = 0; i < GcpConstants.MaxInFlight; ++i) inFlight.Release();
+                }
+            }
+            finally { server.Stop(); }
+        }
+
         public static void Main(string[] args)
         {
             string root = args.Length > 0 ? args[0] : "tests/contract/fixtures";
@@ -243,6 +438,8 @@ namespace Gda.UnityBridge.Protocol
             VerifyAuthFixtures(root);
             VerifyRequestAndResultFixtures(root);
             VerifyComposition("unity-parity-test");
+            VerifyFailureAndParity("unity-parity-test");
+            VerifyBackpressure("unity-parity-test");
             Console.WriteLine("unity-parity-ok:" + checks);
         }
     }

@@ -146,14 +146,28 @@ namespace Gda.UnityBridge.Protocol
         public static bool IsValidTraceparent(string text)
         {
             if (text == null || text.Length != GcpConstants.TraceparentLength) return false;
-            if (!text.StartsWith("00-", StringComparison.Ordinal) || !text.EndsWith("-01", StringComparison.Ordinal)) return false;
-            for (int i = 3; i < text.Length; ++i)
+            if (!text.StartsWith("00-", StringComparison.Ordinal)) return false;
+            if (text[35] != '-' || text[52] != '-') return false;
+            bool traceNonZero = false;
+            for (int i = 3; i < 35; ++i)
             {
-                if (i == 35 || i == 52) { if (text[i] != '-') return false; continue; }
-                char c = text[i];
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+                if (!IsHex(text[i])) return false;
+                if (text[i] != '0') traceNonZero = true;
             }
-            return true;
+            bool spanNonZero = false;
+            for (int i = 36; i < 52; ++i)
+            {
+                if (!IsHex(text[i])) return false;
+                if (text[i] != '0') spanNonZero = true;
+            }
+            for (int i = 53; i < 55; ++i)
+                if (!IsHex(text[i])) return false;
+            return traceNonZero && spanNonZero;
+        }
+
+        private static bool IsHex(char c)
+        {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
         }
 
         public static int ValidateRequest(JsonNode doc, string instanceId)
@@ -172,7 +186,7 @@ namespace Gda.UnityBridge.Protocol
                 return GcpError.InstanceMismatch;
             JsonNode method = doc.Get("method");
             if (method == null || method.Kind != JsonKind.String || !GcpMethods.IsKnown(method.AsString))
-                return GcpError.UnknownParameter;
+                return GcpError.ResultUnknown;
             JsonNode trace = doc.Get("trace");
             if (trace == null || trace.Kind != JsonKind.Object) return GcpError.MissingParameter;
             JsonNode tp = trace.Get("traceparent");

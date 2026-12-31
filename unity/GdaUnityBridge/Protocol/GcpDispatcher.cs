@@ -62,7 +62,7 @@ namespace Gda.UnityBridge.Protocol
                 case "log.subscribe": return Ok(id, method, JsonNode.Object());
                 case "log.unsubscribe": return Ok(id, method, JsonNode.Object());
                 case "trace.get": return Ok(id, method, JsonNode.Array());
-                default: return Error(id, instanceId, method, GcpError.UnknownParameter, "unknown control method");
+                default: return Error(id, instanceId, method, GcpError.ResultUnknown, "unknown control method");
             }
         }
 
@@ -195,8 +195,10 @@ namespace Gda.UnityBridge.Protocol
                                      ProgramStep step, Binding binding, int code, string message,
                                      string traceparent)
         {
-            string text = "step " + index + " failed (" + code + "): " + message;
-            return ErrorWithPayload(id, "program.run", code, text, results.Serialize());
+            results.Add(StepRecord(index, "error", step, binding.DimensionName, null, code, message,
+                                   traceparent, completed));
+            string payload = results.Serialize();
+            return ErrorWithPayload(id, "program.run", code, payload, payload);
         }
 
         private static JsonNode StepRecord(int index, string status, ProgramStep step, string dimensionName,
