@@ -162,3 +162,26 @@ TEST(SanitizePolicyTest, PlainValuesPassThroughUnchanged) {
   EXPECT_FALSE(redacted.redacted);
   EXPECT_EQ(redacted.value, value);
 }
+
+TEST(SanitizePolicyTest, RegistersCatalogSensitiveDimensions) {
+  using game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions;
+  using game_develop_autopilot::sanitize_policy::set_sensitive_dimensions;
+  clear_sensitive_dimensions();
+  EXPECT_FALSE(is_sensitive_key("vault_pin"));
+  set_sensitive_dimensions({"vault_pin", "authCode"});
+  EXPECT_TRUE(is_sensitive_key("vault_pin"));
+  EXPECT_TRUE(is_sensitive_key("vaultPin"));
+  EXPECT_TRUE(is_sensitive_key("auth_code"));
+  EXPECT_FALSE(is_sensitive_key("vault_name"));
+  const game_develop_autopilot::util::JsonValue value = parse_json(
+      R"({"vault_pin":"hidden-pin","auth_code":"hidden-code","name":"kept"})");
+  const auto redacted = redact_sensitive_values(value);
+  EXPECT_TRUE(redacted.redacted);
+  EXPECT_EQ(redacted.value["vault_pin"], game_develop_autopilot::util::JsonValue(kRedactedValue));
+  EXPECT_EQ(redacted.value["auth_code"], game_develop_autopilot::util::JsonValue(kRedactedValue));
+  EXPECT_EQ(redacted.value["name"], game_develop_autopilot::util::JsonValue("kept"));
+  EXPECT_EQ(redacted.value.Dump().find("hidden-pin"), std::string::npos);
+  EXPECT_EQ(redacted.value.Dump().find("hidden-code"), std::string::npos);
+  clear_sensitive_dimensions();
+  EXPECT_FALSE(is_sensitive_key("vault_pin"));
+}
