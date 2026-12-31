@@ -197,6 +197,10 @@ void GcpDispatcher::set_instance_id(const std::string &instance_id) {
 
 void GcpDispatcher::set_log_stream(LogStream *stream) { log_stream_ = stream; }
 
+void GcpDispatcher::set_catalog_provider(CatalogProvider provider) {
+  catalog_provider_ = std::move(provider);
+}
+
 void GcpDispatcher::set_action_gate(ActionGate gate) {
   action_gate_ = std::move(gate);
 }
@@ -516,6 +520,10 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
       }
       version = parsed;
     }
+    if (version != gcp::kEnvelopeVersion) {
+      return fail(request, gcp::ErrorCode::unsupported_version,
+                  "protocol version not supported", DispatchState::validation_failed);
+    }
     requested.protocol_version = static_cast<int>(version);
     const std::string *methods = gcp::find_param(request.params, "methods");
     if (methods != nullptr) {
@@ -531,6 +539,45 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
       return fail(request, gcp::ErrorCode::unsupported_version,
                   "protocol version not supported",
                   DispatchState::validation_failed);
+    }
+    if (catalog_provider_) {
+      const std::string surface = string_param(request.params, "surface", "actions");
+      if (surface != "actions") {
+        return fail(request, gcp::ErrorCode::result_unknown,
+                    "unsupported capability surface", DispatchState::validation_failed);
+      }
+      JsonValue catalog;
+      try {
+        catalog = JsonValue::Parse(catalog_provider_(), DuplicateKeyPolicy::strict);
+      } catch (...) {
+        return fail(request, gcp::ErrorCode::result_unknown,
+                    "invalid action catalog", DispatchState::validation_failed);
+      }
+      const JsonValue *catalog_backend = catalog.Find("backend");
+      if (!catalog.IsObject() || catalog_backend == nullptr ||
+          !catalog_backend->IsString()) {
+        return fail(request, gcp::ErrorCode::capability_mismatch,
+                    "action catalog backend is invalid", DispatchState::validation_failed);
+      }
+      const std::string *requested_backend =
+          gcp::find_param(request.params, "backend");
+      if (requested_backend != nullptr &&
+          *requested_backend != catalog_backend->GetString()) {
+        return fail(request, gcp::ErrorCode::capability_mismatch,
+                    "requested backend does not match instance catalog",
+                    DispatchState::validation_failed);
+      }
+      catalog["instance_id"] = JsonValue(instance_id_);
+      JsonValue extensions = catalog.Find("extensions") != nullptr
+                                 ? *catalog.Find("extensions")
+                                 : JsonValue(JsonValue::object_tag);
+      if (!extensions.IsObject()) {
+        return fail(request, gcp::ErrorCode::result_unknown,
+                    "invalid action catalog extensions", DispatchState::validation_failed);
+      }
+      extensions["capabilities"] = capabilities_json(negotiated);
+      catalog["extensions"] = std::move(extensions);
+      return complete(request, gcp::Status::ok, catalog.Dump());
     }
     return complete(request, gcp::Status::ok,
                     capabilities_json(negotiated).Dump());

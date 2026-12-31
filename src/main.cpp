@@ -35,6 +35,7 @@
 #include "runtime/game_bridge.hpp"
 #include "runtime/runtime_ops.hpp"
 #include "composition/engine.hpp"
+#include "composition/godot_action_catalog.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "ui/gda_log_dock.hpp"
 #include "plugin_teardown.hpp"
@@ -220,6 +221,22 @@ void GameDevelopAutopilotPlugin::_enter_tree() {
     g_server_ctx->set_executor(game_develop_autopilot::composition::execute);
     bool started = g_server_ctx->start();
     if (started) {
+      g_server_ctx->configure_action_catalog(
+          game_develop_autopilot::composition::godot_action_catalog("godot-editor").Dump(),
+          [](const game_develop_autopilot::util::JsonValue &step, bool exporting,
+             std::string &gate_error) {
+            static const game_develop_autopilot::composition::actions::Catalog catalog = []() {
+              game_develop_autopilot::composition::actions::Catalog parsed;
+              std::string parse_error;
+              game_develop_autopilot::composition::actions::parse_catalog(
+                  game_develop_autopilot::composition::godot_action_catalog("godot-editor"),
+                  parsed, parse_error);
+              return parsed;
+            }();
+            game_develop_autopilot::composition::actions::Binding binding;
+            return game_develop_autopilot::composition::actions::backend_gate_code(
+                catalog, catalog.backend, step, binding, gate_error, exporting);
+          });
       auto port = g_server_ctx->get_port();
       Json listening(Json::object_tag);
       listening["host"] = g_server_ctx->get_host();

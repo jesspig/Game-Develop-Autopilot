@@ -7,6 +7,7 @@
 #include "composition/action_protocol.hpp"
 #include "composition/program_step.hpp"
 #include "composition/program_runner.hpp"
+#include "composition/godot_action_catalog.hpp"
 #include "composition/program.hpp"
 
 namespace {
@@ -798,4 +799,63 @@ TEST(ProgramRunnerTest, ChecksCatalogExportAndConfirmationBeforeExecution) {
   options.exporting = false;
   EXPECT_EQ(runner::run(program_write, options, executor).error_code, 0);
   EXPECT_EQ(calls, 1);
+}
+
+TEST(GodotCatalogTest, SelfReportedCatalogIsValidAndCoversNativeCapabilities) {
+  using namespace game_develop_autopilot::composition;
+  const auto doc = godot_action_catalog("godot-editor");
+  actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(actions::parse_catalog(doc, catalog, error)) << error;
+  EXPECT_EQ(catalog.backend, "godot");
+  EXPECT_EQ(catalog.instance_id, "godot-editor");
+  ASSERT_EQ(catalog.actions.size(), 9u);
+  ASSERT_EQ(catalog.sensitive_dimensions.size(), 3u);
+  EXPECT_TRUE(game_develop_autopilot::sanitize_policy::is_sensitive_key("resource"));
+  EXPECT_TRUE(game_develop_autopilot::sanitize_policy::is_sensitive_key("script"));
+  EXPECT_TRUE(game_develop_autopilot::sanitize_policy::is_sensitive_key("runtime_input"));
+  const char *const expected[] = {"NodeRead", "NodeWrite", "ResourceQuery",
+                                  "ResourceSave", "ClassInspect", "SignalConnect",
+                                  "RuntimeInput", "ScriptEval", "EditorLogQuery"};
+  for (const char *name : expected) {
+    bool found = false;
+    for (const auto &action : catalog.actions) {
+      if (action.name == name) {
+        found = true;
+        EXPECT_FALSE(action.description.empty());
+        EXPECT_FALSE(action.dimensions.empty());
+        EXPECT_TRUE(action.input_schema.IsObject());
+        EXPECT_TRUE(action.result_schema.IsObject());
+        EXPECT_FALSE(action.confirmation.empty());
+        break;
+      }
+    }
+    EXPECT_TRUE(found) << name;
+  }
+  game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions();
+}
+
+TEST(GodotCatalogTest, EnforcesConfirmationAndExportOnWriteSteps) {
+  using namespace game_develop_autopilot::composition;
+  actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(actions::parse_catalog(godot_action_catalog("godot-editor"), catalog, error)) << error;
+  actions::Binding binding;
+  const Json read = Json::Parse(R"json({"action":"NodeRead","dimension":"node_property",
+    "target":"Root/Player","args":{"property":"position"}})json");
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, read, binding, error), 0) << error;
+  const Json write = Json::Parse(R"json({"action":"NodeWrite","dimension":"node_property",
+    "target":"Root/Player","args":{"property":"position","value":"1"}})json");
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, write, binding, error), 13);
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, write, binding, error, true), 11);
+  const Json confirmed = Json::Parse(R"json({"action":"NodeWrite","dimension":"node_property",
+    "confirm":true,"target":"Root/Player","args":{"property":"position","value":"1"}})json");
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, confirmed, binding, error), 0) << error;
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, confirmed, binding, error, true), 11);
+  const Json save = Json::Parse(R"json({"action":"ResourceSave",
+    "target":"res://a.tres","args":{"content":"x"}})json");
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, save, binding, error), 13);
+  const Json eval = Json::Parse(R"json({"action":"ScriptEval","args":{"code":"1+1"}})json");
+  EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, eval, binding, error), 13);
+  game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions();
 }

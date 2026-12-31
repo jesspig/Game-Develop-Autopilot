@@ -18,6 +18,7 @@
 
 #include "core/control/control_service.hpp"
 #include "core/control/gcp_dispatcher.hpp"
+#include "core/export_guard.hpp"
 #include "core/control/gcp_invocation_sink.hpp"
 #include "core/control/invocation_service.hpp"
 #include "core/control/log_stream.hpp"
@@ -466,6 +467,17 @@ void ServerContext::remove_instance_record() {
                                   instance_id_);
   }
   instance_id_.clear();
+}
+
+void ServerContext::configure_action_catalog(
+    std::string catalog_json,
+    std::function<int(const JsonValue &, bool, std::string &)> gate) {
+  if (gcp_dispatcher_ == nullptr) return;
+  gcp_dispatcher_->set_catalog_provider([catalog_json = std::move(catalog_json)]() {
+    return catalog_json;
+  });
+  gcp_dispatcher_->set_action_gate(std::move(gate));
+  gcp_dispatcher_->set_export_check([]() { return ExportGuard::is_exporting(); });
 }
 
 void ServerContext::stop() {
