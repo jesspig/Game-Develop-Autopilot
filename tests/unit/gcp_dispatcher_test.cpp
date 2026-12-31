@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "composition/action_protocol.hpp"
 #include "core/control/control_service.hpp"
 #include "core/control/request_ledger.hpp"
 #include "core/control/gcp_dispatcher.hpp"
@@ -1081,4 +1082,69 @@ TEST(GcpDispatcherTest, WorkerExceptionEnvelopeSatisfiesProtocolValidation) {
   EXPECT_EQ(envelope.status, gcp::Status::error);
   EXPECT_EQ(envelope.error, gcp::ErrorCode::result_unknown);
   EXPECT_LE(envelope.id.size(), gcp::kMaxIdLength);
+}
+
+TEST(GcpDispatcherTest, ActionGateRejectsUnconfirmedWritesWithoutSideEffects) {
+  using game_develop_autopilot::composition::actions::Catalog;
+  using game_develop_autopilot::composition::actions::parse_catalog;
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  Catalog catalog;
+  std::string error;
+  const std::string catalog_text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional", "sensitive_dimensions": [],
+    "actions": [{
+      "name": "Write", "description": "Write", "read_only": false,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "dimensions": [{"name": "plain", "description": "Plain", "target_required": true,
+        "input_schema": {"type": "object", "properties": {"value": {"type": "string"}},
+                         "required": ["value"], "additionalProperties": false}}]}]
+  })json";
+  ASSERT_TRUE(parse_catalog(game_develop_autopilot::util::JsonValue::Parse(catalog_text),
+                            catalog, error)) << error;
+  dispatcher.set_action_gate([&](const game_develop_autopilot::util::JsonValue &step,
+                                 bool exporting, std::string &gate_error) {
+    game_develop_autopilot::composition::actions::Binding binding;
+    return game_develop_autopilot::composition::actions::backend_gate_code(
+        catalog, catalog.backend, step, binding, gate_error, exporting);
+  });
+  bool exporting = false;
+  dispatcher.set_export_check([&]() { return exporting; });
+  bool ok = false;
+  const auto send = [&](const std::string &id, const std::string &program) {
+    return dispatcher.handle_frame(9, fixture::make_request_json("program.run", id,
+                                                                "inst-1", {{"program", program}}));
+  };
+  const std::string unconfirmed = R"json({"steps":[{"action":"Write","target":"n",
+    "args":{"value":"1"}}]})json";
+  const DispatchResult rejected = send("g1", unconfirmed);
+  EXPECT_EQ(rejected.error, gcp::ErrorCode::confirmation_required);
+  const gcp::GcpEnvelope response = fixture::parse_response(rejected.response_text, ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(response.status, gcp::Status::needs_confirmation);
+  ASSERT_NE(gcp::find_param(response.params, "result"), nullptr);
+  EXPECT_NE(gcp::find_param(response.params, "result")->find("needs_confirmation"),
+            std::string::npos);
+  EXPECT_EQ(sink.call_count(), 0u);
+  const std::string forged = R"json({"steps":[{"action":"Write","confirm":false,
+    "flags":["confirm=true"],"extensions":{"confirm":true},"needs_confirm":true,
+    "target":"n","args":{"value":"1"}}]})json";
+  EXPECT_EQ(send("g2", forged).error,
+            gcp::ErrorCode::confirmation_required);
+  EXPECT_EQ(sink.call_count(), 0u);
+  const std::string unknown = R"json({"steps":[{"action":"Missing"}]})json";
+  EXPECT_EQ(send("g3", unknown).error, gcp::ErrorCode::unknown_action);
+  exporting = true;
+  const std::string confirmed = R"json({"steps":[{"action":"Write","confirm":true,
+    "target":"n","args":{"value":"1"}}]})json";
+  EXPECT_EQ(send("g4", confirmed).error,
+            gcp::ErrorCode::export_in_progress);
+  EXPECT_EQ(sink.call_count(), 0u);
+  exporting = false;
+  const DispatchResult allowed = send("g5", confirmed);
+  EXPECT_EQ(allowed.error, gcp::ErrorCode::none);
+  EXPECT_EQ(allowed.status, gcp::Status::ok);
+  EXPECT_EQ(sink.call_count(), 1u);
 }
