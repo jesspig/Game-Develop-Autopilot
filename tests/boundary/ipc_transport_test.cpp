@@ -1289,6 +1289,44 @@ TEST(IpcTransportTest, AdmissionLimitsRejectOutOfRangeOverrides) {
             ipc::kMaxAuthFailuresPerConnection);
   EXPECT_EQ(ipc::auth_failure_backoff(), ipc::kAuthFailureBackoff);
 }
+
+TEST(IpcTransportTest, EnvOverridesCannotRelaxContractLimits) {
+  namespace framing = game_develop_autopilot::ipc_framing;
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  std::string error;
+  const char *const admission_names[] = {
+      "GDA_IPC_UNAUTH_CONNECTIONS", "GDA_IPC_HANDSHAKE_TIMEOUT_MS",
+      "GDA_IPC_AUTH_FAILURE_ATTEMPTS", "GDA_IPC_AUTH_FAILURE_BACKOFF_MS"};
+  const char *const admission_values[] = {"8", "60000", "10", "100"};
+  for (std::size_t index = 0; index < 4; ++index) {
+    ScopedAdmissionEnv env(admission_names[index], admission_values[index]);
+    EXPECT_FALSE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
+                                            ipc::kIpcHandshakeTimeout,
+                                            ipc::kMaxAuthFailuresPerConnection,
+                                            ipc::kAuthFailureBackoff, error))
+        << admission_names[index];
+    EXPECT_FALSE(error.empty());
+  }
+  const char *const frame_names[] = {"GDA_IPC_UNAUTH_FRAME_BYTES",
+                                     "GDA_IPC_AUTH_FRAME_BYTES"};
+  const char *const frame_values[] = {"65536", "16777216"};
+  for (std::size_t index = 0; index < 2; ++index) {
+    ScopedAdmissionEnv env(frame_names[index], frame_values[index]);
+    EXPECT_FALSE(framing::load_frame_limits(
+        framing::kMaxUnauthenticatedFrameBytes, framing::kMaxFrameBytes, error))
+        << frame_names[index];
+    EXPECT_FALSE(error.empty());
+  }
+  EXPECT_TRUE(ipc::load_admission_limits(ipc::kMaxUnauthenticatedConnections,
+                                         ipc::kIpcHandshakeTimeout,
+                                         ipc::kMaxAuthFailuresPerConnection,
+                                         ipc::kAuthFailureBackoff, error)) << error;
+  EXPECT_EQ(ipc::auth_failure_backoff(), ipc::kAuthFailureBackoff);
+  EXPECT_TRUE(framing::load_frame_limits(framing::kMaxUnauthenticatedFrameBytes,
+                                         framing::kMaxFrameBytes, error)) << error;
+  EXPECT_EQ(framing::max_frame_bytes(true), framing::kMaxFrameBytes);
+}
+
 TEST(IpcFramingTest, UnauthenticatedLimitHasAHandshakeCeiling) {
   namespace ipc = game_develop_autopilot::ipc_framing;
   std::string error;
@@ -1310,6 +1348,18 @@ TEST(IpcFramingTest, EnvOverrideRejectsInvalidLimits) {
   EXPECT_EQ(ipc::max_frame_bytes(false),
             ipc::kMaxUnauthenticatedFrameBytes);
   EXPECT_EQ(ipc::max_frame_bytes(true), ipc::kMaxFrameBytes);
+}
+
+TEST(IpcTransportTest, FullContractFrameFitsOutbox) {
+  namespace framing = game_develop_autopilot::ipc_framing;
+  namespace ipc = game_develop_autopilot::ipc_transport;
+  ipc::IpcTransport transport;
+  std::string error;
+  ASSERT_TRUE(transport.listen_tcp("127.0.0.1", 0, "full-frame-token", error)) << error;
+  EXPECT_TRUE(transport.queue_line(
+      1, std::string(framing::kMaxFrameBytes, 'x')));
+  EXPECT_EQ(transport.stats().dropped_outbox.load(), 0u);
+  transport.stop();
 }
 
 TEST(IpcTransportTest, QueueLineReportsOutboxOverflowToCaller) {

@@ -125,7 +125,7 @@ inline std::optional<bool> env_declared(const char *raw) {
   if (value == "0" || value == "false" || value == "no" || value == "off") {
     return false;
   }
-  return true;
+  return std::nullopt;
 }
 
 inline std::mutex &sensitive_dimension_mutex() {

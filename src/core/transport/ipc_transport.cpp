@@ -326,24 +326,25 @@ bool load_admission_limits(std::size_t unauthenticated_connections,
       static_cast<std::size_t>(auth_failure_backoff.count());
   if (!parse_unsigned_limit("GDA_IPC_UNAUTH_CONNECTIONS",
                             unauthenticated_connections, kMinConnections,
-                            kMaxConnections, resolved_connections, error)) {
+                            unauthenticated_connections, resolved_connections,
+                            error)) {
     return false;
   }
   if (!parse_unsigned_limit("GDA_IPC_HANDSHAKE_TIMEOUT_MS",
                             resolved_handshake_ms,
                             static_cast<std::size_t>(kMinMilliseconds),
-                            static_cast<std::size_t>(kMaxMilliseconds),
+                            static_cast<std::size_t>(handshake_timeout.count()),
                             resolved_handshake_ms, error)) {
     return false;
   }
   if (!parse_unsigned_limit("GDA_IPC_AUTH_FAILURE_ATTEMPTS",
-                            auth_failure_attempts, kMinConnections, 10,
-                            resolved_attempts, error)) {
+                            auth_failure_attempts, kMinConnections,
+                            auth_failure_attempts, resolved_attempts, error)) {
     return false;
   }
   if (!parse_unsigned_limit("GDA_IPC_AUTH_FAILURE_BACKOFF_MS",
                             resolved_backoff_ms,
-                            static_cast<std::size_t>(kMinMilliseconds),
+                            static_cast<std::size_t>(auth_failure_backoff.count()),
                             static_cast<std::size_t>(kMaxMilliseconds),
                             resolved_backoff_ms, error)) {
     return false;
