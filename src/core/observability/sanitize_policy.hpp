@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cctype>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -127,7 +128,39 @@ inline std::optional<bool> env_declared(const char *raw) {
   return true;
 }
 
+inline std::mutex &sensitive_dimension_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+inline std::vector<std::string> &sensitive_dimension_keys() {
+  static std::vector<std::string> keys;
+  return keys;
+}
+
 } // namespace detail
+
+inline void set_sensitive_dimensions(const std::vector<std::string> &dimensions) {
+  std::lock_guard<std::mutex> lock(detail::sensitive_dimension_mutex());
+  auto &keys = detail::sensitive_dimension_keys();
+  keys.clear();
+  for (const std::string &dimension : dimensions) {
+    const std::string key = detail::normalized_key(dimension);
+    if (!key.empty()) keys.push_back(key);
+  }
+}
+
+inline void clear_sensitive_dimensions() { set_sensitive_dimensions({}); }
+
+inline bool is_registered_sensitive_dimension(std::string_view raw_key) {
+  const std::string key = detail::normalized_key(raw_key);
+  if (key.empty()) return false;
+  std::lock_guard<std::mutex> lock(detail::sensitive_dimension_mutex());
+  for (const std::string &registered : detail::sensitive_dimension_keys()) {
+    if (detail::has_key_token(key, registered) || key == registered) return true;
+  }
+  return false;
+}
 
 inline bool is_sensitive_key(std::string_view raw_key) {
   const std::string key = detail::normalized_key(raw_key);
@@ -152,6 +185,7 @@ inline bool is_sensitive_key(std::string_view raw_key) {
       return true;
     }
   }
+  if (is_registered_sensitive_dimension(raw_key)) return true;
   return false;
 }
 

@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/observability/sanitize_policy.hpp"
 #include "util/json_value.hpp"
 
 namespace game_develop_autopilot::composition::actions {
@@ -535,6 +536,8 @@ inline bool parse_catalog(const Json &root, Catalog &out, std::string &error) {
     }
     out.actions.push_back(std::move(action));
   }
+  ::game_develop_autopilot::sanitize_policy::set_sensitive_dimensions(
+      out.sensitive_dimensions);
   return true;
 }
 

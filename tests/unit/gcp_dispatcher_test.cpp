@@ -1148,3 +1148,50 @@ TEST(GcpDispatcherTest, ActionGateRejectsUnconfirmedWritesWithoutSideEffects) {
   EXPECT_EQ(allowed.status, gcp::Status::ok);
   EXPECT_EQ(sink.call_count(), 1u);
 }
+
+TEST(GcpDispatcherTest, ExportRefusalResumesWithoutRestart) {
+  using game_develop_autopilot::composition::actions::Catalog;
+  using game_develop_autopilot::composition::actions::parse_catalog;
+  ControlService service;
+  RecordingSink sink;
+  GcpDispatcher dispatcher(service, "inst-1", &sink);
+  Catalog catalog;
+  std::string error;
+  const std::string catalog_text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional", "sensitive_dimensions": [],
+    "actions": [{
+      "name": "Write", "description": "Write", "read_only": false,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+        "input_schema": {"type": "object", "properties": {"value": {"type": "string"}},
+                         "required": ["value"], "additionalProperties": false}}]}]
+  })json";
+  ASSERT_TRUE(parse_catalog(game_develop_autopilot::util::JsonValue::Parse(catalog_text),
+                            catalog, error)) << error;
+  game_develop_autopilot::ExportState state;
+  dispatcher.set_export_check([&]() { return state.exporting(); });
+  dispatcher.set_action_gate([&](const game_develop_autopilot::util::JsonValue &step,
+                                 bool exporting, std::string &gate_error) {
+    game_develop_autopilot::composition::actions::Binding binding;
+    return game_develop_autopilot::composition::actions::backend_gate_code(
+        catalog, catalog.backend, step, binding, gate_error, exporting);
+  });
+  const std::string confirmed = R"json({"steps":[{"action":"Write","confirm":true,
+    "target":"n","args":{"value":"1"}}]})json";
+  const auto send = [&](const std::string &id) {
+    return dispatcher.handle_frame(9, fixture::make_request_json("program.run", id,
+                                                                "inst-1", {{"program", confirmed}}));
+  };
+  {
+    game_develop_autopilot::ExportState::Scope scope(state);
+    ASSERT_TRUE(state.exporting());
+    EXPECT_EQ(send("x1").error, gcp::ErrorCode::export_in_progress);
+    EXPECT_EQ(sink.call_count(), 0u);
+  }
+  EXPECT_FALSE(state.exporting());
+  const DispatchResult resumed = send("x2");
+  EXPECT_EQ(resumed.error, gcp::ErrorCode::none);
+  EXPECT_EQ(resumed.status, gcp::Status::ok);
+  EXPECT_EQ(sink.call_count(), 1u);
+}

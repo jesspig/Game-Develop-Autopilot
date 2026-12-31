@@ -541,3 +541,25 @@ TEST(ActionConfirmationTest, RejectsOverridesAndKeepsPriority) {
   const Json granted = Json::Parse(R"json({"action": "Write", "confirm": true})json");
   EXPECT_EQ(backend_gate_code(catalog, "godot", granted, binding, error, true), 11);
 }
+
+TEST(ActionCatalogTest, RegistersSensitiveDimensionsOnParse) {
+  using namespace game_develop_autopilot::composition::actions;
+  const std::string text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "required",
+    "sensitive_dimensions": ["vault_pin"],
+    "actions": [{"name": "Read", "description": "Read", "read_only": true,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]}]
+  })json";
+  Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(Json::Parse(text), catalog, error)) << error;
+  EXPECT_TRUE(game_develop_autopilot::sanitize_policy::is_sensitive_key("vault_pin"));
+  const Json payload = Json::Parse(R"json({"vault_pin":"hidden-pin","name":"kept"})json");
+  const auto redacted = game_develop_autopilot::sanitize_policy::redact_sensitive_values(payload);
+  EXPECT_TRUE(redacted.redacted);
+  EXPECT_EQ(redacted.value.Dump().find("hidden-pin"), std::string::npos);
+  game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions();
+}
