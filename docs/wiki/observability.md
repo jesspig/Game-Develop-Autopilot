@@ -47,25 +47,29 @@ GDA 把日志写在目标工程自己的 `.gda/logs/` 下。插件侧操作、CL
 | data | 事件专属结构化对象，字段随 `type` 而定 |
 | flags | 仅 CLI 侧 `cli.command` 记录本次命令出现的选项名（不含值），供覆盖统计推导定位、成员与确认维度 |
 
-脱敏标记按写入侧区分：插件侧结构化 `data` 的敏感键值由 `sanitize_policy` 写成 `<REDACTED>`；CLI 侧结构化 `data` 中的敏感值由 CLI 日志写成 `[redacted]`。CLI 对 `--value` 按属性名、对 `--args` 按 JSON 键递归脱敏（嵌套对象与数组均覆盖），无法安全判断或解析失败时整体写 `[redacted]`；`flags` 只记选项名，不含值。原始面板文本按显示内容保存，不含结构化脱敏保证。读出层统一在 `gda log tail` 中脱敏：结构化敏感键、结构化字符串与原始文本内的敏感键值及写入侧 `<REDACTED>` 标记都输出为 `[redacted]`，落盘原文不改写（`data.unredacted` 为 true，`data.redacted` 表示本次读出是否脱敏）；`GDA_DESENSITIZE=0` 关闭读出脱敏。
+脱敏标记按写入侧区分：插件侧结构化 `data` 的敏感键值由 `sanitize_policy` 写成 `<REDACTED>`；CLI 侧结构化 `data` 中的敏感值由 CLI 日志写成 `[redacted]`。CLI 对目录参数中的命名字段按属性名、对 `--args` 按 JSON 键递归脱敏（嵌套对象与数组均覆盖），无法安全判断或解析失败时整体写 `[redacted]`；`flags` 只记选项名，不含值。原始面板文本按显示内容保存，不含结构化脱敏保证。读出层在日志读取动作中统一脱敏：结构化敏感键、结构化字符串与原始文本内的敏感键值及写入侧 `<REDACTED>` 标记都输出为 `[redacted]`，落盘原文不改写（`data.unredacted` 为 true，`data.redacted` 表示本次读出是否脱敏）；`GDA_DESENSITIZE=0` 关闭读出脱敏。
 
 ## CLI 增量读取
 
-`gda log tail [--source editor|debugger|plugin|cli|all] [--cursor CURSOR] [--limit N] [--since TS] [--type NAME] [--severity NAME] [--request-id ID] [--session-id ID] [--run-id ID]` 在 CLI 侧直接读取工程 `.gda/logs/` 下已落盘的分段并按读时元信息索引归并，不连接编辑器，编辑器或游戏重启后仍可读取。配合全局 `gda --wait SECONDS log tail ...` 可轮询本地新增完整行（0 到 60 秒，默认不等待）。`--source` 默认为 `all`；`--limit` 对每个选中源分别计数，范围 1 到 1000，默认 200；`--since` 接受 RFC3339 时间或 UTC 毫秒时间戳；纯文本行以所在段 `started_at_ms` 作为时间下界依据。
+日志读取能力由后端经 `capabilities.get` 自报目录。先 `gda --help`、`gda discover --instances` 选定环回 `127.0.0.1` 或 `::1` 的实例，再 `gda discover --format json` 与 `gda <action> --help` 核对读取动作的 `dimensions`、`input_schema` 与 `confirmation`，按目录传入来源、游标、条数、时间下界与过滤参数：
 
-`data.lines` 按 `ts_ms` 升序归并，同时间戳按源顺序、段名与字节偏移稳定排序；每行统一带 `source`、`segment`、`segment_id`、`offset`、`line`、`started_at_ms`、`complete`、`ts_ms` 与 `redacted`，结构化行另附 `seq`、`type`、`severity`、`request_id`、`ts`、`session_id`、`run_id`、`game_run_id`、`cli_run_id`、`task_id` 等字段。`data.cursors` 为每个源给出 `v1` 游标（记录段与字节偏移），下次调用将 `--cursor` 传回即可只读增量内容；未指定游标时从每个源的最新段开始，过滤条件在推进游标前生效，被过滤掉的行不会重复出现。`data.truncated` 表示任一源达到本次行数或字节上限。`data.segments` 给出段级元信息索引，`data.links` 汇总 `debugger/sessions/*.json` 中的 `debugger_session_id` 与 `game_run_id` 关联及按时间窗口匹配的 `editor_segment_id`，`data.rotation` 给出轮转上限。命令仅消费已以换行符结束的完整行；游标指向的段已被轮转删除时返回明确错误（`cursor segment expired`，退出码 3），不静默跳到最新段。
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON`
 
-`gda log status [--source editor|debugger|plugin|cli|all]` 本地只读报告各源段数、总字节、最新段元信息、轮转上限（`max_files` 为 24，`max_bytes` 为 2147483648）、读出脱敏状态与关联链。
+在 CLI 侧直接读取工程 `.gda/logs/` 下已落盘的分段并按读时元信息索引归并，不连接编辑器，编辑器或游戏重启后仍可读取。来源可取 `editor`、`debugger`、`plugin`、`cli` 或 `all`，默认 `all`；`--limit` 对每个选中源分别计数，范围 1 到 1000，默认 200；时间下界接受 RFC3339 时间或 UTC 毫秒时间戳；纯文本行以所在段 `started_at_ms` 作为时间下界依据。按目录支持的参数可轮询本地新增完整行（0 到 60 秒，默认不等待）。
+
+`data.lines` 按 `ts_ms` 升序归并，同时间戳按源顺序、段名与字节偏移稳定排序；每行统一带 `source`、`segment`、`segment_id`、`offset`、`line`、`started_at_ms`、`complete`、`ts_ms` 与 `redacted`，结构化行另附 `seq`、`type`、`severity`、`request_id`、`ts`、`session_id`、`run_id`、`game_run_id`、`cli_run_id`、`task_id` 等字段。`data.cursors` 为每个源给出 `v1` 游标（记录段与字节偏移），下次调用将游标传回即可只读增量内容；未指定游标时从每个源的最新段开始，过滤条件在推进游标前生效，被过滤掉的行不会重复出现。`data.truncated` 表示任一源达到本次行数或字节上限。`data.segments` 给出段级元信息索引，`data.links` 汇总 `debugger/sessions/*.json` 中的 `debugger_session_id` 与 `game_run_id` 关联及按时间窗口匹配的 `editor_segment_id`，`data.rotation` 给出轮转上限。命令仅消费已以换行符结束的完整行；游标指向的段已被轮转删除时返回明确错误（`cursor segment expired`，退出码 3），不静默跳到最新段。
+
+目录提供的状态读取动作本地只读报告各源段数、总字节、最新段元信息、轮转上限（`max_files` 为 24，`max_bytes` 为 2147483648）、读出脱敏状态与关联链。
 
 ## IPC 实时订阅推送
 
-`gda log stream [--source editor|debugger|plugin|cli|all] [--severity error|warning|all] [--redact true|false] [--duration SECONDS] [--max-events N]` 在环回 IPC 上订阅控制面的日志推送流，把新输出与错误主动送到 Agent，不需要持续轮询磁盘。命令需要插件控制面在线，沿用目标定位、32 字节令牌鉴权、8 连接/16 在途与 4MiB 帧上限，只读且无需 `--confirm`。
+目录提供的订阅动作在环回 IPC 上订阅控制面的日志推送流，把新输出与错误主动送到 Agent，不需要持续轮询磁盘。命令需要插件控制面在线，沿用三段式实例选择、32 字节令牌鉴权、8 连接/16 在途与 4MiB 帧上限，只读且按目录 `confirmation` 检查确认门。
 
-订阅通过 `log.subscribe` / `log.unsubscribe` 方法管理，每个连接至多一个日志订阅，控制面最多同时保留 8 个日志订阅；连接关闭时自动清理。首次订阅把四类源的游标落在当前段末尾，不回放历史，只推送订阅完成后的新增完整行；历史与跨重启内容仍用 `gda log tail` / `gda log status` 读取。
+订阅通过 `log.subscribe` / `log.unsubscribe` 方法管理，每个连接至多一个日志订阅，控制面最多同时保留 8 个日志订阅；连接关闭时自动清理。首次订阅把四类源的游标落在当前段末尾，不回放历史，只推送订阅完成后的新增完整行；历史与跨重启内容仍用前述目录读取动作获取。
 
 插件在帧循环中节流扫描四类段（默认 200ms 一次，每轮至多 32 条，单条行上限 4096 字节，超长行截断并在 `dropped` 计数），以 GCP `kind` 为 `event`、`event_type` 为 `log.line` 的事件帧定向推送给订阅连接；`params` 中 `result` 为结构化行对象，含 `source`、`segment`、`offset`、`seq`、`severity`、`type`、`ts`、`message`、`request_id`、`line`、`redacted` 与 `dropped`。发送缓冲达到上限时记录丢弃告警，不静默溢出。
 
-推送内容在服务端按读出层规则统一脱敏：结构化敏感键、文本内敏感键值及写入侧 `<REDACTED>` 标记均输出为 `[redacted]`，落盘原文不改写；`GDA_DESENSITIZE=0` 或 `--redact false` 关闭脱敏，`data.redacted` 表示本次推送是否脱敏。`--duration` 范围 1 到 60 秒（默认 10），`--max-events` 范围 0 到 1000（默认 0 表示仅按时长结束），返回 `data.events`、`data.truncated` 与 `data.duration_ms`。
+推送内容在服务端按读出层规则统一脱敏：结构化敏感键、文本内敏感键值及写入侧 `<REDACTED>` 标记均输出为 `[redacted]`，落盘原文不改写；`GDA_DESENSITIZE=0` 或目录允许的关闭选项可关闭脱敏，`data.redacted` 表示本次推送是否脱敏。订阅时长范围 1 到 60 秒（默认 10），事件上限范围 0 到 1000（默认 0 表示仅按时长结束），返回 `data.events`、`data.truncated` 与 `data.duration_ms`。
 ## 直接查询
 
 从工程根目录读取最近一段：

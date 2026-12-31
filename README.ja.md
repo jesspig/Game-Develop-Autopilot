@@ -24,7 +24,7 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
 - **実行中のゲームをプレイテストしてデバッグ。** 入力送信、スクリーンショット、GDScript 評価、ゲームプロセスのログ読み取りが可能です。
 - **クライアント設定はゼロ。** プラグインがプロジェクトをローカルに登録し、単一のローカル `gda` CLI が検出します。ポート、プロトコル、エンドポイント、サーバーの設定は不要です。
 - **既定で安全。** ループバック/Unix ソケットのみ、インスタンスごとのトークン認証、ステップごとの `--confirm`、ログのマスク、エクスポート中のガード。
-- **エージェント向け。** `gda commands --format json` で現在のコマンド面を読み、`gda driver status` で既定のバックエンドを確認し、`gda get --scene . --property name` のような組合せコマンドで操作します。結果は JSON エンベロープです。同梱のスキルブックがあり、Claude Code、Cursor、Codex、OpenCode、Copilot など CLI を実行できるエージェントに対応します。
+- **エージェント向け。** 三段式で `gda --help` から入口を確認し、`gda discover --instances` でループバックのインスタンスを選んで `--backend` と `--instance` で対象を固定します。次に `gda discover --format json`（または `gda commands --format json`）で `cli_version` 付きの現在のアクションカタログ（`capabilities.get` が自報する `action × dimension × input_schema`）を取得し、`gda <action> --help` で `confirmation` を確認してからカタログ検証の上 `program.run` で実行します。結果は統一 JSON エンベロープです。同梱のスキルブックがあり、Claude Code、Cursor、Codex、OpenCode、Copilot など CLI を実行できるエージェントに対応します。
 
 ## クイックスタート
 
@@ -47,12 +47,12 @@ Game Develop Autopilot (GDA) は、Godot エディター内で動作する **GDE
 
    インストールでは `gda` CLI を `.gda/bin/`、プラグインを `addons/game-develop-autopilot/`、スキルブックを `.agents/skills/` に配置します。すべて対象 Godot プロジェクト内で、`PATH` は変更せず、グローバルインストールもありません。プロジェクトの `.gitignore` に GDA 管理ブロックを追加します。Godot プロジェクトが見つからない場合は停止します。詳細は [INSTALL.md](INSTALL.md)。
 2. **プロジェクトを開く** — グラフィカルなエディターセッションでは、プラグインがプロジェクトを登録し、ローカル IPC エンドポイント（Windows はループバック TCP、POSIX は Unix ソケット）を起動します。ヘッドレス／コマンドラインのエディターセッションではプロジェクトは公開されません。
-3. シーンを開き、`gda get --scene --help` で使い方を確認してから、`gda get --scene . --property name` でルート名を読み取ります。
+3. シーンを開き、三段式で対象とカタログを確認します。`gda --help` で入口を見て `gda discover --instances` の登録から `--backend` と `--instance` を選び、`gda discover --format json` でアクションカタログ、`gda <action> --help` で `input_schema` と `confirmation` を確認してから、`gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm` の共通形で呼び出します。読み取り専用アクションには `--confirm` は不要です。
 4. **何かを作ってもらう** — 例：「走ってジャンプできるプレイヤーキャラクターを作って、プレイテストして、おかしいところを直して」。
 
 ## 安全上の注意
 
-通常、確認を省略できるのは `get`、`list`、`tree` のみです。`--resource` と `--managed` では読み取りにも `--confirm` が必要です。`--batch` では各ステップを個別に確認します。 [セキュリティ契約](docs/wiki/security_contract.md)を参照してください。
+現在のカタログの `input_schema` と `confirmation` に照らしてアクション、ディメンション、対象、`--args` を確認してから `--confirm` を付けます。`CONFIRMATION_REQUIRED` と `request_sent=false` は未送信を意味し、出力は既定でマスクされます。終了コードは六態 `0/1/2/3/4/130`、カタログエラーは `21` 未知 action、`22` 未知 dimension、`23` カタログ外引数、`24` カタログまたはインスタンスの世代不一致です。書き込み後は同一対象を読み取り専用で再確認し、既に生效した書き込みが残る可能性があるため再試行前に現状を確認します。 [セキュリティ契約](docs/wiki/security_contract.md)を参照してください。
 
 ## ドキュメント
 

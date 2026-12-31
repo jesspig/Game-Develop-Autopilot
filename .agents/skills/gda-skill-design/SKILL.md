@@ -14,12 +14,12 @@ description: "设计或改写 GDA 技能册；新增 skill、改 SKILL.md/frontm
 
 ## 内容边界
 
-- 命令示例只用现场组合式形态，用 `gda --help`、`gda get --help`、`gda get --scene --help` 逐层查证，以 `gda commands --format json` 的能力与局部参数为准；不写旧版本字面量、旧命令族、额外运行器、固定端口、工具数量或别名映射表。
-- 必须体现 CLI 身份校验、唯一后端、headless-first、确认门与 `request_sent=false`、read-back、渐进帮助与反射发现、args-file、大输出、任务等待与 watch 快照、批量计划及逐步确认、失败分类；用户入口册路由到其余专用册，专用册不互相假设存在。
+- 命令示例只用三段式与通用调用形态，用 `gda --help`、`gda discover --instances`、`gda discover --format json` 和 `gda <action> --help` 逐层查证，以 `input_schema` 与 `confirmation` 为准；不写旧版本字面量、旧命令族、额外运行器、固定端口、工具数量或别名映射表。
+- 必须体现 CLI 身份校验、环回实例与 `--backend`/`--instance` 固定、headless-first、确认门与 `request_sent=false`、写后读回、渐进帮助与反射发现、`--args` 与允许的临时参数文件、延迟返回的按目录续查、组合程序预检与逐步确认、失败保留现场、六态退出码与目录错误码；用户入口册路由到其余专用册，专用册不互相假设存在。
 
 ## 校验
 
-- 行数预算与引用有效性以 `agent_text_guard`、`skills_guard` 为准；扫描禁用字面量与旧命令，命令面与现场 `gda commands --format json` 对齐。
+- 行数预算与引用有效性以 `agent_text_guard`、`skills_guard` 为准；扫描禁用字面量与旧命令，命令面与现场 `gda discover --format json` 对齐。
 - 用真实任务试触发，留出负例；只记录结论，不把输出贴进仓库。
 
 细则见 [description-and-triggers.md](references/description-and-triggers.md)、[reference-layering.md](references/reference-layering.md) 与 [skill-evaluation.md](references/skill-evaluation.md)。

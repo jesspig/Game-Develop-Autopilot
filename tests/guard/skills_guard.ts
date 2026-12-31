@@ -1,72 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { projectLocalCli } from "./project_cli";
-
-interface Capability {
-  ref_dimensions: string[];
-  locator_overrides?: Record<string, { member_required?: boolean; what?: string[]; target?: string }>;
-  what?: string[];
-  members: string[];
-  member_required: boolean;
-  value_required: boolean;
-  args_required?: boolean;
-  confirm_refs: string[];
-  confirm: boolean;
-  flags: string[];
-}
-
-interface CliContractData {
-  commands: string[];
-  global_flags: string[];
-  local_flags: Record<string, string[]>;
-  envelope_keys: string[];
-  capabilities: Record<string, Capability>;
-}
-
-function cliExecutable(root: string): string {
-  const exeArg = process.argv.indexOf("--exe");
-  const fromArg = exeArg === -1 ? undefined : process.argv[exeArg + 1];
-  const fromEnv = process.env.GDA_CLI_EXE;
-  const candidate = fromArg ?? (fromEnv !== undefined && fromEnv !== "" ? fromEnv : undefined);
-  const preferred = process.platform === "win32" ? "gda.exe" : "gda";
-  const fallback = process.platform === "win32" ? "gda" : "gda.exe";
-  const candidates = [path.join(root, "build", "debug", preferred), path.join(root, "build", "debug", fallback)];
-  const resolved = candidate === undefined ? (candidates.find((item) => fs.existsSync(item)) ?? candidates[0] as string) : path.resolve(candidate);
-  if (!fs.existsSync(resolved)) {
-    throw new Error("CLI executable not found: " + resolved + " (build it, or pass --exe / set GDA_CLI_EXE)");
-  }
-  return resolved;
-}
-
-function loadCliContract(root: string): CliContractData {
-  const cli = projectLocalCli(cliExecutable(root));
-  let stdout = "";
-  let stderr = "";
-  let exitCode = 1;
-  try {
-    const result = Bun.spawnSync([cli.executable, "commands", "--format", "json"], {
-      cwd: cli.cwd,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    stdout = result.stdout.toString();
-    stderr = result.stderr.toString();
-    exitCode = result.exitCode;
-  } finally {
-    cli.cleanup();
-  }
-  if (exitCode !== 0) {
-    throw new Error("gda commands --format json failed: " + stderr.trim());
-  }
-  const { data } = JSON.parse(stdout);
-  if (data?.surface !== "composed" || !Array.isArray(data.aliases) || data.aliases.length ||
-      !data.contract || !data.capabilities || !Object.keys(data.capabilities).length) {
-    throw new Error("expected the native composed CLI contract and capabilities");
-  }
-  return { ...data.contract, capabilities: data.capabilities };
-}
-
 type Tree = Record<string, string>;
 
 export interface Violation {
@@ -82,15 +16,42 @@ export interface Contract {
   flags: Set<string>;
   globalFlags: Set<string>;
   localFlags: Map<string, Set<string>>;
-  capabilities: Map<string, Capability>;
+  capabilities: Map<string, Set<string>>;
   envelopeKeys: Set<string>;
+  legacyCommands: Set<string>;
+  legacyOptions: Set<string>;
 }
 
-interface WhitelistEntry {
-  file: string;
-  rule: string;
-  contains: string;
-  reason: string;
+const STATIC_COMMANDS = ["discover", "commands"];
+const GLOBAL_FLAGS = ["--help", "--version", "--pretty", "--json", "--format", "--backend", "--instance",
+  "--dry-run", "--fields", "--timeout"];
+const DISCOVER_FLAGS = ["--action", "--instances", "--prune-stale", "--format", "--backend", "--instance",
+  "--help", "--pretty", "--json"];
+const ACTION_FLAGS = ["--args", "--args-file", "--confirm", "--as", "--backend", "--instance",
+  "--format", "--help", "--pretty", "--json", "--dry-run", "--fields", "--timeout"];
+const ENVELOPE_KEYS = ["schema_version", "ok", "command", "data", "error", "meta", "warnings"];
+const LEGACY_COMMANDS = ["get", "set", "list", "call", "signal", "watch", "file", "exec",
+  "tree", "resource", "txn", "create", "delete", "save", "driver", "task", "log", "test"];
+const LEGACY_OPTIONS = ["--scene", "--property", "--resource", "--managed", "--what", "--verb", "--dimension",
+  "--singleton", "--object-id", "--group", "--memory", "--class", "--method", "--value", "--type-hint",
+  "--signal", "--process", "--docs", "--logs", "--monitor", "--debugger", "--call-wait", "--project", "--id",
+  "--socket", "--direct", "--transport", "--no-fallback", "--input", "--async", "--batch"];
+
+export function readContract(_root: string): Contract {
+  const localFlags = new Map<string, Set<string>>();
+  localFlags.set("discover", new Set(DISCOVER_FLAGS));
+  localFlags.set("commands", new Set(["--format", "--json", "--help", "--pretty"]));
+  const flags = new Set([...GLOBAL_FLAGS, ...DISCOVER_FLAGS, ...ACTION_FLAGS]);
+  return {
+    commands: new Set(STATIC_COMMANDS),
+    flags,
+    globalFlags: new Set(GLOBAL_FLAGS),
+    localFlags,
+    capabilities: new Map([["discover", new Set(DISCOVER_FLAGS)], ["commands", new Set(["--format"])]]),
+    envelopeKeys: new Set(ENVELOPE_KEYS),
+    legacyCommands: new Set(LEGACY_COMMANDS),
+    legacyOptions: new Set(LEGACY_OPTIONS),
+  };
 }
 
 const BOOKS = [
@@ -127,29 +88,30 @@ const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "mcp", pattern: /\bmcp_url\b/gi, message: "mcp_url is a retired MCP connection record" },
   { rule: "mcp", pattern: /\bmcpServers\b/g, message: "mcpServers is a retired MCP client configuration" },
   { rule: "mcp", pattern: /godot:\/\/skills/gi, message: "godot://skills is a retired MCP resource URI" },
-  { rule: "mcp", pattern: /\bsearch_tools\b/gi, message: "search_tools is a retired MCP meta tool; use gda commands" },
-  { rule: "mcp", pattern: /\bget_tool_detail\b/gi, message: "get_tool_detail is a retired MCP meta tool; use gda commands" },
-  { rule: "mcp", pattern: /\bcall_tool\b/gi, message: "call_tool is a retired MCP meta tool; use gda call" },
-  { rule: "mcp", pattern: /\blist_categories\b/gi, message: "list_categories is a retired MCP meta tool; use gda commands" },
+  { rule: "mcp", pattern: /\bsearch_tools\b/gi, message: "search_tools is a retired MCP meta tool; discover with gda discover" },
+  { rule: "mcp", pattern: /\bget_tool_detail\b/gi, message: "get_tool_detail is a retired MCP meta tool; discover with gda discover" },
+  { rule: "mcp", pattern: /\bcall_tool\b/gi, message: "call_tool is a retired MCP meta tool; invoke with the generic action protocol" },
+  { rule: "mcp", pattern: /\blist_categories\b/gi, message: "list_categories is a retired MCP meta tool; discover with gda discover" },
   { rule: "mcp", pattern: /\bresources\/list\b/gi, message: "resources/list is a retired MCP resource method" },
   { rule: "mcp", pattern: /\bresources\/read\b/gi, message: "resources/read is a retired MCP resource method" },
   { rule: "mcp", pattern: /\bprompts\/list\b/gi, message: "prompts/list is a retired MCP prompt method" },
   { rule: "mcp", pattern: /\bprompts\/get\b/gi, message: "prompts/get is a retired MCP prompt method" },
-  { rule: "mcp", pattern: /\btasks\/get\b/gi, message: "tasks/get is a retired MCP task method; use gda commands" },
-  { rule: "mcp", pattern: /\btasks\/cancel\b/gi, message: "tasks/cancel is a retired MCP task method; use gda commands" },
+  { rule: "mcp", pattern: /\btasks\/get\b/gi, message: "tasks/get is a retired MCP task method; discover with gda discover" },
+  { rule: "mcp", pattern: /\btasks\/cancel\b/gi, message: "tasks/cancel is a retired MCP task method; discover with gda discover" },
   { rule: "mcp", pattern: /\bresultType\b/g, message: "resultType is a retired MCP task field" },
   { rule: "mcp", pattern: /\btaskId\b/g, message: "taskId is a retired MCP task field" },
-  { rule: "mcp", pattern: /--direct\b/g, message: "--direct is a retired MCP-era flag; use gda call" },
+  { rule: "mcp", pattern: /--direct\b/g, message: "--direct is a retired MCP-era flag; use the generic action protocol" },
   { rule: "mcp", pattern: /--transport\b/g, message: "--transport is a retired MCP-era flag; native IPC only" },
   { rule: "mcp", pattern: /--no-fallback\b/g, message: "--no-fallback is a retired MCP-era flag; no HTTP fallback exists" },
   { rule: "mcp", pattern: /--input\b/g, message: "--input is a retired MCP-era flag; use --confirm" },
-  { rule: "mcp", pattern: /--async\b/g, message: "--async is a retired MCP-era flag; use gda commands" },
-  { rule: "drift-count", pattern: /(?:\b\d+\s+(?:tools|aliases)\b|\d+\s*个?\s*(?:工具|别名))/gi, message: "discover capabilities instead of pinning counts" },
-  { rule: "retired-option", pattern: /--(?:process|docs|logs|monitor|debugger|call-wait)\b/g, message: "discover supported options with gda --help" },
+  { rule: "mcp", pattern: /--async\b/g, message: "--async is a retired MCP-era flag; discover with gda discover" },
+  { rule: "legacy-verb", pattern: /\bgda\s+(?:get|set|list|call|signal|watch|file|exec|tree|resource|txn|create|delete|save|driver|task|log|test)\b/g, message: "legacy subcommand was retired; discover catalog actions with gda discover --format json" },
+  { rule: "legacy-option", pattern: /--(?:scene|property|resource|managed|what|verb|dimension|singleton|object-id|group|memory|class|method|value|type-hint|signal|process|docs|logs|monitor|debugger|call-wait|project|id|socket)\b/g, message: "legacy locator or member option was retired; bind catalog dimensions from input_schema" },
+  { rule: "drift-count", pattern: /(?:\b\d+\s+(?:tools|aliases|actions|dimensions)\b|\d+\s*个?\s*(?:工具|别名|动作|维度))/gi, message: "discover capabilities instead of pinning counts" },
   { rule: "drift-version", pattern: /\b0\.[46]\.(?:x|0)\b/gi, message: "version windows are drift-prone; describe current behaviour instead of version history" },
 ];
 
-const WHITELIST: WhitelistEntry[] = [];
+const WHITELIST: Array<{ file: string; rule: string; contains: string; reason: string }> = [];
 
 export function collectTree(root: string): Tree {
   if (!fs.existsSync(root)) {
@@ -171,28 +133,6 @@ export function collectTree(root: string): Tree {
   return files;
 }
 
-export function readContract(root: string): Contract {
-  const raw = loadCliContract(root);
-  const commands = new Set(raw.commands);
-  const globalFlags = new Set(raw.global_flags);
-  const flags = new Set(globalFlags);
-  const localFlags = new Map<string, Set<string>>();
-  for (const [name, options] of Object.entries(raw.local_flags)) {
-    localFlags.set(name, new Set(options));
-    for (const flag of options) flags.add(flag);
-  }
-  const capabilities = new Map(Object.entries(raw.capabilities));
-  for (const [verb, capability] of capabilities) {
-    const local = localFlags.get(verb);
-    if (!commands.has(verb) || !local?.size || local.size !== capability.flags.length ||
-        capability.flags.some((flag) => !local.has(flag))) {
-      throw new Error(`inconsistent command or local flags for ${verb}`);
-    }
-  }
-  if (!globalFlags.size || !raw.envelope_keys.length) throw new Error("incomplete CLI contract");
-  return { commands, flags, globalFlags, localFlags, capabilities, envelopeKeys: new Set(raw.envelope_keys) };
-}
-
 function lineOf(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
 }
@@ -211,6 +151,7 @@ function checkKeywords(files: Tree, violations: Violation[]): void {
         banned.pattern.lastIndex = 0;
         let match: RegExpExecArray | null;
         while ((match = banned.pattern.exec(line)) !== null) {
+          if (banned.rule === "version-number" && match[0] === "127.0.0.1") continue;
           if (!isWhitelisted(file, banned.rule, line)) {
             violations.push({
               file,
@@ -240,7 +181,7 @@ function checkDriftTables(file: string, content: string, violations: Violation[]
       file,
       line: i + 1,
       rule: "drift-alias-table",
-      message: "alias and canonical migration tables are drift-prone; use gda --help and gda commands",
+      message: "alias and canonical migration tables are drift-prone; use gda --help and gda discover --format json",
     });
   }
 }
@@ -259,72 +200,84 @@ function commandSpans(content: string): Array<{ text: string; line: number }> {
   return spans;
 }
 
-function resolveCommand(tokens: string[], contract: Contract) {
-  const pair = tokens.slice(0, 2).join(" ");
-  const name = contract.commands.has(pair) ? pair : tokens[0];
-  if (!contract.commands.has(name)) return undefined;
-  const path = name.replace(" ", ".");
-  return { path, localFlags: contract.localFlags.get(path) ?? contract.localFlags.get(name) ?? new Set<string>() };
-}
-
 function checkInvocation(file: string, line: number, tokens: string[], contract: Contract, violations: Violation[], batch = false): void {
   const reject = (rule: string, message: string) => violations.push({ file, line, rule, message });
-  const standalone = ["--version", "--help", "--batch"];
-  let at = 0;
-  while (!batch && at < tokens.length && contract.globalFlags.has(tokens[at].split("=")[0])) {
-    const flag = tokens[at++];
-    if (standalone.includes(flag)) break;
-    if (!["--pretty", "--json", "--dry-run"].includes(flag) && !flag.includes("=")) at++;
+  if (!tokens.length) {
+    reject("unknown-command", "empty gda invocation");
+    return;
   }
-  const outer = !batch && standalone.includes(tokens[at - 1]);
-  const help = !batch && tokens.at(-1) === "--help";
-  const topic = help && tokens[at] && !tokens[at].startsWith("--") ? tokens[at] : undefined;
-  const resolved = resolveCommand(tokens.slice(at), contract);
-  const verb = topic ?? resolved?.path;
-  const capability = verb ? contract.capabilities.get(verb) : undefined;
-  if (!outer && !(help && !topic) && (!resolved || (batch && !capability))) {
-    reject("unknown-command", `unknown command or help topic: ${tokens.join(" ")}`);
-  }
-  const local = resolved?.localFlags;
   const flags = tokens.filter((token) => token.startsWith("--")).map((token) => token.split("=")[0]);
   for (const flag of flags) {
-    if (contract.globalFlags.has(flag)) {
-      if (!batch && !(topic && flag === "--batch")) continue;
-    } else if (help && !topic ? contract.flags.has(flag) : !outer && local?.has(flag)) {
-      continue;
+    if (contract.legacyOptions.has(flag)) {
+      reject("unknown-flag", `${flag} is a retired locator or member option`);
     }
-    reject("unknown-flag", `${flag} is unavailable in ${tokens.join(" ")}`);
   }
-  if (!capability || help || outer) return;
-  const selected = (names: string[]) => names.filter((name) => flags.includes(`--${name}`));
-  const refs = selected(capability.ref_dimensions);
-  const members = selected(capability.members);
-  const locator = capability.locator_overrides?.[refs[0]];
-  const required = locator?.member_required ?? capability.member_required;
-  const what = locator?.what ?? capability.what;
-  const whatValues: string[] = [];
-  for (let index = 0; index < tokens.length; index += 1) {
-    if (tokens[index] === "--what" && index + 1 < tokens.length) whatValues.push(tokens[index + 1]);
-    else if (tokens[index].startsWith("--what=")) whatValues.push(tokens[index].slice("--what=".length));
+  if (!batch && tokens.some((token) => token === "--help" || token === "--version") &&
+      tokens.every((token) => token.startsWith("--"))) return;
+  const head = tokens[0] as string;
+  if (contract.legacyCommands.has(head)) {
+    reject("unknown-command", `${head} is a retired composed subcommand; discover actions with gda discover --format json`);
+    return;
   }
-  const badCategory = whatValues.some((value) => value === "" || !what?.includes(value));
-  if (refs.length !== 1 || new Set(flags).size !== flags.length ||
-      badCategory ||
-      (locator?.target === "request_id" && members.length > 0) ||
-      (flags.includes("--args") && flags.includes("--args-file")) ||
-      members.length > 1 || (required && !members.length) ||
-      (capability.value_required && !flags.includes("--value")) ||
-      (capability.args_required && !flags.includes("--args") && !flags.includes("--args-file"))) {
-    reject("invalid-composition", `check locator, member and arguments: ${tokens.join(" ")}`);
-  }
+  const raw = flags.map((flag) => flag.toLowerCase());
   const confirmed = tokens.some((token, index) => {
     if (token === "--confirm") return true;
     if (!token.startsWith("--confirm=") || index === 0) return false;
     const value = token.slice("--confirm=".length).toLowerCase();
     return ["yes", "true", "1", "on"].includes(value);
   });
-  if ((capability.confirm || capability.confirm_refs.includes(refs[0])) && !confirmed) {
-    reject("missing-confirm", `${verb} requires confirmation for this step`);
+  if (tokens.some((token) => token.startsWith("--confirm=")) && !confirmed) {
+    reject("invalid-composition", `--confirm cannot be disabled: ${tokens.join(" ")}`);
+  }
+  if (new Set(raw).size !== raw.length) {
+    reject("invalid-composition", `duplicate flag in: ${tokens.join(" ")}`);
+  }
+  if (flags.includes("--args") && flags.includes("--args-file")) {
+    reject("invalid-composition", `--args and --args-file are mutually exclusive: ${tokens.join(" ")}`);
+  }
+  if (contract.commands.has(head)) {
+    const allowed = contract.localFlags.get(head) ?? new Set<string>();
+    for (const flag of flags) {
+      if (!allowed.has(flag) && !contract.globalFlags.has(flag)) {
+        reject("unknown-flag", `${flag} is unavailable in ${tokens.join(" ")}`);
+      }
+    }
+    if (head === "discover" && flags.includes("--action") && flags.includes("--instances")) {
+      reject("invalid-composition", "discover --action and --instances are mutually exclusive");
+    }
+    if (head === "commands" && !flags.includes("--format") && !flags.includes("--help")) {
+      reject("invalid-composition", "commands requires --format json");
+    }
+    return;
+  }
+  if (!/^(?:<action>|[a-z][a-z0-9_-]*)$/.test(head)) {
+    reject("unknown-command", `unknown action or help topic: ${tokens.join(" ")}`);
+    return;
+  }
+  const help = !batch && flags.includes("--help");
+  const allowed = new Set(ACTION_FLAGS);
+  for (const flag of flags) {
+    if (!allowed.has(flag) && !/^--(?:<dimension>|[a-z][a-z0-9-]*)$/.test(flag)) {
+      reject("unknown-flag", `${flag} is unavailable in ${tokens.join(" ")}`);
+    }
+  }
+  if (help) return;
+  if (!batch && (!flags.includes("--backend") || !flags.includes("--instance"))) {
+    reject("missing-target", `select backend and instance explicitly: ${tokens.join(" ")}`);
+  }
+  if (!confirmed) {
+    reject("missing-confirm", `catalog action requires confirmation review: ${tokens.join(" ")}`);
+  }
+  const dimensions = flags.filter((flag) => !allowed.has(flag));
+  if (!dimensions.length && !flags.includes("--args") && !flags.includes("--args-file")) {
+    reject("invalid-composition", `bind catalog dimensions or --args: ${tokens.join(" ")}`);
+  }
+  for (const flag of ["--backend", "--instance", "--format", "--fields", "--timeout", "--args", "--args-file", "--as"]) {
+    const at = tokens.indexOf(flag);
+    if (at >= 0 && !tokens.some((token) => token.startsWith(flag + "=")) &&
+        (at + 1 >= tokens.length || tokens[at + 1].startsWith("--"))) {
+      reject("invalid-composition", `missing value for ${flag}: ${tokens.join(" ")}`);
+    }
   }
 }
 
@@ -412,22 +365,27 @@ function checkBudgets(label: string, files: Tree, violations: Violation[]): void
 
 function checkEntryCard(file: string, content: string, violations: Violation[]): void {
   const required: Array<{ pattern: RegExp; message: string }> = [
-    { pattern: /gda\s+--version\b/, message: "entry card must verify the CLI identity with gda --version" },
-    { pattern: /gda\s+commands\s+--format\s+json\b/, message: "entry card must read the command contract" },
-    { pattern: /surface\s*=\s*composed/, message: "entry card must require the composed command surface" },
-    { pattern: /aliases\s*=\s*\[\]/, message: "entry card must require an empty alias set" },
-    { pattern: /gda\s+driver\s+list\b/, message: "entry card must show backend discovery with gda driver list" },
-    { pattern: /gda\s+driver\s+describe\b/, message: "entry card must describe the selected backend" },
-    { pattern: /gda\s+driver\s+status\b/, message: "entry card must show backend status" },
+    { pattern: /gda\s+--help\b/, message: "entry card must show the top-level help" },
+    { pattern: /gda\s+discover\s+--help\b/, message: "entry card must show progressive discovery help" },
+    { pattern: /gda\s+discover\s+--format\s+json\b/, message: "entry card must read the current action catalog" },
+    { pattern: /gda\s+commands\s+--format\s+json\b/, message: "entry card must show the catalog root alias" },
+    { pattern: /cli_version/, message: "entry card must check cli_version on the catalog root" },
+    { pattern: /capabilities\.get/, message: "entry card must describe capabilities.get discovery" },
+    { pattern: /program\.run/, message: "entry card must describe program.run invocation" },
+    { pattern: /gda\s+discover\s+--instances\b/, message: "entry card must show loopback instance inspection" },
+    { pattern: /gda\s+discover\s+--prune-stale\b/, message: "entry card must show explicit stale instance pruning" },
+    { pattern: /\.gda\/instances/, message: "entry card must name the .gda/instances registry" },
+    { pattern: /127\.0\.0\.1|::1/, message: "entry card must require loopback-only registration" },
     { pattern: /--backend\b/, message: "entry card must require explicit backend selection" },
-    { pattern: /--args-file\b/, message: "entry card must show args-file handling" },
+    { pattern: /--instance\b/, message: "entry card must require explicit instance selection" },
+    { pattern: /gda\s+discover\s+--action\b|gda\s+<action>\s+--help/, message: "entry card must show catalog-driven action help" },
+    { pattern: /input_schema/, message: "entry card must require input_schema binding" },
     { pattern: /--confirm\b/, message: "entry card must show the --confirm gate" },
-    { pattern: /CONFIRMATION_REQUIRED\b/, message: "entry card must describe the CONFIRMATION_REQUIRED response" },
-    { pattern: /request_sent\s*=\s*false/, message: "entry card must describe request_sent=false" },
-    { pattern: /gda\s+get\s+--scene\s+--help\b/, message: "show verb-specific option help" },
-    { pattern: /gda\s+--scene\s+--help\b/, message: "show standalone option help" },
-    { pattern: /gda\s+--batch\b/, message: "show batch mode" },
-    { pattern: /gda\s+watch\b/, message: "entry card must show the watch snapshot verb" },
+    { pattern: /CONFIRMATION_REQUIRED\b|exit\s*4\b/, message: "entry card must describe the confirmation gate" },
+    { pattern: /request_sent\s*=\s*false|error_code/, message: "entry card must describe the error envelope" },
+    { pattern: /脱敏|sanitize/, message: "entry card must state default redaction" },
+    { pattern: /0\s*\/\s*1\s*\/\s*2\s*\/\s*3\s*\/\s*4\s*\/\s*130/, message: "entry card must state the six exit states" },
+    { pattern: /21|22|23|24/, message: "entry card must describe catalog mismatch error codes" },
     { pattern: /headless-first/i, message: "entry card must state the headless-first default" },
   ];
   for (const entry of required) {
@@ -658,7 +616,7 @@ export function checkAll(en: Tree, contract: Contract): Violation[] {
 function sampleTree(overrides: Record<string, string>): Tree {
   const tree: Tree = {};
   for (const book of BOOKS) {
-    tree[`${book}/SKILL.md`] = `---\nname: ${book}\ndescription: "sample"\n---\n\n# ${book}\n\ngda driver list\n`;
+    tree[`${book}/SKILL.md`] = `---\nname: ${book}\ndescription: "sample"\n---\n\n# ${book}\n\ngda discover --help\n`;
   }
   return { ...tree, ...overrides };
 }
@@ -666,18 +624,31 @@ function sampleTree(overrides: Record<string, string>): Tree {
 function runSelfTest(contract: Contract): void {
   const failures: string[] = [];
   const valid: Violation[] = [];
-  for (const example of ["get --scene . --property name", "--backend godot get --scene .", "--backend=godot get --scene .",
-    "get --runtime 1", "get --managed . --property Score --confirm",
-    "get --managed . --property Score --confirm=true",
-    "--dry-run get --scene . --property name",
-    "driver describe godot", "get --scene --help", "--scene --help", "--batch --wait 5"]) {
+  for (const example of [
+    "--help", "--version", "discover", "discover --help", "discover --instances",
+    "discover --prune-stale", "discover --format json --backend NAME --instance ID",
+    "commands --format json", "discover --action NAME --backend NAME --instance ID",
+    "sample --help", "--help --pretty",
+    "sample --backend NAME --instance ID --target VALUE --args {} --confirm",
+    "sample --backend=NAME --instance=ID --target VALUE --confirm --as ALIAS",
+    "sample --backend NAME --instance ID --target VALUE --confirm=true --dry-run",
+  ]) {
     checkCommands("example", `gda ${example}`, contract, valid);
   }
   if (valid.length) failures.push(`valid examples rejected: ${JSON.stringify(valid)}`);
-  for (const example of ["--backend godot get --method nope", "get --method --help", "driver unknown",
-    "get --managed . --confirm", "get --managed . --property Score --confirm=false", "get --managed . --property Score --confirm=0",
-    "list --managed . --what enums --confirm", "list --managed . --what=bogus --confirm", "get --runtime 1 --property name",
-    "get --scene . --scene Child", "tree --scene . --args {} --args-file tree.json"]) {
+  for (const example of [
+    "get --scene . --property name", "set --backend NAME --instance ID --scene . --confirm",
+    "list --format json", "call --backend NAME --instance ID --confirm",
+    "driver list", "commands --json", "discover --scene .",
+    "sample --backend NAME --instance ID --target VALUE",
+    "sample --backend NAME --instance ID --target VALUE --confirm=false",
+    "sample --backend NAME --instance ID --target VALUE --confirm=0",
+    "sample --backend NAME --target VALUE --confirm",
+    "sample --instance ID --target VALUE --confirm",
+    "sample --backend NAME --instance ID --scene . --confirm",
+    "sample --backend NAME --instance ID --args {} --args-file a.json --confirm",
+    "sample --backend NAME --instance ID --target VALUE --confirm --confirm",
+  ]) {
     const invalid: Violation[] = [];
     checkCommands("example", `gda ${example}`, contract, invalid);
     if (!invalid.length) failures.push(`invalid example accepted: ${example}`);
@@ -703,15 +674,18 @@ function runSelfTest(contract: Contract): void {
     "{\"action\": ",
     "```",
     "gda nope --all --bogus-flag",
+    "gda sample --backend NAME --instance ID --target VALUE",
+    "gda sample --target VALUE --confirm",
+    "gda sample --backend NAME --instance ID --args {} --args-file x.json --confirm",
     "Blender 5.2 LTS with GDA_PORT and GDA_HOST",
   ].join("\n");
   const overrides: Record<string, string> = {
-    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n\n[missing](references/missing.md)\n",
+    "gda-bootstrap/SKILL.md": `---\nname: gda-bootstrap\ndescription: "sample"\n---\n\n# gda-bootstrap\n\n[missing](references/missing.md)\n`,
     "gda-bootstrap/references/bad.md": badReference,
     "gda-bootstrap/references/orphan.md": "# orphan\n",
     "gda-bootstrap/references/huge.md": "x".repeat(45000),
     "gda-bootstrap/OTHER.md": "unexpected file in the book root",
-    "gda-bootstrap-bad/SKILL.md": "---\nname: bad\ndescription: \"bad\"\n---\n\n# bad\n",
+    "gda-bootstrap-bad/SKILL.md": `---\nname: bad\ndescription: "bad"\n---\n\n# bad\n`,
   };
   const en = sampleTree(overrides);
   const withoutCard = { ...en };
@@ -726,7 +700,8 @@ function runSelfTest(contract: Contract): void {
     "authorization-gate", "config-panel", "rest-api", "version-pin",
     "version-number", "unknown-command", "unknown-flag", "unexpected-file",
     "missing-skill", "mcp", "drift-count", "drift-version", "drift-alias-table",
-    "retired-option", "invalid-composition", "missing-confirm", "batch-argv", "json-key", "json-parse", "entry-cli-only",
+    "legacy-verb", "legacy-option", "invalid-composition", "missing-confirm", "missing-target",
+    "batch-argv", "json-key", "json-parse", "entry-cli-only",
     "entry-routing", "version-lts-pin", "retired-env-var", "broken-link",
     "orphan-reference", "budget-file-chars", "budget-total-chars",
   ]) {
@@ -735,7 +710,7 @@ function runSelfTest(contract: Contract): void {
     }
   }
   const goodTree = sampleTree({
-    "gda-bootstrap/SKILL.md": "---\nname: gda-bootstrap\ndescription: \"sample\"\n---\n\n# gda-bootstrap\n\n[good](references/good.md) [spaced](<references/good.md>) [web](https://example.invalid/references/nope.md) [anchor](#references/nope.md) [placeholder](references/<name>.md)\n",
+    "gda-bootstrap/SKILL.md": `---\nname: gda-bootstrap\ndescription: "sample"\n---\n\n# gda-bootstrap\n\n[good](references/good.md) [spaced](<references/good.md>) [web](https://example.invalid/references/nope.md) [anchor](#references/nope.md) [placeholder](references/<name>.md)\n`,
     "gda-bootstrap/references/good.md": "# good\n",
     "gda-bootstrap/assets/template.md": "# template\n\n[placeholder](references/missing-in-template.md)\n",
   });

@@ -13,13 +13,11 @@ resource: docs/wiki/modules/entry_runtime.md
 
 ## 编辑器内加载与卸载
 
-
 - 插件在图形编辑器中加载后登记实例并监听本地请求。
 - 插件卸载或编辑器退出时，监听关闭、登记移除，退出后新调用不可达。
 - 本页不规定状态的内部表示与初始化顺序。
 
 ## 游戏运行环境与游戏桥
-
 
 - 非编辑器游戏运行环境中，游戏桥监听登记且可达，游戏内消息可收发。
 - 编辑器环境不登记游戏桥监听。
@@ -28,13 +26,11 @@ resource: docs/wiki/modules/entry_runtime.md
 
 ## 无图形会话
 
-
 - 无图形会话下，无显示服务器或非编辑器提示时不登记编辑器面。
 - 环境变量 `GDA_FORCE_HEADLESS` 的完整判定语义未钉定（见 G-1），本页不发明该变量的判定逻辑，以运行时行为为准。
 - 本页不规定无头判定的内部方法。
 
 ## 退出即停
-
 
 - 终止回调后监听关闭、登记文件移除，在途任务按关闭语义收尾。
 - 终止后新调用不可达。
@@ -42,10 +38,9 @@ resource: docs/wiki/modules/entry_runtime.md
 
 ## 能力发现
 
-`gda --help` 在本地解释操作语法。要确认实例可达并检查当前场景，打开场景后运行 `gda get --scene . --property name`。
+`gda --help` 展示三段式入口，`gda discover --instances` 核对环回登记，用 `--backend` 与 `--instance` 固定目标后执行 `gda discover --format json` 核对目录根对象与 `cli_version`，再按 `gda <action> --help` 的 `input_schema` 只读探测当前场景。命令语法见[命令行载体契约](cli.md)。
 
 ## 守护进程形态排除
-
 
 - 插件不自启子进程提供服务，命令行单独运行只做客户端。
 - 构建产物中不含同名守护可执行文件。

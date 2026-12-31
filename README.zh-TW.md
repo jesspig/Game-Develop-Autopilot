@@ -24,7 +24,7 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
 - **試玩並除錯執行中的遊戲。** 傳送輸入、截圖、執行 GDScript 評估、讀取遊戲程序日誌。
 - **零客戶端設定。** 外掛在本機登錄專案，單一本機 `gda` CLI 自動發現；無需設定連接埠、協定、端點或伺服器。
 - **預設安全。** 僅迴環/Unix socket、實例權杖認證、逐步確認 `--confirm`、日誌去識別化、匯出期攔截。
-- **為代理而設計。** 用 `gda commands --format json` 讀取現場命令面、用 `gda driver status` 查看預設後端，並以 `gda get --scene . --property name` 這類組合指令操作；每條指令輸出 JSON 信封；內建技能書；支援 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能執行 CLI 的代理。
+- **為代理而設計。** 按三段式先 `gda --help` 看階段入口、`gda discover --instances` 選迴環實例並用 `--backend` 與 `--instance` 固定目標，再用 `gda discover --format json`（或 `gda commands --format json`）取含 `cli_version` 的目前動作目錄（`capabilities.get` 自報 `action × dimension × input_schema`），經 `gda <action> --help` 查 `confirmation` 後按目錄校驗並經 `program.run` 執行；每條指令輸出統一 JSON 信封；內建技能書；支援 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能執行 CLI 的代理。
 
 ## 快速開始
 
@@ -47,12 +47,12 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
 
    安裝會將 `gda` CLI 放在 `.gda/bin/`、外掛放在 `addons/game-develop-autopilot/`、技能書放在 `.agents/skills/`，全部位於目前 Godot 專案內；不修改 `PATH`，也沒有全域安裝模式。並會在專案 `.gitignore` 加入 GDA 托管區塊；找不到 Godot 專案時停止。詳見 [INSTALL.md](INSTALL.md)。
 2. **開啟你的專案**——在圖形化編輯器工作階段中，外掛會登錄專案並啟動本機 IPC 端點（Windows 為迴環 TCP，POSIX 為 Unix socket）。無頭/命令列編輯器工作階段不會提供專案。
-3. 開啟場景，執行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 讀取根節點名稱。
+3. 開啟場景，按三段式發現目標與目錄：先 `gda --help` 看階段入口，`gda discover --instances` 查看迴環登記並用 `--backend` 與 `--instance` 固定目標，再用 `gda discover --format json` 取動作目錄、`gda <action> --help` 查 `input_schema` 與 `confirmation`，最後按通用形態 `gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm` 呼叫；唯讀動作無需 `--confirm`。
 4. **提出需求**——例如「建立一個能跑能跳的玩家角色，接著試玩並修正看起來不對的地方」。
 
 ## 安全性說明
 
-組合操作中，通常只有 `get`、`list`、`tree` 可以免確認。指定 `--resource` 或 `--managed` 時，讀取也要加 `--confirm`。使用 `--batch` 時逐步確認。 [安全契約](docs/wiki/security_contract.md)。
+按目前目錄的 `input_schema` 與 `confirmation` 逐項核對動作、維度、目標與 `--args` 後才加 `--confirm`；`CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未發送，輸出預設去識別化。結束碼六態 `0/1/2/3/4/130`，目錄錯誤碼 `21` 未知 action、`22` 未知 dimension、`23` 目錄外參數、`24` 目錄或實例代次失配。寫入後另發唯讀請求讀回同一目標；執行中斷前已生效的寫入可能保留，重試前先核對現場。 [安全契約](docs/wiki/security_contract.md)。
 
 ## 文件
 

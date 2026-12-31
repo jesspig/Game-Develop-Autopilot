@@ -1,7 +1,7 @@
 ---
 type: wiki
 title: "组合操作"
-description: "选择目标、检查成员并按调用语义传入参数。"
+description: "按本轮目录选择动作与维度，检查 input_schema 并按调用语义传入参数。"
 tags: [wiki, composition]
 timestamp: 2026-12-17T23:40:00+08:00
 resource: docs/wiki/tool_surface_conventions.md
@@ -11,27 +11,27 @@ resource: docs/wiki/tool_surface_conventions.md
 
 ## 先识别目标
 
-`--scene .` 指向当前编辑场景根节点。`--class Node2D` 用于查询类信息，`--object-id` 接受有效实例 ID。对象可能被释放，跨请求操作前应重新核对目标。
+协议不定义固定定位选项或对象路径语法。先 `gda discover --format json` 取得当前实例目录，再用 `gda discover --action <name>` 或 `gda <action> --help` 读取 `dimensions`（含 `target_required`）与 `input_schema`，按三层绑定选一个动作、一个已声明维度与对应目标：
 
-```sh
-gda tree --scene .
-gda list --scene . --what properties
-gda list --class Node2D --what methods
-gda get --scene . --property name
-```
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --confirm`
 
-## 再选择成员
+对象可能被释放，跨请求操作前应重新核对目标；编辑器态与运行态属于不同目标，不能互相代替取证。
 
-| 意图 | 参数 |
+## 再按目录传参
+
+| 意图 | 依据 |
 | --- | --- |
-| 读取或修改属性 | `get --property` 或 `set --property` 配合 `--value` |
-| 调用方法 | `call --method`，用 JSON 数组传递位置参数 |
-| 发出信号 | `signal --signal`，用 JSON 数组传递信号参数 |
-| 检查场景状态 | `watch --scene .` 获取快照 |
-| 操作工程文件 | `file --resource` 配合 JSON 对象指定操作 |
+| 只读探测 | 目录标为不需确认的只读动作，按 `input_schema` 填目标维度 |
+| 写入或执行副作用 | 目录标为 `confirmation` 必需，审阅后逐项加 `--confirm` |
+| 复杂参数 | `--args` 或允许的临时参数文件，形状须匹配 `input_schema` |
+| 快照与运行期请求 | 按动作目录的维度与取回规则分别处理，不混用标识 |
 
-例如已确认当前场景根节点为 Node 且需要调用其方法时，可在 Bash 运行 `gda call --scene . --method get_child_count --args '[]' --confirm`。方法即使只查询信息也遵循 `call` 的确认规则。资源与托管目标始终需要确认。
+例如已按目录核对目标动作需确认且目标存在时，在 Bash 运行：
+
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm`
+
+目录标为需确认的动作即使只查询信息也遵循确认门；环回登记以外的目标一律拒绝。
 
 ## 组合前序结果
 
-在批量计划中用 `--as` 绑定结果。后续步骤可以通过 `--memory` 使用其中的对象标识，或用 `{"$ref":"root"}` 取出整个值。名称只在当前计划有效。具体输入与错误处理见[计划执行](tool_base_design.md)。
+在组合程序中用绑定名命名结果，后续步骤通过 `$ref` 或 memory handle 引用已声明的前序值，名称只在当前计划有效。具体输入与错误处理见[计划执行](tool_base_design.md)。

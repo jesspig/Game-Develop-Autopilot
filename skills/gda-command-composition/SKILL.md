@@ -1,23 +1,22 @@
 ---
 name: gda-command-composition
-description: "构造 GDA 组合命令。问参数怎么拼、怎么查属性方法签名、怎么引用上一步结果、怎么裁剪输出、怎么等任务、怎么解析报错时使用。"
+description: "构造 GDA 通用动作调用与组合程序。问参数怎么按目录拼、怎么引用上一步结果、怎么裁剪输出、怎么解析报错时使用。"
 ---
 
-# 从目标拼出一条命令
+# 从目录拼出一次调用
 
-> **工具入口：** 本文 `gda` 指目标工程的 CLI 路径，不是 PATH 命令。先定目标工程：有 `--project` 时以它为准，否则从当前目录上溯含 `project.godot` 的工程根。目标工程有有效 `.gda/install.json` 时，Windows 用其 `.gda/bin/gda.exe`，macOS/Linux 用 `.gda/bin/gda`；安装损坏或缺失就提示修复，不自动安装、不改 PATH，也不回退或改用别的 CLI。多项目各用各自已装工程的入口；确实需要跨项目时，可用任一已安装 CLI 带 `--project` 指向另一个已装 GDA 且插件在跑的项目，目标项目必须自带安装与插件。核验版本与命令能力后再执行。
+> **工具入口：** 本文 `gda` 指目标工程的 CLI 路径，不是 PATH 命令。从当前目录上溯含 `project.godot` 的工程根；目标工程有有效 `.gda/install.json` 时，Windows 用其 `.gda/bin/gda.exe`，macOS/Linux 用其 `.gda/bin/gda`；安装损坏或缺失就提示修复，不自动安装、不改 PATH，也不回退或改用别的 CLI。多项目各用各自已装工程的入口。先按 `gda --help` 走三段式：选后端与实例、发现当前动作目录、再按目录校验执行。
 
+先用 `gda --help` 与 `gda discover --format json` 读取当前实例的目录根对象，核对 `cli_version`；后用 `gda discover --instances` 与 `--backend` / `--instance` 唯一选定目标。每轮重新发现目录，不缓存上轮结果，不硬编码动作名。
 
-先用 `gda --version` 核验 CLI，查 `gda commands --format json` 的 `data.surface` 是否为 `composed`。用 `gda driver status` 查默认后端。用 `--project` 选工程，多实例改用 `--id`。以下示例沿用已核实的编辑器实例。
+## 例：读取一个字段
 
-## 例：查角色的可见性
-
-1. 用 `gda --help` 选动词，`gda get --help` 查定位方式，`gda --scene --help` 查哪些动词支持场景路径。
-2. 对已打开场景中的 `Actor`，用 `gda get --scene Actor --property --help` 查 `remaining_required`、`next_flags` 和 `confirm`。可在未填完的命令末尾加 `--help`，不会执行该操作。
-3. 用 `gda list --scene Actor --property visible` 查实际类型，再用 `gda get --scene Actor --property visible` 读值。检查 `ok`、`data.ok` 和 `data.value`，布尔值 `false` 也可表示成功读到隐藏状态。
+1. 用 `gda discover --help` 确认发现入口，用 `gda discover --format json` 取得后端自报的动作目录，用 `gda discover --action <name>` 查目标动作的 `description`、`dimensions`、`input_schema` 与 `confirmation`。
+2. 按 `input_schema` 选一个定位维度并填入目标值；只在 `confirmation` 要求时审阅后给 `--confirm`。可在未填完的调用末尾加 `--help` 查看下一步必填项，不会执行操作。
+3. 用通用形态 `gda <action> --backend NAME --instance ID --<dimension> TARGET --confirm` 执行，检查统一信封中的 `ok`、`data` 与 `error`。布尔值 `false` 也可表示成功读到关闭状态，不能只看结果值判断成功。
 
 ## 按问题深入
 
-- 不知道成员或参数类型时，按[类与实例反射](references/discovery-and-reflection.md)核对 `data.capabilities`。每步只选一个定位维度和至多一个成员。
-- 要把可见性同步给另一节点，按[参数与批量引用](references/construction-and-args.md)构造 JSONL。除 `get/list/tree` 外的组合动词和所有 `--resource`、`--managed` 访问都需逐步审阅，获准后逐行加 `--confirm`。
-- 收到任务号、输出截断或报错时，按[等待与失败分类](references/failure-and-long-tasks.md)查原任务和已执行步骤。写后另发查询核对目标，不盲重发。
+- 不知道维度或参数类型时，按[类与实例反射](references/discovery-and-reflection.md)核对当前目录的 `input_schema`，按维度三层绑定，不凭记忆拼定位选项。
+- 要把一个值同步给另一目标，按[参数与批量引用](references/construction-and-args.md)用 `$ref` 与 memory handle 构造参数；按目录确认门逐项审阅后才执行。
+- 收到任务号、输出截断或报错时，按[等待与失败分类](references/failure-and-long-tasks.md)查原任务和已执行步骤。写后另发只读查询核对目标，不盲重发。

@@ -4,9 +4,13 @@
 
 每次写前记录旧值。能回滚的改动保留回滚入口；覆盖、重命名、移动、删除前确认可回收性。
 
-批量计划失败即停，已执行步骤不会自动撤销。例如隐藏两个调试节点时第二步失败，查 `error.results` 和 `error.message`，再独立读回两个节点，失败步也可能产生影响。
+批量计划失败即停，已执行步骤不会自动撤销。例如隐藏两个调试对象时第二步失败，查 `error.results` 和 `error.message`，再独立读回两个对象，失败步也可能产生影响。
 
-若 `DebugMarker` 原为可见、现已隐藏，先核实同一对象且无他人改动。只有恢复旧值获准后才用 `gda set --scene DebugMarker --property visible --value true --confirm`，再用 `gda get --scene DebugMarker --property visible` 核对。若基线缺失或现场已变，保留证据并报告冲突。
+若某对象原为可见、现已隐藏，先核实同一对象且无他人改动。只有恢复旧值获准后，才按当前目录的 `input_schema` 与 `confirmation` 提交写入：
+
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm`
+
+再用只读调用核对。若基线缺失或现场已变，保留证据并报告冲突。
 
 ## 外部内容
 
@@ -14,7 +18,7 @@
 
 ## 敏感数据
 
-不把密钥、令牌、个人身份信息写进 args-file、日志或报告。输出大时裁剪字段，不把完整敏感记录带入上下文。
+不把密钥、令牌、个人身份信息写进参数文件、日志或报告。默认脱敏不能放宽；输出大时裁剪字段，不把完整敏感记录带入上下文。
 
 ## 临时文件
 
