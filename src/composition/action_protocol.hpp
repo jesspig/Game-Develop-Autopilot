@@ -538,4 +538,161 @@ inline bool parse_catalog(const Json &root, Catalog &out, std::string &error) {
   return true;
 }
 
+struct Binding {
+  const ActionSpec *action = nullptr;
+  const DimensionSpec *dimension = nullptr;
+};
+
+inline int resolve_binding(const Catalog &catalog, const std::string &backend,
+                           const std::string &action_name,
+                           const std::string &dimension_name, Binding &out,
+                           std::string &error) {
+  if (backend != catalog.backend) {
+    error = "catalog backend mismatch";
+    return 24;
+  }
+  const ActionSpec *action = nullptr;
+  for (const ActionSpec &candidate : catalog.actions) {
+    if (candidate.name == action_name) {
+      action = &candidate;
+      break;
+    }
+  }
+  if (action == nullptr) {
+    error = "unknown action: " + action_name;
+    return 21;
+  }
+  std::string effective = dimension_name;
+  if (effective.empty()) {
+    if (action->default_dimension.empty() && action->dimensions.size() != 1) {
+      error = "dimension required for action: " + action_name;
+      return 22;
+    }
+    effective = action->default_dimension.empty() ? action->dimensions.front().name
+                                                  : action->default_dimension;
+  }
+  const DimensionSpec *dimension = nullptr;
+  for (const DimensionSpec &candidate : action->dimensions) {
+    if (candidate.name == effective) {
+      dimension = &candidate;
+      break;
+    }
+  }
+  if (dimension == nullptr) {
+    error = "unknown dimension: " + effective;
+    return 22;
+  }
+  out.action = action;
+  out.dimension = dimension;
+  return 0;
+}
+
+inline bool merged_schema(const Json &action_schema, const Json &dimension_schema,
+                          Json &out, std::string &error) {
+  static const std::set<std::string_view> level_allowed = {
+      "type", "properties", "required", "additionalProperties"};
+  for (const Json *level : {&action_schema, &dimension_schema}) {
+    if (!check_allowed_fields(*level, level_allowed, error)) return false;
+    if (const Json *type = level->Find("type")) {
+      if (!type->IsString() || type->GetString() != "object") {
+        error = "action and dimension schemas must be objects";
+        return false;
+      }
+    }
+    if (const Json *extra = level->Find("additionalProperties")) {
+      if (!extra->IsBool() || extra->GetBool()) {
+        error = "additionalProperties must be false";
+        return false;
+      }
+    }
+  }
+  Json properties(Json::object_tag);
+  std::set<std::string> required;
+  for (const Json *level : {&action_schema, &dimension_schema}) {
+    if (const Json *props = level->Find("properties")) {
+      if (!props->IsObject()) {
+        error = "properties must be an object";
+        return false;
+      }
+      for (const auto &entry : props->GetObject()) {
+        if (const Json *existing = properties.Find(entry.first)) {
+          if (*existing != entry.second) {
+            error = "conflicting property schema: " + entry.first;
+            return false;
+          }
+        } else {
+          properties[entry.first] = entry.second;
+        }
+      }
+    }
+    if (const Json *req = level->Find("required")) {
+      if (!req->IsArray()) {
+        error = "required must be an array";
+        return false;
+      }
+      for (const Json &key : req->GetArray()) {
+        if (!key.IsString() || properties.Find(key.GetString()) == nullptr) {
+          error = "required key not declared in merged properties";
+          return false;
+        }
+        required.insert(key.GetString());
+      }
+    }
+  }
+  Json required_array(Json::array_tag);
+  for (const std::string &key : required) required_array.PushBack(Json(key));
+  out = Json::Object{{"type", "object"},
+                     {"properties", std::move(properties)},
+                     {"required", std::move(required_array)},
+                     {"additionalProperties", false}};
+  return true;
+}
+
+inline int validate_step(const Catalog &catalog, const std::string &backend,
+                         const Json &step, Binding &binding, std::string &error) {
+  const Json *action_node = step.Find("action");
+  if (action_node == nullptr || !action_node->IsString() ||
+      !valid_identifier(action_node->GetString())) {
+    error = "invalid action field";
+    return 21;
+  }
+  std::string dimension_name;
+  if (const Json *dimension_node = step.Find("dimension")) {
+    if (!dimension_node->IsString() || !valid_identifier(dimension_node->GetString())) {
+      error = "invalid dimension field";
+      return 22;
+    }
+    dimension_name = dimension_node->GetString();
+  }
+  const int binding_code = resolve_binding(catalog, backend, action_node->GetString(),
+                                           dimension_name, binding, error);
+  if (binding_code != 0) return binding_code;
+  const Json *target = step.Find("target");
+  if (binding.dimension->target_required) {
+    if (target == nullptr || !target->IsString() || target->GetString().empty()) {
+      error = "target is required for dimension " + binding.dimension->name;
+      return 23;
+    }
+  }
+  if (target != nullptr && (!target->IsString() || target->GetString().size() > 1024)) {
+    error = "target must be a string of at most 1024 characters";
+    return 23;
+  }
+  Json schema;
+  if (!merged_schema(binding.action->input_schema, binding.dimension->input_schema, schema,
+                     error)) {
+    return 23;
+  }
+  Json args(Json::object_tag);
+  if (const Json *provided = step.Find("args")) {
+    if (!provided->IsObject()) {
+      error = "args must be an object";
+      return 23;
+    }
+    args = *provided;
+  }
+  if (!validate_args(schema, args, error)) return 23;
+  return 0;
+}
+
 }
