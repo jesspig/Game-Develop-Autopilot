@@ -373,8 +373,8 @@ function runSelfTests(): number {
     },
     {
       name: "组合程序必须登记 L1",
-      spec: { production: ["src/core.cpp", "src/composition/program.cpp"] },
-      expectedErrors: ["production source missing from L1 manifests: src/composition/program.cpp"],
+      spec: { production: ["src/core.cpp", "src/composition/probe_unregistered.cpp"] },
+      expectedErrors: ["production source missing from L1 manifests: src/composition/probe_unregistered.cpp"],
     },
     {
       name: "显式豁免",
@@ -384,7 +384,7 @@ function runSelfTests(): number {
     {
       name: "L1 并集",
       spec: {
-        production: ["src/core.cpp", "src/composition/program.cpp"],
+        production: ["src/core.cpp", "src/composition/managed.cpp"],
         l1: [
           {
             file: "gda_unit_sources.cmake",
@@ -394,7 +394,7 @@ function runSelfTests(): number {
           {
             file: "api_unit_instance_guard.cmake",
             variable: "GDA_UNIT_INSTANCE_GUARD_SOURCES",
-            sources: ["src/composition/program.cpp"],
+            sources: ["src/composition/managed.cpp"],
           },
         ],
       },

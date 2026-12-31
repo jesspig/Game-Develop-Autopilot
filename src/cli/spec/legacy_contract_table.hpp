@@ -1,12 +1,14 @@
 #pragma once
 
+#include <cstdint>
+
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <string_view>
 
-namespace gda::composition {
+namespace gda::cli::spec::legacy_contract {
 
 enum class Verb { kGet, kSet, kList, kCall, kSignal, kTree, kResource, kFile, kExec, kTxn, kWatch, kCreate, kDelete, kSave };
 enum class Args { None, Array, Object };

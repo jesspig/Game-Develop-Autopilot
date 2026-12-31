@@ -10,7 +10,6 @@
 # ====================================================================
 set(GDA_CORE_SOURCES
     src/main.cpp
-    src/composition/program.cpp
     src/composition/engine.cpp
     src/composition/managed.cpp
     src/composition/reflection.cpp

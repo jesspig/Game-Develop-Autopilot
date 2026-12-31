@@ -27,7 +27,7 @@ if (process.argv.includes("--self-test")) {
   assert(check("src/composition/engine.cpp", "ToolSpec::builder()"));
   assert(check("src/core/server_context.hpp", '#include "tools/base/dispatch.hpp"'));
   assert.equal(check("src/runtime/debugger_ops.cpp", ""), undefined);
-  assert.equal(check("src/composition/grammar.hpp", ""), undefined);
+  assert.equal(check("src/composition/godot_internal.hpp", ""), undefined);
 } else {
   const files = fs.readdirSync(ROOT, { withFileTypes: true })
     .filter(entry => entry.isFile()).map(entry => path.join(ROOT, entry.name));

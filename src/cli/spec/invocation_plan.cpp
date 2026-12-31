@@ -7,24 +7,24 @@ namespace cli {
 namespace spec {
 
 std::string verb_name(Verb verb) {
-  for (const auto& rule : composition::rules) if (rule.verb == verb) return std::string(rule.name);
+  for (const auto& rule : legacy_contract::rules) if (rule.verb == verb) return std::string(rule.name);
   return {};
 }
 
 bool parse_verb(const std::string& text, Verb& out) {
-  const auto* rule = composition::find_rule(text);
+  const auto* rule = legacy_contract::find_rule(text);
   if (!rule) return false;
   out = rule->verb;
   return true;
 }
 
 bool is_high_risk_verb(Verb verb) {
-  for (const auto& rule : composition::rules) if (rule.verb == verb) return rule.confirm;
+  for (const auto& rule : legacy_contract::rules) if (rule.verb == verb) return rule.confirm;
   return true;
 }
 
 bool requires_confirmation(const InvocationPlan& plan) {
-  for (const auto& rule : composition::rules) {
+  for (const auto& rule : legacy_contract::rules) {
     if (rule.verb == plan.verb) return rule.requires_confirmation(plan.ref.dimension);
   }
   return true;
@@ -104,7 +104,7 @@ bool plan_from_json(const std::string& text, InvocationPlan& out, std::string& e
     parsed.call_args = *call_args;
   }
   if (const auto* alias = value.find("as")) {
-    if (!alias->is_string() || (!alias->as_string().empty() && !composition::valid_alias(alias->as_string()))) {
+    if (!alias->is_string() || (!alias->as_string().empty() && !legacy_contract::valid_alias(alias->as_string()))) {
       error = "invalid result alias";
       return false;
     }

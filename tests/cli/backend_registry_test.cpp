@@ -6,6 +6,7 @@
 #include "backends/backend.hpp"
 #include "spec/parse_global_options_ext.hpp"
 #include "spec/invocation_plan.hpp"
+#include "spec/legacy_contract_table.hpp"
 
 TEST(BackendRegistry, DefaultBackendIsGodot) {
   EXPECT_EQ(gda::cli::backends::kDefaultBackend, "godot");
@@ -30,7 +31,7 @@ TEST(BackendRegistry, DescribeIncludesResolvableDimensionsOnly) {
   ASSERT_NE(doc.find("capabilities"), nullptr);
   for (const auto& dim : dims->items()) {
     bool supported = false;
-    for (const auto& rule : gda::composition::rules) {
+    for (const auto& rule : gda::cli::spec::legacy_contract::rules) {
       if (gda::cli::backends::supports(*backend, rule.name, dim.as_string())) supported = true;
     }
     EXPECT_TRUE(supported) << dim.as_string();

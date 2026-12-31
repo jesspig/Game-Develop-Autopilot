@@ -2,6 +2,7 @@
 
 #include "app/composed_manifest.hpp"
 #include "spec/composed_tokens.hpp"
+#include "spec/legacy_contract_table.hpp"
 
 namespace {
 
@@ -14,7 +15,7 @@ TEST(ComposedSpec, ManifestHelpAndGrammarAgree) {
   const auto* locals = manifest.find("contract")->find("local_flags");
   ASSERT_NE(locals, nullptr);
   EXPECT_EQ(manifest.dump_compact().find("--process"), std::string::npos);
-  for (const auto& rule : gda::composition::rules) {
+  for (const auto& rule : gda::cli::spec::legacy_contract::rules) {
     const std::string name(rule.name);
     SCOPED_TRACE(name);
     EXPECT_EQ(spec::verb_name(rule.verb), name);

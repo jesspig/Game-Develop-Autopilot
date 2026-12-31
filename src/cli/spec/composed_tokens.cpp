@@ -16,26 +16,26 @@ const ComposedFlag* find_flag(std::string_view name) {
 
 bool result_reference(const model::JsonValue& value) {
   const auto* name = value.find("$ref");
-  return name && value.size() == 1 && name->is_string() && composition::valid_alias(name->as_string());
+  return name && value.size() == 1 && name->is_string() && legacy_contract::valid_alias(name->as_string());
 }
 
 }
 
 bool read_confirm(std::string text, bool& confirm) {
   for (char& ch : text) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch + ('a' - 'A'));
-  if (composition::contains({"yes", "true", "1", "on"}, text)) confirm = true;
-  else if (composition::contains({"no", "false", "0", "off"}, text)) confirm = false;
+  if (legacy_contract::contains({"yes", "true", "1", "on"}, text)) confirm = true;
+  else if (legacy_contract::contains({"no", "false", "0", "off"}, text)) confirm = false;
   else return false;
   return true;
 }
 
-bool ComposedFlag::accepts(const composition::Rule& rule) const {
+bool ComposedFlag::accepts(const legacy_contract::Rule& rule) const {
   switch (role) {
     case FlagRole::Ref: return rule.accepts_ref(name);
     case FlagRole::Member: return rule.accepts_member(name);
     case FlagRole::Value:
     case FlagRole::Hint: return rule.value_required;
-    case FlagRole::Args: return rule.args != composition::Args::None;
+    case FlagRole::Args: return rule.args != legacy_contract::Args::None;
     default: return true;
   }
 }
@@ -44,7 +44,7 @@ bool is_composed_option(std::string_view name) { return find_flag(name) != nullp
 
 ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
   InvocationPlan plan;
-  const composition::Rule* rule = nullptr;
+  const legacy_contract::Rule* rule = nullptr;
   std::vector<const ComposedFlag*> seen;
   std::vector<std::string> globals;
   bool has_value = false;
@@ -55,7 +55,7 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
     const auto& token = argv[i];
     if (token.empty() || token.front() != '-') {
       if (rule) return fail("unexpected argument: " + token);
-      rule = composition::find_rule(token);
+      rule = legacy_contract::find_rule(token);
       if (!rule) return fail("unknown verb: " + token);
       plan.verb = rule->verb;
       continue;
@@ -93,15 +93,15 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
         plan.backend = text;
         break;
       case FlagRole::Ref:
-        if (key == "--memory" && !composition::valid_alias(text)) return fail("invalid --memory name");
+        if (key == "--memory" && !legacy_contract::valid_alias(text)) return fail("invalid --memory name");
         plan.ref = {std::string(flag->name), text};
         break;
       case FlagRole::Member:
-        if (key == "--what" && !composition::valid_what(text)) return fail("unknown --what category: " + text);
+        if (key == "--what" && !legacy_contract::valid_what(text)) return fail("unknown --what category: " + text);
         plan.member = {std::string(flag->name), text};
         break;
       case FlagRole::Alias:
-        if (!composition::valid_alias(text)) return fail("invalid --as name");
+        if (!legacy_contract::valid_alias(text)) return fail("invalid --as name");
         plan.as = text;
         break;
       case FlagRole::Hint:
@@ -138,9 +138,9 @@ ComposedParseResult parse_composed(const std::vector<std::string>& argv) {
   if (rule->value_required && !has_value) return fail("missing --value");
   if (rule->args_required && plan.call_args.is_null()) return fail("missing --args");
   if (!plan.call_args.is_null() && !result_reference(plan.call_args)) {
-    if (rule->args == composition::Args::Array && !plan.call_args.is_array()) return fail("--args requires a JSON array");
+    if (rule->args == legacy_contract::Args::Array && !plan.call_args.is_array()) return fail("--args requires a JSON array");
     if (!rule->valid_arg_count(plan.ref.dimension, plan.call_args.size())) return fail("too many --args for --" + plan.ref.dimension);
-    if (rule->args == composition::Args::Object && !plan.call_args.is_object()) return fail("--args requires a JSON object");
+    if (rule->args == legacy_contract::Args::Object && !plan.call_args.is_object()) return fail("--args requires a JSON object");
   }
   if (!plan.type_hint.empty() && !result_reference(plan.value)) {
     std::string text, error;

@@ -5,7 +5,7 @@
 #include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/core/object.hpp>
 
-#include "composition/grammar.hpp"
+#include "composition/godot_internal.hpp"
 #include "composition/reflection.hpp"
 #include "util/api_host_context.hpp"
 #include "util/project_path.hpp"
@@ -86,9 +86,11 @@ Json run_managed(const Json &step, std::vector<Variant> &keep_alive) {
   const auto *member = step.Find("member");
   const auto kind = member && member->Contains("kind") ? member->At("kind").GetString() : std::string{};
   const auto name = member && member->Contains("name") ? member->At("name").GetString() : std::string{};
-  const auto *rule = ::gda::composition::find_rule(verb);
-  if (!rule || ref.At("dimension").GetString() != "managed" || !rule->accepts_ref("managed") ||
-      !rule->valid_member("managed", kind, name) || name.find(char(0)) != std::string::npos)
+  const std::string &dimension = ref.At("dimension").GetString();
+  if (dimension != "managed" || !godot_internal::contains({"get", "set", "list", "call"}, verb) ||
+      (kind == "what" && !godot_internal::contains(godot_internal::managed_kinds, name)) ||
+      kind.size() > 32 || name.size() > 128 ||
+      name.find(char(0)) != std::string::npos || kind.find(char(0)) != std::string::npos)
     throw RuntimeError("invalid managed operation or member");
   if (path.empty() || path.find(char(0)) != std::string::npos || path.find_first_of(":%\\") != std::string::npos ||
       path.find("..") != std::string::npos || path.find("//") != std::string::npos)
@@ -107,7 +109,7 @@ Json run_managed(const Json &step, std::vector<Variant> &keep_alive) {
   String field = String::utf8(name.c_str());
   const auto normalized = to_std(field.to_snake_case());
   reflection_detail::check_access(node, normalized, verb != "get");
-  if (::gda::composition::contains({"dispose", "get_type", "get", "get_indexed", "call_v", "invoke"}, normalized))
+  if (godot_internal::contains({"dispose", "get_type", "get", "get_indexed", "call_v", "invoke"}, normalized))
     throw RuntimeError("restricted managed member");
   Array args;
   args.append(node);
@@ -116,7 +118,7 @@ Json run_managed(const Json &step, std::vector<Variant> &keep_alive) {
     Array values;
     const Json *items = step.Find("call_args");
     if (items && !items->IsNull()) {
-      if (!items->IsArray() || !rule->valid_arg_count("managed", items->Size())) throw RuntimeError("invalid managed call_args");
+      if (!items->IsArray() || items->Size() > godot_internal::managed_arg_limit) throw RuntimeError("invalid managed call_args");
       for (const auto &item : items->GetArray()) values.append(decode(item, Variant::NIL));
     }
     args.append(values);
