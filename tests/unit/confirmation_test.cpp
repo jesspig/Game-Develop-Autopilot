@@ -1,58 +1,151 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
-#include "composition/grammar.hpp"
-#include "composition/program.hpp"
+#include "composition/action_protocol.hpp"
+#include "composition/godot_action_catalog.hpp"
+#include "composition/program_runner.hpp"
 
 namespace {
 
+using namespace game_develop_autopilot::composition;
 using Json = game_develop_autopilot::util::JsonValue;
-using game_develop_autopilot::composition::run_program;
 
-TEST(CompositionConfirmationTest, EveryMutationAndResourceLoadRequiresItsOwnBoolean) {
-  for (const auto &rule : gda::composition::rules) {
-    for (auto dimension : rule.refs) {
-      if (dimension == "memory") continue;
-      SCOPED_TRACE(std::string(rule.name) + " --" + std::string(dimension));
-      const bool required = dimension == "resource" || dimension == "managed" ||
-          (rule.name != "get" && rule.name != "list" && rule.name != "tree");
-      Json step = Json::Object{{"backend", "godot"}, {"verb", std::string(rule.name)},
-                               {"ref", Json::Object{{"dimension", std::string(dimension)}, {"value", "1"}}}};
-      if (rule.member_required || (dimension == "managed" && rule.name == "get")) {
-        step["member"] = Json::Object{{"kind", std::string(*rule.members.begin())}, {"name", "field"}};
-      }
-      if (rule.value_required) step["value"] = nullptr;
-      if (rule.args_required) step["call_args"] = Json::Object{};
-      auto first = step;
-      first["confirm"] = true;
-      for (const auto &confirm : {Json(false), Json(true), Json(1), Json("true"), Json(nullptr)}) {
-        step["confirm"] = confirm;
-        int calls = 0;
-        const auto result = run_program(Json::Object{{"steps", Json::Array{first, step}}}, [&](const Json &) {
-          ++calls;
-          return Json(Json::Object{{"ok", true}, {"value", nullptr}});
-        });
-        const bool accepted = confirm.IsBool() && (confirm.GetBool() || !required);
-        EXPECT_EQ(result.At("ok").GetBool(), accepted);
-        EXPECT_EQ(calls, accepted ? 2 : 0);
+Json minimal_args(const Json &schema) {
+  Json args(Json::object_tag);
+  const Json *props = schema.Find("properties");
+  const Json *required = schema.Find("required");
+  if (props == nullptr || required == nullptr) return args;
+  for (const Json &key : required->GetArray()) {
+    const Json *def = props->Find(key.GetString());
+    if (def == nullptr) continue;
+    const Json *type = def->Find("type");
+    const std::string type_name = type == nullptr ? "" : type->GetString();
+    if (const Json *en = def->Find("enum")) {
+      args[key.GetString()] = (*en)[0];
+    } else if (type_name == "string") {
+      args[key.GetString()] = Json("x");
+    } else if (type_name == "integer" || type_name == "number") {
+      args[key.GetString()] = Json(0);
+    } else if (type_name == "boolean") {
+      args[key.GetString()] = Json(false);
+    } else if (type_name == "array") {
+      args[key.GetString()] = Json(Json::array_tag);
+    } else {
+      args[key.GetString()] = Json(Json::object_tag);
+    }
+  }
+  return args;
+}
+
+actions::Catalog load_catalog(std::string &error) {
+  actions::Catalog catalog;
+  EXPECT_TRUE(actions::parse_catalog(godot_action_catalog("inst-1"), catalog, error)) << error;
+  return catalog;
+}
+
+TEST(CompositionConfirmationTest, EveryCatalogActionDeclaresItsOwnConfirmationGate) {
+  std::string error;
+  const actions::Catalog catalog = load_catalog(error);
+  int confirmed_actions = 0;
+  int open_actions = 0;
+  for (const actions::ActionSpec &action : catalog.actions) {
+    for (const actions::DimensionSpec &dimension : action.dimensions) {
+      actions::Binding binding;
+      ASSERT_EQ(actions::resolve_binding(catalog, catalog.backend, action.name, dimension.name,
+                                         binding, error), 0) << error;
+      const bool required = actions::needs_confirmation(catalog, binding);
+      SCOPED_TRACE(action.name + "/" + dimension.name);
+      Json schema;
+      ASSERT_TRUE(actions::merged_schema(binding.action->input_schema,
+                                         binding.dimension->input_schema, schema, error)) << error;
+      Json step = Json::Object{{"action", action.name}, {"dimension", dimension.name},
+                               {"args", minimal_args(schema)}};
+      if (dimension.target_required) step["target"] = Json("target-1");
+      runner::RunOptions options;
+      options.catalog = &catalog;
+      int calls = 0;
+      const auto executor = [&](const std::string &, const std::string &,
+                                const std::string &, const Json &,
+                                const std::vector<std::string> &) {
+        ++calls;
+        runner::StepOutcome outcome;
+        outcome.data = Json::Object{{"ok", true}};
+        return outcome;
+      };
+      const auto without = runner::run(Json::Object{{"v", 1}, {"backend", catalog.backend},
+                                                    {"steps", Json::Array{step}}}, options, executor);
+      if (required) {
+        EXPECT_EQ(without.error_code, 13);
+        EXPECT_EQ(calls, 0);
+        ++confirmed_actions;
+        step["confirm"] = Json(false);
+        EXPECT_EQ(runner::run(Json::Object{{"v", 1}, {"backend", catalog.backend},
+                                           {"steps", Json::Array{step}}}, options, executor).error_code, 13);
+        EXPECT_EQ(calls, 0);
+        step["confirm"] = Json(true);
+        calls = 0;
+        EXPECT_EQ(runner::run(Json::Object{{"v", 1}, {"backend", catalog.backend},
+                                           {"steps", Json::Array{step}}}, options, executor).error_code, 0);
+        EXPECT_EQ(calls, 1);
+      } else {
+        EXPECT_NE(without.error_code, 13);
+        ++open_actions;
       }
     }
   }
+  EXPECT_GT(confirmed_actions, 0);
+  EXPECT_GT(open_actions, 0);
 }
 
 TEST(CompositionConfirmationTest, ReferencesCannotSubstituteForConfirmation) {
-  const auto program = Json::Parse(R"({"steps":[
-    {"backend":"godot","verb":"get","ref":{"dimension":"scene","value":"."},"as":"yes"},
-    {"backend":"godot","verb":"call","ref":{"dimension":"singleton","value":"ProjectSettings"},
-     "member":{"kind":"method","name":"set_setting"},"call_args":["autoload/Foo",true],
-     "confirm":{"$ref":"yes"}}]})");
-  const auto result = run_program(program, [](const Json &) {
-    ADD_FAILURE() << "invalid confirmation reached execution";
-    return Json::Parse(R"({"ok":true,"value":true})");
-  });
-  EXPECT_FALSE(result.At("ok").GetBool());
-  EXPECT_NE(result.At("error").GetString().find("confirm"), std::string::npos);
+  std::string error;
+  const actions::Catalog catalog = load_catalog(error);
+  runner::RunOptions options;
+  options.catalog = &catalog;
+  const auto program = Json::Parse(R"json({"v":1,"backend":"godot","steps":[
+    {"action":"NodeRead","dimension":"node_property","target":".","as":"yes","args":{"property":"name"}},
+    {"action":"NodeWrite","dimension":"node_property","target":".",
+     "args":{"property":"name","value":"x"},
+     "confirm":{"$ref":"yes"}}]})json");
+  int calls = 0;
+  const auto executor = [&](const std::string &, const std::string &,
+                            const std::string &, const Json &,
+                            const std::vector<std::string> &) {
+    ++calls;
+    runner::StepOutcome outcome;
+    outcome.data = Json::Object{{"value", "Root"}};
+    return outcome;
+  };
+  const auto result = runner::run(program, options, executor);
+  EXPECT_EQ(result.error_code, 23);
+  EXPECT_NE(result.error_message.find("confirm"), std::string::npos);
+  EXPECT_EQ(calls, 0);
+}
+
+TEST(CompositionConfirmationTest, ConfirmationGateRunsBeforeAnyStepExecutes) {
+  std::string error;
+  const actions::Catalog catalog = load_catalog(error);
+  runner::RunOptions options;
+  options.catalog = &catalog;
+  const auto program = Json::Parse(R"json({"v":1,"backend":"godot","steps":[
+    {"action":"NodeRead","dimension":"node_property","target":".","as":"seed","args":{"property":"name"}},
+    {"action":"NodeWrite","dimension":"node_property","target":".",
+     "args":{"property":"name","value":"changed"}}]})json");
+  int calls = 0;
+  const auto executor = [&](const std::string &, const std::string &,
+                            const std::string &, const Json &,
+                            const std::vector<std::string> &) {
+    ++calls;
+    runner::StepOutcome outcome;
+    outcome.data = Json::Object{{"value", "Root"}};
+    return outcome;
+  };
+  const auto result = runner::run(program, options, executor);
+  EXPECT_EQ(result.error_code, 13);
+  EXPECT_EQ(result.completed_steps, 0u);
+  EXPECT_EQ(calls, 0);
 }
 
 }

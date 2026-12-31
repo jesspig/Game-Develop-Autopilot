@@ -2,7 +2,11 @@
 
 ## 找生成入口
 
-读工程里 AI 留下的脚本，重点看创建节点、设置属性、连接信号的入口逻辑。用 `gda tree --scene .`（大树先查 `gda tree --args --help`，用 `max_depth`、`max_nodes` 限幅）看编辑态节点树：运行时才创建的节点，在编辑器里通常看不到。两边对照，确定哪些结构只活在脚本里。
+读工程里 AI 留下的脚本，重点看创建节点、设置属性、连接信号的入口逻辑。先 `gda discover --format json`、`gda <action> --help` 核对树查询动作的限幅参数，再按目录读取编辑态结构：
+
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --confirm`
+
+运行时才创建的对象，在编辑器里通常看不到。两边对照，确定哪些结构只活在脚本里；大树先限幅，不据截断结果断言对象不存在。
 
 ## 列落地清单
 
@@ -11,7 +15,7 @@
 ## 拆分顺序
 
 1. 先建骨架：把可见层级（界面容器、角色、关卡节点）按清单建成场景节点，父子关系一次对齐。
-2. 再搬初值：用 `gda get --scene <path> --property <name>` 读现有值，按 `gda set --scene DebugMarker --property visible --help` 查写入语法，审阅后逐项写入并读回。
+2. 再搬初值：按 `gda discover --action <name>` 查字段读写动作的 `input_schema` 与 `confirmation`，读现有值，审阅后逐项写入并读回。
 3. 最后搬行为：把与节点一一对应的逻辑挂到该节点，保留原逻辑；跨节点通信用信号，不在脚本里硬查路径。
 
 ## 文件层

@@ -4,14 +4,14 @@
 #include <string>
 #include <vector>
 
-#include "../../composition/grammar.hpp"
+#include "spec/legacy_contract_table.hpp"
 #include "model/json_value.hpp"
 
 namespace gda {
 namespace cli {
 namespace spec {
 
-using composition::Verb;
+using legacy_contract::Verb;
 
 struct RefLocator {
   std::string dimension;
@@ -36,7 +36,7 @@ struct InvocationPlan {
   std::string as;
 };
 
-inline constexpr auto kVerbCount = std::size(composition::rules);
+inline constexpr auto kVerbCount = std::size(legacy_contract::rules);
 
 std::string verb_name(Verb verb);
 bool parse_verb(const std::string& text, Verb& out);

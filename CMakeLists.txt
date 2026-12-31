@@ -85,7 +85,6 @@ add_library(game-develop-autopilot SHARED
 
 set_source_files_properties(
     src/runtime/debugger_ops.cpp
-    src/composition/program.cpp
     src/composition/engine.cpp
     src/composition/managed.cpp
     src/runtime/debugger_access.cpp

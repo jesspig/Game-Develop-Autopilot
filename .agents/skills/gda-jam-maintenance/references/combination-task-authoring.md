@@ -8,7 +8,7 @@
 2. 把第一块礁石放在能安全试灯的位置。让灯圈和余量同时变化，让玩家从第一次操作就明白代价。
 3. 靠岸成功，搁浅或耗尽燃料时结束。给出直观反馈和一键重开。设置主场景，保存后直接运行工程。
 
-用 GDA 装配场景时，先用 `gda tree --scene .` 查看已有节点，空工程先建根。按 `gda create --class Node2D --args --help` 查参数。同批创建船和灯时用 `--as` 绑定船，在灯的父节点参数中引用它。写入逐步审阅并加 `--confirm`，按场景路径读回。
+用 GDA 装配场景时，先按三段式用 `gda discover --instances` 选环回实例并以 `--backend` 与 `--instance` 固定目标，以 `gda discover --format json` 和 `gda <action> --help` 按 `input_schema` 查可用动作、维度与参数；空工程先建根。在同一份 `program.run` 组合程序中创建船和灯，用绑定名配合单键 `$ref` 或 memory handle 引用前步结果作为灯的参数。写入前逐项审阅 `confirmation` 并加 `--confirm`，写后另发只读请求读回目标。
 
 ## 把时间花在玩家能感到的地方
 

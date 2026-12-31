@@ -5,25 +5,29 @@
 以下情况必须先只读复核：
 
 - 目标路径可能已存在；
-- 要修改节点父子关系、资源引用或脚本绑定；
+- 要修改父子关系、资源引用或脚本绑定；
 - 操作属于覆盖、重命名、移动、删除；
 - 结果会被后续步骤依赖。
 
-只读入口：`gda tree --scene .`（大树先查 `gda tree --args --help`，用 `max_depth` 和 `max_nodes` 限制遍历）、`gda get --scene <path> --property <name>`。查看资源前先查 `gda list --resource --help`，审阅加载风险后才用 `gda list --resource <path> --confirm`。
+只读入口：先 `gda discover --format json`、`gda discover --action <name>` 或 `gda <action> --help` 核对 `dimensions`、`input_schema` 与 `confirmation`，再按目录执行只读动作：
+
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --confirm`
+
+大树先按目录的限幅参数限制遍历范围；查看资源或托管对象前先查目录确认规则，审阅加载风险后再决定是否提交。
 
 ## 记录基线
 
 至少记录：
 
 - 目标路径与类型；
-- 当前字段值或节点树片段；
+- 当前字段值或结构片段；
 - 引用方与被引用方；
 - 旧值是否可回滚；
 - 预期写入后的 read-back 判据。
 
 ## 命名与路径
 
-路径必须规范化并留在工程允许范围内。脚本、资源与场景名要从现状与契约读取，不凭习惯猜测。
+路径必须规范化并留在工程允许范围内。脚本、资源与场景名要从现状与目录读取，不凭习惯猜测。
 
 ## 退出条件
 

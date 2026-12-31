@@ -22,7 +22,7 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
 - **试玩并调试运行中的游戏。** 发送输入、截图、执行 GDScript 求值、读取游戏进程日志。
 - **零客户端配置。** 插件在本地登记工程，单一本地 `gda` CLI 自动发现；无需配置端口、协议、端点或服务器。
 - **默认安全。** 仅环回/Unix socket、实例令牌认证、逐步确认 `--confirm`、日志脱敏、导出期拦截。
-- **为代理而设计。** 用 `gda commands --format json` 读取现场命令面、用 `gda driver status` 查看默认后端，并用 `gda get --scene . --property name` 这类组合命令操作；每条命令输出 JSON 信封；内置技能书；支持 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能执行 CLI 的代理。
+- **为代理而设计。** 按三段式先 `gda --help` 看阶段入口、`gda discover --instances` 选环回实例并用 `--backend` 与 `--instance` 固定目标，再用 `gda discover --format json`（或 `gda commands --format json`）取含 `cli_version` 的当前动作目录（`capabilities.get` 自报 `action × dimension × input_schema`），经 `gda <action> --help` 查 `confirmation` 后按目录校验并经 `program.run` 执行；每条命令输出统一 JSON 信封；内置技能书；支持 Claude Code、Cursor、Codex、OpenCode、Copilot 及任何能执行 CLI 的代理。
 
 ## 快速开始
 
@@ -45,12 +45,12 @@ Game Develop Autopilot（GDA）是运行在 Godot 编辑器内的 **GDExtension 
 
    脚本把 `gda` CLI 安装到 `.gda/bin/`、插件安装到 `addons/game-develop-autopilot/`、技能书安装到 `.agents/skills/`，全部位于当前 Godot 工程内；不修改 `PATH`，也不存在全局安装模式。安装会在工程 `.gitignore` 中加入 GDA 托管块，使 GDA 自身文件不被跟踪；未找到 Godot 工程时停止。详见 [INSTALL.md](INSTALL.md)。
 2. **打开项目**——在图形界面编辑器会话中，插件会登记工程并启动本地 IPC 端点（Windows 为环回 TCP，POSIX 为 Unix socket）。无头/命令行编辑器会话不会暴露工程。
-3. 打开场景，用解析后的 CLI 路径运行命令（项目安装为 macOS/Linux `.gda/bin/gda`、Windows `.gda/bin/gda.exe`；下文 `gda` 指该路径）。先运行 `gda get --scene --help` 查看用法，再用 `gda get --scene . --property name` 读取根节点名称。
+3. 打开场景，用解析后的 CLI 路径按三段式发现目标与目录（项目安装为 macOS/Linux `.gda/bin/gda`、Windows `.gda/bin/gda.exe`；下文 `gda` 指该路径）。先 `gda --help` 看阶段入口，`gda discover --instances` 查看环回登记并用 `--backend` 与 `--instance` 固定目标，再用 `gda discover --format json` 取动作目录、`gda <action> --help` 查 `input_schema` 与 `confirmation`，最后按通用形态 `gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm` 调用；只读动作无需 `--confirm`。
 4. **提需求**——比如“创建一个能跑能跳的玩家角色，试玩一下并修掉看着不对的地方”。
 
 ## 安全说明
 
-组合操作中，通常只有 `get`、`list`、`tree` 可以免确认。指定 `--resource` 或 `--managed` 时，读取也要加 `--confirm`。使用 `--batch` 时逐步确认。 [安全契约](docs/wiki/security_contract.md)。
+按当前目录的 `input_schema` 与 `confirmation` 逐项核对动作、维度、目标与 `--args` 后才加 `--confirm`；`CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发送，输出默认脱敏。退出码六态 `0/1/2/3/4/130`，目录错误码 `21` 未知 action、`22` 未知 dimension、`23` 目录外参数、`24` 目录或实例代次失配。写入后另发只读请求读回同一目标；执行中断前已生效的写入可能保留，重试前先核对现场。 [安全契约](docs/wiki/security_contract.md)。
 
 ## 文档
 

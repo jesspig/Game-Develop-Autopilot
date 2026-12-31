@@ -11,7 +11,7 @@
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/object.hpp>
 
-#include "composition/grammar.hpp"
+#include "composition/godot_internal.hpp"
 #include "composition/reflection_access.hpp"
 #include "util/api_host_context.hpp"
 #include "util/project_path.hpp"
@@ -24,7 +24,7 @@ namespace reflection_detail {
 using namespace godot;
 using Json = util::JsonValue;
 using util::to_std;
-using ::gda::composition::contains;
+using godot_internal::contains;
 
 StringName key(const std::string &text) {
   if (text.empty() || text.find(char(0)) != std::string::npos) throw RuntimeError("invalid empty or NUL name");

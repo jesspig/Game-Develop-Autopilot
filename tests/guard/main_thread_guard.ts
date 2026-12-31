@@ -536,7 +536,7 @@ function runSelfTests(): number {
     console.error("self-test FAIL: >=1 violation/0 hits: 全局作用域 godot::OS 未报违规");
     return 1;
   }
-  for (const name of ["grammar.hpp", "program.hpp", "program.cpp", "executor.hpp"]) {
+  for (const name of ["godot_internal.hpp", "program_step.hpp", "program_runner.hpp", "executor.hpp"]) {
     if (!scanFile(`src/composition/${name}`, badInFunction).length) {
       console.error(`self-test FAIL: ${name} 不应访问引擎`);
       return 1;

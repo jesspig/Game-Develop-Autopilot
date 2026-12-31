@@ -1,7 +1,7 @@
 ---
 type: wiki
 title: "命令行载体契约"
-description: "按需查阅帮助，以动词和目标组合操作，逐步确认并回读批量计划的结果"
+description: "按三段式选择环回实例、发现当前动作目录、按目录三层绑定并经 program.run 执行，逐步确认并回读结果"
 tags: [cli, contract]
 timestamp: 2026-12-17T23:40:00+08:00
 resource: docs/wiki/modules/cli.md
@@ -9,130 +9,56 @@ resource: docs/wiki/modules/cli.md
 
 # 命令行载体契约
 
-## 从帮助定位到操作
+## 三段式入口
 
-先运行 `gda --help` 查看入口，再用 `gda get --help` 选择读取方式，用 `gda get --scene --help` 查看场景目标的用法。继续输入 `gda get --scene . --property --help` 可查看属性参数。`remaining_required` 列出仍需填写的内容，`next_flags` 给出可继续添加的选项。帮助在本地生成，不会连接编辑器或执行操作。已知选项名时可以直接查询 `gda --scene --help`。
+协议不定义业务动作名与对象模型。命令按三段式工作：
 
-动词决定操作，目标选项定位对象，成员选项指定属性、方法或信号。例如 `gda get --scene . --property name` 读取当前场景根节点的名称。连接指定实例时使用 `--project`、`--id` 或 `--socket`。
+1. 选后端与实例：`gda --help` 只展示阶段入口，不硬编码动作名。`gda discover --instances` 查看项目 `.gda/instances` 中的环回登记（仅允许 `127.0.0.1` 与 `::1`），`gda discover --prune-stale` 显式清理失效登记。用 `--backend` 与 `--instance` 唯一选定目标。
+2. 发现目录：`gda discover --help` 查看渐进帮助；`gda discover --format json`（或 `gda commands --format json`）输出当前实例目录根对象并附 `cli_version`。目录由后端经 `capabilities.get` 自报 `action × dimension × input_schema`，每轮重新发现，不缓存上轮目录。
+3. 校验并执行：`gda discover --action <name>` 或 `gda <action> --help` 显示 `description`、`dimensions`、`input_schema` 与 `confirmation`。按目录三层绑定动作、维度与目标，校验参数与确认门后经 `program.run` 执行。
 
-## 写入前确认，写入后回读
+## 通用调用形态
 
-以下示例假定当前场景根节点有 `visible` 属性。先读取原值，再确认写入，最后核对结果。需要保留原状态时，按相同步骤恢复原值。
+`gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm`
 
-```sh
-gda get --scene . --property visible
-gda set --scene . --property visible --value true --confirm
-gda get --scene . --property visible
-```
+`<action>` 与 `<dimension>` 均从本轮目录读取，不硬编码具体动作名或引擎专属目标路径语法。`--args` 的 JSON 形状须匹配 `input_schema`；目录标为需确认的动作审阅目标、参数与影响面后才给 `--confirm`。写入后另发只读探测读回同一目标，核对 `ok`、`data` 与 `error`。需要保留原状态时，按相同步骤恢复原值。确认边界见[安全契约](../security_contract.md)。
 
-`get`、`list`、`tree` 通常可直接读取。指定 `--resource` 或 `--managed` 时，即使是 `get` 或 `list` 也要确认。其余动词每步都需要 `--confirm`，包括带 `--method` 的 `call` 和带 `--signal` 的 `signal`。两者的 `--args` 使用 JSON 数组。确认边界见[安全契约](../security_contract.md)。
+## 组合程序与引用
 
-## 托管成员与运行态请求
+组合程序中的绑定名只在本轮有效，必须唯一且先定义后引用。在 `--args` 中使用单键 `$ref` 或 memory handle 引用前序结果，保留类型约束。执行前插件预检整份计划，预检失败不执行任何步骤；执行中某步失败时保留已执行步骤与失败步，后续停止，先前写入可能已生效，重试前先读回现场。详见[计划执行与失败处理](../tool_base_design.md)。
 
-已加载托管桥且场景中存在挂载 C# 脚本的 `Player` 节点时，先列出成员，再按实际名称操作。下面假定该脚本提供 `Health` 属性。托管读取也要逐步确认。
+## 目录错误、结果与等待
 
-```sh
-gda list --managed Player --what properties --confirm
-gda get --managed Player --property Health --confirm
-gda set --managed Player --property Health --value 10 --confirm
-gda get --managed Player --property Health --confirm
-```
+未知 action 返回错误码 `21`，未知 dimension 返回 `22`，目录外参数返回 `23`，目录或实例代次失配返回 `24`；遇到这些错误重新走三段式发现，不复用旧目录。默认等待到请求超时；若收到延迟返回标识，在同一实例按目录的取回规则续查，避免重复写入。
 
-向已连接的游戏会话发送脚本时，`exec --runtime` 的目标是会话 ID。随后用响应中的 `request_id` 查询结果。以下 Bash 示例假定会话 ID 为 0，返回的请求 ID 为 1。
+单步直接读取 `data.value`，多步按顺序读取 `data.results` 中的 `ok` 与 `value`。执行中失败时，`error.message` 给出失败原因，`error.results` 包含已执行步骤及失败步；预检失败没有已执行步骤。
 
-```sh
-gda exec --runtime 0 --args '{"code":"return 1"}' --confirm
-gda get --runtime 1
-```
+## 字段投影、输出流与程序化输入
 
-请求被接受仅说明提交成功。请用实际请求 ID 获取结果，参见[游戏桥](game_monitor.md)。
+需要只保留结果对象的部分键时，按目录允许的字段投影选项裁剪，值为逗号分隔的键名；信封顶层键保持不变。复杂参数通过 `--args` 或允许的临时参数文件传入，避免 shell 引号转义；参数文件与标准输入的配合按目录说明使用。stdout 只输出统一 JSON 信封，诊断与建议写入 stderr；管道中默认输出紧凑单行，`--pretty` 仅用于终端阅读。
 
-## 批量计划
+## 只检模式与脚本分支
 
-`gda --batch` 从标准输入读取 JSONL。每行是一步的参数数组，省略可执行文件名。把连接目标、超时和输出格式等全局选项放在批量命令上，逐步写明确认。以下示例在 Bash 中通过一次调用提交写入和回读。
+在命令外层加 `--dry-run` 时，CLI 只解析并校验语法、目录绑定、参数形状与确认门，不连接端点、不发送请求、不产生写入。未确认的需确认步骤仍返回退出码 4 且 `request_sent=false`，只检不能绕过确认；它也不校验目标在编辑器中是否真实存在，需要该结论时另行只读探测。
 
-```sh
-gda --batch <<'JSONL'
-["set","--scene",".","--property","visible","--value","true","--confirm"]
-["get","--scene",".","--property","visible"]
-JSONL
-```
-
-用 `--as NAME` 给步骤结果命名。在同一计划的后续步骤中，`--memory NAME` 通过前序结果的 `object_id` 定位对象。要在值或调用参数中引用前序结果，可用单键 JSON 对象 `{"$ref":"NAME"}`。按步骤检查结果，回读失败时不能据此认定写入已撤销。
-
-## 结果与等待
-
-默认等待到请求超时。`--wait` 接受秒数，`--wait 0` 立即返回任务回执。若收到 `pending` 或 `running`，用 `gda task get ID` 查询同一实例的任务，避免重复写入。
-
-单步直接读取 `data.value`，多步按顺序读取 `data.results` 中的 `ok` 和 `value`。执行中失败时，`error.message` 给出失败原因，`error.results` 包含已执行步骤及失败步。预检失败没有已执行步骤。
-
-## 字段投影与输出流
-
-需要只保留结果对象的部分键时，在命令外层加 `--fields`，值为逗号分隔的键名。投影作用于单步的 `data.value`、批量每个 `data.results[].value`，以及其他成功命令的 `data` 对象；信封顶层键保持不变。对象按原始键序保留命中的键，缺失键省略；数组逐项投影对象元素。字段过滤交给外部 `jq` 等脚本工具，CLI 不内置解释器。
-
-```sh
-gda get --scene . --property position --fields x,y
-gda --fields name get --scene .
-```
-
-stdout 只输出 JSON 信封，诊断与建议写入 stderr。管道中默认输出紧凑单行，`--pretty` 仅用于终端阅读，不做终端检测。
-
-## 程序化输入
-
-`--args-file` 与 `--args` 二选一，从文件读取复杂 JSON 参数，避免 shell 引号转义。`--args-file -` 表示从标准输入读取，适用于单步命令；批量步骤内禁止使用 `-`，因为标准输入已用于 JSONL。批量每行仍可引用普通参数文件。
-
-```sh
-printf '%s' '{"max_depth":2}' | gda tree --scene . --args-file -
-```
-
-## 发现接口过滤
-
-`gda commands --format json` 给出完整契约。需要最小语法面时，加 `--verb NAME` 与 `--dimension NAME`（可单用或组合）：
-
-```sh
-gda commands --verb get --dimension scene
-```
-
-过滤结果保留 `schema_version`、`surface`、`filter`、`commands`、`capabilities`、`global_flags` 与 `flags`。`capabilities` 只含命中的动词，`ref_dimensions` 收窄到指定维度，`confirm` 与 `confirm_refs` 反映该维度的确认要求。未知动词或维度返回用法错误，已知但无交集的组合返回空 `commands` 与空 `capabilities`。
-
-## 只检模式
-
-在命令或批量外层加 `--dry-run`，CLI 只解析并校验语法、定位目标格式、批量大小与确认门，返回 `data.dry_run`、`data.steps` 与 `data.plan`（每步动词、定位、成员、确认要求与别名），不连接编辑器、不发送请求、不产生写入。未确认的写步骤仍返回退出码 4 且 `request_sent` 为 `false`，只检不能绕过确认。它不校验编辑器内节点或资源是否真实存在，需要该结论时另行只读查询。
-
-```sh
-gda get --scene . --property name --dry-run
-```
-
-## 脚本配方
-
-脚本先只检批量计划，再执行并按退出码分支，最后用 `jq` 取回结果。
-
-```sh
-gda --batch --dry-run < plan.jsonl
-gda --batch --wait 5 < plan.jsonl > result.json
-status=$?
-case "$status" in
-  0) jq '.data.results[] | {ok, value}' result.json ;;
-  4) echo "confirmation required" >&2 ;;
-  3) echo "usage error" >&2 ;;
-  2) echo "transport failure" >&2 ;;
-  *) echo "command failed" >&2 ;;
-esac
-```
+脚本按六态退出码分支：`0` 成功、`1` 操作失败、`2` 传输失败、`3` 用法错误、`4` 需确认、`130` 中断；错误码 `0`/`1`/`6..24`。新增字段或错误码属于兼容变更；删除字段、改变退出码语义或改变信封顶层键属于破坏性变更，须按版本策略随主版本发布，不静默修改。
 
 ## 进程契约
 
-`--version` 输出与根 `VERSION` 一致。命令失败应检查退出码和返回的错误。stdout 只写 JSON 信封，诊断与建议写入 stderr；管道中输出紧凑单行，`--pretty` 仅用于终端阅读，不做终端检测。
+`--version` 输出与根 `VERSION` 一致。命令失败应检查退出码和统一信封中的 `error`。stdout 只写 JSON 信封，诊断与建议写入 stderr。测试入口见[测试体系](../tests.md)，构建入口见[构建与部署](../build.md)。
 
-| 退出码 | 含义 |
-| --- | --- |
-| 0 | 成功 |
-| 1 | 操作失败 |
-| 2 | 传输失败 |
-| 3 | 用法错误 |
-| 4 | 需确认 |
-| 130 | 中断 |
+## 组合程序示例
 
-退出码语义与错误码到退出码的映射冻结为公开契约，机器可读映射见 `gda commands --format json` 的 `contract.exit_codes` 与 `contract.gcp_exit_codes`。未确认的写操作在发送请求前返回退出码 4，`error.request_sent` 为 `false` 且无副作用。新增字段或新增错误码属于兼容变更；删除字段、改变退出码语义或改变信封顶层键属于破坏性变更，须按版本策略随主版本发布，不静默修改。批量执行中某步失败时保留已执行步骤的结果，详见[计划执行](../tool_base_design.md)。
+目录驱动的组合程序逐项声明 `action`、`dimension`、`target` 与 `args`，用单键 `$ref` 引用前一步结果；确认门按目录声明执行：
 
-测试入口见[测试体系](../tests.md)，构建入口见[构建与部署](../build.md)。
+```json
+{
+  "v": 1,
+  "backend": "godot",
+  "steps": [
+    {"action": "<read_action>", "dimension": "<dimension>", "target": "<target>", "as": "before"},
+    {"action": "<write_action>", "dimension": "<dimension>", "target": "<target>",
+     "args": {"value": {"$ref": "before"}}, "confirm": true}
+  ]
+}
+```

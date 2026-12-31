@@ -7,7 +7,7 @@
 Game Develop Autopilot (GDA) is installed per Godot project and is non-invasive:
 
 - **Editor plugin** — a GDExtension at `<project>/addons/game-develop-autopilot` that makes the project reachable from the CLI.
-- **`gda` CLI** — a local executable at `<project>/.gda/bin/gda` (`.gda/bin/gda.exe` on Windows). It discovers the plugin and runs composed commands that print a JSON envelope. There is no global CLI and no `PATH` change.
+- **`gda` CLI** — a local executable at `<project>/.gda/bin/gda` (`.gda/bin/gda.exe` on Windows). It discovers loopback instances and runs catalog-driven actions through `program.run` that print a unified JSON envelope. There is no global CLI and no `PATH` change.
 - **Skill books** — project-local Agent Skills at `<project>/.agents/skills` that teach an AI client the GDA calling protocol.
 - **`.gitignore`** — the installer adds a managed block to the project `.gitignore` so GDA-managed files stay untracked. It ignores `.gda/`, `addons/game-develop-autopilot/`, installer temporary/backup files and the installed skill directories, and never ignores unrelated user files.
 
@@ -21,9 +21,9 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 - 没有 Godot 工程时停止；不要扫描相邻目录或代用户新建工程。
 - 项目根 `.gitignore` 会加入 GDA 托管块，精确忽略上述 GDA 文件、安装临时/备份与 6 个项目技能目录；不忽略用户其他文件。GDA 自己的文件都不提交；是否提交 `.gitignore` 改动由用户决定。
 - 日志全部位于 `<project>/.gda/logs/`，并被 `.gitignore` 忽略：插件侧操作日志、CLI 侧操作日志、编辑器输出面板分段、调试器/游戏运行分段。读取方法见[日志](docs/wiki/observability.md)。
-- 多项目按目标项目位置使用各自的 `.gda/bin/gda[.exe]`；已安装的 CLI 可用 `--project` 指向另一个已安装 GDA 且运行插件的项目，此时 CLI 侧日志留在 CLI 所属项目，插件侧日志写在目标项目。
-- 在图形编辑器中打开场景。用 `gda get --scene --help` 查看目标用法，再用 `gda get --scene . --property name` 核对根节点名称。
-- 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（未确认则失败）、`130` 中断；见 [CLI 参考](docs/wiki/modules/cli.md)。
+- 多项目按目标项目位置使用各自的 `.gda/bin/gda[.exe]`；以 `gda discover --instances` 查看环回登记，用 `--backend` 与 `--instance` 唯一选定目标，不跨项目复用登记。
+- 在图形编辑器中打开场景。按三段式用 `gda --help` 看阶段入口、`gda discover --instances` 选环回实例、`gda discover --format json` 取当前动作目录、`gda <action> --help` 查 `input_schema` 与 `confirmation`，再按通用形态 `gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm` 核对目标。
+- 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（`CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发送）、`130` 中断；目录错误码 `21` 未知 action、`22` 未知 dimension、`23` 目录外参数、`24` 目录或实例代次失配；见 [CLI 参考](docs/wiki/modules/cli.md)。
 - 技能书为 20 个 Markdown 文件（6 册技能书的 SKILL.md + 14 篇 references/assets 下的 .md 文件），无 recipes 目录。
 - 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
@@ -84,7 +84,7 @@ Run the verification commands in [Verify the installation](#verify-the-installat
 
 - Never use `sudo`, an elevated PowerShell, or administrator rights.
 - Never expose the GDA IPC endpoint beyond loopback; never proxy or forward it. There is no HTTP port service.
-- Verify the installation with read-only scene and class queries. Do not pass `--confirm` during installation.
+- Verify the installation with read-only discovery and catalog-driven queries. Do not pass `--confirm` during installation.
 - Do not hand-write HTTP requests; use the CLI commands over the local IPC endpoint instead.
 - Do not use `--headless` for installation verification. The plugin disables the UI and IPC registration when the editor has no drawable window.
 - Modify only the project `.gitignore`, `addons/game-develop-autopilot`, the project `.gda/` directory, and the project `.agents/skills` directories. Do not rewrite Godot project files, user-level GDA configuration, or other projects.
@@ -101,7 +101,7 @@ Include:
 - Project path and plugin path.
 - Installed skill directory, or “skipped”.
 - The GDA-managed `.gitignore` block and the fact that committing it is the user's decision.
-- The selected backend from `gda driver status` and the result of a read command such as `gda get --scene . --property name`.
+- The selected `--backend` and `--instance`, the catalog `cli_version` from `gda discover --format json`, and the result of a read-only catalog action.
 - Where the four log classes live under `<project>/.gda/logs/`.
 - Every command that failed, with its exit code.
 - Any remaining risk (for example, the release predates 0.3.3 and cannot install the plugin).
@@ -166,7 +166,7 @@ notepad $script
 
 PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-SkipChecksum`, and `-DryRun`.
 
-There is no `--scope global`, no global CLI, no global skill directory and no machine-wide installation. A second project gets its own `.gda/bin/gda[.exe]`, plugin and skills. An already installed CLI can also target another project with `--project` when that project has GDA installed and its plugin is running: the CLI side logs stay in the project that owns the CLI, while the plugin side logs are written in the target project.
+There is no `--scope global`, no global CLI, no global skill directory and no machine-wide installation. A second project gets its own `.gda/bin/gda[.exe]`, plugin and skills. Use `gda discover --instances` to inspect loopback registrations and pin one target with `--backend` and `--instance`; CLI-side logs stay in the project that owns the CLI, while plugin-side logs are written in the target project.
 
 ### Version compatibility
 
@@ -315,7 +315,7 @@ Download and extract the [0.4.3 source archive](https://github.com/jesspig/Game-
 bash scripts/install.sh --version 0.4.3 --project "<project>" --skills-project
 ```
 
-On Windows use `scripts/install.ps1 -Version 0.4.3 -Project "<project>" -SkillsProject`. The current `gda` command surface has no separate skill-install command; do not look for one in `gda commands`. There is no global skill directory.
+On Windows use `scripts/install.ps1 -Version 0.4.3 -Project "<project>" -SkillsProject`. The current `gda` command surface has no separate skill-install command; discover actions with `gda discover --format json`. There is no global skill directory.
 
 ### B4 — Add the GDA-managed `.gitignore` block
 
@@ -428,22 +428,21 @@ The executable is `<project>/.gda/bin/gda.exe` on Windows and `<project>/.gda/bi
 
    ```bash
    gda --help
-   gda get --help
-   gda get --scene --help
-   gda commands --format json
-   gda driver status
+   gda discover --instances
+   gda discover --format json
+   gda <action> --help
    ```
 
-   The help commands narrow the syntax from a verb to a target option. `gda commands --format json` gives automation the full grammar. `gda driver status` identifies the selected backend. These local checks can succeed even if the editor is unreachable. The resolved path must be the target project executable.
-3. Open a scene and verify its root name.
+   Follow the three-stage flow: select a loopback instance with `gda discover --instances` and pin it with `--backend NAME --instance ID`, discover the current action catalog with `gda discover --format json` (or `gda commands --format json`) including `cli_version` and `capabilities.get` self-reported `action × dimension × input_schema`, then inspect `dimensions`, `input_schema` and `confirmation` with `gda <action> --help`. These local checks can succeed even if the editor is unreachable. The resolved path must be the target project executable.
+3. Open a scene and verify a read-only result with a catalog-validated call.
 
    ```bash
-   gda get --scene . --property name
+   gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON
    ```
 
-   Compare the returned name with the root in the scene tree. If multiple editors of the same project are open, select one with `--id`. The plugin publishes `endpoints.ipc` in `<project>/.gda/instances/*.json` for project installations.
+   `<action>` and `<dimension>` must come from this round's catalog; match `--args` to `input_schema`. If multiple instances are registered, select one explicitly with `--instance`. The plugin publishes loopback registration records under `<project>/.gda/instances/` for project installations.
 
-For a second project, use that project's own CLI. An installed CLI may also pass `--project <other-project>` when the target has GDA installed and its plugin is running; CLI-side logs stay in the CLI-owning project and plugin-side logs stay in the target project.
+For a second project, use that project's own CLI and its own loopback registrations; CLI-side logs stay in the CLI-owning project and plugin-side logs stay in the target project.
 
 The IPC endpoint is chosen and published by the plugin, not by the CLI. Never hardcode an endpoint from documentation or from another project; re-read the connection record after every editor restart.
 
@@ -457,19 +456,18 @@ Run these in order, using the resolved CLI path from the project:
 
 ```bash
 gda --version
-gda commands --format json
-gda driver status
-gda list --class Node2D --what methods
-gda get --scene . --property name
+gda discover --instances
+gda discover --format json
+gda <action> --help
 ```
 
 Expected:
 
 - `gda --version` prints the installed version.
-- `gda commands --format json` describes the supported verbs and target options.
-- `gda driver status` reports the selected backend; the loopback IPC endpoint details (`endpoints.ipc`) are in the per-instance registration file.
-- `gda list --class Node2D --what methods` returns reflected members from the live instance.
-- `gda get --scene . --property name` returns the root name of the open scene.
+- `gda discover --instances` lists loopback registrations (`127.0.0.1` or `::1`), and `--prune-stale` removes stale records only when requested explicitly.
+- `gda discover --format json` (or `gda commands --format json`) returns the current catalog root object with `cli_version` and `capabilities.get` self-reported `action × dimension × input_schema`.
+- `gda <action> --help` shows `description`, `dimensions`, `input_schema` and `confirmation` for one catalog action.
+- A catalog-validated read returns a unified JSON envelope (`0`/`1`/`2`/`3`/`4`/`130` exit states, catalog errors `21`..`24`).
 - The project `.gitignore` contains the GDA managed block, and no GDA-managed path is tracked.
 
 If the read-only scene check cannot connect, open the project and a scene in the graphical editor and retry. If it still fails, check that the plugin directory exists and that the editor loaded the plugin.
@@ -548,7 +546,7 @@ To uninstall from more than one project, repeat these steps in each project. The
 |---|---|---|
 | `gda: command not found` | Resolved executable path | Use `<project>/.gda/bin/gda` (`.exe` on Windows); no `PATH` change is needed. Do not substitute another installed CLI. |
 | Project CLI reports an invalid installation marker | `<project>/.gda/install.json` and `.gda/bin/gda[.exe]` | Reinstall the matching release into this project. Do not fall back to a global CLI or write data to the user directory. |
-| CLI cannot find a project-local instance | Target project and graphical editor state | Use the target project's CLI or pass `--project` to an installed CLI only when the target has GDA installed and its plugin is running. Open the project in a graphical editor; no fallback to another project's storage exists. |
+| CLI cannot find a project-local instance | Target project and graphical editor state | Run `gda discover --instances` with the target project's CLI, pin a live loopback record with `--backend` and `--instance`, and prune stale records explicitly with `--prune-stale`. Open the project in a graphical editor; no fallback to another project's storage exists. |
 | Download fails with 404 | Release tag and asset name | Use the one-click script or `releases/latest`; the script tries both `v<version>` and `<version>` tags. |
 | `checksum mismatch` | Downloaded archive and `sha256sums.txt` | Delete the cached archive and retry. Do not bypass the mismatch. |
 | `addons.zip is not listed in sha256sums.txt` | Release version | Releases 0.3.2 and older are not supported for plugin install; upgrade to 0.3.3+ or build from source. |
@@ -568,8 +566,8 @@ To uninstall from more than one project, repeat these steps in each project. The
 ## Security
 
 - The CLI reaches a loopback-only IPC instance. Never expose, proxy, or forward the endpoint; no HTTP port service exists.
-- Only `get`, `list`, and `tree` can run without confirmation. Resource and managed targets always require `--confirm`.
-- Keep installation checks read-only. Review the target and arguments before confirming each step of a [batch plan](docs/wiki/modules/cli.md).
+- Only actions whose catalog `confirmation` rule allows it can run without `--confirm`. Review the action, dimension, target and `--args` against `input_schema` before adding `--confirm`; `CONFIRMATION_REQUIRED` with `request_sent=false` means nothing was sent.
+- Keep installation checks read-only. Review each step of a [composition program](docs/wiki/modules/cli.md) before confirming; default redaction applies, and read back the same target after a write.
 - Verify downloaded archives against `sha256sums.txt` before installing.
 - Prefer the official GitHub Releases. If you use a mirror, set `GDA_GITHUB_BASE` only to a source you trust.
 - All GDA files are installed inside the Godot project; do not run the installers as root or administrator and never elevate to install.

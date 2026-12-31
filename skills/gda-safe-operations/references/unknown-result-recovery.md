@@ -12,9 +12,13 @@
 
 ## 动作顺序
 
-1. 如果收到 `data.task_id`，用同一实例的 `gda task get ID --wait 5` 查原任务，将 `ID` 换成该值。查询失败不代表原操作未执行。
-2. 用 `get/list/tree` 读回状态。例如重命名 `Enemy` 为 `Guard` 后断线，用 `gda tree --scene .` 检查新旧路径及树是否截断，再用 `gda get --scene Guard` 对照写前的 `object_id`（同一编辑器会话且场景未重载）。另查引用方与保存状态。
-3. 只在确认未执行且目标清楚、授权仍覆盖时重发同一调用。
+1. 如果收到延迟返回标识，按当前目录的取回规则在同一实例续查，不要更换实例。查询失败不代表原操作未执行。
+2. 按本轮目录用只读动作读回状态：先 `gda discover --format json` 与 `gda <action> --help` 核对维度与参数，再执行
+
+   `gda <action> --backend NAME --instance ID --<dimension> TARGET --confirm`
+
+   检查新旧目标、树是否截断以及引用方与保存状态；同一会话与未重载场景才可做对象标识对照。
+3. 只在确认未执行且目标清楚、授权仍覆盖时重发同一调用，且仍需按目录确认门审阅。
 4. 仍不确定时报告 unknown，不宣称成功或失败。
 
 ## 取消

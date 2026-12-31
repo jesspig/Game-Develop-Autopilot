@@ -32,8 +32,7 @@ set(GDA_UNIT_BUSINESS_SOURCES
     ${CMAKE_SOURCE_DIR}/src/runtime/runtime_ops.cpp
     ${CMAKE_SOURCE_DIR}/src/composition/runtime.cpp
     ${CMAKE_SOURCE_DIR}/src/runtime/debugger_access.cpp
-    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_ops.cpp
-    ${CMAKE_SOURCE_DIR}/src/composition/program.cpp)
+    ${CMAKE_SOURCE_DIR}/src/runtime/debugger_ops.cpp)
 
 # API 基座自带的测试用例（由 tests/CMakeLists.txt 的 unit/*.cpp glob 编译，
 # 显式登记仅用于源清单双向核对，不并入业务源清单以免依赖外部过滤）。

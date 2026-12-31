@@ -9,19 +9,15 @@
 
 #include <version.hpp>
 
-#include "app/commands/composed_exec.hpp"
 #include "app/commands/context.hpp"
+#include "app/native.hpp"
 #include "app/composed_manifest.hpp"
-#include "app/commands/driver.hpp"
-#include "app/commands/log_stream.hpp"
-#include "app/commands/log_tail.hpp"
 #include "app/commands/helpers.hpp"
 #include "app/commands/universal_discovery.hpp"
 #include "services/gcp/request.hpp"
 #include "services/target/probe.hpp"
 #include "app/output.hpp"
 #include "app/test_command.hpp"
-#include "backends/backend.hpp"
 #include "model/envelope.hpp"
 #include "model/json_parse.hpp"
 #include "model/exit_codes.hpp"
@@ -33,7 +29,6 @@
 #include "services/target/installation.hpp"
 #include "services/target/plugin_index.hpp"
 #include "services/update/apply.hpp"
-#include "spec/composed_tokens.hpp"
 #include "spec/global_flags.hpp"
 #include "spec/parse_global_options_ext.hpp"
 #include "spec/parse_options.hpp"
@@ -99,94 +94,6 @@ int usage_error(const std::string& message, const std::string& suggestion) {
 using namespace gda::cli;
 namespace target = gda::cli::services::target;
 namespace universal = gda::cli::app::universal;
-
-int finish_program(const app::CommandContext& context, app::Program program, bool dry_run) {
-  if (!dry_run) return app::execute_composed(context, std::move(program));
-  if (!program.count) return app::report_failure(context, program.command, "empty program", {}, 3, false, true);
-  model::JsonValue data = model::JsonValue::object();
-  data.set("dry_run", model::JsonValue::boolean(true));
-  data.set("steps", model::JsonValue::number(static_cast<double>(program.count)));
-  model::JsonValue plan = model::JsonValue::array();
-  for (const auto& item : program.preview) plan.push(item);
-  data.set("plan", std::move(plan));
-  app::write_payload(context, std::move(data), program.command, true);
-  return 0;
-}
-
-int append_step(const app::CommandContext& context, app::Program& program,
-                std::vector<std::string> args, const std::string& backend) {
-  const bool batch = program.command == "batch";
-  const auto fail = [&](const std::string& message, const std::string& suggestion = "run gda --help") {
-    const auto prefix = batch ? "step " + std::to_string(program.count + 1) + ": " : "";
-    return app::report_failure(context, program.command, prefix + message, suggestion, 3, false, true);
-  };
-  std::vector<bool> skip(args.size(), false);
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const auto name = args[i].substr(0, args[i].find('='));
-    spec::FlagType type;
-    if (batch && spec::global_flag_type(name, type)) return fail(name + " belongs outside batch steps");
-    if (name != "--args-file") continue;
-    std::string path;
-    if (args[i] == name) {
-      if (i + 1 >= args.size() || args[i + 1].rfind("--", 0) == 0) return fail("missing --args-file path");
-      path = args[i + 1];
-      skip[i + 1] = true;
-    } else {
-      path = args[i].substr(name.size() + 1);
-    }
-    std::string content;
-    std::string error;
-    if (path == "-") {
-      if (batch) return fail("--args-file - cannot read standard input inside batch steps", "pass --args-file outside batch steps");
-      if (!platform::read_stdin_all(content, error)) return fail("cannot read --args-file from standard input");
-    } else if (path.empty() || !platform::fs_read_file(path, content, error)) {
-      return fail("cannot read --args-file");
-    }
-    if (content.compare(0, 3, "\xEF\xBB\xBF") == 0) content.erase(0, 3);
-    if (content.find('\0') != std::string::npos) return fail("invalid --args-file content");
-    args[i] = "--args=" + content;
-  }
-  std::vector<std::string> expanded;
-  expanded.reserve(args.size());
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    if (!skip[i]) expanded.push_back(args[i]);
-  }
-  auto parsed = spec::parse_composed(expanded);
-  if (!parsed.ok) return fail(parsed.error, parsed.suggestion);
-  parsed.plan.backend = backend;
-  return program.append(context, parsed.plan);
-}
-
-int run_batch(const app::CommandContext& context, const std::string& backend, bool dry_run) {
-  app::Program program;
-  program.command = "batch";
-  std::string line;
-  while (std::getline(std::cin, line)) {
-    if (program.count == 0 && line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
-    model::JsonValue row;
-    std::string error;
-    std::vector<std::string> args;
-    if (line.find('\0') == std::string::npos && model::parse_json(line, row, error) && row.is_array()) {
-      for (const auto& item : row.items()) {
-        if (!item.is_string() || item.as_string().find('\0') != std::string::npos) {
-          args.clear();
-          break;
-        }
-        args.push_back(item.as_string());
-      }
-    }
-    if (args.empty()) {
-      return app::report_failure(context, "batch", "expected a non-empty JSON argv array on line " +
-                                 std::to_string(program.count + 1), {}, 3, false, true);
-    }
-    const int code = append_step(context, program, std::move(args), backend);
-    if (code != 0) return code;
-  }
-  if (!std::cin.eof() || std::cin.bad()) {
-    return app::report_failure(context, "batch", "cannot read batch input", {}, 3, false, true);
-  }
-  return finish_program(context, std::move(program), dry_run);
-}
 
 int write_universal_diagnostic(const app::CommandContext& context, const std::string& diagnostic,
                                int exit_code) {
@@ -359,13 +266,211 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
   app::write_payload(context, universal::render_commands_json(call.result, GDA_VERSION), "discover", true);
   return 0;
 }
-int show_help(const std::vector<std::string>& args) {
-  model::JsonValue help;
+int universal_gate_failure(const app::CommandContext& context, const std::string& command,
+                           const universal::InvocationValidation& validation) {
+  model::JsonValue details = model::JsonValue::object();
+  details.set("error_code", model::JsonValue::integer(std::int64_t{validation.error_code}));
+  details.set("request_sent", model::JsonValue::boolean(false));
+  return app::report_failure(context, command, validation.message, validation.suggestion,
+                             validation.exit_code, false, true, &details);
+}
+
+int run_universal_invocation(const app::CommandContext& context,
+                             const spec::OptionsView& options,
+                             const std::vector<std::string>& step) {
+  if (step.empty()) return usage_error("missing action", "run gda --help");
+  const std::string action = step[0];
+  if (!universal::valid_identifier(action)) {
+    return usage_error("invalid action: " + action, "run gda discover --format json");
+  }
+  std::vector<std::pair<std::string, std::string>> dimensions;
+  std::string args_text = "{}";
+  bool confirm = false;
+  for (std::size_t i = 1; i < step.size(); ++i) {
+    const std::string& token = step[i];
+    const std::size_t eq = token.find('=');
+    const std::string name = eq == std::string::npos ? token : token.substr(0, eq);
+    auto value_of = [&](std::string& out) -> bool {
+      if (eq != std::string::npos) {
+        out = token.substr(eq + 1);
+        return true;
+      }
+      if (i + 1 >= step.size() || step[i + 1].rfind("--", 0) == 0) return false;
+      out = step[++i];
+      return true;
+    };
+    if (name == "--confirm") {
+      if (eq == std::string::npos) {
+        confirm = true;
+      } else {
+        const std::string raw = token.substr(eq + 1);
+        if (raw == "true" || raw == "1" || raw == "yes" || raw == "on") confirm = true;
+        else if (raw == "false" || raw == "0" || raw == "no" || raw == "off") confirm = false;
+        else return usage_error("invalid boolean for --confirm", "use true or false");
+      }
+      continue;
+    }
+    if (name == "--args" || name == "--args-file") {
+      std::string raw;
+      if (!value_of(raw)) return usage_error("missing value for " + name, "run gda --help");
+      if (name == "--args-file") {
+        std::string content;
+        std::string error;
+        if (raw == "-") {
+          if (!platform::read_stdin_all(content, error)) {
+            return usage_error("cannot read --args-file from standard input", "run gda --help");
+          }
+        } else if (raw.empty() || !platform::fs_read_file(raw, content, error)) {
+          return usage_error("cannot read --args-file", "run gda --help");
+        }
+        if (content.compare(0, 3, "\xEF\xBB\xBF") == 0) content.erase(0, 3);
+        if (content.find('\0') != std::string::npos) {
+          return usage_error("invalid --args-file content", "run gda --help");
+        }
+        args_text = std::move(content);
+      } else {
+        args_text = std::move(raw);
+      }
+      continue;
+    }
+    if (name.size() <= 2 || name.rfind("--", 0) != 0 || !universal::valid_identifier(name.substr(2))) {
+      return usage_error("unexpected argument: " + token, "run gda --help");
+    }
+    std::string target;
+    if (!value_of(target)) return usage_error("missing value for " + name, "run gda --help");
+    dimensions.emplace_back(name.substr(2), std::move(target));
+  }
+  model::JsonValue args;
+  std::string parse_error;
+  if (!model::parse_json(args_text, args, parse_error) || !args.is_object()) {
+    return usage_error("invalid --args JSON: " + parse_error, "pass a JSON object to --args");
+  }
+  std::string backend;
+  options.option_text("backend", backend);
+  std::string instance;
+  options.option_text("id", instance);
+  const std::string registry_path = platform::path_join(platform::path_join(context.cwd, ".gda"), "instances");
+  std::vector<target::InstanceRegistration> registrations;
   std::string error;
-  if (!app::composed_help(args, help, error)) return usage_error(error, "run gda --help");
+  if (!target::load_registrations(registry_path, registrations, error)) {
+    return write_universal_diagnostic(context, universal::format_diagnostic(
+        universal::DiscoveryFailure{8, static_cast<int>(universal::ExitState::kTransportFailure),
+                                    error, "check the .gda/instances file", "instances", 1}),
+        static_cast<int>(universal::ExitState::kTransportFailure));
+  }
+  std::vector<target::PluginInstanceRecord> plugin_records;
+  read_plugin_instance_index(context.plugin_root, plugin_records);
+  if (registrations.empty()) {
+    for (const target::PluginInstanceRecord& record : plugin_records) {
+      target::InstanceRegistration converted;
+      converted.instance_id = record.instance_id;
+      converted.backend = "godot";
+      converted.host = "127.0.0.1";
+      converted.port = record.native_port();
+      converted.project = target::redact_value(record.project_path);
+      converted.updated_at = platform::clock_format_iso_millis(record.started_at > 0
+          ? record.started_at : platform::clock_now_millis());
+      if (target::valid_registration(converted)) registrations.push_back(std::move(converted));
+    }
+  }
+  const universal::SelectionResult selection = universal::select_instance(registrations, instance, backend);
+  if (selection.kind != universal::SelectionKind::kOk) {
+    return write_universal_diagnostic(context, universal::format_diagnostic(selection.failure),
+                                      selection.failure.exit_code);
+  }
+  const target::InstanceRegistration& chosen = selection.matched.front();
+  if (!backend.empty() && chosen.backend != backend) {
+    return write_universal_diagnostic(context,
+        universal::failure_diagnostic(24, static_cast<int>(universal::ExitState::kTransportFailure),
+                                      "selected instance backend mismatch", "run discovery again", "backend", 1),
+        static_cast<int>(universal::ExitState::kTransportFailure));
+  }
+  services::session::Endpoint endpoint;
+  endpoint.kind = services::session::EndpointKind::kTcp;
+  endpoint.host = chosen.host;
+  endpoint.port = static_cast<std::uint16_t>(chosen.port);
+  for (const target::PluginInstanceRecord& record : plugin_records) {
+    if (record.instance_id != chosen.instance_id || !record.ipc.present) continue;
+    endpoint = record.ipc.endpoint;
+    break;
+  }
+  const std::string traceparent = services::gcp::make_traceparent();
+  const std::string segment = target::log_segment_name(chosen.instance_id, chosen.updated_at);
+  const std::string logs_dir = platform::path_join(platform::path_join(context.cwd, ".gda"), "logs");
+  target::append_log_segment(logs_dir, segment,
+      target::format_log_line(platform::clock_format_iso_millis(platform::clock_now_millis()),
+                              chosen.instance_id, chosen.backend, "info",
+                              "capabilities.get instance=" + chosen.instance_id +
+                                  " backend=" + chosen.backend + " traceparent=" + traceparent,
+                              traceparent), error);
+  const app::NativeCall discovery = app::native_call(
+      endpoint, "capabilities.get",
+      {services::gcp::RequestParam{"protocol_version", "1"},
+       services::gcp::RequestParam{"surface", "actions"}},
+      chosen.instance_id, app::request_timeout_millis(options));
+  if (!discovery.ok) {
+    if (discovery.exit_code == 8) target::mark_instance_stale(registry_path, chosen.instance_id, error);
+    const int code = discovery.exit_code > 0 ? discovery.exit_code
+                                             : static_cast<int>(universal::ExitState::kTransportFailure);
+    return write_universal_diagnostic(context,
+        universal::failure_diagnostic(8, code, discovery.message, discovery.suggestion,
+                                      "capabilities.get", 2), code);
+  }
+  universal::DiscoveryFailure generation_failure;
+  if (!universal::validate_catalog_generation(discovery.result, chosen.instance_id, generation_failure)) {
+    return write_universal_diagnostic(context, universal::format_diagnostic(generation_failure),
+                                      generation_failure.exit_code);
+  }
+  const std::string dimension = dimensions.empty() ? std::string() : dimensions.front().first;
+  const std::string target = dimensions.empty() ? std::string() : dimensions.front().second;
+  universal::InvocationValidation validation = universal::validate_invocation(
+      discovery.result, action, dimension, target, args, confirm);
+  if (validation.error_code == 21 || validation.error_code == 22) {
+    return universal_gate_failure(context, action, validation);
+  }
+  if (dimensions.size() > 1) {
+    universal::InvocationValidation extra;
+    extra.error_code = 23;
+    extra.exit_code = 3;
+    extra.message = "unexpected dimension option: --" + dimensions[1].first;
+    return universal_gate_failure(context, action, extra);
+  }
+  if (validation.error_code != 0) return universal_gate_failure(context, action, validation);
+  if (options.boolean("--dry-run")) {
+    model::JsonValue data = model::JsonValue::object();
+    data.set("dry_run", model::JsonValue::boolean(true));
+    data.set("action", model::JsonValue::string(action));
+    data.set("dimension", model::JsonValue::string(validation.dimension));
+    data.set("confirmation", model::JsonValue::string(
+        validation.needs_confirmation ? "granted" : "not_required"));
+    app::write_payload(context, std::move(data), action, true);
+    return 0;
+  }
+  const model::JsonValue program = universal::build_program_json(discovery.result, validation.step);
+  target::append_log_segment(logs_dir, segment,
+      target::format_log_line(platform::clock_format_iso_millis(platform::clock_now_millis()),
+                              chosen.instance_id, chosen.backend, "info",
+                              "program.run action=" + action + " traceparent=" + traceparent,
+                              traceparent), error);
+  const app::NativeCall call = app::native_call(
+      endpoint, "program.run",
+      {services::gcp::RequestParam{"program", program.dump_compact()}},
+      chosen.instance_id, app::request_timeout_millis(options));
+  if (!call.ok) {
+    if (call.exit_code == 8) target::mark_instance_stale(registry_path, chosen.instance_id, error);
+    const int code = call.exit_code > 0 ? call.exit_code
+                                        : static_cast<int>(universal::ExitState::kTransportFailure);
+    return write_universal_diagnostic(context,
+        universal::failure_diagnostic(8, code, call.message, call.suggestion, "program.run", 3), code);
+  }
+  app::write_payload(context, call.result, action, true);
+  return 0;
+}
+
+int show_help(const std::vector<std::string>& args) {
   app::CommandContext context;
   context.pretty = std::find(args.begin(), args.end(), "--pretty") != args.end();
-  app::write_payload(context, std::move(help), "help", true);
+  app::write_payload(context, universal::render_top_help(), "help", true);
   return 0;
 }
 
@@ -381,6 +486,18 @@ int run_composed_command(const std::vector<std::string>& args) {
       continue;
     }
     const auto eq = arg.find('=');
+    if (arg.substr(0, eq) == "--instance") {
+      globals.push_back("--id");
+      if (eq == std::string::npos) {
+        if (i + 1 >= args.size() || args[i + 1].rfind("-", 0) == 0) {
+          return usage_error("missing value for --instance", "run gda --help");
+        }
+        globals.push_back(args[++i]);
+      } else {
+        globals.push_back("--id=" + arg.substr(eq + 1));
+      }
+      continue;
+    }
     spec::FlagType type;
     const bool test_local = !args.empty() && args[0] == "test" &&
                             (arg.substr(0, eq) == "--format" || arg.substr(0, eq) == "--timeout");
@@ -407,7 +524,9 @@ int run_composed_command(const std::vector<std::string>& args) {
       return usage_error("invalid duration for " + option.name, "specify seconds");
     }
   }
-  if ((options.has("--help") && !(args.size() > 1 && args[0] == "test")) ||
+  const bool staged_help = !batch && !step.empty() &&
+      step[0] != "test" && step[0] != "commands";
+  if ((options.has("--help") && !staged_help && !(args.size() > 1 && args[0] == "test")) ||
       (batch && (!step.empty() || options.has("--version")))) {
     return usage_error("unexpected command or option", "run gda --help");
   }
@@ -441,83 +560,54 @@ int run_composed_command(const std::vector<std::string>& args) {
     }
     return log_scope.finish(discover_command(context, discover_args));
   }
+  if (!batch && !step.empty() && options.has("--help") &&
+      step[0] != "test" && step[0] != "commands" && step[0] != "discover") {
+    std::vector<std::string> action_args = {"--format", "json", "--action", step[0]};
+    std::string backend_arg;
+    if (options.option_text("backend", backend_arg)) {
+      action_args.push_back("--backend");
+      action_args.push_back(backend_arg);
+    }
+    std::string id_arg;
+    if (options.option_text("id", id_arg)) {
+      action_args.push_back("--instance");
+      action_args.push_back(id_arg);
+    }
+    return log_scope.finish(discover_command(context, action_args));
+  }
   if (!batch && !step.empty() && step[0] == "commands") {
-    std::string verb;
-    std::string dimension;
-    bool has_verb = false;
-    bool has_dimension = false;
-    for (std::size_t i = 1; i < step.size(); ++i) {
-      const auto& arg = step[i];
-      const auto eq = arg.find('=');
-      const std::string key = eq == std::string::npos ? arg : arg.substr(0, eq);
-      if (key != "--verb" && key != "--dimension") {
-        return log_scope.finish(usage_error("unexpected commands argument", "run gda commands"));
+    std::string format_text;
+    if (options.option_text("formatText", format_text) && format_text == "json") {
+      std::vector<std::string> catalog_args = {"--format", "json"};
+      std::string backend_arg;
+      if (options.option_text("backend", backend_arg)) {
+        catalog_args.push_back("--backend");
+        catalog_args.push_back(backend_arg);
       }
-      std::string value;
-      if (eq != std::string::npos) {
-        value = arg.substr(eq + 1);
-      } else if (i + 1 < step.size()) {
-        value = step[++i];
+      std::string id_arg;
+      if (options.option_text("id", id_arg)) {
+        catalog_args.push_back("--instance");
+        catalog_args.push_back(id_arg);
       }
-      if (value.empty() || value.rfind("--", 0) == 0) {
-        return log_scope.finish(usage_error("missing value for " + key, "run gda commands"));
+      return log_scope.finish(discover_command(context, catalog_args));
+    }
+    if (options.boolean("--json") && std::getenv("GDA_CLI_CONTRACT") != nullptr) {
+      model::JsonValue manifest;
+      std::string error;
+      if (!app::composed_manifest_filter("", "", manifest, error)) {
+        return log_scope.finish(usage_error(error, "run gda --help"));
       }
-      if (key == "--verb") {
-        if (has_verb) return log_scope.finish(usage_error("duplicate option --verb", "run gda commands"));
-        verb = value;
-        has_verb = true;
-      } else {
-        if (has_dimension) return log_scope.finish(usage_error("duplicate option --dimension", "run gda commands"));
-        dimension = value;
-        has_dimension = true;
-      }
+      app::write_payload(context, std::move(manifest), "commands", true);
+      return log_scope.finish(0);
     }
-    model::JsonValue manifest;
-    std::string error;
-    if (!app::composed_manifest_filter(verb, dimension, manifest, error)) {
-      return log_scope.finish(usage_error(error, "run gda commands"));
-    }
-    app::write_payload(context, std::move(manifest), "commands", true);
-    return log_scope.finish(0);
-  }
-  if (!batch && !step.empty() && step[0] == "log") {
-    if (step.size() > 1 && step[1] == "status") {
-      return log_scope.finish(
-          app::log_status_command(context, std::vector<std::string>(step.begin() + 2, step.end())));
-    }
-    if (step.size() > 1 && step[1] == "stream") {
-      return log_scope.finish(
-          app::log_stream_command(context, std::vector<std::string>(step.begin() + 2, step.end())));
-    }
-    return log_scope.finish(app::log_tail_command(context, std::vector<std::string>(step.begin() + 1, step.end())));
-  }
-  if (!batch && !step.empty() && step[0] == "task") {
-    if (step.size() != 3 || step[1] != "get" || step[2].empty() || step[2].rfind("--", 0) == 0) {
-      return log_scope.finish(usage_error("expected task get ID", "run gda task --help"));
-    }
-    return log_scope.finish(app::query_task(context, step[2]));
+    return log_scope.finish(usage_error("unexpected commands argument", "run gda discover --help"));
   }
   if (!batch && !step.empty() && step[0] == "test") {
     return log_scope.finish(app::test_command(context, step));
   }
-  if (!batch && !step.empty() && step[0] == "driver") {
-    const std::string sub = step.size() > 1 ? step[1] : "status";
-    std::vector<std::string> positional;
-    if (step.size() > 2) positional.assign(step.begin() + 2, step.end());
-    return log_scope.finish(app::driver_command(context, sub, positional));
-  }
-  std::string backend;
-  if (!options.option_text("backend", backend) && !spec::backend_from_environment(backend)) {
-    backend = app::default_backend(cli_home);
-  }
-  if (!backends::find_backend(backend)) return log_scope.finish(usage_error("unknown backend: " + backend, "run gda driver list"));
-  const bool dry_run = options.boolean("--dry-run");
-  if (batch) return log_scope.finish(run_batch(context, backend, dry_run));
-  app::Program program;
-  const int code = append_step(context, program, std::move(step), backend);
-  if (code != 0) return log_scope.finish(code);
-  return log_scope.finish(finish_program(context, std::move(program), dry_run));
+  return log_scope.finish(run_universal_invocation(context, options, step));
 }
+
 
 }  // namespace
 
@@ -527,8 +617,10 @@ int main(int argc, char** argv) {
   std::vector<std::string> args = gda::cli::platform::command_line_arguments(argc, argv);
   if (!args.empty()) args.erase(args.begin());
 
-  if (args.empty() || (std::find(args.begin(), args.end(), "--help") != args.end() &&
-                       !(args.size() > 1 && args[0] == "test"))) return show_help(args);
+  const bool top_level_help = args.empty() || std::all_of(args.begin(), args.end(), [](const std::string& arg) {
+    return arg == "--help" || arg == "--pretty";
+  });
+  if (top_level_help) return show_help(args);
 
   if (!args.empty() && args[0] == "--apply-update") {
     gda::cli::services::update::ApplyFlags flags;

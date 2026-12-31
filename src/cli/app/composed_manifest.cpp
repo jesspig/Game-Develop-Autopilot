@@ -8,8 +8,9 @@ namespace gda::cli::app {
 namespace {
 
 using model::JsonValue;
-using composition::Rule;
-using composition::Verb;
+using gda::cli::spec::legacy_contract::Rule;
+using gda::cli::spec::legacy_contract::Verb;
+namespace legacy_contract = gda::cli::spec::legacy_contract;
 
 JsonValue text(std::string_view value) { return JsonValue::string(std::string(value)); }
 
@@ -58,8 +59,8 @@ JsonValue locator_details(const Rule& rule, std::string_view ref) {
   if (ref == "runtime") {
     const bool query = rule.verb == Verb::kGet;
     if (!query) {
-      details.set("local_ops", strings(composition::local_debug_operations));
-      details.set("game_ops", strings(composition::runtime_operations));
+      details.set("local_ops", strings(legacy_contract::local_debug_operations));
+      details.set("game_ops", strings(legacy_contract::runtime_operations));
       details.set("args_help", text(R"(Pass {"op":"session"} to discover sessions, {"op":"status"} for game state or {"code":"return 1"} for a trusted script.)"));
     }
     details.set("target", text(query ? "request_id" : "session_id"));
@@ -70,8 +71,8 @@ JsonValue locator_details(const Rule& rule, std::string_view ref) {
   } else if (ref == "managed") {
     details.set("target", text("scene_node_path"));
     details.set("member_required", JsonValue::boolean(!rule.valid_member(ref, {}, {})));
-    if (rule.verb == Verb::kList) details.set("what", strings(composition::managed_kinds));
-    if (rule.verb == Verb::kCall) details.set("max_args", JsonValue::number(composition::managed_arg_limit));
+    if (rule.verb == Verb::kList) details.set("what", strings(legacy_contract::managed_kinds));
+    if (rule.verb == Verb::kCall) details.set("max_args", JsonValue::number(legacy_contract::managed_arg_limit));
   }
   return details;
 }
@@ -92,12 +93,12 @@ JsonValue describe(const Rule& rule) {
   }
   if (locators.size()) out.set("locator_overrides", std::move(locators));
   out.set("confirm_refs", std::move(confirm_refs));
-  if (rule.args != composition::Args::None) {
-    out.set("args", text(rule.args == composition::Args::Object ? "object" : "array"));
+  if (rule.args != legacy_contract::Args::None) {
+    out.set("args", text(rule.args == legacy_contract::Args::Object ? "object" : "array"));
     out.set("args_required", JsonValue::boolean(rule.args_required));
     out.set("args_help", text(args_help(rule.verb)));
   }
-  if (rule.accepts_member("what")) out.set("what", strings(composition::list_kinds));
+  if (rule.accepts_member("what")) out.set("what", strings(legacy_contract::list_kinds));
   auto flags = JsonValue::array();
   for (const auto& flag : spec::composed_flags) {
     if (flag.accepts(rule)) flags.push(text("--" + std::string(flag.name)));
@@ -126,12 +127,12 @@ constexpr std::pair<std::string_view, std::string_view> management[] = {
 JsonValue command_names() {
   auto commands = JsonValue::array();
   for (const auto& entry : management) commands.push(text(entry.first));
-  for (const auto& rule : composition::rules) commands.push(text(rule.name));
+  for (const auto& rule : legacy_contract::rules) commands.push(text(rule.name));
   return commands;
 }
 
 bool known_dimension(std::string_view name) {
-  for (const auto& rule : composition::rules) {
+  for (const auto& rule : legacy_contract::rules) {
     for (auto ref : rule.refs) if (ref == name) return true;
   }
   return false;
@@ -246,7 +247,7 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
       }
       if (!global) return true;
     } else {
-      rule = composition::find_rule(topic);
+      rule = legacy_contract::find_rule(topic);
       if (!rule) return fail("unknown verb: " + topic);
       if (words.size() != 1) return fail("unexpected argument: " + words[1]);
     }
@@ -320,13 +321,13 @@ bool composed_help(const std::vector<std::string>& args, JsonValue& out, std::st
     out.set("batch_stdin", JsonValue::boolean(false));
   }
   if (flag == "--type-hint") out.set("choices", strings(backends::kVariantTypeNames));
-  if (flag == "--what") out.set("choices", strings(ref == "managed" ? composition::managed_kinds : composition::list_kinds));
+  if (flag == "--what") out.set("choices", strings(ref == "managed" ? legacy_contract::managed_kinds : legacy_contract::list_kinds));
   if (!rule) {
     auto verbs = JsonValue::array();
-    for (const auto& candidate : composition::rules) if (option.accepts(candidate)) verbs.push(text(candidate.name));
+    for (const auto& candidate : legacy_contract::rules) if (option.accepts(candidate)) verbs.push(text(candidate.name));
     out.set("verbs", std::move(verbs));
   } else if (option.role == spec::FlagRole::Args) {
-    out.set("args", text(rule->args == composition::Args::Array ? "array" : "object"));
+    out.set("args", text(rule->args == legacy_contract::Args::Array ? "array" : "object"));
     out.set("required", JsonValue::boolean(rule->args_required));
     out.set("args_help", text(args_help(rule->verb)));
   } else if (option.role == spec::FlagRole::Confirm) {
@@ -340,8 +341,8 @@ JsonValue composed_manifest() {
   out.set("schema_version", JsonValue::number(1.0));
   out.set("surface", text("composed"));
   auto commands = command_names();
-  auto groups = strings(composition::Names{"driver", "task"});
-  auto globals = strings(composition::Names{"--batch", "--backend"});
+  auto groups = strings(legacy_contract::Names{"driver", "task"});
+  auto globals = strings(legacy_contract::Names{"--batch", "--backend"});
   for (const auto& global : spec::global_flags) globals.push(text(global.name));
   auto flags = globals;
   flags.push(text("--verb"));
@@ -351,12 +352,12 @@ JsonValue composed_manifest() {
   }
   auto locals = JsonValue::object();
   auto capabilities = JsonValue::object();
-  for (const auto& rule : composition::rules) {
+  for (const auto& rule : legacy_contract::rules) {
     auto info = describe(rule);
     locals.set(std::string(rule.name), *info.find("flags"));
     capabilities.set(std::string(rule.name), std::move(info));
   }
-  locals.set("commands", strings(composition::Names{"--verb", "--dimension"}));
+  locals.set("commands", strings(legacy_contract::Names{"--verb", "--dimension"}));
   out.set("capabilities", std::move(capabilities));
   out.set("commands", commands);
   out.set("groups", groups);
@@ -418,7 +419,7 @@ bool composed_manifest_filter(const std::string& verb, const std::string& dimens
   }
   const Rule* selected = nullptr;
   if (!verb.empty()) {
-    selected = composition::find_rule(verb);
+    selected = legacy_contract::find_rule(verb);
     if (selected == nullptr) {
       error = "unknown verb: " + verb;
       return false;
@@ -438,7 +439,7 @@ bool composed_manifest_filter(const std::string& verb, const std::string& dimens
   auto commands = JsonValue::array();
   auto capabilities = JsonValue::object();
   auto local = JsonValue::array();
-  for (const auto& rule : composition::rules) {
+  for (const auto& rule : legacy_contract::rules) {
     if (selected != nullptr && &rule != selected) continue;
     if (!dimension.empty() && !rule.accepts_ref(dimension)) continue;
     commands.push(text(rule.name));
@@ -464,7 +465,7 @@ bool composed_manifest_filter(const std::string& verb, const std::string& dimens
     for (const JsonValue& flag : info.find("flags")->items()) push_unique(local, flag);
     capabilities.set(std::string(rule.name), std::move(info));
   }
-  auto globals = strings(composition::Names{"--batch", "--backend"});
+  auto globals = strings(legacy_contract::Names{"--batch", "--backend"});
   for (const auto& global : spec::global_flags) globals.push(text(global.name));
   auto flags = globals;
   for (const JsonValue& flag : local.items()) push_unique(flags, flag);

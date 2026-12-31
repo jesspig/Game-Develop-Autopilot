@@ -1,7 +1,7 @@
 ---
 type: module
 title: "核心层可观察契约"
-description: "核心层的能力握手、任务面、事件面、轨迹面、超时与健康判定等可观察契约。"
+description: "核心层的能力握手、目录发现、任务面、事件面、轨迹面、超时与健康判定等可观察契约。"
 tags: [wiki, modules, core]
 timestamp: 2026-12-15T00:20:20+08:00
 resource: docs/wiki/modules/core.md
@@ -11,15 +11,13 @@ resource: docs/wiki/modules/core.md
 
 本页只述核心层的可观察契约。插件加载、监听关闭与登记移除等入口侧行为见[入口与游戏桥契约](entry_runtime.md)。
 
-## 能力握手
+## 能力握手与目录发现
 
-
-- 查询握手信息可核对协议版本与方法。执行组合计划需要 `program.run`，连接方式见[端点登记](ports.md)。
-- 未知方法不在握手声明的方法全集内。
+- 后端经 `capabilities.get` 自报协议版本、`instance_id` 与 `action × dimension × input_schema` 动作目录；目录根对象附 `cli_version`，执行组合计划需要 `program.run`，连接方式见[端点登记](ports.md)。
+- 未知 action 返回错误码 `21`，未知 dimension 返回 `22`，目录外参数返回 `23`，目录或实例代次失配返回 `24`；目录不缓存，失配时重新发现。
 - 本页不规定特性的协商过程。
 
 ## 任务面与取消语义
-
 
 - 任务状态取值为 `pending`、`running`、`blocked`、`cancelling`、`cancelled`、`succeeded`、`failed`，共 7 类。
 - 取消语义含软硬两级。
@@ -28,13 +26,11 @@ resource: docs/wiki/modules/core.md
 
 ## 事件面
 
-
 - 事件可订阅、恢复与取消订阅，恢复须带游标。
 - 未订阅事件不投递。
 - 本页不规定事件保留量。
 
 ## 轨迹面
-
 
 - 按请求标识可取回轨迹，标识格式须通过校验才被接受。
 - 无标识时拒绝。
@@ -42,13 +38,11 @@ resource: docs/wiki/modules/core.md
 
 ## 超时量级
 
-
 - 默认调用超时为 5000ms，上限为 30000ms，宽限为 2000ms，传输超时为 30000ms。
 - 请求超时不得超过上限。
 - 本页不规定重试次数。
 
 ## 健康判定
-
 
 - 最近活动在 3000ms 内视为健康。
 - 健康探针使用独立的短预算。

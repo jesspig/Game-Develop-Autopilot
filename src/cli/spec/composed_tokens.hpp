@@ -17,7 +17,7 @@ struct ComposedFlag {
   FlagRole role;
   std::string_view description;
 
-  bool accepts(const composition::Rule& rule) const;
+  bool accepts(const legacy_contract::Rule& rule) const;
 };
 
 inline constexpr ComposedFlag composed_flags[] = {

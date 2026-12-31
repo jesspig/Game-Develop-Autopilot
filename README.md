@@ -19,7 +19,7 @@ Game Develop Autopilot (GDA) runs inside the Godot editor as a **GDExtension plu
 ## Why GDA
 
 - **Inspect the actual project.** Query the class or instance for its properties, methods, and signals before choosing an operation.
-- **Combine operations.** Submit multiple steps in one request with `gda --batch`. Later steps can use objects and values returned by earlier ones.
+- **Combine operations.** Submit multiple steps in one request through `program.run`. Later steps reference earlier results with a single-key `$ref` or a memory handle.
 - **Check the result.** Read a property back after a change and compare it with the intended value. The CLI reports results and errors as JSON.
 - **Control access.** The plugin uses a local endpoint, per-instance authentication, explicit confirmation, log redaction, and an export guard.
 
@@ -44,29 +44,28 @@ Requires **Godot 4.7+** and a graphical editor session.
 
    The script installs the `gda` CLI to `.gda/bin/`, the plugin to `addons/game-develop-autopilot/` and skill books to `.agents/skills/` inside the current Godot project. It does not change `PATH` or install anything globally; GDA has no global installation scope. It also adds a managed block to the project `.gitignore` so its own files stay untracked. If no Godot project is found, stop. See [INSTALL.md](INSTALL.md) for manual and source-build paths.
 2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
-3. **Open a scene** and run the following commands with the resolved CLI path. For a project install that is `.gda/bin/gda` on macOS/Linux and `.gda/bin/gda.exe` on Windows; examples below write `gda` for that path. The first three explain how to select a target. The last one reads its name from Godot.
+3. **Open a scene** and run the following commands with the resolved CLI path. For a project install that is `.gda/bin/gda` on macOS/Linux and `.gda/bin/gda.exe` on Windows; examples below write `gda` for that path. The three-stage flow selects a loopback instance, discovers the current action catalog, then checks one action signature.
 
    ```sh
    gda --help
-   gda get --help
-   gda get --scene --help
-   gda get --scene . --property name
+   gda discover --instances
+   gda discover --format json
+   gda <action> --help
    ```
 
-4. **Try a read-only plan.** In Bash, bind the scene root and reuse it in the next step. Both steps travel in one request.
+4. **Try a catalog-validated call.** Pick a loopback instance with `gda discover --instances`, pin it with `--backend NAME --instance ID`, then check `dimensions`, `input_schema` and `confirmation` from `gda discover --format json` and `gda <action> --help` before invoking the generic form:
 
-   ```bash
-   gda --batch <<'JSONL'
-   ["get","--scene",".","--as","root"]
-   ["get","--memory","root","--property","name"]
-   JSONL
+   ```sh
+   gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm
    ```
 
-For automation, `gda commands --format json` describes the command syntax and `gda driver status` reports the selected backend. See the [CLI reference](docs/wiki/modules/cli.md) for a write and read-back example.
+   Multi-step programs use a single-key `$ref` or memory handle to reference earlier results and run through `program.run`; add `--confirm` only after reviewing the catalog confirmation rule.
+
+For automation, `gda discover --format json` (or `gda commands --format json`) returns the current catalog root object with `cli_version` and `capabilities.get` self-reported `action × dimension × input_schema`. See the [CLI reference](docs/wiki/modules/cli.md) for a write and read-back example.
 
 ## Safety notes
 
-Review each target and its arguments before adding `--confirm`. Only `get`, `list`, and `tree` can run without confirmation, and both `--resource` and `--managed` always require it. An execution error stops later steps. Check the current state before retrying because earlier writes can persist. See the [security contract](docs/wiki/security_contract.md).
+Review the action, dimension, target and `--args` against the current catalog `input_schema` and `confirmation` before adding `--confirm`. `CONFIRMATION_REQUIRED` with `request_sent=false` means nothing was sent; output is redacted by default. Six exit codes: `0` success, `1` operation failure, `2` transport failure, `3` usage error, `4` confirmation required, `130` interrupted; catalog errors `21` unknown action, `22` unknown dimension, `23` out-of-catalog argument, `24` catalog or instance generation mismatch. An execution error stops later steps. Read back the same target before retrying because earlier writes can persist. See the [security contract](docs/wiki/security_contract.md).
 
 ## Documentation
 

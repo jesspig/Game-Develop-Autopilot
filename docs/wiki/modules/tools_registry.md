@@ -1,7 +1,7 @@
 ---
 type: module
 title: "从命令到编辑器"
-description: "CLI 和插件共用组合语法，通过本地 IPC 传递计划。"
+description: "CLI 按三段式发现通用动作目录，通过本地环回 IPC 传递 program.run 计划。"
 tags: [wiki, composition]
 timestamp: 2026-12-17T23:40:00+08:00
 resource: docs/wiki/modules/tools_registry.md
@@ -11,10 +11,12 @@ resource: docs/wiki/modules/tools_registry.md
 
 ## 解析与传输
 
-`src/composition/grammar.hpp` 定义动词、可选目标、成员、参数形状和确认条件。CLI 将参数解析为 `InvocationPlan`，再把单步或多步封装为 `program.steps`。`src/cli/app/commands/composed_exec.cpp` 选择实例，通过已鉴权的本地连接发出 `program.run`。批量计划只提交一次，前序结果留在插件中供后续步骤引用。
+CLI 先按 `--backend` 与 `--instance` 选定环回实例，再经 `capabilities.get` 取得后端自报的 `action × dimension × input_schema` 目录；按目录校验动作、维度、参数与确认门后，将单步或多步封装为 `program.steps`，通过已鉴权的本地连接发出 `program.run`。组合计划只提交一次，前序结果留在插件中供 `$ref` 与 memory handle 引用。
 
 ## 校验与调度
 
-`src/core/control/gcp_dispatcher.cpp` 接收请求。`src/composition/program.cpp` 在执行前检查整份计划，随后按顺序解析目标、代入引用并调用执行器。`src/composition/engine.cpp` 先按目标维度将 `managed` 交给托管桥、将 `runtime` 交给游戏桥。其他目标按动词分派，将属性和方法访问交给反射层，将场景增删与保存交给生命周期管理层，将文件、脚本及快照交给脚本层。访问场景、资源和编辑器对象的操作在 Godot 主线程执行。
+插件独立核对目录代次、动作与维度合法性以及每步确认条件；代次失配返回错误码 `24`，目录外参数返回 `23`。随后按顺序解析目标、代入引用并调用执行器。访问场景、资源和编辑器对象的操作在 Godot 主线程执行，执行每步前检查导出状态；导出期拒绝执行计划。
 
-CLI 的 `gda --help` 和 `gda commands --format json` 说明语法。要确认目标实际有哪些属性、方法和信号，请连接编辑器并使用 `list`。示例见[组合操作](../tool_surface_conventions.md)。
+## 发现入口
+
+`gda --help` 展示三段式阶段入口，`gda discover --format json` 输出当前实例目录根对象与 `cli_version`，`gda <action> --help` 展示该动作的描述、维度、`input_schema` 与确认规则。要确认目标实际成员，请按目录只读探测。示例见[组合操作](../tool_surface_conventions.md)与[命令行载体契约](cli.md)。

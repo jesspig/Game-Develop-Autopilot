@@ -3,9 +3,10 @@
 #include <algorithm>
 #include <iterator>
 
-#include "../../composition/grammar.hpp"
+#include "spec/legacy_contract_table.hpp"
 
 namespace gda::cli::backends {
+namespace legacy_contract = gda::cli::spec::legacy_contract;
 
 const char* const kBackendNames[] = {"godot"};
 const std::size_t kBackendCount = std::size(kBackendNames);
@@ -18,7 +19,7 @@ const BackendSpec* find_backend(std::string_view name) {
 }
 
 bool supports(const BackendSpec& backend, std::string_view primitive, std::string_view dimension) {
-  const auto* rule = composition::find_rule(primitive);
+  const auto* rule = legacy_contract::find_rule(primitive);
   return find_backend(backend.name) && rule && rule->accepts_ref(dimension);
 }
 
@@ -28,7 +29,7 @@ model::JsonValue describe_json(const BackendSpec& backend) {
   auto dimensions = model::JsonValue::array();
   auto capabilities = model::JsonValue::object();
   std::vector<std::string_view> seen;
-  for (const auto& rule : composition::rules) {
+  for (const auto& rule : legacy_contract::rules) {
     auto refs = model::JsonValue::array();
     for (auto ref : rule.refs) {
       if (!supports(backend, rule.name, ref)) continue;

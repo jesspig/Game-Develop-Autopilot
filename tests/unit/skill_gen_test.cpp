@@ -2,7 +2,6 @@
 
 #include "util/json_value.hpp"
 
-#include "composition/grammar.hpp"
 #include "util/skill_gen.hpp"
 #include <version.hpp>
 
@@ -250,14 +249,13 @@ TEST(SkillGenTest, SkillBooksDescribeCliDiscovery) {
   ASSERT_NE(entry_skill, nullptr);
   ASSERT_FALSE(entry_skill->files.empty());
   const std::string &body = entry_skill->files[0].body;
-  EXPECT_NE(body.find("gda --version"), std::string::npos);
-  EXPECT_NE(body.find("gda commands --format json"), std::string::npos);
-  EXPECT_NE(body.find("surface=composed"), std::string::npos);
-  EXPECT_NE(body.find("aliases=[]"), std::string::npos);
-  EXPECT_NE(body.find("gda driver list"), std::string::npos);
-  EXPECT_NE(body.find("--confirm"), std::string::npos);
-  EXPECT_NE(body.find("CONFIRMATION_REQUIRED"), std::string::npos);
-  EXPECT_NE(body.find("request_sent=false"), std::string::npos);
+  for (const char *token : {"gda --help", "gda discover --instances",
+                            "gda discover --format json", "gda discover --action <name>",
+                            "capabilities.get", "action × dimension × input_schema",
+                            "cli_version", "--backend", "--instance", "--args", "--confirm",
+                            "CONFIRMATION_REQUIRED", "request_sent=false"}) {
+    EXPECT_NE(body.find(token), std::string::npos) << token;
+  }
 }
 
 TEST(SkillGenTest, CliChannelContract) {
@@ -271,8 +269,8 @@ TEST(SkillGenTest, CliChannelContract) {
     if (spec.name == "gda-bootstrap") {
       EXPECT_TRUE(contains_ci_token(body, "gda"))
           << spec.name << ": SKILL.md must mention the gda CLI channel";
-      EXPECT_NE(body.find("gda --version"), std::string::npos);
-      EXPECT_NE(body.find("gda commands --format json"), std::string::npos);
+      EXPECT_NE(body.find("gda --help"), std::string::npos);
+      EXPECT_NE(body.find("gda discover --format json"), std::string::npos);
     }
     for (const SkillFile &file : spec.files) {
       if (!ends_with(file.relative_path, ".md")) {
@@ -335,7 +333,8 @@ const char *const kMcpTokens[] = {
     "--direct", "--transport", "--no-fallback", "--input", "--async"};
 
 const char *const kDriftTokens[] = {
-    "--process", "--docs", "0.4.x", "0.6.x", "0.4.0", "0.6.0"};
+    "--process", "--docs", "0.4.x", "0.6.x", "0.4.0", "0.6.0",
+    "gda --batch", "surface=composed", "gda get --scene", "gda set --scene"};
 
 TEST(SkillGenTest, SkillBooksContainNoMcpContent) {
   for (const SkillSpec &spec : all_skills()) {
@@ -367,10 +366,11 @@ TEST(SkillGenTest, SkillBooksContainNoDriftFacts) {
 
 TEST(SkillGenTest, EntryCardCliOnlyContract) {
   const char *const required[] = {
-      "gda --version", "gda commands --format json", "surface=composed",
-      "aliases=[]", "gda driver list", "gda driver describe", "gda driver status",
-      "--backend", "--args-file", "--confirm", "CONFIRMATION_REQUIRED",
-      "request_sent=false", "gda get --scene --help", "gda --batch", "gda watch", "headless-first"};
+      "gda --help", "gda discover --help", "gda discover --instances",
+      "gda discover --format json", "gda discover --action <name>", "gda <action> --help",
+      "capabilities.get", "action × dimension × input_schema", "cli_version",
+      "--backend", "--instance", "--args", "--confirm", "CONFIRMATION_REQUIRED",
+      "request_sent=false", "$ref", "memory handle", "headless-first"};
   const std::vector<SkillSpec> all = all_skills();
   const SkillSpec *entry = nullptr;
   for (const SkillSpec &spec : all) {
@@ -406,66 +406,27 @@ TEST(SkillGenTest, EntryCardCliOnlyContract) {
   EXPECT_GE(routing_rows, size_t{3}) << "entry card must route domains to references";
 }
 
-TEST(SkillGenTest, EmbeddedBatchExamplesUseNativeGrammar) {
-  bool saw_binding = false;
-  bool saw_reference = false;
+TEST(SkillGenTest, EmbeddedExamplesFollowCatalogDiscovery) {
+  int discovery = 0;
+  int references = 0;
+  int programs = 0;
   for (const auto &spec : all_skills()) {
     for (const auto &file : spec.files) {
+      if (!ends_with(file.relative_path, ".md")) continue;
       SCOPED_TRACE(spec.name + "/" + file.relative_path);
-      std::istringstream lines(file.body);
-      std::set<std::string> bindings;
-      bool in_batch = false;
-      for (std::string line; std::getline(lines, line);) {
-        if (line == "```jsonl") {
-          in_batch = true;
-          bindings.clear();
-          continue;
-        }
-        if (line == "```") in_batch = false;
-        if (!in_batch) continue;
-        SCOPED_TRACE(line);
-        const auto args = game_develop_autopilot::util::JsonValue::Parse(line);
-        ASSERT_TRUE(args.IsArray());
-        ASSERT_GT(args.Size(), 0u);
-        const auto *rule = gda::composition::find_rule(args[size_t{0}].GetString());
-        ASSERT_NE(rule, nullptr);
-        std::string binding;
-        std::string dimension;
-        bool confirmed = false;
-        for (size_t i = 1; i < args.Size(); ++i) {
-          const auto &flag = args[i].GetString();
-          if (flag == "--confirm") {
-            confirmed = true;
-            continue;
-          }
-          ASSERT_TRUE(starts_with(flag, "--"));
-          ASSERT_LT(++i, args.Size());
-          const auto &value = args[i].GetString();
-          if (rule->accepts_ref(flag.substr(2))) {
-            EXPECT_TRUE(dimension.empty());
-            dimension = flag.substr(2);
-          }
-          if (flag == "--memory") {
-            EXPECT_EQ(bindings.count(value), 1u);
-            saw_reference = true;
-          }
-          if (flag == "--as") {
-            EXPECT_TRUE(gda::composition::valid_alias(value));
-            binding = value;
-          }
-        }
-        EXPECT_FALSE(dimension.empty());
-        if (rule->requires_confirmation(dimension)) EXPECT_TRUE(confirmed);
-        if (!binding.empty()) {
-          EXPECT_TRUE(bindings.insert(binding).second);
-          saw_binding = true;
-        }
-      }
-      EXPECT_FALSE(in_batch);
+      EXPECT_EQ(file.body.find("gda --batch"), std::string::npos);
+      EXPECT_EQ(file.body.find("surface=composed"), std::string::npos);
+      EXPECT_EQ(file.body.find("\"verb\":"), std::string::npos);
+      EXPECT_EQ(file.body.find("\"ref\": {\"dimension\""), std::string::npos);
+      if (file.body.find("gda discover --format json") != std::string::npos) ++discovery;
+      if (file.body.find("$ref") != std::string::npos ||
+          file.body.find("memory handle") != std::string::npos) ++references;
+      if (file.body.find("program.run") != std::string::npos) ++programs;
     }
   }
-  EXPECT_TRUE(saw_binding);
-  EXPECT_TRUE(saw_reference);
+  EXPECT_GT(discovery, 0);
+  EXPECT_GT(references, 0);
+  EXPECT_GT(programs, 0);
 }
 
 } // namespace

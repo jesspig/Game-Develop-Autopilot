@@ -1,7 +1,7 @@
 #include "runtime/runtime_ops.hpp"
 #include "runtime/game_response_match.hpp"
 #include "runtime/runtime_cancellation.hpp"
-#include "composition/grammar.hpp"
+#include "composition/godot_internal.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "runtime/capture_retention.hpp"
 #include "core/storage/storage_paths.hpp"

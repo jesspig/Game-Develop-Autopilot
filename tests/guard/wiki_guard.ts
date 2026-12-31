@@ -218,11 +218,11 @@ function checkComposition(root: string, violations: Violation[]): void {
   const examples = content.split(/[\n`]/).map((part) => part.trim().replace(/\s+/g, " "));
   const requirements: Array<[string, RegExp]> = [
     ["根帮助", /^gda --help$/],
-    ["动词帮助", /^gda [a-z][a-z-]* --help$/],
-    ["动词下的选项帮助", /^gda [a-z][a-z-]* --[a-z][a-z-]* --help$/],
-    ["属性读取", /^gda get (?=.*--property (?!-)[^ ]+)(?=.*--(?:scene|memory|object-id|singleton|resource) (?!-)[^ ]+)/],
-    ["显式确认写入", /^gda set (?=.*--(?:scene|memory|object-id|singleton|resource) (?!-)[^ ]+)(?=.*--property (?!-)[^ ]+)(?=.*--value (?!-)[^ ]+).*--confirm(?: |$)/],
-    ["批量执行", /^gda --batch(?: |$)/],
+    ["发现帮助", /^gda discover --help$/],
+    ["目录发现", /^gda discover --format json$/],
+    ["实例登记", /^gda discover --instances$/],
+    ["动作帮助", /^gda <action> --help$/],
+    ["目录驱动调用与确认", /^gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm$/],
   ];
   for (const [label, pattern] of requirements) {
     if (!examples.some((example) => pattern.test(example))) {
@@ -232,25 +232,28 @@ function checkComposition(root: string, violations: Violation[]): void {
   if (!/回读|读回|read[- ]?back/i.test(content)) {
     violations.push({ file: CLI_PAGE, line: 1, rule: "missing-read-back", message: "说明如何在写入后回读验证" });
   }
-  const steps = content.split("\n").map((line) => line.trim()).filter((line) => line.startsWith('["'));
-  const argv = steps.map((line) => {
+  const blocks = [...content.matchAll(/```json\s*\n([\s\S]*?)\n```/g)];
+  let program: { v?: unknown; steps?: unknown } | null = null;
+  for (const block of blocks) {
     try {
-      const args: unknown = JSON.parse(line);
-      if (Array.isArray(args) && args.every((arg) => typeof arg === "string")) return args as string[];
+      const parsed: unknown = JSON.parse(block[1] ?? "");
+      if (parsed && typeof parsed === "object" && (parsed as { v?: unknown }).v === 1) {
+        program = parsed as { v?: unknown; steps?: unknown };
+        break;
+      }
     } catch {
-      // Fall through to the same diagnostic as a malformed argument array.
+      // 无效的 JSON 示例与缺少合法程序示例同样报错
     }
-    return [];
-  });
-  const write = argv.findIndex((args) => args[0] === "set" && args.includes("--confirm") && args.includes("--value"));
-  const readBack = argv.some((args, index) => index > write && args[0] === "get" &&
-    ["--scene", "--property"].every((flag) => {
-      const value = args[args.indexOf(flag) + 1];
-      const source = argv[write];
-      return args.includes(flag) && value && source?.includes(flag) && source[source.indexOf(flag) + 1] === value;
-    }));
-  if (argv.some((args) => !args.length) || write < 0 || !readBack) {
-    violations.push({ file: CLI_PAGE, line: 1, rule: "invalid-batch-example", message: "用 JSONL 参数数组演示确认写入并回读同一场景属性" });
+  }
+  const steps = Array.isArray(program?.steps)
+    ? program.steps.filter((step): step is Record<string, unknown> => !!step && typeof step === "object")
+    : [];
+  const write = steps.findIndex((step) => step.confirm === true);
+  const writeArgs = write >= 0 ? JSON.stringify(steps[write]?.args ?? {}) : "";
+  const referenced = steps.slice(0, write < 0 ? 0 : write).some((step) =>
+    typeof step.as === "string" && step.as.length > 0 && writeArgs.includes(`"$ref":"${step.as}"`));
+  if (write < 0 || !referenced) {
+    violations.push({ file: CLI_PAGE, line: 1, rule: "invalid-program-example", message: "用目录驱动 JSON 程序演示确认写入并引用前一步结果" });
   }
 }
 
@@ -377,18 +380,21 @@ type Case = {
 
 function selfTest(): number {
   const tick = String.fromCharCode(96);
+  const fence = String.fromCharCode(96).repeat(3);
   const examples = [
     "gda --help",
-    "gda get --help",
-    "gda get --scene --help",
-    "gda set --scene . --property visible --value true --confirm",
-    "gda get --scene . --property visible",
-    "gda --batch",
+    "gda discover --help",
+    "gda discover --format json",
+    "gda discover --instances",
+    "gda <action> --help",
+    "gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm",
     "写入后回读。",
   ];
-  const writeStep = '["set","--scene",".","--property","visible","--value","true","--confirm"]';
-  const readStep = '["get","--scene",".","--property","visible"]';
-  const cliExamples = [...examples, writeStep, readStep].join("\n");
+  const programExample = fence + "json\n" +
+    '{"v":1,"backend":"godot","steps":[{"action":"<read_action>","as":"before"},' +
+    '{"action":"<write_action>","args":{"value":{"$ref":"before"}},"confirm":true}]}' +
+    "\n" + fence;
+  const cliExamples = [...examples, programExample].join("\n") + "\n";
   const cases: Case[] = [
     { name: "clean without catalog", fixture: {}, expected: [] },
     ...examples.map((example, index) => ({
@@ -396,10 +402,11 @@ function selfTest(): number {
       fixture: { wikiPages: { "modules/cli.md": cliExamples.replace(example + "\n", "") } },
       expected: [index === examples.length - 1 ? "missing-read-back" : "missing-composition-example"],
     })),
-    ...["", readStep.replace("visible", "name"), readStep.slice(0, -1)].map((replacement) => ({
-      name: `invalid read-back ${replacement}`,
-      fixture: { wikiPages: { "modules/cli.md": cliExamples.replace(readStep, replacement) } },
-      expected: ["invalid-batch-example"],
+    ...["", programExample.replace('"$ref":"before"', '"value":"literal"'),
+      programExample.replace('"v":1', '"v":2')].map((replacement) => ({
+      name: `invalid program example ${replacement.slice(0, 24)}`,
+      fixture: { wikiPages: { "modules/cli.md": cliExamples.replace(programExample, replacement) } },
+      expected: ["invalid-program-example"],
     })),
     {
       name: "missing CLI page",

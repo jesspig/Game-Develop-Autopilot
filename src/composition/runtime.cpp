@@ -1,7 +1,7 @@
 #include "runtime/runtime_ops.hpp"
 #include "runtime/debugger_ops.hpp"
 #include "runtime/gda_protocol.hpp"
-#include "composition/grammar.hpp"
+#include "composition/godot_internal.hpp"
 #include "core/config.hpp"
 #include "core/export_guard.hpp"
 #include <charconv>
@@ -47,9 +47,10 @@ util::JsonValue runtime(const util::JsonValue &step) {
   const auto &verb = step.At("verb").GetString();
   const auto &ref = step.At("ref");
   const auto &text = ref.At("value").GetString();
-  const auto *rule = gda::composition::find_rule(verb);
-  if (!rule || ref.At("dimension").GetString() != "runtime" || !rule->accepts_ref("runtime") ||
-      !rule->valid_target("runtime", text)) return failure("invalid runtime target");
+  if (ref.At("dimension").GetString() != "runtime" ||
+      !godot_internal::contains({"get", "set", "call", "exec"}, verb) ||
+      !godot_internal::valid_id<std::int64_t>(text, verb == "get" ? 1 : 0))
+    return failure("invalid runtime target");
   int64_t id = 0;
   std::from_chars(text.data(), text.data() + text.size(), id);
   const auto *args = step.Find("call_args");
@@ -68,9 +69,9 @@ util::JsonValue runtime(const util::JsonValue &step) {
       op = name->GetString();
       params.GetObject().erase("op");
     }
-    if (gda::composition::contains(gda::composition::local_debug_operations, op))
+    if (godot_internal::contains(godot_internal::local_debug_operations, op))
       return local_operation(op, static_cast<int32_t>(id), std::move(params));
-    if (!gda::composition::contains(gda::composition::runtime_operations, op))
+    if (!godot_internal::contains(godot_internal::runtime_operations, op))
       return failure("unsupported runtime operation");
     int64_t timeout = GDA_DEFAULT_TIMEOUT_MS;
     if (const auto *value = params.Find("timeout_ms")) {

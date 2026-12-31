@@ -1,17 +1,15 @@
-# 渐进帮助与对象反射
+# 渐进帮助与目录反射
 
-先用 `gda --help` 选动词，再用 `gda list --help` 查看可用定位维度。跨动词查 `gda --property --help`，聚焦某个组合查 `gda list --property --help`。自动化读取 `gda commands --format json` 中的 `data.capabilities`，用 `ref_dimensions` 选定位方式，用 `members` 选成员，再查 `locator_overrides` 的特殊要求。对照 `args`、`confirm`、`confirm_refs` 和 `data.contract.local_flags` 补齐参数。按动词与定位维度取最小语法面时用 `gda commands --verb get --dimension scene`；返回只含命中动词、收窄的 `ref_dimensions` 与对应 `confirm`，未知动词或维度退出码为 3。
+先用 `gda --help` 看三段式入口，用 `gda discover --help` 查发现参数，用 `gda discover --instances` 核对 `.gda/instances` 中仅含 `127.0.0.1` 或 `::1` 的环回登记，再用 `gda discover --format json` 取当前实例目录根对象，核对 `cli_version`。后端通过 `capabilities.get` 自报 `action × dimension × input_schema` 动作目录，每轮重新发现，不缓存上轮目录，不硬编码动作名。
 
-## 从类到实例
+聚焦单个动作时用 `gda discover --action <name>` 或 `gda <action> --help`，读取 `description`、`dimensions`（含 `target_required`）、`input_schema` 与 `confirmation`。未知 action 返回错误码 `21`，未知 dimension 返回 `22`，目录外参数返回 `23`，目录或实例代次失配返回 `24`；遇到这些错误重新走三段式发现。
 
-1. 要统计根的直接子节点，先用 `gda list --class Node --method get_child_count` 查方法。只有名称未知时才用 `gda list --class Node --what methods` 展开。
-2. 用 `gda list --scene . --method get_child_count` 检查实例成员是否存在、接受哪些参数。
-3. 确认对象与副作用后，用 `gda call --scene . --method get_child_count --confirm` 调用，再与 `gda tree --scene .` 的直接子节点数比较，先排除截断。反射可见不保证允许调用。
+## 从目录到目标
 
-## 托管成员
-
-访问 C# 节点前先查 `gda list --managed --help`，核对编辑中场景的节点路径。发现成员也须确认。审阅后用 `gda list --managed . --what properties --confirm` 查属性。若查到 `Health`，用 `gda get --managed . --property Health --confirm` 读取。托管读取必须指定 `--property`，以 `locator_overrides` 中该维度的限制为准。
+1. 按 `dimensions` 三层绑定：先选动作，再选一个已声明维度，再按该维度的 `input_schema` 填目标与参数。一次只选一个目标，不凭记忆拼定位选项。
+2. 用 `gda <action> --backend NAME --instance ID --<dimension> TARGET --confirm` 只读探测对象是否存在及其成员信息；反射可见不保证允许调用。
+3. 有写副作用或目录标为 `confirmation` 必需时，审阅目标、参数与影响面后再加 `--confirm`；参数用 `--args` 携带，符合 `input_schema` 才能提交 `program.run`。
 
 ## 目标选择
 
-在工程目录外用 `--project` 指定工程。多个实例时改用 `--id`，已知端点时才用 `--socket`。一次只选一个目标。场景路径相对编辑中的场景根，不能据此判断独立游戏进程的状态。
+环回登记以 `.gda/instances` 为准，用 `--backend` 与 `--instance` 唯一选定目标。多实例不要依赖默认选择；目标不明时只做只读诊断。`gda discover --prune-stale` 只在需要时显式清理失效登记，不自动改写注册表。编辑器态与运行态属于不同目标，不能互相代替取证。
