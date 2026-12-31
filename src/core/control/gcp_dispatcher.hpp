@@ -59,6 +59,8 @@ public:
   void set_log_stream(LogStream *stream);
   using ActionGate = std::function<int(const game_develop_autopilot::util::JsonValue &step,
                                        bool exporting, std::string &error)>;
+  using CatalogProvider = std::function<std::string()>;
+  void set_catalog_provider(CatalogProvider provider);
   void set_action_gate(ActionGate gate);
   void set_export_check(std::function<bool()> check);
 
@@ -118,6 +120,7 @@ private:
   ControlService &service_;
   std::string instance_id_;
   LogStream *log_stream_ = nullptr;
+  CatalogProvider catalog_provider_;
   ActionGate action_gate_;
   std::function<bool()> export_check_;
   std::vector<OutboxEntry> outbox_;

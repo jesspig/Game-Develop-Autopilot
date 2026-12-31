@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include <functional>
 #include <memory>
 
 #include "command_queue.hpp"
@@ -34,6 +35,10 @@ public:
   static ServerContext *instance();
 
   void set_executor(composition::Executor executor) { executor_ = std::move(executor); }
+
+  void configure_action_catalog(
+      std::string catalog_json,
+      std::function<int(const game_develop_autopilot::util::JsonValue &, bool, std::string &)> gate);
 
   bool start();
   void stop();
