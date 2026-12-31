@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "composition/action_protocol.hpp"
+#include "composition/program_step.hpp"
 #include "composition/program.hpp"
 
 namespace {
@@ -562,4 +563,80 @@ TEST(ActionCatalogTest, RegistersSensitiveDimensionsOnParse) {
   EXPECT_TRUE(redacted.redacted);
   EXPECT_EQ(redacted.value.Dump().find("hidden-pin"), std::string::npos);
   game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions();
+}
+
+TEST(ProgramStepGrammarTest, AcceptsAllEightAllowedFields) {
+  using namespace game_develop_autopilot::composition;
+  const std::string text = R"json({
+    "v": 1, "backend": "godot",
+    "memory": [{"as": "MEM", "from": "POS"}],
+    "steps": [
+      {"action": "Get", "dimension": "node_property", "target": "Root/Player",
+       "args": {"property": "position"}, "as": "POS"},
+      {"action": "Set", "dimension": "node_property", "target": "Root/Enemy",
+       "args": {"property": "position", "value": {"$ref": "POS"}},
+       "confirm": true, "as": "OUT", "flags": ["fast", "dry-run"], "backend": "godot"}
+    ]
+  })json";
+  program::ParsedProgram parsed;
+  std::string error;
+  ASSERT_EQ(program::parse_program(Json::Parse(text), parsed, error), 0) << error;
+  EXPECT_EQ(parsed.root.v, 1);
+  EXPECT_EQ(parsed.root.backend, "godot");
+  ASSERT_EQ(parsed.root.memory.size(), 1u);
+  EXPECT_EQ(parsed.root.memory.front().as_name, "MEM");
+  EXPECT_EQ(parsed.root.memory.front().from, "POS");
+  ASSERT_EQ(parsed.steps.size(), 2u);
+  EXPECT_EQ(parsed.steps[0].action, "Get");
+  EXPECT_EQ(parsed.steps[0].dimension, "node_property");
+  EXPECT_EQ(parsed.steps[0].target, "Root/Player");
+  EXPECT_EQ(parsed.steps[0].as_name, "POS");
+  EXPECT_FALSE(parsed.steps[0].confirm);
+  EXPECT_EQ(parsed.steps[1].action, "Set");
+  EXPECT_TRUE(parsed.steps[1].confirm);
+  EXPECT_EQ(parsed.steps[1].as_name, "OUT");
+  ASSERT_EQ(parsed.steps[1].flags.size(), 2u);
+  EXPECT_EQ(parsed.steps[1].flags[1], "dry-run");
+  EXPECT_EQ(parsed.steps[1].backend, "godot");
+}
+
+TEST(ProgramStepGrammarTest, RejectsLegacyFieldsAndInvalidConstraints) {
+  using namespace game_develop_autopilot::composition;
+  const char *const legacy[] = {"verb", "ref", "member", "value", "call_args",
+                                "type_hint", "object_ref", "managed", "list_kind",
+                                "runtime_op"};
+  for (const char *field : legacy) {
+    Json step = Json::Object{{"action", "Get"}};
+    step[field] = Json(1);
+    Json program = Json::Object{{"v", 1}, {"backend", "godot"},
+                                {"steps", Json::Array{step}}};
+    program::ParsedProgram parsed;
+    std::string error;
+    EXPECT_EQ(program::parse_program(program, parsed, error), 23) << field;
+  }
+  const std::string bad_alias = R"json({"v":1,"backend":"godot",
+    "steps":[{"action":"Get","as":"bad alias"}]})json";
+  program::ParsedProgram parsed;
+  std::string error;
+  EXPECT_EQ(program::parse_program(Json::Parse(bad_alias), parsed, error), 23);
+  const std::string bad_flag = R"json({"v":1,"backend":"godot",
+    "steps":[{"action":"Get","flags":["ok","bad flag"]}]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(bad_flag), parsed, error), 23);
+  const std::string duplicate_alias = R"json({"v":1,"backend":"godot",
+    "steps":[{"action":"Get","as":"A"},{"action":"Get","as":"A"}]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(duplicate_alias), parsed, error), 23);
+  const std::string backend_mismatch = R"json({"v":1,"backend":"godot",
+    "steps":[{"action":"Get","backend":"unity"}]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(backend_mismatch), parsed, error), 24);
+  const std::string bad_version = R"json({"v":2,"backend":"godot",
+    "steps":[{"action":"Get"}]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(bad_version), parsed, error), 23);
+  const std::string empty_steps = R"json({"v":1,"backend":"godot","steps":[]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(empty_steps), parsed, error), 23);
+  const std::string bad_memory = R"json({"v":1,"backend":"godot",
+    "memory":[{"as":"MEM","from":"bad from"}],"steps":[{"action":"Get"}]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(bad_memory), parsed, error), 23);
+  const std::string extra_root = R"json({"v":1,"backend":"godot","engine":"godot",
+    "steps":[{"action":"Get"}]})json";
+  EXPECT_EQ(program::parse_program(Json::Parse(extra_root), parsed, error), 23);
 }
