@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 
+#include "composition/action_protocol.hpp"
 #include "composition/program.hpp"
 
 namespace {
@@ -226,6 +227,104 @@ TEST(CompositionProgramTest, ExceptionTruncationPreservesUtf8Boundary) {
   EXPECT_EQ(prefix + "...", error);
   EXPECT_TRUE(valid_utf8(error));
   EXPECT_NO_THROW(Json::Parse(response.Dump()));
+}
+
+TEST(ActionCatalogTest, ParsesCompleteSelfReportedCatalog) {
+  const std::string text = R"json({
+    "surface": "actions",
+    "protocol_version": 1,
+    "instance_id": "godot-editor-7f3a",
+    "backend": "godot",
+    "confirmation_default": "required",
+    "sensitive_dimensions": ["resource"],
+    "actions": [
+      {
+        "name": "Get",
+        "description": "Read a property",
+        "read_only": true,
+        "dimensions": [{
+          "name": "node_property",
+          "description": "Scene node property",
+          "target_required": true,
+          "input_schema": {"type": "object", "properties": {"property": {"type": "string"}}, "required": ["property"]}
+        }],
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+      },
+      {
+        "name": "Set",
+        "description": "Write a property",
+        "read_only": false,
+        "confirmation": "required",
+        "default_dimension": "node_property",
+        "dimensions": [{
+          "name": "node_property",
+          "description": "Scene node property",
+          "target_required": true,
+          "input_schema": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]}
+        }],
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+      }
+    ]
+  })json";
+  game_develop_autopilot::composition::actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(game_develop_autopilot::composition::actions::parse_catalog(Json::Parse(text), catalog, error)) << error;
+  EXPECT_EQ(catalog.protocol_version, 1);
+  EXPECT_EQ(catalog.instance_id, "godot-editor-7f3a");
+  EXPECT_EQ(catalog.backend, "godot");
+  EXPECT_EQ(catalog.confirmation_default, "required");
+  ASSERT_EQ(catalog.sensitive_dimensions.size(), 1u);
+  EXPECT_EQ(catalog.sensitive_dimensions.front(), "resource");
+  ASSERT_EQ(catalog.actions.size(), 2u);
+  EXPECT_EQ(catalog.actions[0].name, "Get");
+  EXPECT_TRUE(catalog.actions[0].read_only);
+  ASSERT_EQ(catalog.actions[0].dimensions.size(), 1u);
+  EXPECT_TRUE(catalog.actions[0].dimensions[0].target_required);
+  EXPECT_EQ(catalog.actions[1].name, "Set");
+  EXPECT_FALSE(catalog.actions[1].read_only);
+  EXPECT_EQ(catalog.actions[1].confirmation, "required");
+  EXPECT_EQ(catalog.actions[1].default_dimension, "node_property");
+}
+
+TEST(ActionCatalogTest, RejectsUnknownFieldsAndBrokenBindings) {
+  using game_develop_autopilot::composition::actions::parse_catalog;
+  const std::string base_text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "required",
+    "sensitive_dimensions": [], "actions": [{
+      "name": "Get", "description": "Read", "read_only": true,
+      "dimensions": [{"name": "node", "description": "Node",
+        "target_required": true,
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}],
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+    }]
+  })json";
+  const Json original = Json::Parse(base_text);
+  game_develop_autopilot::composition::actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(original, catalog, error)) << error;
+
+  for (const char *forbidden : {"verbs", "dimensions", "object_model", "translation_map"}) {
+    Json bad = original;
+    bad[forbidden] = Json::Array{};
+    EXPECT_FALSE(parse_catalog(bad, catalog, error)) << forbidden;
+  }
+  Json wrong_surface = original;
+  wrong_surface["surface"] = "verbs";
+  EXPECT_FALSE(parse_catalog(wrong_surface, catalog, error));
+  Json wrong_version = original;
+  wrong_version["protocol_version"] = 2;
+  EXPECT_FALSE(parse_catalog(wrong_version, catalog, error));
+  Json empty_actions = original;
+  empty_actions["actions"] = Json::Array{};
+  EXPECT_FALSE(parse_catalog(empty_actions, catalog, error));
+  Json bad_default = original;
+  bad_default["actions"].GetArray()[0]["default_dimension"] = "missing";
+  EXPECT_FALSE(parse_catalog(bad_default, catalog, error));
+  Json duplicate_dimension = original;
+  duplicate_dimension["actions"].GetArray()[0]["dimensions"].PushBack(
+      duplicate_dimension["actions"].GetArray()[0]["dimensions"].GetArray()[0]);
+  EXPECT_FALSE(parse_catalog(duplicate_dimension, catalog, error));
 }
 
 }
