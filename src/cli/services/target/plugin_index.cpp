@@ -68,6 +68,7 @@ bool parse_plugin_instance_document(std::string_view text, PluginInstanceRecord&
 
   out = PluginInstanceRecord();
   out.instance_id = string_member(document, "instance_id", string_member(document, "id", std::string()));
+  out.backend = string_member(document, "backend", "godot");
   const std::int64_t port = integer_field(document, "port", -1);
   if (valid_port(port)) out.port = static_cast<int>(port);
   out.pid = integer_field(document, "pid", -1);

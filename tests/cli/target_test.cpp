@@ -112,6 +112,22 @@ TEST_F(TargetTest, PluginIndexReadsRecordsAndFindsThemByProject) {
   EXPECT_EQ(found->native_port(), 7001);
 }
 
+TEST_F(TargetTest, PluginIndexParsesBackendFieldWithGodotDefault) {
+  const std::string pid = std::to_string(gda::cli::platform::process_current_pid());
+  write_record("unity.json", std::string(R"({"backend":"unity","instance_id":"u1","pid":)") + pid +
+                             R"(,"project_path":")" + json_path(project_) +
+                             R"(","started_at":1,"version":"0.4.4-dev","port":7003,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7003,"token":"tok"}}})");
+  write_record("godot.json", std::string(R"({"instance_id":"g1","pid":)") + pid +
+                             R"(,"project_path":")" + json_path(project_) +
+                             R"(","started_at":1,"version":"0.4.4-dev","port":7004,"endpoints":{"ipc":{"kind":"tcp","host":"127.0.0.1","port":7004,"token":"tok"}}})");
+  std::vector<PluginInstanceRecord> records;
+  ASSERT_TRUE(read_plugin_instance_index(root_, records));
+  ASSERT_EQ(records.size(), 2u);
+  ASSERT_NE(records[0].instance_id, records[1].instance_id);
+  EXPECT_EQ(records[0].backend, records[0].instance_id == "u1" ? "unity" : "godot");
+  EXPECT_EQ(records[1].backend, records[1].instance_id == "u1" ? "unity" : "godot");
+}
+
 TEST_F(TargetTest, ResolvesPluginIndexByProject) {
   write_record("a.json", std::string(R"({"instance_id":"p1","pid":)") + std::to_string(gda::cli::platform::process_current_pid()) +
                             R"(,"project_path":")" + json_path(project_) +

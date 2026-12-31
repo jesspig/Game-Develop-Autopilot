@@ -25,7 +25,9 @@ bool valid_scope_marker(std::string_view project, InstallState& state) {
     return false;
   }
   state = InstallState::kInvalid;
-  if (!platform::fs_exists(platform::path_join(std::string(project), "project.godot"))) return false;
+  const std::string godot_marker = platform::path_join(std::string(project), "project.godot");
+  const std::string unity_marker = platform::path_join(platform::path_join(std::string(project), "ProjectSettings"), "ProjectVersion.txt");
+  if (!platform::fs_exists(godot_marker) && !platform::fs_exists(unity_marker)) return false;
   std::string text;
   std::string error;
   if (!platform::fs_read_file(marker, text, error)) return false;
@@ -60,7 +62,9 @@ bool find_godot_project_root(std::string_view start, std::string& root) {
   std::string dir = platform::path_absolute(start);
   if (!platform::fs_is_directory(dir)) dir = platform::path_parent(dir);
   while (!dir.empty()) {
-    if (platform::fs_exists(platform::path_join(dir, "project.godot"))) {
+    const std::string godot_marker = platform::path_join(dir, "project.godot");
+    const std::string unity_marker = platform::path_join(platform::path_join(dir, "ProjectSettings"), "ProjectVersion.txt");
+    if (platform::fs_exists(godot_marker) || platform::fs_exists(unity_marker)) {
       root = dir;
       return true;
     }
@@ -79,7 +83,7 @@ InstallationContext inspect_executable(std::string_view exe) {
   const bool layout = platform::path_filename(bin) == "bin" &&
                       platform::path_filename(data) == kProjectRootName && !project.empty();
   if (!layout) {
-    context.error = "GDA CLI must run from a project-local .gda/bin/gda executable; install GDA into the Godot project first";
+    context.error = "GDA CLI must run from a project-local .gda/bin/gda executable; install GDA into the project first";
     return context;
   }
   const InstallState state = project_install_state(project);
