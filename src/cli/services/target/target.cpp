@@ -92,7 +92,7 @@ TargetResult resolve_by_id(const TargetSelector& selector,
     return result;
   }
   result.failure = transport_failure(
-      "unknown instance: " + selector.id + " (run 'gda driver status' to check the default backend)", std::string());
+      "unknown instance: " + selector.id + " (run 'gda discover --instances' to inspect loopback registrations)", std::string());
   result.failure.source = "id";
   result.failure.chain = "id";
   return result;
@@ -193,7 +193,7 @@ TargetResult resolve_by_project(const TargetSelector& selector,
   }
   result.failure = transport_failure(
       "no running Game Develop Autopilot instance for " + project_path,
-      "open the editor with the plugin enabled, then run 'gda driver status' to check the default backend.");
+      "open the editor with the plugin enabled, then run 'gda discover --instances' to inspect loopback registrations.");
   result.failure.source = source;
   result.failure.chain = "plugin-index";
   return result;

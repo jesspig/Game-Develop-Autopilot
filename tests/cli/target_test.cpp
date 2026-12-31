@@ -304,7 +304,7 @@ TEST_F(TargetTest, ReportsUnknownInstance) {
   const TargetResult result = resolve_native_target(selector, project_, root_);
   ASSERT_FALSE(result.ok);
   EXPECT_EQ(result.failure.message,
-            "unknown instance: missing-id (run 'gda driver status' to check the default backend)");
+            "unknown instance: missing-id (run 'gda discover --instances' to inspect loopback registrations)");
 }
 
 
