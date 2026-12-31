@@ -17,7 +17,7 @@ description: "GDA 仓库改动门禁；改源码、构建清单、测试或守�
 ## 硬规则
 
 - 不把瞬时状态写进仓库文档或提交信息；不把命令输出、日志、覆盖率、基准结果当仓库产物提交。
-- 已代码化项不复述：主线程纪律见 `main_thread_guard` 与 `agent_text_guard`，源表登记见 `source_manifest_guard`（对 `*_ops.cpp` 有 glob 例外），版本规则见 `version_sync_guard`；版本改动只按仓库版本规则执行，不自行改开发标记状态。
+- 已代码化项不复述：主线程纪律见 `main_thread_guard` 与 `agent_text_guard`，源表登记见 `source_manifest_guard`（所有生产 `.cpp`，含 `*_ops.cpp`，均须显式登记，无后缀 glob 例外），版本规则见 `version_sync_guard`；版本改动只按仓库版本规则执行，不自行改开发标记状态。
 
 ## 验证口径
 

@@ -69,7 +69,7 @@ Review the action, dimension, target and `--args` against the current catalog `i
 
 ## Documentation
 
-- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.4-dev — install the matching `gda` release binary from that tag, or build from source; see [INSTALL.md](INSTALL.md).
+- Pinned source ref: github:jesspig/Game-Develop-Autopilot#0.4.4-dev — development source pin tracked with VERSION; install commands above use the latest published stable release (0.4.3), or build from source; see [INSTALL.md](INSTALL.md).
 - [INSTALL.md](INSTALL.md) — install, manual release, and source build.
 - [docs/wiki/](docs/wiki/index.md) — architecture, modules, tests, and conventions.
 - [CLI reference](docs/wiki/modules/cli.md) — commands, envelopes, and exit codes.

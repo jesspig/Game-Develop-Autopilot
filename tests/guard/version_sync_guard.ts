@@ -13,6 +13,8 @@ import {
 } from "./guard_support";
 
 const REF_PATTERN = /github:jesspig\/Game-Develop-Autopilot#([^\s"')]+)/g;
+const INSTALL_VERSION_PATTERN = /(?:jesspig\/Game-Develop-Autopilot\/(?:archive\/refs\/tags\/|releases\/download\/(?:v)?)?|--(?:version|branch)\s+|-Version\s+)(0\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/g;
+const STABLE_VERSION_SHAPE = /^0\.\d+\.\d+$/;
 const VERSION_SHAPE = /^0\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const PLUGIN_HEADER_PATTERN = /#define\s+GDA_VERSION\s+"([^"]+)"/;
 const ALLOWED_NON_VERSION_REFS = new Set(["develop", "<VERSION>"]);
@@ -99,12 +101,14 @@ type ScanOutput = {
   pinCount: number;
   fileCount: number;
   nonVersionRefs: number;
+  installVersions: number;
   version: string;
 };
 
 function scan(root: string, buildDir: string | null = null, sourceOnly = false): ScanOutput {
   const errors: string[] = [];
   const checked: Array<[string, number, string, string]> = [];
+  const installVersions = new Map<string, Array<[string, number]>>();
   let nonVersionRefs = 0;
   let version = "";
 
@@ -151,7 +155,23 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
           errors.push(`${rel}:${index + 1}: unknown ref kind: ${ref}`);
         }
       }
+      for (const match of lines[index].matchAll(INSTALL_VERSION_PATTERN)) {
+        const value = match[1] ?? "";
+        const sites = installVersions.get(value) ?? [];
+        sites.push([rel, index + 1]);
+        installVersions.set(value, sites);
+      }
     }
+  }
+
+  for (const [value, sites] of [...installVersions.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (!STABLE_VERSION_SHAPE.test(value)) {
+      const [rel, lineno] = sites[0] ?? ["", 0];
+      errors.push(`${rel}:${lineno}: install example version must be a released stable version: ${value}`);
+    }
+  }
+  if (installVersions.size > 1) {
+    errors.push(`install example versions diverge: ${[...installVersions.keys()].sort().join(", ")}`);
   }
 
   const sourceCount = headerFile === null ? 1 : VERSION_SOURCES;
@@ -166,6 +186,7 @@ function scan(root: string, buildDir: string | null = null, sourceOnly = false):
     pinCount,
     fileCount: scanFiles.length,
     nonVersionRefs,
+    installVersions: installVersions.size,
     version,
   };
 }
@@ -184,7 +205,7 @@ function report(root: string, buildDir: string | null, sourceOnly: boolean): num
     return 1;
   }
   console.log(
-    `version-sync-guard scanned ${result.fileCount} files, checked ${result.pinCount} version pins (minimum ${MIN_VERSION_PINS}), ${result.nonVersionRefs} non-version refs, ${sourceOnly ? 1 : VERSION_SOURCES} generated values`
+    `version-sync-guard scanned ${result.fileCount} files, checked ${result.pinCount} version pins (minimum ${MIN_VERSION_PINS}), ${result.nonVersionRefs} non-version refs, ${result.installVersions} install example versions, ${sourceOnly ? 1 : VERSION_SOURCES} generated values`
   );
   console.log("version-sync-guard OK");
   return 0;
@@ -284,6 +305,27 @@ function runSelfTests(): number {
       readme: "pin: github:jesspig/Game-Develop-Autopilot#0.3.7-dev\n",
       extraHeaderDirs: ["release"],
       expectErrors: ["multiple generated version headers found; pass --build-dir"],
+      expectMismatch: false,
+    },
+    {
+      name: "install example stable version may lag the dev source pin",
+      version: "0.4.4-dev",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.4.4-dev\ncurl https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.3/scripts/install.sh | bash -s -- --version 0.4.3\n",
+      expectErrors: [],
+      expectMismatch: false,
+    },
+    {
+      name: "dev version in install example is rejected",
+      version: "0.4.4-dev",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.4.4-dev\nbash scripts/install.sh --version 0.4.4-dev\n",
+      expectErrors: ["README.md:2: install example version must be a released stable version: 0.4.4-dev"],
+      expectMismatch: false,
+    },
+    {
+      name: "divergent install example versions are rejected",
+      version: "0.4.4-dev",
+      readme: "pin: github:jesspig/Game-Develop-Autopilot#0.4.4-dev\nbash scripts/install.sh --version 0.4.3\n.\\install.ps1 -Version 0.4.2\n",
+      expectErrors: ["install example versions diverge: 0.4.2, 0.4.3"],
       expectMismatch: false,
     },
     {
