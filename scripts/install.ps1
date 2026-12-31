@@ -235,6 +235,33 @@ function Assert-Checksum([string]$File, [string]$Sums, [string]$Name) {
   if ($expected.ToLower() -ne $actual) { throw "checksum mismatch for $Name" }
 }
 
+function Assert-ArchiveEntries([string]$Archive, [string]$DestinationPath) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+  Add-Type -AssemblyName System.IO.Compression.ZipFile -ErrorAction SilentlyContinue
+  $zip = [System.IO.Compression.ZipFile]::OpenRead($Archive)
+  try {
+    $root = [IO.Path]::GetFullPath($DestinationPath).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    $label = Split-Path $Archive -Leaf
+    foreach ($entry in $zip.Entries) {
+      $name = $entry.FullName
+      if ([string]::IsNullOrEmpty($name) -or $name.StartsWith("/") -or $name.Contains("\") -or
+          $name -match '^[A-Za-z]:' -or ($name -split '/') -contains '..') {
+        throw "unsafe archive entry in ${label}: $name"
+      }
+      $unixMode = ($entry.ExternalAttributes -shr 16) -band 0xFFFF
+      if ((($unixMode -band 0xF000) -eq 0xA000) -or (($entry.ExternalAttributes -band 0x400) -ne 0)) {
+        throw "unsafe archive entry (symlink/reparse point) in ${label}: $name"
+      }
+      $target = [IO.Path]::GetFullPath((Join-Path $root ($name -replace '/', [IO.Path]::DirectorySeparatorChar)))
+      if (-not $target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "archive entry escapes destination in ${label}: $name"
+      }
+    }
+  } finally {
+    $zip.Dispose()
+  }
+}
+
 if ($Version -eq "") { $Version = $env:GDA_VERSION }
 if ($Version -eq "") {
   if ($Archive -ne "") {
@@ -336,31 +363,10 @@ if ($DryRun) {
 
 $unpack = Join-Path $cacheDir "unpacked"
 if (Test-Path -LiteralPath $unpack) { Remove-Item -LiteralPath $unpack -Recurse -Force }
+Assert-ArchiveEntries $assetPath $unpack
 Expand-Archive -LiteralPath $assetPath -DestinationPath $unpack -Force
 $bin = Get-ChildItem -LiteralPath $unpack -Recurse -File | Where-Object { $_.Name -eq "gda.exe" -or $_.Name -eq "gda" } | Select-Object -First 1
 if (-not $bin) { throw "no gda binary in $unpack" }
-
-[IO.Directory]::CreateDirectory($prefix) | Out-Null
-$target = Join-Path $prefix "gda.exe"
-$tmp = "$target.new-$PID"
-$old = ""
-Copy-Item -LiteralPath $bin.FullName -Destination $tmp -Force
-if (Test-Path -LiteralPath $target) {
-  $old = "$target.old-$([guid]::NewGuid().ToString('N'))"
-  Move-Item -LiteralPath $target -Destination $old
-}
-try {
-  Move-Item -LiteralPath $tmp -Destination $target -ErrorAction Stop
-} catch {
-  Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-  if (-not $old) { throw "failed to install new binary; no previous installation" }
-  try { Move-Item -LiteralPath $old -Destination $target -ErrorAction Stop } catch {
-    throw "failed to install new binary; restore failed, backup retained at $old"
-  }
-  throw "failed to install new binary; previous version was restored"
-}
-Write-Output "installed gda $Version to $target"
-Write-Output "project: $Project ($projectSource)"
 
 $pluginReady = $false
 if (-not $NoPlugin) {
@@ -380,6 +386,7 @@ if (-not $NoPlugin) {
   Assert-Checksum $pluginZip $pluginSums "addons.zip"
   $pluginUnpack = Join-Path $cacheDir "addons-unpacked"
   if (Test-Path -LiteralPath $pluginUnpack) { Remove-Item -LiteralPath $pluginUnpack -Recurse -Force }
+  Assert-ArchiveEntries $pluginZip $pluginUnpack
   Expand-Archive -LiteralPath $pluginZip -DestinationPath $pluginUnpack -Force
   if ($Backend -eq "unity") {
     $unitySource = Join-Path $pluginUnpack "unity\GdaUnityBridge"
@@ -485,6 +492,7 @@ if ($SkillsProject) {
     Assert-Checksum $skillsZip $pluginSums "skills.zip"
     $skillsUnpack = Join-Path $cacheDir "skills-unpacked"
     if (Test-Path -LiteralPath $skillsUnpack) { Remove-Item -LiteralPath $skillsUnpack -Recurse -Force }
+    Assert-ArchiveEntries $skillsZip $skillsUnpack
     Expand-Archive -LiteralPath $skillsZip -DestinationPath $skillsUnpack -Force
     $skillsSource = Join-Path $skillsUnpack "skills"
   }
@@ -503,6 +511,28 @@ if ($SkillsProject) {
 } else {
   Write-Output "skills: skipped"
 }
+
+[IO.Directory]::CreateDirectory($prefix) | Out-Null
+$target = Join-Path $prefix "gda.exe"
+$tmp = "$target.new-$PID"
+$old = ""
+Copy-Item -LiteralPath $bin.FullName -Destination $tmp -Force
+if (Test-Path -LiteralPath $target) {
+  $old = "$target.old-$([guid]::NewGuid().ToString('N'))"
+  Move-Item -LiteralPath $target -Destination $old
+}
+try {
+  Move-Item -LiteralPath $tmp -Destination $target -ErrorAction Stop
+} catch {
+  Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+  if (-not $old) { throw "failed to install new binary; no previous installation" }
+  try { Move-Item -LiteralPath $old -Destination $target -ErrorAction Stop } catch {
+    throw "failed to install new binary; restore failed, backup retained at $old"
+  }
+  throw "failed to install new binary; previous version was restored"
+}
+Write-Output "installed gda $Version to $target"
+Write-Output "project: $Project ($projectSource)"
 
 Write-ProjectMarker $pluginReady $skillsReady
 Update-Gitignore

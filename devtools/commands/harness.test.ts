@@ -13,6 +13,8 @@ import {
   readRoundCoverageRecords,
   readTraceRecords,
   runHarnessCoverage,
+  runHarnessSetup,
+  setupCommandSequence,
 } from "./harness";
 
 const axes = {
@@ -299,5 +301,35 @@ describe("harness composition coverage", () => {
     expect(countEvidenceRows(evidence)).toBe(1);
     const digest = buildDigest("round", "# Q1", qTable, JSON.stringify(computeCoverage(readRoundCoverageRecords([event]), 0)));
     expect(digest).toMatchObject({ evidence_rows: 0, suspected_gaming: true });
+  });
+});
+
+describe("harness setup command sequence", () => {
+  const project = path.join(PROJECT_ROOT, "examples", "sample");
+  const cli = path.join(project, ".gda", "bin", process.platform === "win32" ? "gda.exe" : "gda");
+
+  test("uses the project-local CLI and current three-stage discovery surface", () => {
+    const steps = setupCommandSequence(project);
+    expect(steps).toEqual([
+      ["bun", "run", "gda-dev-tools", "build"],
+      ["bun", "run", "gda-dev-tools", "deploy", "--project", project],
+      [cli, "--help"],
+      [cli, "discover", "--instances"],
+      [cli, "discover", "--format", "json"],
+    ]);
+    const cliSteps = steps.slice(2);
+    expect(cliSteps.every((command) => command[0] === cli)).toBe(true);
+    expect(cliSteps.some((command) => command.includes("--project"))).toBe(false);
+  });
+
+  test("runHarnessSetup stops on the first failing step", async () => {
+    const steps = setupCommandSequence(project);
+    const executed: string[][] = [];
+    const code = await runHarnessSetup({ project }, (command) => {
+      executed.push(command);
+      return executed.length === 3 ? 2 : 0;
+    });
+    expect(code).toBe(2);
+    expect(executed).toEqual(steps.slice(0, 3));
   });
 });

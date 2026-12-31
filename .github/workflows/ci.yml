@@ -64,6 +64,9 @@ jobs:
       - name: Devtools and CLI artifact contracts
         run: bun test devtools/ tests/guard/cli_artifact.test.ts
 
+      - name: Tools contracts
+        run: bun test tools/
+
       - name: Test inventory validation
         run: bun test tests/guard/test_inventory_guard.test.ts
 

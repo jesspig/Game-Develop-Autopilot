@@ -258,30 +258,97 @@ if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
 fi
 
 
+validate_entry_name() {
+  local archive="$1" entry="$2"
+  case "$entry" in
+    /*|*\\*|[A-Za-z]:*) fail "unsafe archive entry in ${archive##*/}: $entry" ;;
+  esac
+  case "/$entry/" in
+    */../*) fail "unsafe archive entry in ${archive##*/}: $entry" ;;
+  esac
+}
+
 validate_archive_entries() {
-  local archive="$1" listing="" entry winroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  local archive="$1" listing="" format="" winroot="${SYSTEMROOT:-${SystemRoot:-}}"
   if command -v unzip >/dev/null 2>&1; then
-    listing="$(unzip -Z1 "$archive")" || fail "cannot list ${archive##*/}"
+    listing="$(unzip -Z -v "$archive")" || fail "cannot list ${archive##*/}"
+    format="zipinfo"
   elif command -v bsdtar >/dev/null 2>&1; then
-    listing="$(bsdtar -tf "$archive")" || fail "cannot list ${archive##*/}"
+    listing="$(bsdtar -tvf "$archive")" || fail "cannot list ${archive##*/}"
+    format="tar"
   elif [ -n "$winroot" ] && command -v cygpath >/dev/null 2>&1 && [ -x "$(cygpath -u "$winroot")/System32/tar.exe" ]; then
-    listing="$("$(cygpath -u "$winroot")/System32/tar.exe" -tf "$(cygpath -w "$archive")")" || fail "cannot list ${archive##*/}"
+    listing="$("$(cygpath -u "$winroot")/System32/tar.exe" -tvf "$(cygpath -w "$archive")")" || fail "cannot list ${archive##*/}"
+    format="tar"
   elif tar --version 2>/dev/null | grep -qi bsdtar; then
-    listing="$(tar -tf "$archive")" || fail "cannot list ${archive##*/}"
+    listing="$(tar -tvf "$archive")" || fail "cannot list ${archive##*/}"
+    format="tar"
   else
     fail "cannot inspect entries of ${archive##*/}: install unzip or bsdtar and retry"
   fi
-  while IFS= read -r entry; do
-    [ -n "$entry" ] || continue
-    case "$entry" in
-      /*|*\\*|[A-Za-z]:*) fail "unsafe archive entry in ${archive##*/}: $entry" ;;
-    esac
-    case "/$entry/" in
-      */../*) fail "unsafe archive entry in ${archive##*/}: $entry" ;;
-    esac
-  done <<EOF
+
+  local line="" entry="" attrs="" octal="" mode="" perms=""
+  local in_entry=0 expect_name=0
+  if [ "$format" = "zipinfo" ]; then
+    while IFS= read -r line; do
+      case "$line" in
+        *"Central directory entry #"*) in_entry=1; expect_name=1; entry=""; continue ;;
+      esac
+      if [ "$in_entry" -eq 0 ]; then continue; fi
+      if [ "$expect_name" -eq 1 ]; then
+        case "$line" in
+          ""|"---"*) continue ;;
+        esac
+        entry="${line#"${line%%[![:space:]]*}"}"
+        entry="${entry%"${entry##*[![:space:]]}"}"
+        expect_name=0
+        [ -n "$entry" ] || continue
+        validate_entry_name "$archive" "$entry"
+        continue
+      fi
+      case "$line" in
+        *"apparent file type: symbolic"*)
+          fail "unsafe archive entry (symbolic link) in ${archive##*/}: $entry" ;;
+        *"Unix file attributes ("*" octal): "*)
+          octal="${line#*Unix file attributes (}"
+          octal="${octal%% octal*}"
+          if [[ ! "$octal" =~ ^[0-7]+$ ]]; then
+            fail "cannot inspect Unix attributes of ${archive##*/}: $entry"
+          fi
+          mode=$((8#$octal))
+          if (( (mode & 0120000) == 0120000 )); then
+            fail "unsafe archive entry (symbolic link) in ${archive##*/}: $entry"
+          fi
+          attrs="${line#* octal): }"
+          attrs="${attrs#"${attrs%%[![:space:]]*}"}"
+          case "$attrs" in
+            l*) fail "unsafe archive entry (symbolic link) in ${archive##*/}: $entry" ;;
+          esac ;;
+        *"MS-DOS file attributes ("*" hex)"*)
+          octal="${line#*MS-DOS file attributes (}"
+          octal="${octal%% hex*}"
+          if [[ "$octal" =~ ^[0-9a-fA-F]+$ ]] && (( (0x$octal & 0x400) != 0 )); then
+            fail "unsafe archive entry (reparse point) in ${archive##*/}: $entry"
+          fi ;;
+      esac
+    done <<EOF
 $listing
 EOF
+  else
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      read -r perms _ _ _ _ _ _ _ entry <<<"$line"
+      case "$perms" in
+        l*|h*) fail "unsafe archive entry (symbolic link) in ${archive##*/}: $entry" ;;
+      esac
+      case "$entry" in
+        *" -> "*) fail "unsafe archive entry (symbolic link) in ${archive##*/}: $entry" ;;
+      esac
+      [ -n "$entry" ] || fail "cannot inspect entries of ${archive##*/}"
+      validate_entry_name "$archive" "$entry"
+    done <<EOF
+$listing
+EOF
+  fi
 }
 
 extract_zip() {

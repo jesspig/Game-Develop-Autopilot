@@ -13,6 +13,16 @@ function baseEntries(gdextension = ""): Array<{ name: string; data: Buffer }> {
   ];
 }
 
+function completeEntries(): Array<{ name: string; data: Buffer }> {
+  return [
+    ...baseEntries(GDEXTENSION_CONTENT),
+    ...Object.values(PLATFORM_LIBS).map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
+    ...BRIDGE_SOURCES.map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
+    { name: ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME, data: Buffer.from("@tool\nextends EditorPlugin\n") },
+    ...unityBridgeSources().map(rel => ({ name: "unity/GdaUnityBridge/" + rel, data: Buffer.alloc(0) })),
+  ];
+}
+
 describe("package zip entry validation", () => {
   test("rejects traversal, absolute paths, backslashes and duplicate files", () => {
     const entries = [
@@ -38,18 +48,23 @@ describe("package zip entry validation", () => {
   });
 
   test("requires the declared editor plugin script", () => {
-    const complete = (): Array<{ name: string; data: Buffer }> => [
-      ...baseEntries(GDEXTENSION_CONTENT),
-      ...Object.values(PLATFORM_LIBS).map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
-      ...BRIDGE_SOURCES.map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
-      { name: ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME, data: Buffer.from("@tool\nextends EditorPlugin\n") },
-      ...unityBridgeSources().map(rel => ({ name: "unity/GdaUnityBridge/" + rel, data: Buffer.alloc(0) })),
-    ];
-    expect(collectProblems(complete())).toEqual([]);
-    const missing = complete().filter((entry) => entry.name !== ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME);
+    expect(collectProblems(completeEntries())).toEqual([]);
+    const missing = completeEntries().filter((entry) => entry.name !== ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME);
     const problems = collectProblems(missing);
     expect(problems.some((item) => item.includes(EDITOR_PLUGIN_SCRIPT_NAME))).toBe(true);
-    const missingUnity = complete().filter((entry) => !entry.name.startsWith("unity/"));
+    const missingUnity = completeEntries().filter((entry) => !entry.name.startsWith("unity/"));
     expect(collectProblems(missingUnity).some((item) => item.includes("Unity 桥接源码"))).toBe(true);
+  });
+
+  test("rejects any entry beyond the generated package manifest", () => {
+    const extras = [
+      { name: "evil.sh", data: Buffer.from("evil") },
+      { name: ADDON + "/surprise.gd", data: Buffer.from("evil") },
+      { name: "addons/other/", data: Buffer.alloc(0) },
+    ];
+    const problems = collectProblems([...completeEntries(), ...extras]);
+    for (const extra of extras) {
+      expect(problems).toContain(`zip 内含清单外条目：${extra.name}`);
+    }
   });
 });
