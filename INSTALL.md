@@ -4,28 +4,28 @@
 > `https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/master/INSTALL.md`.
 > Follow the agent flow below before running any command.
 
-Game Develop Autopilot (GDA) is installed per Godot project and is non-invasive:
+Game Develop Autopilot (GDA) is a general local tool-invocation protocol installed per project with one installer for both backends; it is non-invasive:
 
-- **Editor plugin** — a GDExtension at `<project>/addons/game-develop-autopilot` that makes the project reachable from the CLI.
+- **Backend bridge** — a Godot GDExtension at `<project>/addons/game-develop-autopilot`, or a self-contained Unity C# Editor bridge at `<project>/Assets/GdaUnityBridge`. The installer detects the project backend and places the bridge from the same verified `addons.zip`. Each self-reports its action catalog over a loopback IPC endpoint.
 - **`gda` CLI** — a local executable at `<project>/.gda/bin/gda` (`.gda/bin/gda.exe` on Windows). It discovers loopback instances and runs catalog-driven actions through `program.run` that print a unified JSON envelope. There is no global CLI and no `PATH` change.
 - **Skill books** — project-local Agent Skills at `<project>/.agents/skills` that teach an AI client the GDA calling protocol.
 - **`.gitignore`** — the installer adds a managed block to the project `.gitignore` so GDA-managed files stay untracked. It ignores `.gda/`, `addons/game-develop-autopilot/`, installer temporary/backup files and the installed skill directories, and never ignores unrelated user files.
 
-GDA does **not** install Godot itself. A Godot 4.7+ editor must already be available. GDA has no global CLI, global skills, or machine-wide installation scope: if no Godot project is found, stop.
+GDA does **not** install the editor itself. A Godot 4.7+ graphical editor (Godot backend) or a Unity Editor (Unity backend) must already be available. GDA has no global CLI, global skills, or machine-wide installation scope: if neither `project.godot` nor `ProjectSettings/ProjectVersion.txt` is found, stop.
 
 ---
 
 ## 中文速览
 
-- 唯一安装形态：在 Godot 工程根目录安装 CLI 到 `.gda/bin/`、插件到 `addons/game-develop-autopilot/`、项目技能到 `.agents/skills/`；不使用全局 CLI/全局技能，不修改 `PATH`。
-- 没有 Godot 工程时停止；不要扫描相邻目录或代用户新建工程。
+- 唯一安装形态：项目级安装；一键脚本按工程标记自动识别 Godot 或 Unity，把 CLI 装到 `.gda/bin/`、后端桥接装到 `addons/game-develop-autopilot/`（Godot）或 `Assets/GdaUnityBridge/`（Unity）、项目技能到 `.agents/skills/`，并写入 `.gda/install.json`；不使用全局 CLI/全局技能，不修改 `PATH`。
+- 没有 Godot 或 Unity 工程时停止；不要扫描相邻目录或代用户新建工程。
 - 项目根 `.gitignore` 会加入 GDA 托管块，精确忽略上述 GDA 文件、安装临时/备份与 6 个项目技能目录；不忽略用户其他文件。GDA 自己的文件都不提交；是否提交 `.gitignore` 改动由用户决定。
 - 日志全部位于 `<project>/.gda/logs/`，并被 `.gitignore` 忽略：插件侧操作日志、CLI 侧操作日志、编辑器输出面板分段、调试器/游戏运行分段。读取方法见[日志](docs/wiki/observability.md)。
 - 多项目按目标项目位置使用各自的 `.gda/bin/gda[.exe]`；以 `gda discover --instances` 查看环回登记，用 `--backend` 与 `--instance` 唯一选定目标，不跨项目复用登记。
 - 在图形编辑器中打开场景。按三段式用 `gda --help` 看阶段入口、`gda discover --instances` 选环回实例、`gda discover --format json` 取当前动作目录、`gda <action> --help` 查 `input_schema` 与 `confirmation`，再按通用形态 `gda <action> --backend NAME --instance ID --<dimension> TARGET --args JSON --confirm` 核对目标。
 - 退出码是六态：`0` 成功、`1` 操作失败、`2` 传输/环境失败、`3` 用法错误、`4` 需要确认（`CONFIRMATION_REQUIRED` 且 `request_sent=false` 表示未发送）、`130` 中断；目录错误码 `21` 未知 action、`22` 未知 dimension、`23` 目录外参数、`24` 目录或实例代次失配；见 [CLI 参考](docs/wiki/modules/cli.md)。
 - 技能书为 20 个 Markdown 文件（6 册技能书的 SKILL.md + 14 篇 references/assets 下的 .md 文件），无 recipes 目录。
-- 不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记。
+- Godot 后端不要用 `--headless` 验证：无窗口编辑器模式下插件会禁用 UI 与 IPC 实例登记；Unity 后端保持 Editor 会话不退出即可。
 - 详细的手动安装、源码构建、CLI 连接与排错见下文英文正文。
 
 ---
@@ -34,7 +34,9 @@ GDA does **not** install Godot itself. A Godot 4.7+ editor must already be avail
 
 | Item | Requirement |
 |---|---|
-| Godot | 4.7 or newer, graphical editor session |
+| Godot backend | 4.7 or newer, graphical editor session |
+| Unity backend | Unity Editor with C# compilation |
+| Unity bridge sources | `unity/GdaUnityBridge/Protocol/` and `unity/GdaUnityBridge/Editor/` (from this repository) |
 | OS | Windows x64, Linux x64 (glibc or musl), macOS arm64 or x64 |
 | Network | GitHub Releases access for the one-click and manual paths |
 | Shell | PowerShell 5.1+ on Windows; bash on macOS/Linux |
@@ -46,20 +48,20 @@ The plugin and the CLI should come from the same release. Unless you deliberatel
 
 ## For AI agents — read this first
 
-You are installing GDA into a Godot project on this machine.
+You are installing GDA into a Godot or Unity project on this machine. The one-click installer (Option A) supports both backends; Option B and Option C cover manual placement of the CLI and plugins.
 
 ### Step 1 — Find the target project
 
-1. If the current working directory contains `project.godot`, use the current directory.
-2. Otherwise, walk up from the current directory and use the nearest ancestor containing `project.godot`.
+1. If the current working directory contains `project.godot` or `ProjectSettings/ProjectVersion.txt`, use the current directory.
+2. Otherwise, walk up from the current directory and use the nearest ancestor containing either marker.
 3. Otherwise, use an absolute path explicitly supplied by the user.
-4. Otherwise, **stop and report that no Godot project was found**. Do not guess, scan sibling directories, install globally, or create a new project.
+4. Otherwise, **stop and report that neither a Godot nor a Unity project was found**. Do not guess, scan sibling directories, install globally, or create a new project.
 
-Resolve the path and confirm `project.godot` is a regular file, not a directory.
+Resolve the path and confirm the marker is a regular file, not a directory.
 
-### Step 2 — Find Godot
+### Step 2 — Find the editor
 
-Run `godot --version` or `godot4 --version`. If neither is on `PATH`, run the editor executable by its full path with `--version`. Do not install Godot yourself.
+For a Godot project, run `godot --version` or `godot4 --version`. If neither is on `PATH`, run the editor executable by its full path with `--version`. For a Unity project, locate its installed Unity Editor executable. Do not install the editor yourself.
 
 ### Step 3 — Confirm project-local placement
 
@@ -67,7 +69,7 @@ Explain that the CLI, plugin and skill books go inside this project, and that th
 
 ### Step 4 — Install
 
-For skill books, run the local script from the matching source tree as shown in [B3](#b3--install-skill-books). Otherwise use [Option A](#option-a--one-click-script-recommended).
+For skill books, run the local script from the matching source tree as shown in [B3](#b3--install-skill-books). Otherwise use [Option A](#option-a--one-click-script-recommended), which installs the CLI, the backend bridge for the detected project, and skill books in one step.
 
 - macOS/Linux: `scripts/install.sh`
 - Windows: `scripts/install.ps1`
@@ -87,7 +89,7 @@ Run the verification commands in [Verify the installation](#verify-the-installat
 - Verify the installation with read-only discovery and catalog-driven queries. Do not pass `--confirm` during installation.
 - Do not hand-write HTTP requests; use the CLI commands over the local IPC endpoint instead.
 - Do not use `--headless` for installation verification. The plugin disables the UI and IPC registration when the editor has no drawable window.
-- Modify only the project `.gitignore`, `addons/game-develop-autopilot`, the project `.gda/` directory, and the project `.agents/skills` directories. Do not rewrite Godot project files, user-level GDA configuration, or other projects.
+- Modify only the project `.gitignore`, the backend bridge directory (`addons/game-develop-autopilot` for Godot, `Assets/GdaUnityBridge` for Unity), the project `.gda/` directory, and the project `.agents/skills` directories. Do not rewrite other project files, user-level GDA configuration, or other projects.
 - Leave the `.gitignore` change in the working tree; whether to commit it is the user's decision. Never commit GDA-managed files themselves.
 - If a step fails, report the command, exit code, and the relevant output. Do not silently skip a failed check.
 - If the user asked for a specific release, pin `--version <version>`; otherwise use the latest release.
@@ -112,7 +114,7 @@ Include:
 
 ### macOS / Linux
 
-Run from the Godot project root:
+Run from the Godot or Unity project root (the backend is detected from project markers, or selected with `--backend` / `-Backend`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.3/scripts/install.sh \
@@ -145,8 +147,8 @@ notepad $script
 2. Downloads the `gda` binary for the current OS and CPU.
 3. Verifies it against the release's `sha256sums.txt`.
 4. Installs the CLI to `<project>/.gda/bin` with cache and installation metadata under `<project>/.gda/`. It never edits `PATH`.
-5. Detects the Godot project from `--project`, `GDA_PROJECT`, the current directory, or the nearest ancestor with `project.godot`. If none is found, it fails without writing files.
-6. Installs the plugin into `<project>/addons/game-develop-autopilot` unless `--no-plugin` is set.
+5. Detects the project backend from `--project`, `GDA_PROJECT`, the current directory, or the nearest ancestor with `project.godot` or `ProjectSettings/ProjectVersion.txt`. If none is found or markers are ambiguous without `--backend`, it fails without writing files.
+6. Installs the verified plugin into `<project>/addons/game-develop-autopilot` (Godot) or `<project>/Assets/GdaUnityBridge` (Unity) unless `--no-plugin` is set; an existing bridge is backed up before replacement.
 7. Installs project-local skill books into `<project>/.agents/skills` unless `--no-skills` is supplied.
 8. Adds a managed block to the project `.gitignore` for GDA-managed paths. It does not ignore unrelated user files, and GDA does not commit that change.
 
@@ -155,7 +157,8 @@ notepad $script
 | Flag | Meaning |
 |---|---|
 | `--version <version>` | Install a specific release; accepts `0.4.3` or `v0.4.3` |
-| `--project <dir>` | Godot project directory; must contain `project.godot` |
+| `--project <dir>` | Godot or Unity project root; must contain `project.godot` or `ProjectSettings/ProjectVersion.txt` |
+| `--backend <name>` | Force `godot` or `unity` when both project markers are present |
 | `--archive <path>` | Use a local release asset or a directory containing it |
 | `--skills` | Install skill books into `<project>/.agents/skills` (same project-local placement; kept as a script flag) |
 | `--skills-project` | Install skill books into `<project>/.agents/skills` |
@@ -164,7 +167,7 @@ notepad $script
 | `--skip-checksum` | Deprecated compatibility flag with no effect; checksum verification is mandatory, and a missing or unlisted asset or mismatch always fails |
 | `--dry-run` | Print the planned actions without installing |
 
-PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-SkipChecksum`, and `-DryRun`.
+PowerShell uses the same names with `-Version`, `-Archive`, `-Project`, `-Backend`, `-Skills`, `-SkillsProject`, `-NoSkills`, `-NoPlugin`, `-SkipChecksum`, and `-DryRun`.
 
 There is no `--scope global`, no global CLI, no global skill directory and no machine-wide installation. A second project gets its own `.gda/bin/gda[.exe]`, plugin and skills. Use `gda discover --instances` to inspect loopback registrations and pin one target with `--backend` and `--instance`; CLI-side logs stay in the project that owns the CLI, while plugin-side logs are written in the target project.
 
@@ -419,11 +422,22 @@ A source build contains only the host platform library. Use the release pipeline
 
 ---
 
+## Unity backend setup
+
+The Unity backend is a self-contained C# implementation of the same protocol; it does not reuse the Godot GDExtension control plane. No external SDK or translation layer is required.
+
+1. Run the [Option A](#option-a--one-click-script-recommended) one-click installer from the Unity project root (or pass `--backend unity` / `-Backend unity`). It installs the CLI, writes `<project>/.gda/install.json`, and extracts `unity/GdaUnityBridge/Protocol/` and `unity/GdaUnityBridge/Editor/` from the verified `addons.zip` into `<project>/Assets/GdaUnityBridge`. The `InitializeOnLoad` bootstrap starts on Editor load and publishes a loopback registration with `backend` set to `unity` under `<project>/.gda/instances/`. It refuses `GDA_PORT` and `GDA_HOST`, keeps its token in memory, and clears stale registrations for that project.
+2. For a manual path without the one-click script, place `unity/GdaUnityBridge/Protocol/` and `unity/GdaUnityBridge/Editor/` into `<project>/Assets/GdaUnityBridge/`, prepare `<project>/.gda/install.json` with `{"schema_version":1,"scope":"project"}`, and install the `gda` CLI into `<project>/.gda/bin/` using [Option B](#option-b--manual-install-from-github-releases) or [Option C](#option-c--build-from-source-and-install).
+3. Verify through [Connect through the CLI](#connect-through-the-cli): `gda discover --instances` must show a live `unity` backend, and `gda discover --format json` returns that backend's self-reported `action × dimension × input_schema` catalog. Action names and target syntax are backend-specific; do not reuse Godot catalog assumptions.
+4. Cross-language protocol conformance assertions live in `unity/GdaUnityBridge.Tests/` and run with `dotnet` or inside Unity Editor; see [Tests](docs/wiki/tests.md).
+
+---
+
 ## Connect through the CLI
 
 The executable is `<project>/.gda/bin/gda.exe` on Windows and `<project>/.gda/bin/gda` on macOS/Linux. The examples below write `gda` for that resolved executable path; project commands do not require a `PATH` entry. Use the full local path, quote it when it contains spaces, and do not substitute another same-named command.
 
-1. Open your project in a **graphical** Godot editor session. The CLI does not start or stop editors.
+1. Open your project in its editor session (graphical Godot editor, or Unity Editor with the C# bridge loaded). The CLI does not start or stop editors.
 2. Explore the CLI locally.
 
    ```bash
@@ -446,7 +460,7 @@ For a second project, use that project's own CLI and its own loopback registrati
 
 The IPC endpoint is chosen and published by the plugin, not by the CLI. Never hardcode an endpoint from documentation or from another project; re-read the connection record after every editor restart.
 
-Do not use `--headless` for this check. The plugin disables the UI and IPC instance registration when the editor has no drawable window.
+For Godot, do not use `--headless` for this check; the plugin disables the UI and IPC instance registration when the editor has no drawable window. For Unity, a non-quitting Editor session (including `-batchmode -nographics`) keeps the loopback registration alive; quitting the Editor removes it.
 
 ---
 
@@ -509,7 +523,7 @@ curl -fsSL https://raw.githubusercontent.com/jesspig/Game-Develop-Autopilot/0.4.
 Project installs update only this project:
 
 - Replaces `<project>/.gda/bin/gda[.exe]`, `<project>/.gda/cache/`, metadata and project-local skill books; it does not update another project or any global location.
-- Replaces `<project>/addons/game-develop-autopilot`; the existing installer keeps the previous release in a hidden backup alongside addons.
+- Replaces `<project>/addons/game-develop-autopilot` (Godot) or `<project>/Assets/GdaUnityBridge` (Unity); the existing installer keeps the previous release in a hidden backup alongside the bridge.
 - Back up edited skill files before updating. Reinstall from the matching release so skills and CLI stay aligned.
 - Keeps historical logs under `<project>/.gda/logs/`; check the new `latest.json` pointers after the upgrade.
 - Keep the `.gitignore` managed block; do not commit GDA-managed files.
@@ -521,9 +535,10 @@ Project installs update only this project:
 
 1. Stop the editor for the project.
 2. Save any logs you need from `<project>/.gda/logs/` first; uninstall deletes them with `.gda/`.
-3. Remove the plugin:
+3. Remove the backend bridge:
    ```text
-   <project>/addons/game-develop-autopilot
+   <project>/addons/game-develop-autopilot   (Godot)
+   <project>/Assets/GdaUnityBridge           (Unity)
    ```
 4. Remove the project-local CLI, cache, instances, metadata and all logs:
    ```text

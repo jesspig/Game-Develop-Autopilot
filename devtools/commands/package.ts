@@ -9,9 +9,11 @@ import {
   BRIDGE_SOURCES,
   PLATFORM_LIBS,
   PROJECT_ROOT,
+  UNITY_BRIDGE_DIR,
   artifactDir,
   hostPlatform,
   hostPlatformLib,
+  unityBridgeSources,
 } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
 import { selectUniqueArtifact } from "../lib/artifact-selection";
@@ -89,6 +91,17 @@ function collectPackageFiles(
   generateGdextension(targetAddonDir);
 }
 
+function collectUnityBridge(stageRoot: string): void {
+  const sources = unityBridgeSources();
+  if (sources.length === 0) throw new Error(`Missing Unity bridge sources in ${UNITY_BRIDGE_DIR}`);
+  for (const rel of sources) {
+    const parts = rel.split("/");
+    const target = path.join(stageRoot, "unity", "GdaUnityBridge", ...parts);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.cpSync(path.join(UNITY_BRIDGE_DIR, ...parts), target, { preserveTimestamps: true });
+  }
+}
+
 function collectZipEntries(root: string): ZipSourceEntry[] {
   const entries: ZipSourceEntry[] = [];
   const walk = (dir: string, prefix: string): void => {
@@ -133,6 +146,7 @@ function packageAddon(libsDir: string | null, preset: "debug" | "release"): void
     const stageAddon = path.join(stageRoot, ADDON_SUBPATH);
     fs.mkdirSync(stageAddon, { recursive: true });
     collectPackageFiles(libDir, stageAddon, requiredLibs, preset);
+    collectUnityBridge(stageRoot);
     const zipPath = path.join(distDir, `game-develop-autopilot-${ADDON_VERSION}.zip`);
     const entries: ZipSourceEntry[] = [
       {

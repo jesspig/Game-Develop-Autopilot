@@ -8,13 +8,13 @@
 ![支援平台](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-原生-blue)](docs/wiki/modules/cli.md)
 
-> **讓 AI 代理在編輯器內部建置、試玩與除錯你的 Godot 遊戲。**
+> **讓 AI 代理透過本機引擎工程的通用工具動作協定建置、試玩與除錯。**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [한국어](README.ko.md)
 
 > 本翻譯以英文版 [README.md](README.md) 為準。
 
-Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 外掛**，透過單一本機 `gda` CLI 將即時專案暴露給 AI 代理。代理直接在引擎層操作——場景與節點、屬性、指令碼、資源、物理、算繪、音訊、導覽，以及執行中的遊戲——而不是只靠模擬點擊介面。無需設定協定或端點：外掛在本機登錄專案，圖形化編輯器開啟期間 CLI 即可發現。沒有橋接程序、沒有 HTTP 服務，也不必把錯誤訊息複製到聊天視窗。
+Game Develop Autopilot（GDA）是通用本機工具呼叫協定，提供 **Godot GDExtension 後端**與 **Unity C# 編輯器後端**，透過單一本機 `gda` CLI 將即時專案暴露給 AI 代理。代理直接在引擎層操作——場景與節點、屬性、指令碼、資源、物理、算繪、音訊、導覽，以及執行中的遊戲——而不是只靠模擬點擊介面。無需設定協定或端點：外掛在本機登錄專案，圖形化編輯器開啟期間 CLI 即可發現。沒有橋接程序、沒有 HTTP 服務，也不必把錯誤訊息複製到聊天視窗。
 
 ![Demo 001](assets/demo-001.gif)
 
@@ -28,9 +28,9 @@ Game Develop Autopilot（GDA）是執行於 Godot 編輯器內的 **GDExtension 
 
 ## 快速開始
 
-需要 **Godot 4.7+**，並使用圖形化編輯器工作階段。
+需要受支援的編輯器工作階段：**Godot 4.7+** 圖形化工作階段（Godot 後端），或載入 C# 橋接原始碼的 **Unity Editor**（Unity 後端）。
 
-1. **安裝**——在 Godot 專案根目錄執行一鍵腳本，或依 [INSTALL.md](INSTALL.md) 採手動 Release 安裝與原始碼建置途徑。
+1. **安裝**——在專案根目錄執行一鍵腳本，自動識別 Godot 或 Unity 專案（亦可用 `--backend` 指定），一次安裝 CLI、後端橋接與專案技能；手動安裝與原始碼建置見 [INSTALL.md](INSTALL.md)。
    - macOS/Linux：
 
      ```bash

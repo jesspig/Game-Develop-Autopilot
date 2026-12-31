@@ -1,7 +1,7 @@
 ---
 type: wiki
 title: "项目定位与能力边界"
-description: "目标工程的编辑器插件定位、命令行载体、通用本地工具动作调用协议、版本标识、运行模式与导出期边界。"
+description: "目标工程的双后端编辑器插件定位、命令行载体、通用本地工具动作调用协议、版本标识、运行模式与导出期边界。"
 tags: [wiki, overview]
 timestamp: 2026-12-15T00:20:20+08:00
 resource: []
@@ -11,7 +11,7 @@ resource: []
 
 ## 运行定位
 
-目标工程以编辑器插件形式运行。能力在编辑器进程内提供，不启动独立服务进程；无图形会话时不登记监听。
+目标工程以编辑器内后端形式运行：Godot 后端为 GDExtension 插件，Unity 后端为独立的 C# 协议实现。能力在编辑器进程内提供，不启动独立服务进程；Godot 无图形会话时不登记监听，Unity 在 Editor 会话保持期间登记并在退出时注销。
 
 ## 命令行载体
 
@@ -19,7 +19,7 @@ resource: []
 
 ## 通用动作协议
 
-单步与程序组合都经 `program.run` 进入插件。插件先校验整份计划的动作、维度、参数与确认要求，再按后端目录定位目标并执行；程序内用 `$ref` 与 memory handle 引用前序结果。协议不固化具体动作名或目标路径语法，一切以本轮目录的 `dimensions` 与 `input_schema` 为准。参见[分发链路](modules/tools_registry.md)与[执行及失败处理](tool_base_design.md)。
+单步与程序组合都经 `program.run` 进入后端。后端先校验整份计划的动作、维度、参数与确认要求，再按自报目录定位目标并执行；程序内用 `$ref` 与 memory handle 引用前序结果。协议不固化具体动作名或目标路径语法，一切以本轮目录的 `dimensions` 与 `input_schema` 为准。参见[分发链路](modules/tools_registry.md)与[执行及失败处理](tool_base_design.md)。
 
 ## 版本标识
 

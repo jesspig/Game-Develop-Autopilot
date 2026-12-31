@@ -8,11 +8,11 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-native-blue)](docs/wiki/modules/cli.md)
 
-> **Give your AI agent access to the Godot scene you are editing.**
+> **Give your AI agent access to the local engine project you are editing.**
 
 **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-Game Develop Autopilot (GDA) runs inside the Godot editor as a **GDExtension plugin**. Its local `gda` CLI lets an agent inspect the current scene, edit nodes, work with resources, and run GDScript. The plugin registers each open project locally so the CLI can connect without manual endpoint setup.
+Game Develop Autopilot (GDA) is a general local tool-invocation protocol with a **Godot GDExtension backend** and a **Unity C# Editor backend**. Its local `gda` CLI lets an agent discover each backend's self-reported action catalog and invoke catalog-validated actions. Each backend registers its open project locally so the CLI can connect without manual endpoint setup.
 
 ![Demo 001](assets/demo-001.gif)
 
@@ -25,9 +25,9 @@ Game Develop Autopilot (GDA) runs inside the Godot editor as a **GDExtension plu
 
 ## Quick start
 
-Requires **Godot 4.7+** and a graphical editor session.
+Requires a supported editor session: **Godot 4.7+** with a graphical session (Godot backend), or a **Unity Editor** with the C# bridge loaded (Unity backend).
 
-1. **Install** — run the one-click script from your Godot project root, or follow [INSTALL.md](INSTALL.md) for the manual release and source-build paths.
+1. **Install** — run the one-click script from the project root; it detects a Godot or Unity project (or accepts `--backend`) and installs the CLI, backend bridge and skill books. Manual release and source-build paths are in [INSTALL.md](INSTALL.md).
    - macOS/Linux:
 
      ```bash
@@ -43,7 +43,7 @@ Requires **Godot 4.7+** and a graphical editor session.
      ```
 
    The script installs the `gda` CLI to `.gda/bin/`, the plugin to `addons/game-develop-autopilot/` and skill books to `.agents/skills/` inside the current Godot project. It does not change `PATH` or install anything globally; GDA has no global installation scope. It also adds a managed block to the project `.gitignore` so its own files stay untracked. If no Godot project is found, stop. See [INSTALL.md](INSTALL.md) for manual and source-build paths.
-2. **Open your project** — in a graphical editor session the plugin registers the project and starts a local IPC endpoint (loopback TCP on Windows, Unix socket on POSIX). Headless/cmdline editor sessions do not expose the project.
+2. **Open your project** — the loaded backend registers the project and starts a local loopback IPC endpoint (loopback TCP on Windows, Unix socket on POSIX for Godot). Headless Godot editor sessions do not expose the project; Unity keeps the registration while its Editor session stays open.
 3. **Open a scene** and run the following commands with the resolved CLI path. For a project install that is `.gda/bin/gda` on macOS/Linux and `.gda/bin/gda.exe` on Windows; examples below write `gda` for that path. The three-stage flow selects a loopback instance, discovers the current action catalog, then checks one action signature.
 
    ```sh
@@ -79,7 +79,7 @@ Review the action, dimension, target and `--args` against the current catalog `i
 
 ## Development
 
-The plugin builds with CMake against godot-cpp; the CLI is a single C++17 binary built with CMake (`--target gda_cli`). Build, test, and package with the repo devtools; see [docs/wiki/build.md](docs/wiki/build.md) and [tests/README.md](tests/README.md). Agent-facing repository rules are in [AGENTS.md](AGENTS.md).
+The Godot backend builds with CMake against godot-cpp; the Unity backend is a zero-dependency C# implementation under `unity/GdaUnityBridge/`; the CLI is a single C++17 binary built with CMake (`--target gda_cli`). Build, test, and package with the repo devtools; see [docs/wiki/build.md](docs/wiki/build.md) and [tests/README.md](tests/README.md). Agent-facing repository rules are in [AGENTS.md](AGENTS.md).
 
 ## License
 

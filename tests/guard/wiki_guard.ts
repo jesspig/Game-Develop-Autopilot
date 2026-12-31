@@ -26,7 +26,7 @@ type ScanResult = {
 
 const PATH_ROOTS = [
   "src", "tests", "cli", "cmake", "scripts", "assets", "devtools", "examples",
-  "evidence", "skills", "third_party", "tools", "csharp_bridge",
+  "evidence", "skills", "third_party", "tools", "csharp_bridge", "unity",
   ".agents", ".handoff", ".github", "bin",
 ];
 

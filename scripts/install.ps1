@@ -2,6 +2,7 @@ param(
   [string]$Version = "",
   [string]$Archive = "",
   [string]$Project = "",
+  [string]$Backend = "",
   [switch]$Skills,
   [switch]$SkillsProject,
   [switch]$NoSkills,
@@ -19,6 +20,9 @@ $GdaSkills = @("gda-bootstrap", "gda-command-composition", "gda-project-authorin
 if ($NoSkills -and ($Skills -or $SkillsProject)) {
   throw "-NoSkills cannot be combined with -SkillsProject"
 }
+if ($Backend -ne "" -and $Backend -ne "godot" -and $Backend -ne "unity") {
+  throw "invalid backend: $Backend (expected godot or unity)"
+}
 if ($Skills -or -not $NoSkills) { $SkillsProject = $true }
 if ($SkipChecksum) {
   Write-Warning "-SkipChecksum is deprecated and has no effect; checksum verification is mandatory"
@@ -35,10 +39,25 @@ function Resolve-Latest {
   }
 }
 
+function Resolve-ProjectBackend([string]$Dir) {
+  $godot = Test-Path -LiteralPath (Join-Path $Dir "project.godot") -PathType Leaf
+  $unity = Test-Path -LiteralPath (Join-Path $Dir "ProjectSettings/ProjectVersion.txt") -PathType Leaf
+  if ($Backend -eq "godot") { return $(if ($godot) { "godot" } else { "" }) }
+  if ($Backend -eq "unity") { return $(if ($unity) { "unity" } else { "" }) }
+  if ($godot -and $unity) { throw "ambiguous project root at ${Dir}: pass -Backend godot|unity" }
+  if ($godot) { return "godot" }
+  if ($unity) { return "unity" }
+  return ""
+}
+
 function Find-ProjectRoot([string]$Start) {
   $dir = (Get-Item -LiteralPath $Start -ErrorAction Stop).FullName
   while ($true) {
-    if (Test-Path -LiteralPath (Join-Path $dir "project.godot") -PathType Leaf) { return $dir }
+    $detected = Resolve-ProjectBackend $dir
+    if (-not [string]::IsNullOrEmpty($detected)) {
+      $script:Backend = $detected
+      return $dir
+    }
     $parent = Split-Path $dir -Parent
     if ([string]::IsNullOrEmpty($parent) -or $parent -eq $dir) { return $null }
     $dir = $parent
@@ -62,19 +81,39 @@ if (-not [string]::IsNullOrEmpty($env:GDA_PROJECT) -and [string]::IsNullOrEmpty(
 }
 if (-not [string]::IsNullOrEmpty($Project)) {
   $resolved = Get-Item -LiteralPath $Project -ErrorAction SilentlyContinue
-  if ($null -eq $resolved -or -not (Test-Path -LiteralPath (Join-Path $resolved.FullName "project.godot") -PathType Leaf)) {
-    throw "not a Godot project (project.godot missing): $projectInput"
+  if ($null -eq $resolved) { throw "project directory not found: $projectInput" }
+  $detected = Resolve-ProjectBackend $resolved.FullName
+  if ([string]::IsNullOrEmpty($detected) -and -not [string]::IsNullOrEmpty($Backend)) {
+    $saved = $Backend
+    $Backend = ""
+    $other = Resolve-ProjectBackend $resolved.FullName
+    $Backend = $saved
+    if (-not [string]::IsNullOrEmpty($other)) {
+      throw "-Backend $saved does not match project markers ($other): $projectInput"
+    }
   }
+  if ([string]::IsNullOrEmpty($detected)) {
+    throw "not a Godot or Unity project (project.godot and ProjectSettings/ProjectVersion.txt missing): $projectInput"
+  }
+  $Backend = $detected
   $Project = $resolved.FullName
   $projectSource = "explicit"
 } else {
-  $Project = Find-ProjectRoot (Get-Location).Path
-  if ($null -ne $Project) {
-    $projectSource = if ((Get-Location).Path -eq $Project) { "cwd" } else { "parent" }
+  $cwd = (Get-Location).Path
+  $detected = Resolve-ProjectBackend $cwd
+  if (-not [string]::IsNullOrEmpty($detected)) {
+    $Project = $cwd
+    $Backend = $detected
+    $projectSource = "cwd"
+  } else {
+    $Project = Find-ProjectRoot $cwd
+    if ($null -ne $Project) {
+      $projectSource = if ($cwd -eq $Project) { "cwd" } else { "parent" }
+    }
   }
 }
 if ([string]::IsNullOrEmpty($Project)) {
-  throw "no Godot project found; run inside a project or pass -Project <dir>. No files were changed."
+  throw "no Godot or Unity project found; run inside a project or pass -Project <dir>. No files were changed."
 }
 $dataRoot = Join-Path $Project ".gda"
 $prefix = Join-Path $dataRoot "bin"
@@ -132,9 +171,15 @@ function Update-Gitignore {
   foreach ($line in $body) { $block.Add($line) }
   $block.Add($GitignoreBegin)
   $block.Add("/.gda/")
-  $block.Add("/addons/game-develop-autopilot/")
-  $block.Add("/addons/.gda-install-*/")
-  $block.Add("/addons/.game-develop-autopilot.old-*/")
+  if ($Backend -eq "unity") {
+    $block.Add("/Assets/GdaUnityBridge/")
+    $block.Add("/Assets/.gda-install-*/")
+    $block.Add("/Assets/.game-develop-autopilot.old-*/")
+  } else {
+    $block.Add("/addons/game-develop-autopilot/")
+    $block.Add("/addons/.gda-install-*/")
+    $block.Add("/addons/.game-develop-autopilot.old-*/")
+  }
   if (-not $NoSkills) {
     foreach ($skill in $GdaSkills) {
       if (Test-Path -LiteralPath (Join-Path $Project ".agents/skills/$skill/SKILL.md") -PathType Leaf) {
@@ -275,7 +320,8 @@ if ($Archive -ne "") {
 if ($DryRun) {
   Write-Output "[dry-run] install gda $Version to $(Join-Path $prefix 'gda.exe')"
   if (-not $NoPlugin) {
-    Write-Output "[dry-run] verify addons.zip and extract to $(Join-Path $Project 'addons\game-develop-autopilot') (plugin)"
+    $pluginLabel = if ($Backend -eq "unity") { 'Assets\GdaUnityBridge' } else { 'addons\game-develop-autopilot' }
+    Write-Output "[dry-run] verify addons.zip and extract to $(Join-Path $Project $pluginLabel) (plugin)"
   } else {
     Write-Output "[dry-run] plugin skipped"
   }
@@ -335,6 +381,48 @@ if (-not $NoPlugin) {
   $pluginUnpack = Join-Path $cacheDir "addons-unpacked"
   if (Test-Path -LiteralPath $pluginUnpack) { Remove-Item -LiteralPath $pluginUnpack -Recurse -Force }
   Expand-Archive -LiteralPath $pluginZip -DestinationPath $pluginUnpack -Force
+  if ($Backend -eq "unity") {
+    $unitySource = Join-Path $pluginUnpack "unity\GdaUnityBridge"
+    if (-not (Test-Path -LiteralPath (Join-Path $unitySource "Protocol\GcpServer.cs") -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $unitySource "Editor\GdaUnityBootstrap.cs") -PathType Leaf)) {
+      throw "addons.zip did not contain unity/GdaUnityBridge/Protocol and Editor sources"
+    }
+    $assetsRoot = Join-Path $Project "Assets"
+    [IO.Directory]::CreateDirectory($assetsRoot) | Out-Null
+    $unityTarget = Join-Path $assetsRoot "GdaUnityBridge"
+    $id = [guid]::NewGuid().ToString("N")
+    $stage = Join-Path $assetsRoot ".gda-install-$id"
+    [IO.Directory]::CreateDirectory($stage) | Out-Null
+    $candidate = Join-Path $stage "bridge"
+    try {
+      try {
+        Copy-Item -LiteralPath $unitySource -Destination $candidate -Recurse -Force -ErrorAction Stop
+        if (-not (Test-Path -LiteralPath (Join-Path $candidate "Protocol\GcpServer.cs") -PathType Leaf)) {
+          throw "missing Unity bridge"
+        }
+      } catch {
+        throw "failed to stage Unity bridge; target unchanged: $_"
+      }
+      $unityBackup = ""
+      if (Test-Path -LiteralPath $unityTarget -PathType Container) {
+        $unityBackup = Join-Path $assetsRoot ".game-develop-autopilot.old-$(Get-Date -Format yyyyMMddHHmmss)-$id"
+        [IO.Directory]::Move($unityTarget, $unityBackup)
+      }
+      try {
+        [IO.Directory]::Move($candidate, $unityTarget)
+      } catch {
+        if (-not $unityBackup) { throw "failed to install Unity bridge; no previous installation: $_" }
+        try { [IO.Directory]::Move($unityBackup, $unityTarget) } catch {
+          throw "failed to install Unity bridge; restore failed, backup retained at $unityBackup"
+        }
+        throw "failed to install Unity bridge; previous version was restored"
+      }
+    } finally {
+      Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $pluginReady = $true
+    Write-Output "installed Unity bridge to $unityTarget"
+  } else {
   $addonSource = Join-Path $pluginUnpack "addons\game-develop-autopilot"
   if (-not (Test-Path -LiteralPath (Join-Path $addonSource "game-develop-autopilot.gdextension") -PathType Leaf)) {
     throw "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
@@ -374,6 +462,7 @@ if (-not $NoPlugin) {
   }
   $pluginReady = $true
   Write-Output "installed plugin to $addonTarget"
+  }
 } else {
   Write-Output "plugin: skipped (-NoPlugin)"
 }
@@ -421,4 +510,4 @@ Write-Output "updated GDA managed block in $(Join-Path $Project '.gitignore')"
 Write-Output "initialized project installation at $dataRoot"
 Write-Output "next: $target --version"
 Write-Output "next: $target commands --format json"
-Write-Output "next: $target driver status"
+Write-Output "next: $target discover --instances"

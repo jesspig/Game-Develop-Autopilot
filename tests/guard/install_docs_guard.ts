@@ -19,6 +19,7 @@ type Contract = {
   shellProjectOnly: boolean; powershellProjectOnly: boolean;
   shellGitignoreBlock: boolean; powershellGitignoreBlock: boolean;
   shellMarkerOnce: boolean; powershellMarkerOnce: boolean;
+  shellUnityBackend: boolean; powershellUnityBackend: boolean; documentUnityInstall: boolean;
   documentMentionsVerify: boolean; documentMentionsNoElevation: boolean;
   documentMentionsLoopback: boolean; documentMentionsProjectPaths: boolean;
   documentMentionsGitignoreBlock: boolean; documentMentionsProjectLogs: boolean;
@@ -91,6 +92,12 @@ function contract(root: string): Contract {
       /write_project_marker "\$PLUGIN_READY" "\$SKILLS_READY"/.test(shell),
     powershellMarkerOnce: (powershell.match(/Write-ProjectMarker /g) ?? []).length === 1 &&
       /Write-ProjectMarker \$pluginReady \$skillsReady/.test(powershell),
+    shellUnityBackend: /--backend\)/.test(shell) && /ProjectSettings\/ProjectVersion\.txt/.test(shell) &&
+      /Assets\/GdaUnityBridge/.test(shell),
+    powershellUnityBackend: /\[string\]\$Backend/.test(powershell) && /ProjectSettings\/ProjectVersion\.txt/.test(powershell) &&
+      /Assets[\\/]GdaUnityBridge/.test(powershell),
+    documentUnityInstall: install.includes("--backend") && install.includes("Assets/GdaUnityBridge") &&
+      install.includes("ProjectSettings/ProjectVersion.txt"),
     documentMentionsVerify: docLower.includes("checksum"),
     documentMentionsNoElevation: docLower.includes("never use `sudo`") || docLower.includes("administrator rights"),
     documentMentionsLoopback: docLower.includes("loopback"),
@@ -136,6 +143,9 @@ function check(root: string): string[] {
   if (!data.powershellGitignoreBlock) errors.push("install.ps1 lacks the complete managed .gitignore block");
   if (!data.shellMarkerOnce) errors.push("install.sh must write the installation marker exactly once at the end");
   if (!data.powershellMarkerOnce) errors.push("install.ps1 must write the installation marker exactly once at the end");
+  if (!data.shellUnityBackend) errors.push("install.sh lacks Unity backend detection or bridge installation");
+  if (!data.powershellUnityBackend) errors.push("install.ps1 lacks Unity backend detection or bridge installation");
+  if (!data.documentUnityInstall) errors.push("INSTALL.md omits the dual-backend one-click installer contract");
   if (!data.documentMentionsVerify) errors.push("INSTALL.md omits checksum verification");
   if (!data.documentMentionsNoElevation) errors.push("INSTALL.md omits the no-elevation rule");
   if (!data.documentMentionsLoopback) errors.push("INSTALL.md omits the loopback rule");
@@ -170,6 +180,7 @@ function runSelfTests(): number {
       "case \"$1\" in",
       "  --project) shift ;;", "  --archive) shift ;;", "  --no-plugin) shift ;;",
       "  --no-skills) shift ;;", "  --skip-checksum) shift ;;", "  --dry-run) shift ;;",
+      "  --backend) shift ;;", "ProjectSettings/ProjectVersion.txt", "/Assets/GdaUnityBridge/",
       "esac",
       "GITIGNORE_BEGIN=\"# >>> GDA managed (project install) >>>\"",
       "GITIGNORE_END=\"# <<< GDA managed (project install) <<<\"",
@@ -185,6 +196,7 @@ function runSelfTests(): number {
     ].join("\n");
     const goodPowershell = [
       "param(", "  [string]$Project = \"\"",
+      "  [string]$Backend = \"\"", "ProjectSettings/ProjectVersion.txt", "$block.Add(\"/Assets/GdaUnityBridge/\")",
       "  [switch]$Skills,", "  [switch]$SkillsProject,",
       "  [switch]$NoPlugin,", "  [switch]$NoSkills,", "  [switch]$SkipChecksum,", "  [switch]$DryRun", ")",
       "if ($Skills -or -not $NoSkills) { $SkillsProject = $true }",
@@ -207,6 +219,7 @@ function runSelfTests(): number {
       "Use `--project` `--no-skills` `--skip-checksum`.",
       "Never use sudo or administrator rights. Keep the port on loopback only.",
       "Install into <project>/.gda/bin/gda, <project>/addons/game-develop-autopilot and <project>/.agents/skills; verify sha256sums.txt.",
+      "Use --backend for Godot or Unity; Unity installs Assets/GdaUnityBridge and detects ProjectSettings/ProjectVersion.txt.",
       "The project .gitignore has a managed block for GDA-managed files.",
       "There is no --scope global, no global CLI and no global skill directory.",
       "Project logs live in <project>/.gda/logs/: operations, cli, editor-output and debugger.",
@@ -235,6 +248,8 @@ function runSelfTests(): number {
       ["missing gitignore marker", goodShell.replace("GITIGNORE_END=\"# <<< GDA managed (project install) <<<\"", ""), goodPowershell, goodDocument, goodTui],
       ["marker twice", goodShell.replace("write_project_marker \"$PLUGIN_READY\" \"$SKILLS_READY\"", 'write_project_marker false false\nwrite_project_marker "$PLUGIN_READY" "$SKILLS_READY"'), goodPowershell, goodDocument, goodTui, "install.sh must write the installation marker exactly once"],
       ["powershell marker twice", goodShell, goodPowershell + "Write-ProjectMarker $pluginReady $skillsReady\n", goodDocument, goodTui, "install.ps1 must write the installation marker exactly once"],
+      ["shell missing Unity backend", goodShell.replace("ProjectSettings/ProjectVersion.txt", ""), goodPowershell, goodDocument, goodTui, "install.sh lacks Unity backend"],
+      ["doc missing Unity backend", goodShell, goodPowershell, goodDocument.replace("--backend", ""), goodTui, "INSTALL.md omits the dual-backend"],
       ["doc missing flag", goodShell, goodPowershell, goodDocument.replace("--skip-checksum", ""), goodTui],
       ["doc allows non-loopback", goodShell, goodPowershell, goodDocument.replace("loopback only", "a public address"), goodTui],
       ["doc missing manual checksum", goodShell, goodPowershell, goodDocument.replace("sha256sum -c -", "true"), goodTui],

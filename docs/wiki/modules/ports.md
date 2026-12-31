@@ -13,7 +13,7 @@ resource: docs/wiki/modules/ports.md
 
 ## 项目级目录
 
-- 所有插件数据只写入 Godot 工程根目录下的 `.gda`。
+- 所有后端数据只写入目标工程根目录下的 `.gda`，目标工程由 `project.godot` 或 `ProjectSettings/ProjectVersion.txt` 标记识别。
 - 工程缺少 `.gda/install.json` 或标记无效时插件与 CLI 明确失败，不回退用户主目录。
 - 不存在全局安装根，也不从用户主目录枚举工程列表。
 
@@ -33,7 +33,7 @@ resource: docs/wiki/modules/ports.md
 ## 登记文件
 
 - 每实例一份 `<instance_id 净化名>.json`，位于项目 `.gda/instances` 子目录。
-- 字段为 `instance_id`、`pid`、`project_path`、`started_at`、`version`，全为必填。
+- 字段为 `instance_id`、`pid`、`project_path`、`started_at`、`version` 与 `backend`（`godot` 或 `unity`，缺省按 `godot` 处理），全为必填；端点信息见下。
 - 字段缺失或类型不符视为不可读而跳过。
 - 本页不规定文件权限细节。
 

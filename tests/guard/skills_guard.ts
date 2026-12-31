@@ -109,6 +109,7 @@ const BANNED: Array<{ rule: string; pattern: RegExp; message: string }> = [
   { rule: "legacy-option", pattern: /--(?:scene|property|resource|managed|what|verb|dimension|singleton|object-id|group|memory|class|method|value|type-hint|signal|process|docs|logs|monitor|debugger|call-wait|project|id|socket)\b/g, message: "legacy locator or member option was retired; bind catalog dimensions from input_schema" },
   { rule: "drift-count", pattern: /(?:\b\d+\s+(?:tools|aliases|actions|dimensions)\b|\d+\s*个?\s*(?:工具|别名|动作|维度))/gi, message: "discover capabilities instead of pinning counts" },
   { rule: "drift-version", pattern: /\b0\.[46]\.(?:x|0)\b/gi, message: "version windows are drift-prone; describe current behaviour instead of version history" },
+  { rule: "single-engine-root", pattern: /从当前目录上溯含 `project\.godot` 的工程根/g, message: "skill entry cards must recognize both Godot and Unity project roots" },
 ];
 
 const WHITELIST: Array<{ file: string; rule: string; contains: string; reason: string }> = [];
@@ -678,6 +679,7 @@ function runSelfTest(contract: Contract): void {
     "gda sample --target VALUE --confirm",
     "gda sample --backend NAME --instance ID --args {} --args-file x.json --confirm",
     "Blender 5.2 LTS with GDA_PORT and GDA_HOST",
+    "从当前目录上溯含 `project.godot` 的工程根",
   ].join("\n");
   const overrides: Record<string, string> = {
     "gda-bootstrap/SKILL.md": `---\nname: gda-bootstrap\ndescription: "sample"\n---\n\n# gda-bootstrap\n\n[missing](references/missing.md)\n`,
@@ -703,7 +705,7 @@ function runSelfTest(contract: Contract): void {
     "legacy-verb", "legacy-option", "invalid-composition", "missing-confirm", "missing-target",
     "batch-argv", "json-key", "json-parse", "entry-cli-only",
     "entry-routing", "version-lts-pin", "retired-env-var", "broken-link",
-    "orphan-reference", "budget-file-chars", "budget-total-chars",
+    "orphan-reference", "budget-file-chars", "budget-total-chars", "single-engine-root",
   ]) {
     if (!rules.has(expected)) {
       failures.push(`self-test did not detect ${expected}`);

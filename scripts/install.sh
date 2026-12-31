@@ -2,6 +2,7 @@
 set -euo pipefail
 
 VERSION=""
+BACKEND=""
 NO_SKILLS=0
 ARCHIVE=""
 PROJECT=""
@@ -16,11 +17,12 @@ GITIGNORE_BEGIN="# >>> GDA managed (project install) >>>"
 GITIGNORE_END="# <<< GDA managed (project install) <<<"
 
 usage() {
-  printf 'usage: install.sh [--version V] [--archive PATH] [--project DIR]\n'
+  printf 'usage: install.sh [--version V] [--archive PATH] [--project DIR] [--backend godot|unity]\n'
   printf '                  [--skills | --skills-project | --no-skills] [--no-plugin]\n'
   printf '                  [--skip-checksum] [--dry-run]\n'
   printf '\n'
-  printf '  --project DIR       Godot project root (contains project.godot); auto-detected from cwd\n'
+  printf '  --project DIR       project root (contains project.godot or ProjectSettings/ProjectVersion.txt); auto-detected from cwd\n'
+  printf '  --backend NAME      godot or unity; auto-detected from project markers when omitted\n'
   printf '  --skills            alias for --skills-project; project skills are installed by default\n'
   printf '  --skills-project    no-op alias: project skills are installed by default\n'
   printf '  --no-skills         skip project skill books\n'
@@ -96,9 +98,15 @@ ensure_gitignore_block() {
     fi
     printf '%s\n' "$GITIGNORE_BEGIN"
     printf '/.gda/\n'
-    printf '/addons/game-develop-autopilot/\n'
-    printf '/addons/.gda-install-*/\n'
-    printf '/addons/.game-develop-autopilot.old-*/\n'
+    if [ "$BACKEND" = "unity" ]; then
+      printf '/Assets/GdaUnityBridge/\n'
+      printf '/Assets/.gda-install-*/\n'
+      printf '/Assets/.game-develop-autopilot.old-*/\n'
+    else
+      printf '/addons/game-develop-autopilot/\n'
+      printf '/addons/.gda-install-*/\n'
+      printf '/addons/.game-develop-autopilot.old-*/\n'
+    fi
     if [ "$NO_SKILLS" -eq 0 ]; then
       for skill in "${GDA_SKILLS[@]}"; do
         if [ -f "$PROJECT/.agents/skills/$skill/SKILL.md" ]; then
@@ -113,13 +121,16 @@ ensure_gitignore_block() {
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --version|--archive|--project)
+    --version|--archive|--project|--backend)
       if [ "$#" -lt 2 ] || [ -z "$2" ]; then fail "$1 requires a value"; fi
       case "$2" in --*) fail "$1 requires a value" ;; esac
       case "$1" in
         --version) VERSION="$2" ;;
         --archive) ARCHIVE="$2" ;;
         --project) PROJECT="$2" ;;
+        --backend)
+          case "$2" in godot|unity) BACKEND="$2" ;; *) fail "invalid backend: $2 (expected godot or unity)" ;; esac
+          ;;
       esac
       shift 2 ;;
     --skills|--skills-project) SKILLS_MODE="project"; shift ;;
@@ -136,15 +147,43 @@ done
 if [ "$NO_SKILLS" -eq 1 ] && [ -n "$SKILLS_MODE" ]; then
   fail "--no-skills cannot be combined with --skills-project"
 fi
+if [ -n "$BACKEND" ] && [ "$BACKEND" != "godot" ] && [ "$BACKEND" != "unity" ]; then
+  fail "invalid backend: $BACKEND (expected godot or unity)"
+fi
 if [ "$NO_SKILLS" -eq 0 ]; then SKILLS_MODE="project"; fi
 
 normalize_dir() {
   ( cd "$1" 2>/dev/null && pwd )
 }
+detect_project_backend() {
+  local dir="$1" godot=0 unity=0
+  if [ -f "$dir/project.godot" ]; then godot=1; fi
+  if [ -f "$dir/ProjectSettings/ProjectVersion.txt" ]; then unity=1; fi
+  if [ "$BACKEND" = "godot" ]; then
+    [ "$godot" -eq 1 ] && printf 'godot\n'
+    return 0
+  fi
+  if [ "$BACKEND" = "unity" ]; then
+    [ "$unity" -eq 1 ] && printf 'unity\n'
+    return 0
+  fi
+  if [ "$godot" -eq 1 ] && [ "$unity" -eq 1 ]; then return 2; fi
+  if [ "$godot" -eq 1 ]; then printf 'godot\n'; return 0; fi
+  if [ "$unity" -eq 1 ]; then printf 'unity\n'; return 0; fi
+  return 1
+}
+
 find_project_root() {
-  local dir="$1" parent
+  local dir="$1" parent found rc
   while :; do
-    if [ -f "$dir/project.godot" ]; then printf '%s\n' "$dir"; return 0; fi
+    if found="$(detect_project_backend "$dir")"; then
+      if [ -n "$found" ]; then BACKEND="$found"; printf '%s\n' "$dir"; return 0; fi
+    else
+      rc=$?
+      if [ "$rc" -eq 2 ]; then
+        fail "ambiguous project root at $dir (both Godot and Unity markers); pass --backend godot|unity"
+      fi
+    fi
     parent="$(dirname "$dir")"
     if [ "$parent" = "$dir" ]; then return 1; fi
     dir="$parent"
@@ -155,14 +194,32 @@ if [ -n "${GDA_PROJECT:-}" ] && [ -z "$PROJECT" ]; then PROJECT="$GDA_PROJECT"; 
 if [ -n "$PROJECT" ]; then
   project_input="$PROJECT"
   PROJECT="$(normalize_dir "$PROJECT" || true)"
-  if [ -z "$PROJECT" ] || [ ! -f "$PROJECT/project.godot" ]; then
-    fail "not a Godot project (project.godot missing): $project_input"
+  if [ -z "$PROJECT" ]; then fail "project directory not found: $project_input"; fi
+  if DETECTED="$(detect_project_backend "$PROJECT")"; then
+    if [ -z "$DETECTED" ] && [ -n "$BACKEND" ]; then
+      OTHER="$(BACKEND="" detect_project_backend "$PROJECT" || true)"
+      if [ -n "$OTHER" ] && [ "$OTHER" != "$BACKEND" ]; then
+        fail "--backend $BACKEND does not match project markers ($OTHER): $project_input"
+      fi
+    fi
+    if [ -z "$DETECTED" ]; then
+      fail "not a Godot or Unity project (project.godot and ProjectSettings/ProjectVersion.txt missing): $project_input"
+    fi
+  else
+    rc=$?
+    if [ "$rc" -eq 2 ]; then fail "ambiguous project root at $project_input; pass --backend godot|unity"; fi
+    fail "not a Godot or Unity project (project.godot and ProjectSettings/ProjectVersion.txt missing): $project_input"
   fi
+  BACKEND="$DETECTED"
   PROJECT_SOURCE="explicit"
 else
-  if [ -f "$PWD/project.godot" ]; then
+  if [ -f "$PWD/project.godot" ] || [ -f "$PWD/ProjectSettings/ProjectVersion.txt" ]; then
     PROJECT="$PWD"
     PROJECT_SOURCE="cwd"
+    if ! DETECTED="$(detect_project_backend "$PROJECT")"; then
+      fail "ambiguous project root at $PROJECT; pass --backend godot|unity"
+    fi
+    BACKEND="$DETECTED"
   elif PROJECT="$(find_project_root "$PWD")"; then
     PROJECT_SOURCE="parent"
   else
@@ -170,7 +227,7 @@ else
   fi
 fi
 if [ -z "$PROJECT" ]; then
-  fail "no Godot project found; run inside a project or pass --project <dir>. No files were changed."
+  fail "no Godot or Unity project found; run inside a project or pass --project <dir>. No files were changed."
 fi
 DATA_ROOT="$PROJECT/.gda"
 PREFIX="$DATA_ROOT/bin"
@@ -351,7 +408,11 @@ if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$EXT" = "zip" ]; then TARGET_LABEL="$PREFIX/gda.exe"; fi
   printf '[dry-run] install gda %s to %s\n' "$VERSION" "$TARGET_LABEL"
   if [ "$NO_PLUGIN" -eq 0 ]; then
-    printf '[dry-run] verify addons.zip and extract to %s/addons/game-develop-autopilot\n' "$PROJECT"
+    if [ "$BACKEND" = "unity" ]; then
+      printf '[dry-run] verify addons.zip and extract Unity bridge to %s/Assets/GdaUnityBridge\n' "$PROJECT"
+    else
+      printf '[dry-run] verify addons.zip and extract to %s/addons/game-develop-autopilot\n' "$PROJECT"
+    fi
   else printf '[dry-run] plugin skipped\n'; fi
   if [ "$SKILLS_MODE" = "project" ]; then
     printf '[dry-run] copy skills/ to %s/.agents/skills\n' "$PROJECT"
@@ -443,6 +504,35 @@ if [ "$NO_PLUGIN" -eq 0 ]; then
   verify_checksum "$PLUGIN_ZIP" "$SUMS" "addons.zip"
   PLUGIN_UNPACK="$(mktemp -d "${CACHE_DIR}/addons-unpacked.XXXXXXXX")" || fail "cannot create plugin unpack directory"
   extract_zip "$PLUGIN_ZIP" "$PLUGIN_UNPACK"
+  if [ "$BACKEND" = "unity" ]; then
+    UNITY_SOURCE="$PLUGIN_UNPACK/unity/GdaUnityBridge"
+    if [ ! -f "$UNITY_SOURCE/Protocol/GcpServer.cs" ] || [ ! -f "$UNITY_SOURCE/Editor/GdaUnityBootstrap.cs" ]; then
+      fail "addons.zip did not contain unity/GdaUnityBridge/Protocol and Editor sources"
+    fi
+    run mkdir -p "$PROJECT/Assets"
+    UNITY_TARGET="$PROJECT/Assets/GdaUnityBridge"
+    STAGE="$(mktemp -d "$PROJECT/Assets/.gda-install.XXXXXXXX")"
+    if ! cp -R "$UNITY_SOURCE" "$STAGE/bridge" || [ ! -f "$STAGE/bridge/Protocol/GcpServer.cs" ]; then
+      rm -rf "$STAGE"
+      fail "failed to stage Unity bridge; target unchanged"
+    fi
+    UNITY_BACKUP=""
+    if [ -d "$UNITY_TARGET" ]; then
+      UNITY_BACKUP="$PROJECT/Assets/.game-develop-autopilot.old-$(date +%s)-${STAGE##*.}"
+      mv "$UNITY_TARGET" "$UNITY_BACKUP"
+    fi
+    if ! mv "$STAGE/bridge" "$UNITY_TARGET"; then
+      rm -rf "$STAGE"
+      [ -n "$UNITY_BACKUP" ] || fail "failed to install Unity bridge; no previous installation"
+      if [ -e "$UNITY_TARGET" ] || ! mv "$UNITY_BACKUP" "$UNITY_TARGET"; then
+        fail "failed to install Unity bridge; restore failed, backup retained at $UNITY_BACKUP"
+      fi
+      fail "failed to install Unity bridge; previous version was restored"
+    fi
+    rmdir "$STAGE"
+    PLUGIN_READY=true
+    printf 'installed Unity bridge to %s\n' "$UNITY_TARGET"
+  else
   ADDON_SOURCE="$PLUGIN_UNPACK/addons/game-develop-autopilot"
   if [ ! -f "$ADDON_SOURCE/game-develop-autopilot.gdextension" ]; then
     fail "addons.zip did not contain addons/game-develop-autopilot/game-develop-autopilot.gdextension"
@@ -470,6 +560,7 @@ if [ "$NO_PLUGIN" -eq 0 ]; then
   rmdir "$STAGE"
   PLUGIN_READY=true
   printf 'installed plugin to %s\n' "$ADDON_TARGET"
+  fi
 else
   printf 'plugin: skipped (--no-plugin)\n'
 fi
@@ -497,4 +588,4 @@ printf 'updated GDA managed block in %s/.gitignore\n' "$PROJECT"
 printf 'initialized project installation at %s\n' "$DATA_ROOT"
 printf 'next: %s --version\n' "$TARGET"
 printf 'next: %s commands --format json\n' "$TARGET"
-printf 'next: %s driver status\n' "$TARGET"
+printf 'next: %s discover --instances\n' "$TARGET"

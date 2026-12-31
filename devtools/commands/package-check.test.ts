@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { BRIDGE_SOURCES, PLATFORM_LIBS } from "../lib/config";
+import { BRIDGE_SOURCES, PLATFORM_LIBS, unityBridgeSources } from "../lib/config";
 import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_CONTENT, GDEXTENSION_NAME } from "../lib/gdextension";
 import { collectProblems } from "./package-check";
 
@@ -19,7 +19,7 @@ describe("package zip entry validation", () => {
       ...baseEntries(),
       { name: ADDON + "/../../evil.dll", data: Buffer.from("evil") },
       { name: "/etc/passwd", data: Buffer.from("x") },
-      { name: "C:\\evil.dll", data: Buffer.from("x") },
+      { name: "C:" + "\\evil.dll", data: Buffer.from("x") },
       { name: ADDON + "\\windows.dll", data: Buffer.from("x") },
       { name: ADDON + "/" + GDEXTENSION_NAME, data: Buffer.from("duplicate") },
     ];
@@ -43,10 +43,13 @@ describe("package zip entry validation", () => {
       ...Object.values(PLATFORM_LIBS).map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
       ...BRIDGE_SOURCES.map((name) => ({ name: ADDON + "/" + name, data: Buffer.alloc(0) })),
       { name: ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME, data: Buffer.from("@tool\nextends EditorPlugin\n") },
+      ...unityBridgeSources().map(rel => ({ name: "unity/GdaUnityBridge/" + rel, data: Buffer.alloc(0) })),
     ];
     expect(collectProblems(complete())).toEqual([]);
     const missing = complete().filter((entry) => entry.name !== ADDON + "/" + EDITOR_PLUGIN_SCRIPT_NAME);
     const problems = collectProblems(missing);
     expect(problems.some((item) => item.includes(EDITOR_PLUGIN_SCRIPT_NAME))).toBe(true);
+    const missingUnity = complete().filter((entry) => !entry.name.startsWith("unity/"));
+    expect(collectProblems(missingUnity).some((item) => item.includes("Unity 桥接源码"))).toBe(true);
   });
 });

@@ -8,13 +8,13 @@
 ![플랫폼](https://img.shields.io/badge/platform-Windows%7CLinux%7CmacOS-lightgrey)
 [![CLI](https://img.shields.io/badge/CLI-gda-네이티브-blue)](docs/wiki/modules/cli.md)
 
-> **AI 에이전트가 에디터 안에서 Godot 게임을 빌드하고, 플레이테스트하고, 디버깅하게 하세요.**
+> **AI 에이전트가 로컬 엔진 프로젝트의 범용 도구 호출 프로토콜로 빌드, 플레이테스트, 디버깅을 수행하게 하세요.**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **한국어**
 
 > 이 번역은 영문 [README.md](README.md)를 기준으로 합니다.
 
-Game Develop Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExtension 플러그인**이며, 단일 로컬 `gda` CLI를 통해 실행 중인 프로젝트를 AI 에이전트에 노출합니다. 에이전트는 UI 클릭에만 의존하지 않고 엔진 수준에서 작업합니다. 씬과 노드, 속성, 스크립트, 리소스, 물리, 렌더링, 오디오, 내비게이션, 실행 중인 게임이 대상입니다. 프로토콜이나 엔드포인트를 설정할 필요가 없습니다. 플러그인이 프로젝트를 로컬에 등록하고, 그래픽 에디터를 열어 둔 동안 CLI가 이를 발견합니다. 브리지 프로세스도, HTTP 서버도 없으며 오류를 채팅창에 복사해 붙여넣을 필요도 없습니다.
+Game Develop Autopilot(GDA)은 **Godot GDExtension 백엔드**와 **Unity C# 에디터 백엔드**를 갖춘 범용 로컬 도구 호출 프로토콜이며, 단일 로컬 `gda` CLI를 통해 실행 중인 프로젝트를 AI 에이전트에 노출합니다. 에이전트는 UI 클릭에만 의존하지 않고 엔진 수준에서 작업합니다. 씬과 노드, 속성, 스크립트, 리소스, 물리, 렌더링, 오디오, 내비게이션, 실행 중인 게임이 대상입니다. 프로토콜이나 엔드포인트를 설정할 필요가 없습니다. 플러그인이 프로젝트를 로컬에 등록하고, 그래픽 에디터를 열어 둔 동안 CLI가 이를 발견합니다. 브리지 프로세스도, HTTP 서버도 없으며 오류를 채팅창에 복사해 붙여넣을 필요도 없습니다.
 
 ![Demo 001](assets/demo-001.gif)
 
@@ -28,9 +28,9 @@ Game Develop Autopilot(GDA)은 Godot 에디터 내부에서 실행되는 **GDExt
 
 ## 빠른 시작
 
-**Godot 4.7+**와 그래픽 에디터 세션이 필요합니다.
+**Godot 4.7+** 그래픽 세션(Godot 백엔드) 또는 C# 브리지를 로드한 **Unity Editor**(Unity 백엔드)가 필요합니다.
 
-1. **설치** — Godot 프로젝트 루트에서 원클릭 스크립트를 실행하거나, 수동 릴리스 설치 및 소스 빌드 경로는 [INSTALL.md](INSTALL.md)를 따르세요.
+1. **설치** — 프로젝트 루트에서 원클릭 스크립트를 실행합니다. Godot 또는 Unity를 자동 감지하고(`--backend` 지정 가능) CLI, 백엔드 브리지, 스킬북을 함께 설치합니다. 수동 설치 및 소스 빌드는 [INSTALL.md](INSTALL.md)를 참조하세요.
    - macOS/Linux:
 
      ```bash
