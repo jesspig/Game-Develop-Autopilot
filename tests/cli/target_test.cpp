@@ -531,3 +531,12 @@ TEST_F(TargetTest, UniversalLogSegmentRedactsTokensAndPaths) {
   EXPECT_EQ(content.find("secret-123"), std::string::npos);
   EXPECT_EQ(std::count(content.begin(), content.end(), '\n'), 2);
 }
+TEST_F(TargetTest, LoadRegistrationsTreatsDirectoryAsEmpty) {
+  using namespace gda::cli::services::target;
+  const std::string dir = gda::cli::platform::path_join(root_, "instances");
+  std::string error;
+  ASSERT_TRUE(gda::cli::platform::fs_make_directories(dir, error)) << error;
+  std::vector<InstanceRegistration> records;
+  ASSERT_TRUE(load_registrations(dir, records, error)) << error;
+  EXPECT_TRUE(records.empty());
+}

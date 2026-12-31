@@ -396,6 +396,23 @@ try {
     envPolluted);
 
   const privatePath = "C:/Users/jesspig/private/secret-project";
+  rmSync(registry, { recursive: true, force: true });
+  mkdirSync(registry, { recursive: true });
+  writeFileSync(join(registry, "plugin-dir-1.json"),
+    JSON.stringify({ instance_id: "plugin-dir-1", pid: 999999, project_path: privatePath,
+      started_at: 1798590530713, version: "0.4.4-dev",
+      endpoints: { ipc: { host: "127.0.0.1", port: 65533, token: "gda_token_dir_secret",
+        protocol: "gcp-native", framing: "length-prefixed-json", auth: "token", version: 1 } } }));
+  const dirRegistry = await run(["discover", "--instances"]);
+  const dirData = okData(dirRegistry, "discover");
+  report("instances directory falls back to redacted plugin registrations",
+    !!dirData && dirData.instances.length === 1 &&
+    dirData.instances[0].instance_id === "plugin-dir-1" &&
+    dirData.instances[0].stale === true &&
+    dirData.instances[0].project === "REDACTED_PATH" &&
+    !dirRegistry.out.includes("secret-project") && !dirRegistry.out.includes("gda_token_dir_secret"), dirRegistry);
+  rmSync(registry, { recursive: true, force: true });
+  writeRegistrations([]);
   writeRegistrations([
     { instance_id: "loop-1", backend: "godot", host: "127.0.0.1", port: 65531, project: privatePath,
       updated_at: "2026-12-31T08:00:00Z" },

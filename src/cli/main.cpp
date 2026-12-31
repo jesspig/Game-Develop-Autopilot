@@ -155,6 +155,22 @@ int discover_command(const app::CommandContext& context, const std::vector<std::
     if (!target::load_registrations(registry_path, records, error)) {
       return usage_error(error, "check the .gda/instances file");
     }
+    if (instances_only) {
+      std::vector<target::PluginInstanceRecord> plugin_records;
+      read_plugin_instance_index(context.plugin_root, plugin_records);
+      for (const target::PluginInstanceRecord& record : plugin_records) {
+        target::InstanceRegistration converted;
+        converted.instance_id = record.instance_id;
+        converted.backend = "godot";
+        converted.host = "127.0.0.1";
+        converted.port = record.native_port();
+        converted.project = target::redact_value(record.project_path);
+        converted.updated_at = platform::clock_format_iso_millis(
+            record.started_at > 0 ? record.started_at : platform::clock_now_millis());
+        converted.stale = !target::endpoint_alive(converted.port);
+        if (target::valid_registration(converted)) records.push_back(std::move(converted));
+      }
+    }
     if (prune_stale) {
       std::size_t removed = 0;
       if (!target::prune_stale_registrations(

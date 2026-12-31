@@ -167,7 +167,7 @@ inline bool load_registrations(std::string_view path, std::vector<InstanceRegist
                                std::string& error) {
   out.clear();
   error.clear();
-  if (!platform::fs_exists(path)) return true;
+  if (!platform::fs_exists(path) || platform::fs_is_directory(path)) return true;
   std::string text;
   if (!platform::fs_read_file(path, text, error)) return false;
   std::size_t start = 0;
