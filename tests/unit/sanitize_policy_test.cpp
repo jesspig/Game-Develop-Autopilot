@@ -185,3 +185,19 @@ TEST(SanitizePolicyTest, RegistersCatalogSensitiveDimensions) {
   clear_sensitive_dimensions();
   EXPECT_FALSE(is_sensitive_key("vault_pin"));
 }
+
+TEST(SanitizePolicyTest, DefaultEnabledAndEnvironmentOverridesConfig) {
+  using game_develop_autopilot::sanitize_policy::enabled;
+  using game_develop_autopilot::sanitize_policy::resolve_enabled;
+  using game_develop_autopilot::sanitize_policy::set_enabled;
+  EXPECT_TRUE(resolve_enabled(nullptr, true));
+  EXPECT_FALSE(resolve_enabled("0", true));
+  EXPECT_FALSE(resolve_enabled("false", true));
+  EXPECT_TRUE(resolve_enabled("1", false));
+  EXPECT_TRUE(resolve_enabled("true", false));
+  set_enabled(true);
+  EXPECT_TRUE(enabled());
+  set_enabled(false);
+  EXPECT_FALSE(enabled());
+  set_enabled(true);
+}
