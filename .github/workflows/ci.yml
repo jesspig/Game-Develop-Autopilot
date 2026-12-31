@@ -455,7 +455,7 @@ jobs:
           cp "$exe" "$smoke_root/project/.gda/bin/${exe##*/}"
           printf 'config_version=5\n' > "$smoke_root/project/project.godot"
           printf '{"schema_version":1,"scope":"project","version":"dev","components":["cli","plugin"]}' > "$smoke_root/project/.gda/install.json"
-          (cd "$smoke_root/project" && ".gda/bin/${exe##*/}" driver describe --backend godot > /dev/null)
+          (cd "$smoke_root/project" && ".gda/bin/${exe##*/}" discover --instances > /dev/null)
 
       - name: Offline installer recovery
         if: runner.os != 'macOS'
