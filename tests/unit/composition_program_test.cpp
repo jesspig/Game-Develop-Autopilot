@@ -859,3 +859,151 @@ TEST(GodotCatalogTest, EnforcesConfirmationAndExportOnWriteSteps) {
   EXPECT_EQ(actions::backend_gate_code(catalog, catalog.backend, eval, binding, error), 13);
   game_develop_autopilot::sanitize_policy::clear_sensitive_dimensions();
 }
+
+TEST(ProgramRunnerReferenceTest, ResolvesStepDataRefAndMemoryHandle) {
+  using namespace game_develop_autopilot::composition;
+  const std::string catalog_text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional", "sensitive_dimensions": [],
+    "actions": [
+      {"name": "Produce", "description": "Produce", "read_only": true,
+       "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+       "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+         "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]},
+      {"name": "Consume", "description": "Consume", "read_only": false,
+       "input_schema": {"type": "object",
+                        "properties": {
+                          "ref_data": {"type": "object",
+                            "properties": {"handle": {"type": "string"}, "value": {"type": "string"}},
+                            "additionalProperties": false},
+                          "ref_handle": {"type": "string"}},
+                        "additionalProperties": false},
+       "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+         "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]}]
+  })json";
+  actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(actions::parse_catalog(Json::Parse(catalog_text), catalog, error)) << error;
+  runner::RunOptions options;
+  options.catalog = &catalog;
+  options.traceparent = std::string(55, '0');
+  Json received;
+  int calls = 0;
+  const auto executor = [&](const std::string &action, const std::string &,
+                            const std::string &, const Json &args,
+                            const std::vector<std::string> &) {
+    ++calls;
+    runner::StepOutcome outcome;
+    if (action == "Produce") {
+      outcome.data = Json::Object{{"handle", "opaque-1"}, {"value", "ok"}};
+    } else {
+      received = args;
+      outcome.data = Json::Object{{"done", true}};
+    }
+    return outcome;
+  };
+  const std::string program_text = R"json({
+    "v": 1, "backend": "godot",
+    "memory": [{"as": "MEM", "from": "POS"}],
+    "steps": [
+      {"action": "Produce", "as": "POS"},
+      {"action": "Consume", "confirm": true, "args": {
+        "ref_data": {"$ref": "POS"}, "ref_handle": {"$ref": "MEM"}}}
+    ]
+  })json";
+  const auto result = runner::run(Json::Parse(program_text), options, executor);
+  EXPECT_EQ(result.error_code, 0) << result.error_message;
+  EXPECT_EQ(result.completed_steps, 2u);
+  EXPECT_EQ(calls, 2);
+  const Json *handle = received.Find("ref_handle");
+  ASSERT_NE(handle, nullptr);
+  EXPECT_EQ(*handle, Json("opaque-1"));
+  const Json *data = received.Find("ref_data");
+  ASSERT_NE(data, nullptr);
+  ASSERT_TRUE(data->IsObject());
+  const Json *value = data->Find("value");
+  ASSERT_NE(value, nullptr);
+  EXPECT_EQ(*value, Json("ok"));
+}
+
+TEST(ProgramRunnerReferenceTest, RejectsUnknownForwardAndCyclicReferences) {
+  using namespace game_develop_autopilot::composition;
+  const std::string catalog_text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional", "sensitive_dimensions": [],
+    "actions": [{"name": "Read", "description": "Read", "read_only": true,
+      "input_schema": {"type": "object", "properties": {"x": {}}, "additionalProperties": false},
+      "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]}]
+  })json";
+  actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(actions::parse_catalog(Json::Parse(catalog_text), catalog, error)) << error;
+  runner::RunOptions options;
+  options.catalog = &catalog;
+  options.traceparent = std::string(55, '0');
+  const auto executor = [](const std::string &, const std::string &,
+                           const std::string &, const Json &,
+                           const std::vector<std::string> &) {
+    runner::StepOutcome outcome;
+    outcome.data = Json::Object{{"value", "ok"}};
+    return outcome;
+  };
+  const Json self_program = Json::Parse(R"json({"v":1,"backend":"godot","steps":[
+    {"action":"Read","as":"A","args":{"x":{"$ref":"A"}}}]})json");
+  EXPECT_EQ(runner::run(self_program, options, executor).error_code, 9);
+  const Json forward_program = Json::Parse(R"json({"v":1,"backend":"godot","steps":[
+    {"action":"Read","args":{"x":{"$ref":"B"}}},{"action":"Read","as":"B"}]})json");
+  EXPECT_EQ(runner::run(forward_program, options, executor).error_code, 9);
+  const Json unknown_program = Json::Parse(R"json({"v":1,"backend":"godot","steps":[
+    {"action":"Read","args":{"x":{"$ref":"MISSING"}}}]})json");
+  EXPECT_EQ(runner::run(unknown_program, options, executor).error_code, 9);
+  int calls = 0;
+  const auto counting = [&](const std::string &, const std::string &,
+                            const std::string &, const Json &,
+                            const std::vector<std::string> &) {
+    ++calls;
+    runner::StepOutcome outcome;
+    outcome.data = Json::Object{{"$ref", "LOOP"}};
+    return outcome;
+  };
+  const Json loop_program = Json::Parse(R"json({"v":1,"backend":"godot","steps":[
+    {"action":"Read","as":"LOOP"},
+    {"action":"Read","args":{"x":{"$ref":"LOOP"}}}]})json");
+  EXPECT_EQ(runner::run(loop_program, options, counting).error_code, 9);
+  EXPECT_EQ(calls, 1);
+}
+
+TEST(ProgramRunnerReferenceTest, RequiresStringHandleForMemorySource) {
+  using namespace game_develop_autopilot::composition;
+  const std::string catalog_text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional", "sensitive_dimensions": [],
+    "actions": [{"name": "Read", "description": "Read", "read_only": true,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]}]
+  })json";
+  actions::Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(actions::parse_catalog(Json::Parse(catalog_text), catalog, error)) << error;
+  runner::RunOptions options;
+  options.catalog = &catalog;
+  options.traceparent = std::string(55, '0');
+  int calls = 0;
+  const auto executor = [&](const std::string &, const std::string &,
+                            const std::string &, const Json &,
+                            const std::vector<std::string> &) {
+    ++calls;
+    runner::StepOutcome outcome;
+    outcome.data = Json::Object{{"value", "ok"}};
+    return outcome;
+  };
+  const Json program = Json::Parse(R"json({"v":1,"backend":"godot",
+    "memory": [{"as": "MEM", "from": "POS"}],
+    "steps": [{"action": "Read", "as": "POS"}, {"action": "Read", "as": "NEXT"}]})json");
+  const auto result = runner::run(program, options, executor);
+  EXPECT_EQ(result.error_code, 23);
+  EXPECT_EQ(result.completed_steps, 0u);
+  EXPECT_EQ(calls, 1);
+}
