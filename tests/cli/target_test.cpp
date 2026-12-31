@@ -12,6 +12,8 @@
 #include "services/target/plugin_index.hpp"
 #include "services/target/probe.hpp"
 #include "services/target/target.hpp"
+#include "app/commands/universal_discovery.hpp"
+#include "services/target/instance_registry.hpp"
 
 namespace {
 
@@ -406,4 +408,126 @@ TEST_F(TargetTest, ResolvesExplicitProjectFromThatProjectsOwnInstanceIndex) {
   EXPECT_TRUE(result.target.has_endpoint);
   EXPECT_EQ(result.target.endpoint.port, 7301);
   EXPECT_EQ(result.target.chain, "plugin-index");
+}
+
+TEST_F(TargetTest, UniversalRegistryRejectsNonLoopbackAndMarksStale) {
+  using namespace gda::cli::services::target;
+  const std::string path = gda::cli::platform::path_join(root_, "instances.jsonl");
+  std::string error;
+  InstanceRegistration remote;
+  remote.instance_id = "remote-1";
+  remote.backend = "krita";
+  remote.host = "192.168.1.10";
+  remote.port = 9000;
+  remote.updated_at = "2026-12-31T08:00:00Z";
+  EXPECT_FALSE(register_instance(path, remote, error));
+  InstanceRegistration local;
+  local.instance_id = "local-1";
+  local.backend = "godot";
+  local.host = "127.0.0.1";
+  local.port = 7301;
+  local.project = "C:/Users/secret/project";
+  local.updated_at = "2026-12-31T08:00:00Z";
+  ASSERT_TRUE(register_instance(path, local, error)) << error;
+  EXPECT_TRUE(mark_instance_stale(path, "local-1", error)) << error;
+  std::vector<InstanceRegistration> loaded;
+  ASSERT_TRUE(load_registrations(path, loaded, error)) << error;
+  ASSERT_EQ(loaded.size(), 1U);
+  EXPECT_TRUE(loaded.front().stale);
+  std::size_t removed = 0;
+  ASSERT_TRUE(prune_stale_registrations(path, [](const InstanceRegistration&) { return true; },
+                                        removed, error))
+      << error;
+  EXPECT_EQ(removed, 0U);
+  ASSERT_TRUE(prune_stale_registrations(path, [](const InstanceRegistration&) { return false; },
+                                        removed, error))
+      << error;
+  EXPECT_EQ(removed, 1U);
+  ASSERT_TRUE(load_registrations(path, loaded, error)) << error;
+  EXPECT_TRUE(loaded.empty());
+}
+
+TEST_F(TargetTest, UniversalSelectionRejectsAmbiguousBackends) {
+  using namespace gda::cli::app::universal;
+  using namespace gda::cli::services::target;
+  InstanceRegistration first;
+  first.instance_id = "godot-1";
+  first.backend = "godot";
+  first.host = "127.0.0.1";
+  first.port = 7301;
+  first.updated_at = "2026-12-31T08:00:00Z";
+  InstanceRegistration second = first;
+  second.instance_id = "blender-1";
+  second.backend = "blender";
+  second.port = 7302;
+  const std::vector<InstanceRegistration> records = {first, second};
+  const SelectionResult ambiguous = select_instance(records, "", "");
+  EXPECT_EQ(ambiguous.kind, SelectionKind::kAmbiguousBackend);
+  EXPECT_EQ(ambiguous.failure.error_code, 8);
+  EXPECT_EQ(ambiguous.failure.exit_code, 2);
+  EXPECT_EQ(ambiguous.failure.step, 1);
+  const SelectionResult selected = select_instance(records, "", "blender");
+  EXPECT_EQ(selected.kind, SelectionKind::kOk);
+  ASSERT_EQ(selected.matched.size(), 1U);
+  EXPECT_EQ(selected.matched.front().instance_id, "blender-1");
+}
+
+TEST_F(TargetTest, UniversalCatalogRenderingAndGenerationGuard) {
+  using namespace gda::cli::app::universal;
+  using namespace gda::cli::model;
+    const std::string catalog_text = R"json({"surface":"actions","protocol_version":1,"backend":"godot","confirmation_default":"optional","instance_id":"godot-1","actions":[{"name":"NodeRead","description":"Read a property","confirmation":"optional","input_schema":{"type":"object"},"dimensions":[{"name":"node_property","description":"Property on a scene node","target_required":true,"input_schema":{"type":"object"}}]},{"name":"NodeWrite","description":"Write a property","confirmation":"required","input_schema":{"type":"object"},"dimensions":[]}]})json";
+  JsonValue catalog;
+  std::string error;
+  ASSERT_TRUE(parse_json(catalog_text, catalog, error)) << error;
+  DiscoveryFailure failure;
+  EXPECT_TRUE(validate_catalog_generation(catalog, "godot-1", failure));
+  EXPECT_FALSE(validate_catalog_generation(catalog, "other-1", failure));
+  EXPECT_EQ(failure.error_code, 24);
+  EXPECT_EQ(failure.exit_code, 2);
+  JsonValue listed = render_commands_json(catalog, "0.4.4-dev");
+  const JsonValue* version = listed.find("cli_version");
+  ASSERT_NE(version, nullptr);
+  EXPECT_EQ(version->as_string(), "0.4.4-dev");
+  EXPECT_EQ(listed.find("surface")->as_string(), "actions");
+  JsonValue help;
+  ASSERT_TRUE(render_action_help(catalog, "NodeWrite", help, error)) << error;
+  EXPECT_EQ(help.find("confirmation")->as_boolean(), true);
+  EXPECT_EQ(help.find("action")->as_string(), "NodeWrite");
+  ASSERT_TRUE(render_action_help(catalog, "NodeRead", help, error)) << error;
+  EXPECT_EQ(help.find("confirmation")->as_boolean(), false);
+  EXPECT_FALSE(render_action_help(catalog, "Unknown", help, error));
+  const JsonValue top = render_top_help();
+  EXPECT_EQ(top.find("entry")->find("commands --format json")->as_string(),
+            "discover the current action catalog as JSON");
+  EXPECT_EQ(top.find("entry")->size(), 4U);
+}
+
+TEST_F(TargetTest, UniversalLogSegmentRedactsTokensAndPaths) {
+  using namespace gda::cli::services::target;
+  const std::string line = format_log_line(
+      "2026-12-31T08:00:00Z", "godot-1", "godot", "info",
+      "gda_token=\"secret-123\" path=/home/user/private/project.godot",
+      "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
+  EXPECT_EQ(line.find("secret-123"), std::string::npos);
+  EXPECT_EQ(line.find("/home/user/private"), std::string::npos);
+  EXPECT_NE(line.find("REDACTED"), std::string::npos);
+  EXPECT_NE(line.find("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"), std::string::npos);
+  const std::string logs_dir = gda::cli::platform::path_join(root_, "logs");
+  std::string error;
+  ASSERT_TRUE(append_log_segment(logs_dir, log_segment_name("godot-1", "2026-12-31T08:00:00Z"),
+                                 line, error))
+      << error;
+  ASSERT_TRUE(append_log_segment(logs_dir, log_segment_name("godot-1", "2026-12-31T08:00:00Z"),
+                                 line, error))
+      << error;
+  std::vector<std::string> files;
+  ASSERT_TRUE(gda::cli::platform::fs_list_directory(logs_dir, files, error)) << error;
+  ASSERT_EQ(files.size(), 1U);
+  EXPECT_EQ(files.front(), "godot-1-2026-12-31T08_00_00Z.jsonl");
+  std::string content;
+  ASSERT_TRUE(gda::cli::platform::fs_read_file(
+      gda::cli::platform::path_join(logs_dir, files.front()), content, error))
+      << error;
+  EXPECT_EQ(content.find("secret-123"), std::string::npos);
+  EXPECT_EQ(std::count(content.begin(), content.end(), '\n'), 2);
 }
