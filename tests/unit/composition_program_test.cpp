@@ -451,3 +451,93 @@ TEST(ActionBindingTest, ValidatesMergedArgumentsAndTarget) {
   EXPECT_EQ(validate_step(catalog, "godot", bad_enum, binding, error), 23);
 }
 }
+TEST(ActionConfirmationTest, AppliesFiveDeterministicRules) {
+  using namespace game_develop_autopilot::composition::actions;
+  const std::string text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional",
+    "sensitive_dimensions": ["secret"],
+    "actions": [
+      {"name": "Read", "description": "Read", "read_only": true,
+       "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+       "dimensions": [
+         {"name": "plain", "description": "Plain", "target_required": false,
+          "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
+         {"name": "secret", "description": "Secret", "target_required": false,
+          "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
+         {"name": "guarded", "description": "Guarded", "confirmation": "required",
+          "target_required": false,
+          "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]},
+      {"name": "Write", "description": "Write", "read_only": false,
+       "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+       "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+         "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]}]
+  })json";
+  Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(Json::Parse(text), catalog, error)) << error;
+  Binding binding;
+  const Json plain = Json::Parse(R"json({"action": "Read", "dimension": "plain"})json");
+  const Json secret = Json::Parse(R"json({"action": "Read", "dimension": "secret"})json");
+  const Json guarded = Json::Parse(R"json({"action": "Read", "dimension": "guarded"})json");
+  const Json write = Json::Parse(R"json({"action": "Write"})json");
+  ASSERT_EQ(validate_step(catalog, "godot", plain, binding, error), 0) << error;
+  EXPECT_FALSE(needs_confirmation(catalog, binding));
+  EXPECT_EQ(cli_gate_code(catalog, "godot", plain, binding, error), 0);
+  EXPECT_EQ(backend_gate_code(catalog, "godot", plain, binding, error), 0);
+  ASSERT_EQ(validate_step(catalog, "godot", secret, binding, error), 0) << error;
+  EXPECT_TRUE(needs_confirmation(catalog, binding));
+  EXPECT_EQ(cli_gate_code(catalog, "godot", secret, binding, error), 4);
+  EXPECT_EQ(backend_gate_code(catalog, "godot", secret, binding, error), 13);
+  ASSERT_EQ(validate_step(catalog, "godot", guarded, binding, error), 0) << error;
+  EXPECT_TRUE(needs_confirmation(catalog, binding));
+  ASSERT_EQ(validate_step(catalog, "godot", write, binding, error), 0) << error;
+  EXPECT_TRUE(needs_confirmation(catalog, binding));
+  const Json granted = Json::Parse(R"json({"action": "Write", "confirm": true})json");
+  EXPECT_TRUE(needs_confirmation(catalog, binding));
+  EXPECT_EQ(cli_gate_code(catalog, "godot", granted, binding, error), 0);
+  EXPECT_EQ(backend_gate_code(catalog, "godot", granted, binding, error), 0);
+  Catalog strict;
+  std::string strict_text = text;
+  strict_text.replace(strict_text.find("\"optional\""), 10, "\"required\"");
+  ASSERT_TRUE(parse_catalog(Json::Parse(strict_text), strict, error)) << error;
+  ASSERT_EQ(validate_step(strict, "godot", plain, binding, error), 0) << error;
+  EXPECT_TRUE(needs_confirmation(strict, binding));
+  EXPECT_EQ(cli_gate_code(strict, "godot", plain, binding, error), 4);
+}
+
+TEST(ActionConfirmationTest, RejectsOverridesAndKeepsPriority) {
+  using namespace game_develop_autopilot::composition::actions;
+  const std::string text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "optional",
+    "sensitive_dimensions": [],
+    "actions": [
+      {"name": "Read", "description": "Read", "read_only": true,
+       "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+       "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+         "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]},
+      {"name": "Write", "description": "Write", "read_only": false,
+       "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+       "dimensions": [{"name": "plain", "description": "Plain", "target_required": false,
+         "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}}]}]
+  })json";
+  Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(Json::Parse(text), catalog, error)) << error;
+  Binding binding;
+  const Json forged = Json::Parse(R"json({"action": "Write", "confirm": false,
+    "flags": ["confirm=true"], "extensions": {"confirm": true},
+    "needs_confirm": false})json");
+  EXPECT_EQ(cli_gate_code(catalog, "godot", forged, binding, error), 4);
+  EXPECT_EQ(backend_gate_code(catalog, "godot", forged, binding, error), 13);
+  EXPECT_EQ(cli_gate_code(catalog, "godot", forged, binding, error, true), 11);
+  EXPECT_EQ(backend_gate_code(catalog, "godot", forged, binding, error, true), 11);
+  const Json unknown = Json::Parse(R"json({"action": "Missing"})json");
+  EXPECT_EQ(cli_gate_code(catalog, "godot", unknown, binding, error), 21);
+  EXPECT_EQ(backend_gate_code(catalog, "godot", unknown, binding, error), 21);
+  const Json read = Json::Parse(R"json({"action": "Read"})json");
+  EXPECT_EQ(backend_gate_code(catalog, "godot", read, binding, error, true), 0);
+  const Json granted = Json::Parse(R"json({"action": "Write", "confirm": true})json");
+  EXPECT_EQ(backend_gate_code(catalog, "godot", granted, binding, error, true), 11);
+}
