@@ -76,11 +76,11 @@ resource: docs/wiki/build.md
 | Windows 调试符号 | `game-develop-autopilot.pdb` |
 | 命令行产物 | `gda`（Windows 带 `.exe`） |
 
-产物名与版本无关，包名才带版本；链接参数不在本页钉定的范围内。
+产物名与版本无关，包名才带版本；链接参数不在本页钉定的范围内。Unity 后端源码位于 `unity/GdaUnityBridge/`，其独立 C# 一致性测试工程位于 `unity/GdaUnityBridge.Tests/`，二者独立于 CMake 产物，构建与执行使用 .NET 工具链或 Unity Editor。
 
 ## 部署目标与替换语义
 
-部署目标为目标工程的 `addons/game-develop-autopilot` 目录。
+Godot 后端的部署目标为目标工程的 `addons/game-develop-autopilot` 目录；Unity 后端由项目一键安装脚本从同一份 `addons.zip` 把 `unity/GdaUnityBridge/` 下的 C# 源码接入目标 Unity 工程的 `Assets/GdaUnityBridge/`。
 
 - 部署成功时，目标目录整体替换为新产物。
 - 部署失败时，原目录保持不动，且存在可恢复的备份。
@@ -97,7 +97,7 @@ resource: docs/wiki/build.md
 
 ## 打包命令
 
-`package` 将产物写入 `dist` 目录，包名模式为 `game-develop-autopilot-<版本>.zip`。包内含 `csharp_bridge` 下的全部 C# 桥源文件、生成的 `.gdextension` 描述文件与可收集到的平台库，不含 `.pdb`；使用 `--libs-dir` 时须提供三平台库，缺任一平台库即失败，使用 `--preset` 时至少须提供当前平台库。zip 压缩级别不在本页钉定的范围内。
+`package` 将产物写入 `dist` 目录，包名模式为 `game-develop-autopilot-<版本>.zip`。包内含 `csharp_bridge` 下的全部 C# 桥源文件、`unity/GdaUnityBridge/` 下的全部 Unity 桥接源码、生成的 `.gdextension` 描述文件与可收集到的平台库，不含 `.pdb`；使用 `--libs-dir` 时须提供三平台库，缺任一平台库即失败，使用 `--preset` 时至少须提供当前平台库。zip 压缩级别不在本页钉定的范围内。
 
 ## 打包自检
 

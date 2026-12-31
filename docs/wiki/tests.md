@@ -51,6 +51,6 @@ ctest --preset debug -N -L '^(unit|boundary)$'
 
 ## 契约与黄金样本
 
-按[组合行为验收](tool_surface_baseline.md)检查命令发现、确认门、计划输入和失败后的回读。文档示例由 `bun tests/guard/wiki_guard.ts --root .` 校验，夹具用 `bun tests/guard/wiki_guard.ts --self-test` 执行。
+按[组合行为验收](tool_surface_baseline.md)检查命令发现、确认门、计划输入和失败后的回读。Unity C# 后端的跨语言协议一致性断言位于 `unity/GdaUnityBridge.Tests/`，独立于 CTest 注册，可通过 `dotnet` 或 Unity Editor 内的桥接自检运行；构建入口见[构建、部署、打包与流水线](build.md)。文档示例由 `bun tests/guard/wiki_guard.ts --root .` 校验，夹具用 `bun tests/guard/wiki_guard.ts --self-test` 执行。
 
 构建与预设口径见[构建、部署、打包与流水线](build.md)，命令行契约见[命令行载体契约](modules/cli.md)。

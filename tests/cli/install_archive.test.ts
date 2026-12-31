@@ -8,7 +8,8 @@ const root = path.resolve(import.meta.dir, "../..");
 const addon = "game-develop-autopilot";
 const version = fs.readFileSync(path.join(root, "VERSION"), "utf8").trim();
 const bash = process.env.GDA_TEST_BASH ?? (process.platform === "win32"
-  ? ["C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files\\Git\\usr\\bin\\bash.exe"]
+  ? ["Git/bin/bash.exe", "Git/usr/bin/bash.exe"]
+      .map(rel => path.join(process.env.ProgramFiles ?? "", rel))
       .find(candidate => fs.existsSync(candidate)) ?? "bash"
   : "bash");
 const shells = process.platform === "win32" ? ["bash", "pwsh"] : ["bash"];
@@ -23,14 +24,21 @@ const gdaSkills = [
   "gda-safe-operations",
 ];
 
-function fixture(shell: string) {
+function fixture(shell: string, backend: "godot" | "unity" = "godot") {
   const parent = path.join(root, ".handoff/evidence/install");
   fs.mkdirSync(parent, { recursive: true });
   const dir = fs.mkdtempSync(path.join(parent, "local-"));
   const project = path.join(dir, "new project");
-  const target = path.join(project, "addons", addon);
+  const target = backend === "unity"
+    ? path.join(project, "Assets", "GdaUnityBridge")
+    : path.join(project, "addons", addon);
   fs.mkdirSync(project);
-  fs.writeFileSync(path.join(project, "project.godot"), "config_version=5\n");
+  if (backend === "unity") {
+    fs.mkdirSync(path.join(project, "ProjectSettings"));
+    fs.writeFileSync(path.join(project, "ProjectSettings/ProjectVersion.txt"), "m_EditorVersion: 6\n");
+  } else {
+    fs.writeFileSync(path.join(project, "project.godot"), "config_version=5\n");
+  }
   const archive = path.join(dir, "archive");
   fs.mkdirSync(archive);
   const sums: string[] = [];
@@ -40,7 +48,10 @@ function fixture(shell: string) {
     sums.push(createHash("sha256").update(fs.readFileSync(file)).digest("hex") + "  " + name);
   }
   zip(`gda-${version}-windows-x64.zip`, ["gda.exe"]);
-  zip("addons.zip", [`addons/${addon}/${addon}.gdextension`, `addons/${addon}/payload`]);
+  zip("addons.zip", [
+    `addons/${addon}/${addon}.gdextension`, `addons/${addon}/payload`,
+    "unity/GdaUnityBridge/Protocol/GcpServer.cs", "unity/GdaUnityBridge/Editor/GdaUnityBootstrap.cs",
+  ]);
   fs.writeFileSync(path.join(archive, "sha256sums.txt"), sums.join("\n") + "\n");
   function install(skip = false, fault = "") {
     const command = shell === "bash"
@@ -106,7 +117,7 @@ function fixture(shell: string) {
       GDA_TEST_UNAME_S: "MINGW64", PROCESSOR_ARCHITECTURE: "AMD64", ...extraEnv }, timeout: 60000 });
     return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   }
-  return { dir, target, project, install, raw };
+  return { dir, target, project, install, raw, backend };
 }
 
 function normalized(text: string) {
@@ -338,7 +349,7 @@ for (const shell of shells) {
     const { dir, raw } = fixture(shell);
     const result = raw(["--version", version, "--archive", "archive"]);
     expect(result.code).not.toBe(0);
-    expect(result.output).toContain("no Godot project found");
+    expect(result.output).toContain("no Godot or Unity project found");
     expect(fs.existsSync(path.join(dir, ".game-develop-autopilot"))).toBe(false);
     expect(fs.existsSync(path.join(dir, "new project", ".gda"))).toBe(false);
     expect(fs.existsSync(path.join(dir, "new project", ".agents"))).toBe(false);
@@ -489,3 +500,120 @@ describe("install script targeted regressions", () => {
     expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(true);
   }, 90000);
 });
+
+function expectedUnityBlock(noSkills = false) {
+  return [
+    begin,
+    "/.gda/",
+    "/Assets/GdaUnityBridge/",
+    "/Assets/.gda-install-*/",
+    "/Assets/.game-develop-autopilot.old-*/",
+    ...(noSkills ? [] : gdaSkills.map(name => `/.agents/skills/${name}/`)),
+    end,
+  ].join("\n");
+}
+
+for (const shell of shells) {
+  test(shell + " installs Unity bridge into an empty Unity project and detects the backend", () => {
+    const { dir, project, target, raw } = fixture(shell, "unity");
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toContain("installed Unity bridge");
+    expect(fs.readFileSync(path.join(dir, "new project/.gda/bin/gda.exe"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(target, "Protocol/GcpServer.cs"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(target, "Editor/GdaUnityBootstrap.cs"), "utf8")).toBe("new");
+    expect(fs.readFileSync(path.join(project, ".agents/skills/gda-bootstrap/SKILL.md"), "utf8")).toContain("工具入口");
+    expect(fs.readFileSync(path.join(project, ".gda/install.json"), "utf8")).toContain("\"plugin\": true");
+    expect(normalized(fs.readFileSync(path.join(project, ".gitignore"), "utf8"))).toBe(expectedUnityBlock() + "\n");
+  }, 90000);
+
+  test(shell + " upgrades the Unity bridge without nesting and keeps a backup", () => {
+    const { project, target, raw } = fixture(shell, "unity");
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    expect(raw(args).code, "initial install").toBe(0);
+    fs.writeFileSync(path.join(target, "Protocol/GcpServer.cs"), "old");
+    const upgrade = raw(args);
+    expect(upgrade.code, upgrade.output).toBe(0);
+    expect(fs.readFileSync(path.join(target, "Protocol/GcpServer.cs"), "utf8")).toBe("new");
+    expect(fs.existsSync(path.join(target, "GdaUnityBridge"))).toBe(false);
+    const assets = path.dirname(target);
+    const backups = fs.readdirSync(assets, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && entry.name.startsWith(".game-develop-autopilot.old-"));
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(assets, backups[0].name, "Protocol/GcpServer.cs"), "utf8")).toBe("old");
+  }, 150000);
+
+  test(shell + " Unity --no-plugin leaves the bridge absent and records plugin false", () => {
+    const { project, raw } = fixture(shell, "unity");
+    const args = shell === "bash"
+      ? ["--no-plugin", "--version", version, "--archive", "archive", "--project", project]
+      : ["-NoPlugin", "-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(fs.existsSync(path.join(project, "Assets/GdaUnityBridge"))).toBe(false);
+    expect(fs.readFileSync(path.join(project, ".gda/install.json"), "utf8")).toContain("\"plugin\": false");
+  }, 90000);
+
+  test(shell + " explicit backend rejects a mismatched or ambiguous project", () => {
+    const { dir, project, raw } = fixture(shell, "unity");
+    const mismatch = shell === "bash"
+      ? ["--backend", "godot", "--version", version, "--archive", "archive", "--project", project]
+      : ["-Backend", "godot", "-Version", version, "-Archive", "archive", "-Project", project];
+    const failed = raw(mismatch);
+    expect(failed.code).not.toBe(0);
+    expect(failed.output).toContain("does not match project markers");
+    expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    fs.writeFileSync(path.join(project, "project.godot"), "config_version=5\n");
+    const ambiguous = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const blocked = raw(ambiguous);
+    expect(blocked.code).not.toBe(0);
+    expect(blocked.output).toContain("ambiguous project root");
+    expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    const forced = shell === "bash"
+      ? ["--backend", "unity", "--version", version, "--archive", "archive", "--project", project]
+      : ["-Backend", "unity", "-Version", version, "-Archive", "archive", "-Project", project];
+    expect(raw(forced).code, "explicit backend resolves ambiguity").toBe(0);
+    expect(fs.existsSync(path.join(dir, "new project/Assets/GdaUnityBridge/Protocol/GcpServer.cs"))).toBe(true);
+  }, 150000);
+
+  test(shell + " Unity dry-run reports the bridge target without writing files", () => {
+    const { project, raw } = fixture(shell, "unity");
+    const args = shell === "bash"
+      ? ["--dry-run", "--version", version, "--archive", "archive", "--project", project]
+      : ["-DryRun", "-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toContain("[dry-run]");
+    expect(result.output).toContain("GdaUnityBridge");
+    expect(fs.existsSync(path.join(project, ".gda"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, "Assets"))).toBe(false);
+  }, 90000);
+
+  test(shell + " Unity install rejects an addons.zip missing bridge sources", () => {
+    const { dir, project, raw } = fixture(shell, "unity");
+    const zipPath = path.join(dir, "archive/addons.zip");
+    writeZip(zipPath, [
+      { name: `addons/${addon}/${addon}.gdextension`, data: Buffer.from("tampered"), mtime: new Date() },
+    ]);
+    const lines = fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")
+      .split("\n").filter(line => line && !line.endsWith("  addons.zip"));
+    lines.push(createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex") + "  addons.zip");
+    fs.writeFileSync(path.join(dir, "archive/sha256sums.txt"), lines.join("\n") + "\n");
+    const args = shell === "bash"
+      ? ["--version", version, "--archive", "archive", "--project", project]
+      : ["-Version", version, "-Archive", "archive", "-Project", project];
+    const result = raw(args);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("did not contain unity/GdaUnityBridge");
+    expect(fs.existsSync(path.join(project, "Assets"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+  }, 90000);
+}

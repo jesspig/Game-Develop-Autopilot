@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { BRIDGE_SOURCES, PLATFORM_LIBS } from "../lib/config";
+import { BRIDGE_SOURCES, PLATFORM_LIBS, unityBridgeSources } from "../lib/config";
 import { errorMessage } from "../lib/cmake";
 import { EDITOR_PLUGIN_SCRIPT_NAME, GDEXTENSION_NAME, librariesEntries } from "../lib/gdextension";
 import { readZip, validateZipLayout, type ZipArchiveEntry } from "../lib/zip";
@@ -47,6 +47,10 @@ export function collectProblems(entries: ZipArchiveEntry[]): string[] {
     if (!files.has(addonFile(name))) problems.push(`缺少 C# 桥源码 ${name}`);
   }
   if (!files.has(addonFile(EDITOR_PLUGIN_SCRIPT_NAME))) problems.push(`缺少编辑器插件脚本 ${EDITOR_PLUGIN_SCRIPT_NAME}`);
+
+  for (const rel of unityBridgeSources()) {
+    if (!files.has(`unity/GdaUnityBridge/${rel}`)) problems.push(`缺少 Unity 桥接源码 ${rel}`);
+  }
 
   const gdextension = files.get(addonFile(GDEXTENSION_NAME));
   if (gdextension === undefined) {

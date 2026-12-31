@@ -54,7 +54,7 @@ resource: docs/wiki/modules/cli.md
 ```json
 {
   "v": 1,
-  "backend": "godot",
+  "backend": "<backend>",
   "steps": [
     {"action": "<read_action>", "dimension": "<dimension>", "target": "<target>", "as": "before"},
     {"action": "<write_action>", "dimension": "<dimension>", "target": "<target>",

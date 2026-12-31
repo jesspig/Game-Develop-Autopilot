@@ -78,6 +78,22 @@ export const PLATFORM_PDB = "game-develop-autopilot.pdb";
 
 export const BRIDGE_DIR = path.join(PROJECT_ROOT, "csharp_bridge");
 
+export const UNITY_BRIDGE_DIR = path.join(PROJECT_ROOT, "unity", "GdaUnityBridge");
+
+export function unityBridgeSources(): string[] {
+  const found: string[] = [];
+  const walk = (dir: string, rel: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const next = rel === "" ? entry.name : `${rel}/${entry.name}`;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, next);
+      else if (entry.isFile() && entry.name.endsWith(".cs")) found.push(next);
+    }
+  };
+  if (fs.existsSync(UNITY_BRIDGE_DIR)) walk(UNITY_BRIDGE_DIR, "");
+  return found.sort();
+}
+
 export const BRIDGE_SOURCES: readonly string[] = [
   "BridgeCall.cs",
   "BridgeConvert.cs",

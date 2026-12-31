@@ -5,7 +5,7 @@ description: "判断 GDA 高风险操作能否执行或重试。删除、覆盖�
 
 # 先判断能否执行
 
-> **工具入口：** 本文 `gda` 指目标工程的 CLI 路径，不是 PATH 命令。从当前目录上溯含 `project.godot` 的工程根；目标工程有有效 `.gda/install.json` 时，Windows 用其 `.gda/bin/gda.exe`，macOS/Linux 用其 `.gda/bin/gda`；安装损坏或缺失就提示修复，不自动安装、不改 PATH，也不回退或改用别的 CLI。多项目各用各自已装工程的入口。先按 `gda --help` 走三段式：选后端与实例、发现当前动作目录、再按目录校验执行。
+> **工具入口：** 本文 `gda` 指目标工程的 CLI 路径，不是 PATH 命令。从当前目录上溯含 `project.godot` 或 `ProjectSettings/ProjectVersion.txt` 的工程根；目标工程有有效 `.gda/install.json` 时，Windows 用其 `.gda/bin/gda.exe`，macOS/Linux 用其 `.gda/bin/gda`；安装损坏或缺失就提示修复，不自动安装、不改 PATH，也不回退或改用别的 CLI。多项目各用各自已装工程的入口。先按 `gda --help` 走三段式：选后端与实例、发现当前动作目录、再按目录校验执行。
 
 1. 核实环回登记与实例，记录目标、参数、预期影响面。覆盖、重命名、移动或删除前检查归属、引用方和可恢复性。每次写前记录旧值及可用的恢复办法。
 2. 用 `gda discover --action <name>` 或 `gda <action> --help` 查 `description`、`dimensions`、`input_schema` 与 `confirmation`；凡目录标为需确认的动作，审阅并获准后才逐步加 `--confirm`。非交互、目标不清或参数不全时不补确认，默认脱敏不放宽。
