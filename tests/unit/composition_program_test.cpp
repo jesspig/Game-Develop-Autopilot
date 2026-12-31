@@ -387,4 +387,67 @@ TEST(ActionSchemaTest, RejectsForbiddenKeywordsAndBrokenSchema) {
   EXPECT_FALSE(game_develop_autopilot::composition::actions::parse_catalog(bad_catalog, catalog, error));
 }
 
+
+TEST(ActionBindingTest, RejectsFourCatalogErrorClasses) {
+  using namespace game_develop_autopilot::composition::actions;
+  const std::string text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "required", "sensitive_dimensions": [],
+    "actions": [
+      {"name": "Get", "description": "Read", "read_only": true,
+       "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+       "dimensions": [{"name": "node_property", "description": "Node", "target_required": true,
+         "input_schema": {"type": "object", "properties": {"property": {"type": "string"}},
+                          "required": ["property"], "additionalProperties": false}}]},
+      {"name": "Set", "description": "Write", "read_only": false,
+       "default_dimension": "node_property",
+       "input_schema": {"type": "object", "properties": {"mode": {"type": "string"}},
+                        "additionalProperties": false},
+       "dimensions": [{"name": "node_property", "description": "Node", "target_required": true,
+         "input_schema": {"type": "object", "properties": {"value": {"type": "string"}},
+                          "required": ["value"], "additionalProperties": false}}]}
+    ]
+  })json";
+  Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(Json::Parse(text), catalog, error)) << error;
+  Binding binding;
+  EXPECT_EQ(resolve_binding(catalog, "unity", "Get", "node_property", binding, error), 24);
+  EXPECT_EQ(resolve_binding(catalog, "godot", "Pick", "node_property", binding, error), 21);
+  EXPECT_EQ(resolve_binding(catalog, "godot", "Get", "missing", binding, error), 22);
+  EXPECT_EQ(resolve_binding(catalog, "godot", "Set", "", binding, error), 0);
+  EXPECT_EQ(binding.dimension->name, "node_property");
+}
+
+TEST(ActionBindingTest, ValidatesMergedArgumentsAndTarget) {
+  using namespace game_develop_autopilot::composition::actions;
+  const std::string text = R"json({
+    "surface": "actions", "protocol_version": 1, "instance_id": "inst-1",
+    "backend": "godot", "confirmation_default": "required", "sensitive_dimensions": [],
+    "actions": [{"name": "Set", "description": "Write", "read_only": false,
+      "input_schema": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["a", "b"]}},
+                       "required": ["mode"], "additionalProperties": false},
+      "dimensions": [{"name": "node_property", "description": "Node", "target_required": true,
+        "input_schema": {"type": "object", "properties": {"value": {"type": "string"}},
+                         "required": ["value"], "additionalProperties": false}}]}]
+  })json";
+  Catalog catalog;
+  std::string error;
+  ASSERT_TRUE(parse_catalog(Json::Parse(text), catalog, error)) << error;
+  Binding binding;
+  const Json valid = Json::Parse(R"json({"action": "Set", "dimension": "node_property",
+    "target": "Root/Player", "args": {"mode": "a", "value": "1"}})json");
+  EXPECT_EQ(validate_step(catalog, "godot", valid, binding, error), 0) << error;
+  const Json no_target = Json::Parse(R"json({"action": "Set", "args": {"mode": "a", "value": "1"}})json");
+  EXPECT_EQ(validate_step(catalog, "godot", no_target, binding, error), 23);
+  const Json missing_required = Json::Parse(R"json({"action": "Set", "target": "Root/Player",
+    "args": {"mode": "a"}})json");
+  EXPECT_EQ(validate_step(catalog, "godot", missing_required, binding, error), 23);
+  const Json extra_arg = Json::Parse(R"json({"action": "Set", "target": "Root/Player",
+    "args": {"mode": "a", "value": "1", "unknown": true}})json");
+  EXPECT_EQ(validate_step(catalog, "godot", extra_arg, binding, error), 23);
+  const Json bad_enum = Json::Parse(R"json({"action": "Set", "target": "Root/Player",
+    "args": {"mode": "c", "value": "1"}})json");
+  EXPECT_EQ(validate_step(catalog, "godot", bad_enum, binding, error), 23);
+}
 }
