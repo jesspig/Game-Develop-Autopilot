@@ -87,10 +87,29 @@ NetStatus wait_connect(SOCKET handle, int timeout_millis) {
 }
 
 
-NetStatus connect_ipv4(const sockaddr* address, int address_length, int timeout_millis, SocketHandle& out) {
+bool is_loopback_address(const sockaddr* address) {
+  if (address == nullptr) return false;
+  if (address->sa_family == AF_INET) {
+    const sockaddr_in* ipv4 = reinterpret_cast<const sockaddr_in*>(address);
+    return ntohl(ipv4->sin_addr.s_addr) == static_cast<std::uint32_t>(INADDR_LOOPBACK);
+  }
+  if (address->sa_family == AF_INET6) {
+    const sockaddr_in6* ipv6 = reinterpret_cast<const sockaddr_in6*>(address);
+    if (IN6_IS_ADDR_LOOPBACK(&ipv6->sin6_addr)) return true;
+    const std::uint8_t* bytes = reinterpret_cast<const std::uint8_t*>(&ipv6->sin6_addr);
+    return bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == 0 &&
+           bytes[4] == 0 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0 &&
+           bytes[8] == 0 && bytes[9] == 0 && bytes[10] == 0xff && bytes[11] == 0xff &&
+           bytes[12] == 127 && bytes[13] == 0 && bytes[14] == 0 && bytes[15] == 1;
+  }
+  return false;
+}
+
+NetStatus connect_address(const sockaddr* address, int address_length, int timeout_millis,
+                          SocketHandle& out) {
   NetStatus status;
   if (!ensure_startup(status)) return status;
-  SOCKET handle = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  SOCKET handle = ::socket(address->sa_family, SOCK_STREAM, IPPROTO_TCP);
   if (handle == INVALID_SOCKET) return classify(WSAGetLastError(), "socket");
   u_long non_blocking = 1;
   if (ioctlsocket(handle, FIONBIO, &non_blocking) == SOCKET_ERROR) {
@@ -145,7 +164,7 @@ NetStatus net_connect_tcp(std::string_view host, std::uint16_t port, int timeout
   if (!ensure_startup(status)) return status;
   addrinfo hints;
   std::memset(&hints, 0, sizeof(hints));
-  hints.ai_family = AF_INET;
+  hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;
   hints.ai_protocol = IPPROTO_TCP;
   const std::string host_text(host);
@@ -155,9 +174,10 @@ NetStatus net_connect_tcp(std::string_view host, std::uint16_t port, int timeout
   if (resolved != 0 || results == nullptr) {
     return make_status(NetError::kResolveFailed, "cannot resolve host: " + host_text);
   }
-  NetStatus last = make_status(NetError::kOther, "no usable address");
+  NetStatus last = make_status(NetError::kResolveFailed, "cannot resolve host: " + host_text);
   for (addrinfo* entry = results; entry != nullptr; entry = entry->ai_next) {
-    last = connect_ipv4(entry->ai_addr, static_cast<int>(entry->ai_addrlen), timeout_millis, out);
+    if (!is_loopback_address(entry->ai_addr)) continue;
+    last = connect_address(entry->ai_addr, static_cast<int>(entry->ai_addrlen), timeout_millis, out);
     if (net_ok(last)) break;
   }
   freeaddrinfo(results);

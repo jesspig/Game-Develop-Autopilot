@@ -46,10 +46,10 @@ bool parse_frame_limit(const char *name, std::size_t fallback,
     }
     value = value * 10 + digit;
   }
-  if (value < kMinFrameBytes || value > kMaxFrameBytesLimit) {
+  if (value < kMinFrameBytes || value > fallback) {
     error = std::string(name) + " must be between " +
             std::to_string(kMinFrameBytes) + " and " +
-            std::to_string(kMaxFrameBytesLimit);
+            std::to_string(fallback);
     return false;
   }
   out = value;

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "platform/net.hpp"
@@ -402,6 +403,14 @@ TEST(ProbeEndpoints, EndpointAliveUsesATtlCache) {
   clear_endpoint_alive_cache();
   EXPECT_FALSE(cached_endpoint_alive(6505));
 }
+TEST(ProbeEndpoints, EndpointAliveCacheIsKeyedByHost) {
+  clear_endpoint_alive_cache();
+  prime_endpoint_alive("::1", 6505, true);
+  EXPECT_TRUE(cached_endpoint_alive("::1", 6505));
+  EXPECT_FALSE(cached_endpoint_alive(6505));
+  EXPECT_TRUE(endpoint_alive("::1", 6505));
+  clear_endpoint_alive_cache();
+}
 TEST_F(TargetTest, ResolvesExplicitProjectFromThatProjectsOwnInstanceIndex) {
   const std::int64_t pid = gda::cli::platform::process_current_pid();
   const std::string target_project = gda::cli::platform::path_join(root_, "target-project");
@@ -462,6 +471,72 @@ TEST_F(TargetTest, UniversalRegistryRejectsNonLoopbackAndMarksStale) {
   EXPECT_EQ(removed, 1U);
   ASSERT_TRUE(load_registrations(path, loaded, error)) << error;
   EXPECT_TRUE(loaded.empty());
+}
+
+TEST_F(TargetTest, ConcurrentRegistryWritesStayConsistent) {
+  using namespace gda::cli::services::target;
+  const std::string path = gda::cli::platform::path_join(root_, "instances");
+  constexpr int kThreads = 8;
+  constexpr int kRounds = 8;
+  std::vector<std::string> failures(kThreads);
+  std::vector<std::thread> threads;
+  for (int index = 0; index < kThreads; ++index) {
+    const std::string id = "worker-" + std::to_string(index);
+    InstanceRegistration record;
+    record.instance_id = id;
+    record.backend = "godot";
+    record.host = "127.0.0.1";
+    record.port = 7301 + index;
+    record.project = "C:/Users/secret/project";
+    record.updated_at = "2026-12-31T08:00:00Z";
+    threads.emplace_back([path, index, id, record, &failures]() {
+      for (int round = 0; round < kRounds; ++round) {
+        std::string error;
+        if (!register_instance(path, record, error) || !error.empty()) {
+          failures[index] = "register: " + error;
+          return;
+        }
+        if (!mark_instance_stale(path, id, error) || !error.empty()) {
+          failures[index] = "mark: " + error;
+          return;
+        }
+        std::size_t removed = 0;
+        if (!prune_stale_registrations(path, [](const InstanceRegistration&) { return false; }, removed, error) ||
+            !error.empty()) {
+          failures[index] = "prune: " + error;
+          return;
+        }
+      }
+    });
+  }
+  for (std::thread& thread : threads) thread.join();
+  for (const std::string& failure : failures) EXPECT_TRUE(failure.empty()) << failure;
+  for (int index = 0; index < kThreads; ++index) {
+    std::string error;
+    InstanceRegistration record;
+    record.instance_id = "worker-" + std::to_string(index);
+    record.backend = "godot";
+    record.host = "127.0.0.1";
+    record.port = 7301 + index;
+    record.project = "C:/Users/secret/project";
+    record.updated_at = "2026-12-31T08:00:00Z";
+    ASSERT_TRUE(register_instance(path, record, error)) << error;
+    EXPECT_TRUE(error.empty());
+  }
+  std::vector<InstanceRegistration> loaded;
+  std::string error;
+  ASSERT_TRUE(load_registrations(path, loaded, error)) << error;
+  EXPECT_TRUE(error.empty());
+  ASSERT_EQ(loaded.size(), 8U);
+  std::vector<std::string> ids;
+  for (const InstanceRegistration& record : loaded) {
+    EXPECT_TRUE(valid_registration(record));
+    EXPECT_FALSE(record.stale);
+    ids.push_back(record.instance_id);
+  }
+  std::sort(ids.begin(), ids.end());
+  ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+  EXPECT_EQ(ids.size(), 8U);
 }
 
 TEST_F(TargetTest, UniversalSelectionRejectsAmbiguousBackends) {

@@ -54,6 +54,47 @@ function flagsFromDocument(text: string): Set<string> {
   return found;
 }
 
+function gitignoreExampleFromDocument(install: string): string[] | null {
+  const match = /```gitignore\r?\n([\s\S]*?)\r?\n```/.exec(install);
+  return match === null ? null : match[1].split(/\r?\n/);
+}
+
+function scriptGitignoreContract(shell: string, powershell: string): { lines: string[]; errors: string[] } {
+  const errors: string[] = [];
+  const shellBegin = /GITIGNORE_BEGIN="([^"]+)"/.exec(shell)?.[1] ?? "";
+  const shellEnd = /GITIGNORE_END="([^"]+)"/.exec(shell)?.[1] ?? "";
+  const psBegin = /\$GitignoreBegin = "([^"]+)"/.exec(powershell)?.[1] ?? "";
+  const psEnd = /\$GitignoreEnd = "([^"]+)"/.exec(powershell)?.[1] ?? "";
+  const shellSkills = /GDA_SKILLS=\(([^)]+)\)/.exec(shell)?.[1]?.trim().split(/\s+/) ?? [];
+  const psSkills = /\$GdaSkills = @\(([^)]+)\)/.exec(powershell)?.[1]
+    ?.match(/"[^"]+"/g)?.map((item) => item.slice(1, -1)) ?? [];
+  if (shellBegin === "" || shellBegin !== psBegin) {
+    errors.push("install.sh and install.ps1 must share the same GDA managed begin marker");
+  }
+  if (shellEnd === "" || shellEnd !== psEnd) {
+    errors.push("install.sh and install.ps1 must share the same GDA managed end marker");
+  }
+  if (shellSkills.length === 0 || JSON.stringify(shellSkills) !== JSON.stringify(psSkills)) {
+    errors.push("install.sh and install.ps1 must declare the same project skill books");
+  }
+  const common = [
+    "/.gda/",
+    "/addons/game-develop-autopilot/",
+    "/addons/.gda-install-*/",
+    "/addons/.game-develop-autopilot.old-*/",
+  ];
+  for (const line of common) {
+    const hasShellEntry = shell.includes("printf '" + line + "\n'") || shell.includes("printf '" + line + "\\n'");
+    if (!hasShellEntry || !powershell.includes("$block.Add(\"" + line + "\")")) {
+      errors.push("install scripts omit the common .gitignore entry " + line);
+    }
+  }
+  return {
+    lines: [shellBegin, ...common, ...shellSkills.map((skill) => "/.agents/skills/" + skill + "/"), shellEnd],
+    errors,
+  };
+}
+
 function contract(root: string): Contract {
   const install = readText(path.join(root, "INSTALL.md")) ?? "";
   const shell = readText(path.join(root, "scripts", "install.sh")) ?? "";
@@ -164,6 +205,16 @@ function check(root: string): string[] {
       if (text.includes(forbidden)) errors.push(label + " still references " + forbidden);
     }
   }
+  const gitignore = scriptGitignoreContract(
+    readText(path.join(root, "scripts", "install.sh")) ?? "",
+    readText(path.join(root, "scripts", "install.ps1")) ?? "",
+  );
+  for (const item of gitignore.errors) errors.push(item);
+  const example = gitignoreExampleFromDocument(readText(path.join(root, "INSTALL.md")) ?? "");
+  if (example === null) errors.push("INSTALL.md B4 omits the gitignore example block");
+  else if (example.join("\n") !== gitignore.lines.join("\n")) {
+    errors.push("INSTALL.md B4 .gitignore example does not match install script constants");
+  }
   return errors;
 }
 
@@ -182,6 +233,7 @@ function runSelfTests(): number {
       "  --no-skills) shift ;;", "  --skip-checksum) shift ;;", "  --dry-run) shift ;;",
       "  --backend) shift ;;", "ProjectSettings/ProjectVersion.txt", "/Assets/GdaUnityBridge/",
       "esac",
+      "GDA_SKILLS=(gda-bootstrap gda-command-composition gda-project-authoring gda-project-restructure gda-runtime-verification gda-safe-operations)",
       "GITIGNORE_BEGIN=\"# >>> GDA managed (project install) >>>\"",
       "GITIGNORE_END=\"# <<< GDA managed (project install) <<<\"",
       "printf '/.gda/\n'",
@@ -204,6 +256,7 @@ function runSelfTests(): number {
       "$prefix = Join-Path $dataRoot \"bin\"",
       "$skillsDir = Join-Path $Project \".agents\"",
       "$GitignoreBegin = \"# >>> GDA managed (project install) >>>\"",
+      '$GdaSkills = @("gda-bootstrap", "gda-command-composition", "gda-project-authoring", "gda-project-restructure", "gda-runtime-verification", "gda-safe-operations")',
       "$GitignoreEnd = \"# <<< GDA managed (project install) <<<\"",
       "$block.Add(\"/.gda/\")",
       "$block.Add(\"/addons/game-develop-autopilot/\")",
@@ -221,6 +274,20 @@ function runSelfTests(): number {
       "Install into <project>/.gda/bin/gda, <project>/addons/game-develop-autopilot and <project>/.agents/skills; verify sha256sums.txt.",
       "Use --backend for Godot or Unity; Unity installs Assets/GdaUnityBridge and detects ProjectSettings/ProjectVersion.txt.",
       "The project .gitignore has a managed block for GDA-managed files.",
+      "```gitignore",
+      "# >>> GDA managed (project install) >>>",
+      "/.gda/",
+      "/addons/game-develop-autopilot/",
+      "/addons/.gda-install-*/",
+      "/addons/.game-develop-autopilot.old-*/",
+      "/.agents/skills/gda-bootstrap/",
+      "/.agents/skills/gda-command-composition/",
+      "/.agents/skills/gda-project-authoring/",
+      "/.agents/skills/gda-project-restructure/",
+      "/.agents/skills/gda-runtime-verification/",
+      "/.agents/skills/gda-safe-operations/",
+      "# <<< GDA managed (project install) <<<",
+      "```",
       "There is no --scope global, no global CLI and no global skill directory.",
       "Project logs live in <project>/.gda/logs/: operations, cli, editor-output and debugger.",
       "grep '  addons.zip$' sha256sums.txt | sha256sum -c -",
@@ -260,6 +327,8 @@ function runSelfTests(): number {
       ["shell allows missing manifest", goodShell.replace('fail "checksum file missing: $sums"', 'return 0 #'), goodPowershell, goodDocument, goodTui],
       ["powershell allows missing manifest", goodShell, goodPowershell.replace('throw "checksum file missing: $Sums"', 'Write-Warning "skipping" #'), goodDocument, goodTui],
       ["tui still claims cleanup", goodShell, goodPowershell, goodDocument, goodTui.replace("旧版本保留为备份", "清理 .godot")],
+      ["doc gitignore skills drift", goodShell, goodPowershell, goodDocument.replace("gda-command-composition", "gda-editor"), goodTui, "INSTALL.md B4 .gitignore example does not match install script constants"],
+      ["doc gitignore marker drift", goodShell, goodPowershell, goodDocument.replace("# >>> GDA managed (project install) >>>", "# >>> GDA managed: project-local install"), goodTui, "INSTALL.md B4 .gitignore example does not match install script constants"],
     ];
     for (const [name, shellText, powershellText, docText, tuiText, expectedError] of badCases) {
       fs.writeFileSync(path.join(temp, "scripts", "install.sh"), shellText, "utf8");

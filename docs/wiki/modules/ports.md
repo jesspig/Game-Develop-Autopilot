@@ -33,8 +33,9 @@ resource: docs/wiki/modules/ports.md
 ## 登记文件
 
 - 每实例一份 `<instance_id 净化名>.json`，位于项目 `.gda/instances` 子目录。
-- 字段为 `instance_id`、`pid`、`project_path`、`started_at`、`version` 与 `backend`（`godot` 或 `unity`，缺省按 `godot` 处理），全为必填；端点信息见下。
-- 字段缺失或类型不符视为不可读而跳过。
+- 插件目录记录为 JSON，必填字段为 `instance_id`、`pid`、`project_path`、`endpoints`、`gda_home`、`started_at` 与 `version`；核心写入不含 `backend`，`endpoints.ipc` 须为合法端点对象（见[端点条目](#端点条目)）。字段缺失或类型不符视为不可读而跳过。
+- CLI 读取插件目录记录时，`backend` 缺省按 `godot` 处理，并兼容旧字段 `id`、`project` 与顶层 `port`。
+- CLI 侧登记行为 JSONL，每行含 `instance_id`、`backend`、`host`、`port`、`project` 与 `updated_at`（失效标记可带 `stale`）；`host` 须为环回地址，`port` 为 1 到 65535 的整数。
 - 本页不规定文件权限细节。
 
 ## 端点条目

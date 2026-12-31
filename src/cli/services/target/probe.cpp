@@ -18,12 +18,21 @@ namespace target {
 namespace {
 
 struct AliveCacheEntry {
+  std::string host;
   int port = 0;
   bool alive = false;
   std::int64_t at = 0;
 };
 
 std::vector<AliveCacheEntry> g_alive_cache;
+
+const AliveCacheEntry* find_cached(std::string_view host, int port, std::int64_t now) {
+  for (const AliveCacheEntry& entry : g_alive_cache) {
+    if (entry.host != host || entry.port != port) continue;
+    if (now - entry.at < kEndpointAliveTtlMillis) return &entry;
+  }
+  return nullptr;
+}
 
 bool is_hex(char ch) {
   return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
@@ -126,40 +135,44 @@ bool probe_endpoint(const session::Endpoint& endpoint, ProbeLevel level, int tim
   return probe_endpoint(endpoint, level, timeout_millis, default_channel);
 }
 
-bool endpoint_alive(int port, int timeout_millis) {
+bool endpoint_alive(std::string_view host, int port, int timeout_millis) {
   const std::int64_t now = gda::cli::platform::clock_now_millis();
-  for (const AliveCacheEntry& entry : g_alive_cache) {
-    if (entry.port != port) continue;
-    if (now - entry.at < kEndpointAliveTtlMillis) return entry.alive;
-  }
-  const bool alive = port > 0 && port <= 65535 && probe_tcp("127.0.0.1", static_cast<std::uint16_t>(port),
-                                                            timeout_millis);
-  prime_endpoint_alive(port, alive);
+  if (const AliveCacheEntry* cached = find_cached(host, port, now)) return cached->alive;
+  const bool alive = port > 0 && port <= 65535 &&
+                     probe_tcp(host, static_cast<std::uint16_t>(port), timeout_millis);
+  prime_endpoint_alive(host, port, alive);
   return alive;
 }
 
-bool cached_endpoint_alive(int port) {
-  const std::int64_t now = gda::cli::platform::clock_now_millis();
-  for (const AliveCacheEntry& entry : g_alive_cache) {
-    if (entry.port != port) continue;
-    if (now - entry.at < kEndpointAliveTtlMillis) return entry.alive;
-  }
-  return false;
+bool endpoint_alive(int port, int timeout_millis) {
+  return endpoint_alive("127.0.0.1", port, timeout_millis);
 }
 
-void prime_endpoint_alive(int port, bool alive) {
+bool cached_endpoint_alive(std::string_view host, int port) {
+  const AliveCacheEntry* cached = find_cached(host, port, gda::cli::platform::clock_now_millis());
+  return cached != nullptr && cached->alive;
+}
+
+bool cached_endpoint_alive(int port) { return cached_endpoint_alive("127.0.0.1", port); }
+
+void prime_endpoint_alive(std::string_view host, int port, bool alive) {
   const std::int64_t now = gda::cli::platform::clock_now_millis();
   for (AliveCacheEntry& entry : g_alive_cache) {
-    if (entry.port != port) continue;
+    if (entry.host != host || entry.port != port) continue;
     entry.alive = alive;
     entry.at = now;
     return;
   }
   AliveCacheEntry entry;
+  entry.host = std::string(host);
   entry.port = port;
   entry.alive = alive;
   entry.at = now;
   g_alive_cache.push_back(entry);
+}
+
+void prime_endpoint_alive(int port, bool alive) {
+  prime_endpoint_alive("127.0.0.1", port, alive);
 }
 
 void clear_endpoint_alive_cache() { g_alive_cache.clear(); }

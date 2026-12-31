@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 const exe = process.argv[2] ? resolve(process.argv[2]) : "";
@@ -306,6 +306,20 @@ const writeRegistrations = (records: Array<Record<string, unknown>>) => {
   writeFileSync(registry, records.map((record) => JSON.stringify(record)).join("\n") + "\n");
 };
 
+const snapshotTree = (dir: string): string => {
+  if (!existsSync(dir)) return "";
+  const lines: string[] = [];
+  const walk = (current: string) => {
+    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else lines.push(full + "=" + readFileSync(full, "utf8"));
+    }
+  };
+  walk(dir);
+  return lines.join("\n");
+};
+
 try {
   const bareHelp = await run([], {}, "", root, exe);
   const bareData = okData(bareHelp, "help");
@@ -436,6 +450,45 @@ try {
   report("discover --prune-stale removes unreachable registrations", !!prunedData &&
     prunedData.pruned === 2 && !pruned.out.includes("secret-project") &&
     !!okData(afterPrune, "discover") && okData(afterPrune, "discover").instances.length === 0, pruned);
+
+  const livePruneBackend = startBackend(null);
+  try {
+    writeRegistrations([
+      { instance_id: "live-1", backend: "godot", host: "127.0.0.1", port: livePruneBackend.port,
+        project: privatePath, updated_at: "2026-12-31T08:00:00Z" },
+      { instance_id: "dead-1", backend: "godot", host: "127.0.0.1", port: 65531,
+        project: privatePath, updated_at: "2026-12-31T08:00:00Z", stale: true },
+    ]);
+    const pruneLive = await run(["discover", "--prune-stale"]);
+    const pruneLiveData = okData(pruneLive, "discover");
+    const keptAfterPrune = okData(await run(["discover", "--instances"]), "discover");
+    report("discover --prune-stale keeps reachable registrations and removes only dead ones",
+      !!pruneLiveData && pruneLiveData.pruned === 1 && !!keptAfterPrune &&
+      keptAfterPrune.instances.length === 1 && keptAfterPrune.instances[0].instance_id === "live-1" &&
+      keptAfterPrune.instances[0].stale === false &&
+      keptAfterPrune.instances[0].port === livePruneBackend.port, pruneLive);
+  } finally {
+    livePruneBackend.stop();
+  }
+
+  try {
+    const v6Listener = Bun.listen({ hostname: "::1", port: 0, socket: { data() {} } });
+    try {
+      writeRegistrations([
+        { instance_id: "v6-live", backend: "godot", host: "::1", port: v6Listener.port ?? 0,
+          project: privatePath, updated_at: "2026-12-31T08:00:00Z" },
+      ]);
+      const v6Prune = await run(["discover", "--prune-stale"]);
+      const v6PruneData = okData(v6Prune, "discover");
+      const v6Kept = okData(await run(["discover", "--instances"]), "discover");
+      report("discover --prune-stale keeps a reachable ::1 registration", !!v6PruneData &&
+        v6PruneData.pruned === 0 && !!v6Kept && v6Kept.instances.length === 1 &&
+        v6Kept.instances[0].host === "::1" && v6Kept.instances[0].stale === false, v6Prune);
+    } finally {
+      v6Listener.stop(true);
+    }
+  } catch {
+  }
 
   writeRegistrations([
     { instance_id: "a-1", backend: "godot", host: "127.0.0.1", port: 65531, project: privatePath,
@@ -652,17 +705,32 @@ try {
       missingTargetError.message === "target is required for dimension node_property" &&
       backend.invocations.length === 2, missingTarget);
 
+    const noDimensionsAction: Record<string, unknown> = { ...catalog.actions[1] };
+    delete noDimensionsAction.dimensions;
+    backend.setCatalog({ ...catalog, actions: [noDimensionsAction] });
+    const noDimensions = await liveRun(["NodeWrite", ...select, "--node_property", ".",
+      "--args", writeArgs, "--confirm"]);
+    const noDimensionsError = failureError(noDimensions, 3, "USAGE_ERROR");
+    report("action without dimensions key exits 3 with catalog error_code 22 and no write",
+      !!noDimensionsError && noDimensionsError.error_code === 22 &&
+      noDimensionsError.message === "action has no dimensions: NodeWrite" &&
+      backend.invocations.length === 2, noDimensions);
+    backend.setCatalog({ ...catalog });
+
+    const dryRunLogsBefore = snapshotTree(join(liveData, "logs"));
     const dryRunConfirmed = await liveRun([...writeStep, "--confirm", "--dry-run"]);
     const dryRunData = okData(dryRunConfirmed, "NodeWrite");
-    report("confirmed --dry-run validates without sending program.run",
+    report("confirmed --dry-run validates without sending program.run or writing logs",
       !!dryRunData && dryRunData.dry_run === true && dryRunData.action === "NodeWrite" &&
       dryRunData.dimension === "node_property" && dryRunData.confirmation === "granted" &&
-      backend.invocations.length === 2, dryRunConfirmed);
+      backend.invocations.length === 2 && snapshotTree(join(liveData, "logs")) === dryRunLogsBefore,
+      dryRunConfirmed);
 
     const dryRunUnconfirmed = await liveRun([...writeStep, "--dry-run"]);
     report("--dry-run does not bypass the confirmation gate",
       !!failureError(dryRunUnconfirmed, 4, "CONFIRMATION_REQUIRED") &&
-      backend.invocations.length === 2, dryRunUnconfirmed);
+      backend.invocations.length === 2 && snapshotTree(join(liveData, "logs")) === dryRunLogsBefore,
+      dryRunUnconfirmed);
 
     writeFileSync(join(liveProject, "args.json"), writeArgs);
     const fromFile = await liveRun(["NodeWrite", ...select, "--node_property", ".",

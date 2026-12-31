@@ -68,15 +68,21 @@ class CliOperationLog {
 
 class CliLogScope {
  public:
-  CliLogScope(const std::string& project_root, const std::vector<std::string>& argv) {
-    CliOperationLog::instance().begin(project_root, argv);
+  CliLogScope(const std::string& project_root, const std::vector<std::string>& argv,
+              bool enabled = true)
+      : enabled_(enabled) {
+    if (enabled_) CliOperationLog::instance().begin(project_root, argv);
+    else CliOperationLog::instance().reset();
   }
-  ~CliLogScope() { CliOperationLog::instance().end(exit_code_); }
+  ~CliLogScope() {
+    if (enabled_) CliOperationLog::instance().end(exit_code_);
+  }
   void set_exit_code(int code) { exit_code_ = code; }
   int finish(int code) { exit_code_ = code; return code; }
 
  private:
   int exit_code_ = 0;
+  bool enabled_ = true;
 };
 
 std::string make_cli_run_id();

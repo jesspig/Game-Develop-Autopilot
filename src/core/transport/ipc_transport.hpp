@@ -22,8 +22,10 @@ constexpr std::size_t kMaxIpcInFlight = 16;
 constexpr std::size_t kMaxIpcAcceptsPerFrame = 8;
 constexpr std::size_t kMaxIpcReadPerConnectionPerFrame = 32768;
 constexpr std::size_t kMaxIpcConnectionBuffer = ipc_framing::max_wire_buffer_bytes();
-constexpr std::size_t kMaxIpcWriteBufferBytes = 1024 * 1024;
-constexpr std::size_t kMaxIpcOutboxBytes = 1024 * 1024;
+constexpr std::size_t kMaxIpcWriteBufferBytes =
+    ipc_framing::max_wire_buffer_bytes();
+constexpr std::size_t kMaxIpcOutboxBytes =
+    ipc_framing::max_wire_buffer_bytes();
 constexpr std::chrono::minutes kIpcIdleTimeout{10};
 constexpr std::chrono::milliseconds kIpcHandshakeTimeout{5000};
 constexpr std::size_t kMaxUnauthenticatedConnections{2};

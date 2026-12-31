@@ -2,9 +2,16 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#else
+#include <netdb.h>
+#endif
 
 #include "platform/net.hpp"
 #include "platform/platform.hpp"
@@ -83,6 +90,22 @@ TEST(NetPrimitives, WaitReadableTimesOut) {
   net_close(client);
   net_close(server);
   net_close(listener);
+  net_shutdown();
+}
+
+TEST(NetPrimitives, ConnectRejectsNonLoopbackAndResolvesIpv6Loopback) {
+  net_startup();
+  SocketHandle handle = net_invalid_handle();
+  const NetStatus remote = net_connect_tcp("192.0.2.1", 6505, 100, handle);
+  EXPECT_EQ(remote.error, NetError::kResolveFailed) << remote.message;
+  addrinfo hints;
+  std::memset(&hints, 0, sizeof(hints));
+  hints.ai_family = AF_UNSPEC;
+  addrinfo* results = nullptr;
+  if (getaddrinfo("::1", nullptr, &hints, &results) != 0) GTEST_SKIP() << "IPv6 loopback unavailable";
+  freeaddrinfo(results);
+  const NetStatus v6 = net_connect_tcp("::1", 65534, 200, handle);
+  EXPECT_NE(v6.error, NetError::kResolveFailed) << v6.message;
   net_shutdown();
 }
 

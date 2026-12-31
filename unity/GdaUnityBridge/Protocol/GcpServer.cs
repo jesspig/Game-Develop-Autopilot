@@ -193,7 +193,13 @@ namespace Gda.UnityBridge.Protocol
                         SendFrame(stream, error.Serialize(), GcpConstants.MaxAuthenticatedFrame);
                         continue;
                     }
-                    if (!inFlight.Wait(200)) continue;
+                    if (!inFlight.Wait(200))
+                    {
+                        JsonNode error = GcpEnvelope.Response(Id(doc), "", "", "error",
+                            GcpError.BackpressureExceeded, "in-flight request limit exceeded", null);
+                        SendFrame(stream, error.Serialize(), GcpConstants.MaxAuthenticatedFrame);
+                        continue;
+                    }
                     try
                     {
                         JsonNode response = dispatcher.Dispatch(doc);
@@ -235,20 +241,21 @@ namespace Gda.UnityBridge.Protocol
             return value != null && value.Kind == JsonKind.String ? value.AsString : null;
         }
 
-        private static int ReadFrame(NetworkStream stream, int limit, long deadline, out byte[] payload, out bool oversize)
+        internal static int ReadFrame(NetworkStream stream, int limit, long deadline, out byte[] payload, out bool oversize)
         {
             payload = null;
             oversize = false;
             byte[] prefix = new byte[4];
             if (!ReadExact(stream, prefix, 0, 4, deadline)) return 0;
-            int length = (prefix[0] << 24) | (prefix[1] << 16) | (prefix[2] << 8) | prefix[3];
-            if (length <= 0 || length > limit)
+            uint length = ((uint)prefix[0] << 24) | ((uint)prefix[1] << 16) |
+                          ((uint)prefix[2] << 8) | prefix[3];
+            if (length == 0 || length > (uint)limit)
             {
-                oversize = length > limit;
+                oversize = length > (uint)limit;
                 return -1;
             }
-            payload = new byte[length];
-            return ReadExact(stream, payload, 0, length, deadline) ? 1 : 0;
+            payload = new byte[(int)length];
+            return ReadExact(stream, payload, 0, (int)length, deadline) ? 1 : 0;
         }
 
         private static bool ReadExact(NetworkStream stream, byte[] buffer, int offset, int count, long deadline)

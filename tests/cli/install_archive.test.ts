@@ -271,6 +271,56 @@ if (process.platform === "win32") {
     expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
     expect(fs.existsSync(path.join(project, "addons"))).toBe(false);
   }, 90000);
+
+  for (const shell of ["bash", "pwsh"]) {
+    test(shell + " rejects symbolic link entries in release archives", () => {
+      const { dir, project, raw } = fixture(shell);
+      const asset = `gda-${version}-windows-x64.zip`;
+      const malicious = path.join(dir, "archive", asset);
+      writeZip(malicious, [
+        { name: "link.txt", data: Buffer.from("../escaped.txt"), mtime: new Date() },
+        { name: "gda.exe", data: Buffer.from("new"), mtime: new Date() },
+      ]);
+      const rawZip = fs.readFileSync(malicious);
+      const signature = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+      for (let at = rawZip.indexOf(signature); at >= 0; at = rawZip.indexOf(signature, at + 46)) {
+        const nameLength = rawZip.readUInt16LE(at + 28);
+        if (rawZip.subarray(at + 46, at + 46 + nameLength).toString("utf8") === "link.txt") {
+          rawZip.writeUInt32LE(((0xA000 | 0o777) << 16) >>> 0, at + 38);
+        }
+      }
+      fs.writeFileSync(malicious, rawZip);
+      const lines = fs.readFileSync(path.join(dir, "archive/sha256sums.txt"), "utf8")
+        .split("\n").filter(line => line && !line.endsWith("  " + asset));
+      lines.push(createHash("sha256").update(fs.readFileSync(malicious)).digest("hex") + "  " + asset);
+      fs.writeFileSync(path.join(dir, "archive/sha256sums.txt"), lines.join("\n") + "\n");
+      const args = shell === "bash"
+        ? ["--version", version, "--archive", "archive", "--project", project]
+        : ["-Version", version, "-Archive", "archive", "-Project", project];
+      const result = raw(args);
+      expect(result.code).not.toBe(0);
+      expect(result.output).toContain("unsafe archive entry");
+      expect(fs.existsSync(path.join(dir, "escaped.txt"))).toBe(false);
+      expect(fs.existsSync(path.join(project, ".gda/bin/gda.exe"))).toBe(false);
+      expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    }, 90000);
+  }
+
+  test("pwsh failed addons checksum leaves existing CLI and project unchanged", () => {
+    const { dir, project, raw } = fixture("pwsh");
+    const bin = path.join(project, ".gda/bin/gda.exe");
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.writeFileSync(bin, "original");
+    writeZip(path.join(dir, "archive/addons.zip"), [
+      { name: `addons/${addon}/${addon}.gdextension`, data: Buffer.from("tampered"), mtime: new Date() },
+    ]);
+    const result = raw(["-Version", version, "-Archive", "archive", "-Project", project]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain("checksum mismatch");
+    expect(fs.readFileSync(bin, "utf8")).toBe("original");
+    expect(fs.existsSync(path.join(project, ".gitignore"))).toBe(false);
+    expect(fs.existsSync(path.join(project, "addons"))).toBe(false);
+  }, 90000);
 }
 for (const shell of shells) {
   test(shell + " default install is project-only and writes the exact managed gitignore block", () => {

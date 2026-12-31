@@ -140,12 +140,14 @@ function defaultStepRunner(command: string[]): number {
 }
 
 export function setupCommandSequence(project: string): string[][] {
+  const projectDir = path.resolve(project);
+  const cli = path.join(projectDir, ".gda", "bin", process.platform === "win32" ? "gda.exe" : "gda");
   return [
     ["bun", "run", "gda-dev-tools", "build"],
-    ["bun", "run", "gda-dev-tools", "deploy", "--project", project],
-    ["gda", "commands", "--format", "json"],
-    ["gda", "driver", "status", "--project", project],
-    ["gda", "get", "--scene", "Level/Player", "--property", "position", "--project", project],
+    ["bun", "run", "gda-dev-tools", "deploy", "--project", projectDir],
+    [cli, "--help"],
+    [cli, "discover", "--instances"],
+    [cli, "discover", "--format", "json"],
   ];
 }
 

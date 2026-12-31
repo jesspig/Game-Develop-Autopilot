@@ -11,7 +11,7 @@ namespace Gda.UnityBridge.Editor
 {
     public sealed class UnityActionHost : IGcpActionHost
     {
-        private readonly Queue<Action> mainQueue = new Queue<Action>();
+        private readonly List<MainThreadWork> mainQueue = new List<MainThreadWork>();
         private readonly object queueLock = new object();
         private readonly string instanceId;
         private readonly CatalogSpec catalog;
@@ -34,13 +34,15 @@ namespace Gda.UnityBridge.Editor
         {
             while (true)
             {
-                Action action;
+                MainThreadWork work;
                 lock (queueLock)
                 {
                     if (mainQueue.Count == 0) return;
-                    action = mainQueue.Dequeue();
+                    work = mainQueue[0];
+                    mainQueue.RemoveAt(0);
+                    if (work.Cancelled) continue;
                 }
-                try { action(); }
+                try { work.Body(); }
                 catch (Exception) { }
             }
         }
@@ -58,9 +60,30 @@ namespace Gda.UnityBridge.Editor
         {
             using (var done = new ManualResetEventSlim(false))
             {
-                lock (queueLock) mainQueue.Enqueue(() => { try { action(); } finally { done.Set(); } });
-                return done.Wait(GcpConstants.HandshakeTimeoutMs);
+                var work = new MainThreadWork(null);
+                work.Body = () =>
+                {
+                    if (work.Cancelled) return;
+                    try { action(); }
+                    finally { done.Set(); }
+                };
+                lock (queueLock) mainQueue.Add(work);
+                if (done.Wait(GcpConstants.HandshakeTimeoutMs)) return true;
+                lock (queueLock)
+                {
+                    work.Cancelled = true;
+                    mainQueue.Remove(work);
+                }
+                return false;
             }
+        }
+
+        private sealed class MainThreadWork
+        {
+            public Action Body;
+            public bool Cancelled;
+
+            public MainThreadWork(Action body) { Body = body; }
         }
 
         private static GcpActionOutcome ExecuteOnMainThread(ProgramStep step, string dimensionName, JsonNode args)

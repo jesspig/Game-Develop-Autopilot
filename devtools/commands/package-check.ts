@@ -15,13 +15,30 @@ export function isSafeEntryName(name: string): boolean {
   return !trimmed.split("/").some((part) => part === "..");
 }
 
+function expectedEntries(): Set<string> {
+  const addonFile = (name: string): string => `${ADDON_SUBPATH}/${name}`;
+  return new Set<string>([
+    `${ADDON_SUBPATH}/`,
+    ...Object.values(PLATFORM_LIBS).map(addonFile),
+    ...BRIDGE_SOURCES.map(addonFile),
+    addonFile(GDEXTENSION_NAME),
+    addonFile(EDITOR_PLUGIN_SCRIPT_NAME),
+    ...unityBridgeSources().map((rel) => `unity/GdaUnityBridge/${rel}`),
+  ]);
+}
+
 export function collectProblems(entries: ZipArchiveEntry[]): string[] {
   const problems: string[] = [];
   const files = new Map<string, Buffer>();
+  const expected = expectedEntries();
   let addonDirPresent = false;
   for (const entry of entries) {
     if (!isSafeEntryName(entry.name)) {
       problems.push(`zip 内含不安全路径：${entry.name}`);
+      continue;
+    }
+    if (!expected.has(entry.name)) {
+      problems.push(`zip 内含清单外条目：${entry.name}`);
       continue;
     }
     if (entry.name.endsWith("/")) {

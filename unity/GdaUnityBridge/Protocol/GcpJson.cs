@@ -219,6 +219,7 @@ namespace Gda.UnityBridge.Protocol
             {
                 ++pos;
                 var obj = JsonNode.Object();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
                 Skip();
                 if (Peek() == '}') { ++pos; return obj; }
                 while (true)
@@ -226,6 +227,7 @@ namespace Gda.UnityBridge.Protocol
                     Skip();
                     if (Peek() != '"') throw new FormatException("object key must be string at offset " + pos);
                     string key = ParseString();
+                    if (!seen.Add(key)) throw new FormatException("duplicate object key at offset " + pos);
                     Skip();
                     if (Peek() != ':') throw new FormatException("expected colon at offset " + pos);
                     ++pos;

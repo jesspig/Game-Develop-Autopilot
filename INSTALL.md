@@ -325,19 +325,18 @@ On Windows use `scripts/install.ps1 -Version 0.4.3 -Project "<project>" -SkillsP
 If you installed manually, add a managed block to the project root `.gitignore` so GDA files stay untracked. Keep existing entries untouched and do not ignore unrelated user files:
 
 ```gitignore
-# >>> GDA managed: project-local install
-.gda/
-addons/game-develop-autopilot/
-.gda-install-backup/
-.gda-install-tmp/
-.agents/skills/gda-bootstrap/
-.agents/skills/gda-editor/
-.agents/skills/gda-godot/
-.agents/skills/gda-e2e/
-.agents/skills/gda-game-run/
-.agents/skills/gda-jam/
-.agents/skills/gda-troubleshooting/
-# <<< GDA managed: project-local install
+# >>> GDA managed (project install) >>>
+/.gda/
+/addons/game-develop-autopilot/
+/addons/.gda-install-*/
+/addons/.game-develop-autopilot.old-*/
+/.agents/skills/gda-bootstrap/
+/.agents/skills/gda-command-composition/
+/.agents/skills/gda-project-authoring/
+/.agents/skills/gda-project-restructure/
+/.agents/skills/gda-runtime-verification/
+/.agents/skills/gda-safe-operations/
+# <<< GDA managed (project install) <<<
 ```
 
 The block ignores `.gda/` (including all four log classes), the plugin, installer temporary/backup paths and the installed skill directories. GDA does not commit its own files; whether to commit the `.gitignore` change is the user's decision.
