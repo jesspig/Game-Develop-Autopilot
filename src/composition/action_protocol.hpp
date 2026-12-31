@@ -695,4 +695,59 @@ inline int validate_step(const Catalog &catalog, const std::string &backend,
   return 0;
 }
 
+inline bool is_sensitive_dimension(const Catalog &catalog, const std::string &dimension) {
+  for (const std::string &entry : catalog.sensitive_dimensions) {
+    if (entry == dimension) return true;
+  }
+  return false;
+}
+
+inline bool needs_confirmation(const Catalog &catalog, const Binding &binding) {
+  if (binding.action == nullptr || binding.dimension == nullptr) return true;
+  if (!binding.action->read_only) return true;
+  if (is_sensitive_dimension(catalog, binding.dimension->name)) return true;
+  if (binding.action->confirmation == "required" ||
+      binding.dimension->confirmation == "required" ||
+      catalog.confirmation_default == "required") {
+    return true;
+  }
+  return false;
+}
+
+inline bool step_confirm_granted(const Json &step) {
+  const Json *confirm = step.Find("confirm");
+  return confirm != nullptr && confirm->IsBool() && confirm->GetBool();
+}
+
+inline int cli_gate_code(const Catalog &catalog, const std::string &backend,
+                         const Json &step, Binding &binding, std::string &error,
+                         bool export_in_progress = false) {
+  const int code = validate_step(catalog, backend, step, binding, error);
+  if (code != 0) return code;
+  if (export_in_progress && !binding.action->read_only) {
+    error = "export in progress";
+    return 11;
+  }
+  if (needs_confirmation(catalog, binding) && !step_confirm_granted(step)) {
+    error = "confirmation required";
+    return 4;
+  }
+  return 0;
+}
+
+inline int backend_gate_code(const Catalog &catalog, const std::string &backend,
+                             const Json &step, Binding &binding, std::string &error,
+                             bool export_in_progress = false) {
+  const int code = validate_step(catalog, backend, step, binding, error);
+  if (code != 0) return code;
+  if (export_in_progress && !binding.action->read_only) {
+    error = "export in progress";
+    return 11;
+  }
+  if (needs_confirmation(catalog, binding) && !step_confirm_granted(step)) {
+    error = "confirmation required";
+    return 13;
+  }
+  return 0;
+}
 }

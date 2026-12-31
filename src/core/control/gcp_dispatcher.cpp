@@ -87,6 +87,17 @@ JsonValue string_array_json(const std::vector<std::string> &values) {
   return out;
 }
 
+gcp::ErrorCode gate_error_code(int code) {
+  switch (code) {
+  case 11: return gcp::ErrorCode::export_in_progress;
+  case 13: return gcp::ErrorCode::confirmation_required;
+  case 21: return gcp::ErrorCode::unknown_action;
+  case 22: return gcp::ErrorCode::unknown_dimension;
+  case 23: return gcp::ErrorCode::invalid_arguments;
+  case 24: return gcp::ErrorCode::capability_mismatch;
+  default: return gcp::ErrorCode::result_unknown;
+  }
+}
 JsonValue capabilities_json(const gcp::CapabilitySet &set) {
   JsonValue out(JsonValue::object_tag);
   out["protocol_version"] =
@@ -186,6 +197,13 @@ void GcpDispatcher::set_instance_id(const std::string &instance_id) {
 
 void GcpDispatcher::set_log_stream(LogStream *stream) { log_stream_ = stream; }
 
+void GcpDispatcher::set_action_gate(ActionGate gate) {
+  action_gate_ = std::move(gate);
+}
+
+void GcpDispatcher::set_export_check(std::function<bool()> check) {
+  export_check_ = std::move(check);
+}
 bool GcpDispatcher::looks_like_auth_frame(const JsonValue &doc) {
   if (!doc.IsObject()) {
     return false;
@@ -529,6 +547,37 @@ DispatchResult GcpDispatcher::dispatch_request(std::uint64_t connection_id,
     invocation.deadline_ms = request.deadline_ms;
     invocation.deferred = false;
     invocation.connection_id = connection_id;
+    if (action_gate_) {
+      JsonValue program;
+      try {
+        program = JsonValue::Parse(invocation.program, DuplicateKeyPolicy::strict);
+      } catch (...) {
+        return fail(request, gcp::ErrorCode::invalid_arguments,
+                    "invalid program JSON", DispatchState::validation_failed);
+      }
+      const JsonValue *steps = program.Find("steps");
+      if (steps == nullptr || !steps->IsArray() || steps->GetArray().empty()) {
+        return fail(request, gcp::ErrorCode::invalid_arguments,
+                    "program requires non-empty steps", DispatchState::validation_failed);
+      }
+      const bool exporting = export_check_ && export_check_();
+      for (const JsonValue &step : steps->GetArray()) {
+        std::string gate_error;
+        const int code = action_gate_(step, exporting, gate_error);
+        if (code == 13) {
+          JsonValue detail(JsonValue::object_tag);
+          detail["status"] = JsonValue("needs_confirmation");
+          detail["error"] = JsonValue("confirmation_required");
+          detail["message"] = JsonValue(gate_error);
+          return complete(request, gcp::Status::needs_confirmation, detail.Dump(),
+                          gcp::ErrorCode::confirmation_required, gate_error);
+        }
+        if (code != 0) {
+          return fail(request, gate_error_code(code), gate_error,
+                      DispatchState::validation_failed);
+        }
+      }
+    }
     const InvocationResult outcome = service_.invocation().invoke(invocation);
     if (outcome.status == gcp::Status::error) {
       return complete(request, gcp::Status::error, std::string(), outcome.error,

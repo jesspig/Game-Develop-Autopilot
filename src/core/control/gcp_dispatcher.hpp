@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -56,6 +57,10 @@ public:
   void set_sink(InvocationSink *sink);
   void set_instance_id(const std::string &instance_id);
   void set_log_stream(LogStream *stream);
+  using ActionGate = std::function<int(const game_develop_autopilot::util::JsonValue &step,
+                                       bool exporting, std::string &error)>;
+  void set_action_gate(ActionGate gate);
+  void set_export_check(std::function<bool()> check);
 
   static bool looks_like_auth_frame(const std::string &text);
   static bool looks_like_auth_frame(const game_develop_autopilot::util::JsonValue &doc);
@@ -113,6 +118,8 @@ private:
   ControlService &service_;
   std::string instance_id_;
   LogStream *log_stream_ = nullptr;
+  ActionGate action_gate_;
+  std::function<bool()> export_check_;
   std::vector<OutboxEntry> outbox_;
   DispatchState state_ = DispatchState::idle;
 };
